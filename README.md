@@ -4,6 +4,12 @@ Static HTML/CSS/JS prototype of the learning-flow UI for a personal
 English-learning app (planned backend: Django + PostgreSQL, SM-2 spaced
 repetition). No build step — open `index.html` in a browser.
 
+## Files
+- `index.html` — markup only
+- `style.css` — all styling
+- `data.js` — word list and EN/RU interface strings (load this before `app.js`)
+- `app.js` — screen navigation, card/voice/swipe logic
+
 ## Screens
 - **Home** — due-for-review count, mode tiles, weekly progress
 - **Blocks** — pick which word block to study
