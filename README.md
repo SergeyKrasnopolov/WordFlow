@@ -21,7 +21,7 @@ into one HTML file for previews that cannot load sibling files.
 - **Home** — due count, mode tiles and progress, all computed from your
   real swipes/ratings (stored in `localStorage`; "Reset progress" clears it)
 - **Blocks** — search over all words (English, Russian, synonyms; tap a result
-  for its info, or add the word if it is not found) and the word blocks with their real progress; tap to select one or
+  for its info, or add the word if it is not found) and the word blocks with their real progress; the ▾ on a block lists its words (tap one for its info); tap to select one or
   several (at least one stays selected), Learn/Review/Drive mode use the
   words of the selected blocks
 - **Learn / Review** — the flashcard flow (see below). Both have a **⋯ menu**

@@ -14,6 +14,7 @@ function saveUser(w){USERW[w.id]=JSON.parse(JSON.stringify(w,(k,v)=>typeof v==='
 Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
   if(i>=0){const o=W[i];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice(0,4);if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
   else W.push(u)});
+let OPEN=new Set();   // expanded blocks on the Blocks screen
 let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
 const MASKS=['blur','bar','blank','first','dots'];
@@ -275,10 +276,15 @@ $('#bResults').addEventListener('click',e=>{const r=e.target.closest('[data-w]')
 function renderBlocks(){
   $('#bSearch').placeholder=t('searchPh');
   $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('addWordBtn');
-  $('#blist').innerHTML=t('blockNames').map((nm,i)=>{const ws=W.filter(w=>w.block===i),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i);
-    return `<button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button>`}).join('');
+  $('#blist').innerHTML=t('blockNames').map((nm,i)=>{const ws=W.filter(w=>w.block===i),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i),open=OPEN.has(i);
+    const words=ws.length?ws.map(w=>`<button class="wrow" data-w="${w.id}"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)}</span><span class="pill">${t('st_'+status(w))}</span></button>`).join(''):`<p class="mu">${t('noWordsYet')}</p>`;
+    return `<div class="bblock"><div class="brow"><button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button><button class="arrow bexp${open?' open':''}" data-exp="${i}" aria-expanded="${open}" aria-label="${t('showWords')}">▾</button></div>${open?`<div class="bwords">${words}</div>`:''}</div>`}).join('');
   renderSearch();
 }
+$('#blist').addEventListener('click',e=>{
+  const x=e.target.closest('[data-exp]');if(x){const i=+x.dataset.exp;OPEN.has(i)?OPEN.delete(i):OPEN.add(i);renderBlocks();return}
+  const r=e.target.closest('[data-w]');if(r){const w=W.find(v=>v.id===r.dataset.w);if(w)openWordInfo(w)}
+});
 document.addEventListener('click',e=>{
   const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
   if(SEL.has(i)){if(SEL.size===1){toast(t('toastKeepOne'));return}SEL.delete(i)}else SEL.add(i);
@@ -379,7 +385,7 @@ function splitSentence(sent,stem){
   let m=new RegExp('\\b'+rx(stem),'i').exec(sent);                         // attempt -> attempted
   if(m)return [sent.slice(0,m.index),m[0],sent.slice(m.index+m[0].length)];
   const root=stem.replace(/[ey]$/i,'');                                      // persuade -> persuading
-  if(root.length>=3&&root!==stem){m=new RegExp('\\b'+rx(root)+'[\\w\']*','i').exec(sent);
+  if(root.length>=3&&root!==stem){m=new RegExp('\\b'+rx(root),'i').exec(sent);                // hide the root only, the ending stays visible
     if(m)return [sent.slice(0,m.index),m[0],sent.slice(m.index+m[0].length)]}
   return null;
 }
