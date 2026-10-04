@@ -4,6 +4,13 @@ Static HTML/CSS/JS prototype of the learning-flow UI for a personal
 English-learning app (planned backend: Django + PostgreSQL, SM-2 spaced
 repetition). No build step — open `index.html` in a browser.
 
+## Audio
+Some example sentences have natural recorded audio (`audio/*.mp3`, made with
+the offline neural voice Piper via `tools/gen_audio.py`); the rest fall back
+to the browser's speech synthesis, which now prefers the best installed
+English voice. `tools/build_single.py` inlines everything (audio as data URIs)
+into one HTML file for previews that cannot load sibling files.
+
 ## Files
 - `index.html` — markup only
 - `style.css` — all styling
@@ -11,16 +18,18 @@ repetition). No build step — open `index.html` in a browser.
 - `app.js` — screen navigation, card/voice/swipe logic
 
 ## Screens
-- **Home** — due-for-review count, mode tiles, weekly progress
-- **Blocks** — pick which word block to study
+- **Home** — due count, mode tiles and progress, all computed from your
+  real swipes/ratings (stored in `localStorage`; "Reset progress" clears it)
+- **Blocks** — the current word block with its real progress
 - **Learn / Review** — the flashcard flow (see below). Learn also has a
   **⋯ menu** to edit the current card's word/translation/definition or
   add another example sentence to it
 - **Practice** — two hands-free-leaning modes:
   - *Drive mode* — the app reads a word's definition aloud, listens for
     the spoken answer, and retries up to 3 times before moving on
-  - *Short stories* — locked until 50 words are learned (progress bar
-    shown); generation itself is a stub for now (next stage)
+  - *Short stories* — three short stories built from the studied words;
+    swipe or use ‹ › to flip. Studied words are underlined; tap one to see
+    its translation and definition in a panel at the bottom of the card
 
 ## Card flow
 - Definition is shown with a listen button; the Russian translation and

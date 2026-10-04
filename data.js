@@ -1,14 +1,14 @@
 /* ---------- i18n ---------- */
 const L={
  en:{navHome:'Home',navBlocks:'Blocks',navLearn:'Learn',navReview:'Review',navFree:'Practice',
-  hi:'Hi!',today:'Today',dueLabel:'Due for review',estimate:'About 10 minutes',startReview:'Start review',
+  hi:'Hi!',today:'Today',dueLabel:'Due for review',estimate:m=>'About '+m+' min',startReview:'Start review',
   modes:'Modes',tileLearn:'Learn new words',tileReview:'Review',tileBlocks:'Word blocks',tileFree:'Voice mode & stories',
-  progress:'Weekly progress',wordsLearned:'Words learned',ownEx:'Own examples saved:',theme:'Theme',
+  progress:'Progress',wordsLearned:'Words learned',ownEx:'Own examples saved:',theme:'Theme',
   blocksTitle:'Word blocks',blocksSub:'Choose what to study now',createBlock:'Create your own block',
   words:n=>n+' words',learnedN:n=>'learned '+n,chosen:'chosen',choose:'choose',blockSel:n=>'Block: '+n,
   newWords:'New words',reviewTitle:'Review',wordsBadge:n=>n+' words',doneTitle:'Done',
   doneSub:'You went through every card in this set.',toHome:'Home',
-  tags:'Basic verbs · My words · NGSL 101–1000',translation:'Translation',
+  tags:'Basic verbs',translation:'Translation',
   enterPlaceholder:'Type the English word…',helpBtn:'Help',attempts:n=>'Attempts: '+n,
   showWord:'Show word',check:'Check ⏎',hintL:"← swipe — don't know",hintR:'know it — swipe →',
   pronCap:'Your pronunciation',rateShowMore:'Show again',rateKnow:'Got it',
@@ -25,7 +25,8 @@ const L={
   recNoMic:'No microphone access. Allow it in your browser settings.',recDeleted:'Recording deleted',recSavedMsg:'Saved',
   toastRecSaved:'Recording saved',toastNoMic:'No microphone access',
   toastNoSpeech:'Voice input is not supported in this browser',toastNoRecognize:"Couldn't recognize speech",toastNoTTS:'Playback is unavailable',
-  blockNames:['Basic verbs','My words','NGSL 101–1000'],
+  heroNew:'New words to learn',startLearn:'Start learning',resetProgress:'Reset progress',toastReset:'Progress reset',emptyTitle:'Nothing here yet',emptyLearn:'No new words left. Try Review.',emptyReview:'Nothing to review yet. Learn a few words first.',stHint:'Tap a highlighted word',trStory:'Translation',stPrev:'Previous story',stNext:'Next story',wordClose:'Close',
+  blockNames:['Basic verbs'],
   freeTitle:'Practice',drvTitle:'Drive mode (voice only)',drvDesc:'Hands-free: the app reads a definition, listens, and you say the word out loud. If it is wrong, it asks you to try again. No need to touch the screen.',drvStart:'Start',drvStop:'Stop',drvSpeaking:'Listen to the definition…',drvListening:'Listening — say the word',drvNoSpeech:'Voice recognition is not supported in this browser (try Chrome).',
   stTitle:'Short stories',stDesc:'A short story made from the words you already learned. It unlocks after 50 learned words, so there is enough material for a real story.',stCnt:(a,b)=>'Learned '+a+' of '+b+' needed',stLocked:'Locked until 50 words',stOpen:'Create story',stSoon:'Story generation comes in the next stage',
   letters:'letters',msgEmpty:'Nothing entered yet',msgShortN:(a,b)=>'Incomplete: '+a+' of '+b+' letters',defListen:'Listen to the definition',
@@ -33,14 +34,14 @@ const L={
   fWord:'Word',fTr:'Transcription',fRu:'Translation',fDef:'Definition',fSent:'Sentence with the word',fSentTr:'Translation (optional)',
   save:'Save',cancel:'Cancel',needWordIn:w=>'The sentence must contain "'+w+'"',toastCardSaved:'Card updated',toastExAdded:'Example added',toastNoCard:'No card to edit'},
  ru:{navHome:'Главная',navBlocks:'Блоки',navLearn:'Учить',navReview:'Повтор',navFree:'Практика',
-  hi:'Привет!',today:'Сегодня',dueLabel:'Ждут повторения',estimate:'Займёт около 10 минут',startReview:'Начать повторение',
+  hi:'Привет!',today:'Сегодня',dueLabel:'Ждут повторения',estimate:m=>'Займёт около '+m+' мин',startReview:'Начать повторение',
   modes:'Режимы',tileLearn:'Учить новые слова',tileReview:'Повторение',tileBlocks:'Блоки слов',tileFree:'Голос и истории',
-  progress:'Прогресс недели',wordsLearned:'Выучено слов',ownEx:'Записано своих примеров:',theme:'Тема',
+  progress:'Прогресс',wordsLearned:'Выучено слов',ownEx:'Записано своих примеров:',theme:'Тема',
   blocksTitle:'Блоки слов',blocksSub:'Выберите, что учить сейчас',createBlock:'Создать свой блок',
   words:n=>n+' слов',learnedN:n=>'выучено '+n,chosen:'выбран',choose:'выбрать',blockSel:n=>'Блок: '+n,
   newWords:'Новые слова',reviewTitle:'Повторение',wordsBadge:n=>n+' слов',doneTitle:'Готово',
   doneSub:'Вы прошли все карточки этой серии.',toHome:'На главную',
-  tags:'Базовые глаголы · Свои слова · NGSL 101–1000',translation:'Перевод слова',
+  tags:'Базовые глаголы',translation:'Перевод слова',
   enterPlaceholder:'Введите слово по-английски…',helpBtn:'Помощь',attempts:n=>'Попыток: '+n,
   showWord:'Показать слово',check:'Проверить ⏎',hintL:'← смахните — не помню',hintR:'запомнил — смахните →',
   pronCap:'Ваше произношение',rateShowMore:'Показывать ещё',rateKnow:'Запомнил',
@@ -57,7 +58,8 @@ const L={
   recNoMic:'Нет доступа к микрофону. Разрешите его в настройках браузера.',recDeleted:'Запись удалена',recSavedMsg:'Сохранено',
   toastRecSaved:'Запись сохранена',toastNoMic:'Нет доступа к микрофону',
   toastNoSpeech:'Голосовой ввод не поддерживается в этом браузере',toastNoRecognize:'Не удалось распознать речь',toastNoTTS:'Озвучка недоступна',
-  blockNames:['Базовые глаголы','Свои слова','NGSL 101–1000'],
+  heroNew:'Новые слова для изучения',startLearn:'Начать изучение',resetProgress:'Сбросить прогресс',toastReset:'Прогресс сброшен',emptyTitle:'Пока пусто',emptyLearn:'Новых слов не осталось. Загляните в повторение.',emptyReview:'Пока нечего повторять. Сначала выучите несколько слов.',stHint:'Нажмите на выделенное слово',trStory:'Перевод',stPrev:'Предыдущая история',stNext:'Следующая история',wordClose:'Закрыть',
+  blockNames:['Базовые глаголы'],
   freeTitle:'Практика',drvTitle:'Режим за рулём (только голос)',drvDesc:'Без рук: приложение зачитывает определение, слушает, а вы называете слово вслух. Если неверно — попросит попробовать ещё. Экрана касаться не нужно.',drvStart:'Начать',drvStop:'Остановить',drvSpeaking:'Слушайте определение…',drvListening:'Слушаю — назовите слово',drvNoSpeech:'Распознавание речи не поддерживается в этом браузере (попробуйте Chrome).',
   stTitle:'Короткие истории',stDesc:'Короткая история из уже выученных слов. Открывается после 50 выученных слов, чтобы материала хватило на настоящую историю.',stCnt:(a,b)=>'Выучено '+a+' из '+b+' нужных',stLocked:'Откроется после 50 слов',stOpen:'Составить историю',stSoon:'Генерация историй появится на следующем этапе',
   letters:'букв',msgEmpty:'Ничего не введено',msgShortN:(a,b)=>'Слово не полностью: '+a+' из '+b+' букв',defListen:'Озвучить определение',
@@ -69,14 +71,24 @@ let LANG='en';try{LANG=localStorage.getItem('wf_lang')||'en'}catch(e){}
 function t(k,...a){const v=L[LANG][k];return typeof v==='function'?v(...a):v}
 
 const W=[
- {en:'to attempt',tr:"[tu] [ə'tempt]",ru:'пытаться',def:'to try to do something, especially something difficult',stem:'attempt',
-  ex:[["They're ","attempt","ing to contact her.","Они *пытаются* связаться с ней."],
+ {id:'attempt',en:'to attempt',tr:"[tu] [ə'tempt]",ru:'пытаться',def:'to try to do something, especially something difficult',stem:'attempt',
+  ex:[["They're ","attempt","ing to contact her.","Они *пытаются* связаться с ней.","audio/attempt-ex0.mp3"],
       ["She ","attempt","ed to persuade her father.","Она *пыталась* убедить отца."]]},
- {en:'to maintain',tr:"[tə] [meɪn'teɪn]",ru:'поддерживать, сохранять',def:'to keep something in good condition or at the same level',stem:'maintain',
-  ex:[["He can't ","maintain"," a conversation.","Он не может *поддержать* разговор."],
+ {id:'maintain',en:'to maintain',tr:"[tə] [meɪn'teɪn]",ru:'поддерживать, сохранять',def:'to keep something in good condition or at the same level',stem:'maintain',
+  ex:[["He can't ","maintain"," a conversation.","Он не может *поддержать* разговор.","audio/maintain-ex0.mp3"],
       ["I tried to ","maintain"," my composure.","Я пытался *сохранить* самообладание."]]},
- {en:'to persuade',tr:"[tu] [pə'sweɪd]",ru:'убеждать',def:'to make someone agree to do something by giving reasons',stem:'persuade',
+ {id:'persuade',en:'to persuade',tr:"[tu] [pə'sweɪd]",ru:'убеждать',def:'to make someone agree to do something by giving reasons',stem:'persuade',
   ex:[["Can you ","persuade"," him to stay?","Можешь *убедить* его остаться?"],
       ["She ","persuade","d me to join.","Она *убедила* меня присоединиться."]]}
+];
+
+/* Short stories: {wordId|surface form} marks a studied word; *...* bolds it in the Russian text */
+const STORIES=[
+ {en:"Maya had never fixed a bike before, but her grandfather's old one was gathering dust in the garage. She {attempt|attempted} to repair the chain three times and failed. Then she slowed down and read the manual. A bike is easy to {maintain|maintain}, Grandpa said, if you clean it every week. By Sunday it was running, and she was ready to {persuade|persuade} her friends to ride with her.",
+  ru:"Майя никогда не чинила велосипед, но старый дедушкин велосипед пылился в гараже. Она трижды *пыталась* починить цепь и каждый раз неудачно. Тогда она успокоилась и прочитала инструкцию. Велосипед несложно *поддерживать* в порядке, сказал дедушка, если чистить его каждую неделю. К воскресенью он ехал, и Майя была готова *убедить* друзей покататься вместе."},
+ {en:"Tom wanted a quiet evening, but his sister kept asking him to come to the party. He tried to say no, yet she would not stop. “You always {persuade|persuade} me in the end,” he laughed. He {attempt|attempted} to leave early, but the music was too good. At midnight he was still dancing, trying to {maintain|maintain} a serious face and failing completely.",
+  ru:"Том хотел тихий вечер, но сестра всё звала его на вечеринку. Он пробовал отказаться, но она не отставала. «Ты всегда в итоге меня *убеждаешь*», — засмеялся он. Он *попытался* уйти пораньше, но музыка была слишком хорошей. В полночь он всё ещё танцевал, безуспешно пытаясь *сохранять* серьёзное лицо."},
+ {en:"Lena runs a small bookshop. Last winter the roof leaked, and she had no money to fix it. She {attempt|attempted} to borrow from the bank, but they said no. So she wrote to her regular customers, and many replied within days. Their kindness {persuade|persuaded} her that the shop was worth saving, and together they helped her {maintain|maintain} the little place she loves.",
+  ru:"У Лены небольшой книжный магазин. Прошлой зимой протекла крыша, а денег на ремонт не было. Она *попыталась* взять кредит в банке, но ей отказали. Тогда она написала постоянным покупателям, и многие ответили уже через несколько дней. Их доброта *убедила* её, что магазин стоит спасать, и вместе они помогли ей *сохранить* любимое место."}
 ];
 const ICON={home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',blocks:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',learn:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.4L12 16.7 6.4 20.2 8 13.8 3 9.5 9.5 9z"/>',review:'<path d="M20 12a8 8 0 10-3 6.2M20 4v5h-5"/>',free:'<path d="M4 20l4-1L19 8a2.1 2.1 0 00-3-3L5 16z"/>'};

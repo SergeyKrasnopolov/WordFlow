@@ -3,11 +3,22 @@ function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function md(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1800)}
 let saved=[];
-function go(id){if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));$('main').scrollTop=0}
+/* progress: word status new -> learning (swiped left / "show again") -> known (swiped right / "got it") */
+const PKEY='wf_progress';
+let PROG={};try{PROG=JSON.parse(localStorage.getItem(PKEY)||'{}')}catch(e){}
+const status=w=>PROG[w.id]||'new';
+const queueFor=mode=>W.filter(w=>mode==='learn'?status(w)==='new':status(w)!=='new');
+function setStatus(w,s){PROG[w.id]=s;try{localStorage.setItem(PKEY,JSON.stringify(PROG))}catch(e){}renderHome();renderBlocks()}
+function go(id){if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark'});
 
-function speak(text){try{const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){toast(t('toastNoTTS'))}}
+let VOICE=null;
+function pickVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
+  for(const p of [/natural|neural|online/i,/google.*us|samantha|aria|jenny|ava|allison/i,/en[-_]us/i]){const v=vs.find(v=>p.test(v.name+' '+v.lang));if(v){VOICE=v;return}}
+  VOICE=vs[0]||null}catch(e){}}
+try{speechSynthesis.onvoiceschanged=pickVoice;pickVoice()}catch(e){}
+function speak(text){try{const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.9;if(VOICE)u.voice=VOICE;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){toast(t('toastNoTTS'))}}
 const PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const MIC='<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5a3 3 0 003 3z"/><path d="M6 11a6 6 0 0012 0M12 19v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
 
@@ -38,12 +49,12 @@ function recorder(box,label,onSave){
 }
 
 const REC={};
-function playFor(key,text){const choice=REC[key+':c']||'orig';if(choice==='mine'&&REC[key])new Audio(REC[key]).play();else speak(text)}
-function voiceRow(container,key,text){
+function playFor(key,text,src){const choice=REC[key+':c']||'orig';if(choice==='mine'&&REC[key])new Audio(REC[key]).play();else if(src){new Audio(src).play().catch(()=>speak(text))}else speak(text)}
+function voiceRow(container,key,text,src){
   container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="listen">${PLAY}</button><button class="vrec" aria-label="record"><i></i></button><div class="vchoice" style="display:${REC[key]?'flex':'none'}"><button class="pill vc" data-c="orig">${t('chOrig')}</button><button class="pill vc" data-c="mine">${t('chMine')}</button></div></div>`;
   const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec'),ch=container.querySelector('.vchoice');
   function markChoice(){ch.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===(REC[key+':c']||'orig')))}
-  markChoice();play.onclick=()=>playFor(key,text);
+  markChoice();play.onclick=()=>playFor(key,text,src);
   let mr,chunks=[];
   rec.onclick=async()=>{
     if(mr&&mr.state==='recording'){mr.stop();return}
@@ -103,8 +114,9 @@ function attachSwipe(el,onLeft,onRight){
 
 const NAV={};
 function deck(steps,box,mode,screenId){
- function advance(msg){if(msg)toast(msg);i++;draw()}
- let i=0;
+ let i=0,queue=queueFor(mode);
+ function advance(msg,st){if(st)setStatus(queue[i],st);if(msg)toast(msg);i++;draw()}
+ function restart(){queue=queueFor(mode);i=0;draw()}
  function reveal(root,w){
    root.classList.add('open');
    voiceRow(root.querySelector('.rbox'),'w:'+w.en,w.en.replace('to ',''));
@@ -112,12 +124,12 @@ function deck(steps,box,mode,screenId){
      const slot=exEl.querySelector('.ex-audio');slot.classList.add('open');
      slot.innerHTML=`<p class="ex-audio-cap">${t('exAudioCap')}</p><div class="vv"></div>`;
      const x=w.ex[idx];
-     voiceRow(slot.querySelector('.vv'),w.en+':ex'+idx,x[0]+x[1]+x[2]);
+     voiceRow(slot.querySelector('.vv'),w.en+':ex'+idx,x[0]+x[1]+x[2],x[4]);
    });
  }
- function draw(){$(steps).innerHTML=W.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
-  if(i>=W.length){$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t('doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;return}
-  const w=W[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
+ function draw(){$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+  if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].left=NAV[screenId].right=null;return}
+  const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
   const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
 
   root.querySelector('.defplay').onclick=()=>speak(w.def);
@@ -166,12 +178,13 @@ function deck(steps,box,mode,screenId){
   kbcheck.onclick=doCheck;
   showbtn.onclick=()=>{done=true;lock();reveal(root,w)};
 
-  root.querySelectorAll('.nx').forEach(b=>b.onclick=()=>advance());
-  NAV[screenId].left=()=>advance(t('swipeLeftToast'));
-  NAV[screenId].right=()=>advance(t('swipeRightToast'));
+  const map=mode==='learn'?['learning','known']:['learning','learning','known','known'];
+  root.querySelectorAll('.nx').forEach((b,k)=>b.onclick=()=>advance(null,map[k]));
+  NAV[screenId].left=()=>advance(t('swipeLeftToast'),'learning');
+  NAV[screenId].right=()=>advance(t('swipeRightToast'),'known');
   attachSwipe(root,NAV[screenId].left,NAV[screenId].right);
  }
- NAV[screenId]={redraw:draw,cur:()=>i};
+ NAV[screenId]={redraw:draw,restart,cur:()=>queue[i]};
  draw();
 }
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
@@ -181,6 +194,7 @@ document.addEventListener('keydown',e=>{
   if($('#ovl').classList.contains('on'))return;
   if((tag==='input'||tag==='textarea')&&document.activeElement.value)return;
   const scr=document.querySelector('.scr.on').id;
+  if(scr==='free'){if(e.key==='ArrowLeft')goStory(-1);else if(e.key==='ArrowRight')goStory(1)}
   if((scr==='learn'||scr==='review')&&NAV[scr]){
     if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left&&NAV[scr].left()}
     else if(e.key==='ArrowRight'){e.preventDefault();NAV[scr].right&&NAV[scr].right()}
@@ -194,23 +208,28 @@ function buildNav(){
   const activeId=document.querySelector('.scr.on').id;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===activeId));
 }
+function counts(){return{nNew:queueFor('learn').length,nRev:queueFor('review').length,known:W.filter(w=>status(w)==='known').length}}
 function renderHome(){
+  const c=counts(),rev=c.nRev>0,n=rev?c.nRev:c.nNew;
   $('#hiText').textContent=t('hi');
   $('#dateText').textContent=t('today')+' '+new Date().toLocaleDateString(LANG==='ru'?'ru-RU':'en-US',{day:'numeric',month:'long'});
-  $('#dueLabel').textContent=t('dueLabel');$('#dueCount').textContent=t('words',62);$('#estimateLabel').textContent=t('estimate');
-  $('#startReviewBtn').textContent=t('startReview');$('#modesHeading').textContent=t('modes');
+  $('#dueLabel').textContent=t(rev?'dueLabel':'heroNew');$('#dueCount').textContent=t('words',n);$('#estimateLabel').textContent=t('estimate',Math.max(1,Math.round(n*0.7)));
+  const hb=$('#startReviewBtn');hb.textContent=t(rev?'startReview':'startLearn');hb.dataset.go=rev?'review':'learn';
+  $('#modesHeading').textContent=t('modes');
   $('#tileLearn').textContent=t('tileLearn');$('#tileReview').textContent=t('tileReview');
   $('#tileBlocks').textContent=t('tileBlocks');$('#tileFree').textContent=t('tileFree');
+  $('#nLearn').textContent=c.nNew;$('#nReview').textContent=c.nRev;$('#nBlocks').textContent=t('blockNames').length;
   $('#progressHeading').textContent=t('progress');$('#wordsLearnedLabel').textContent=t('wordsLearned');$('#ownExLabel').textContent=t('ownEx');
-  $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');$('#rbadge').textContent=t('wordsBadge',62);
+  $('#learnedFrac').textContent=c.known+' / '+W.length;$('#learnedBar').style.width=(W.length?c.known/W.length*100:0)+'%';$('#resetBtn').textContent=t('resetProgress');
+  $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
+  $('#lbadge').textContent=t('wordsBadge',c.nNew);$('#rbadge').textContent=t('wordsBadge',c.nRev);
 }
-const BLOCK_STATS=[[120,64],[18,7],[900,210]];
+$('#resetBtn').onclick=()=>{PROG={};try{localStorage.removeItem(PKEY)}catch(e){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};
 function renderBlocks(){
   $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('createBlock');
-  const names=t('blockNames');
-  $('#blist').innerHTML=BLOCK_STATS.map((b,i)=>`<button class="row" data-pick="${i}"><span class="ic">${names[i][0]}</span><span class="t"><b>${names[i]}</b><span class="mu">${t('words',b[0])} · ${t('learnedN',b[1])}</span><div class="bar" style="height:5px"><i style="width:${b[1]/b[0]*100}%"></i></div></span><span class="pill ${i==0?'sel':''}">${i==0?t('chosen'):t('choose')}</span></button>`).join('');
+  const names=t('blockNames'),known=counts().known;
+  $('#blist').innerHTML=names.map((nm,i)=>`<button class="row" data-pick="${i}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',W.length)} · ${t('learnedN',known)}</span><div class="bar" style="height:5px"><i style="width:${known/W.length*100}%"></i></div></span><span class="pill ${i==0?'sel':''}">${i==0?t('chosen'):t('choose')}</span></button>`).join('');
 }
-$('#blist').addEventListener?null:null;
 document.addEventListener('click',e=>{
   const r=e.target.closest('#blist [data-pick]');if(!r)return;
   const names=t('blockNames');
@@ -218,9 +237,8 @@ document.addEventListener('click',e=>{
   toast(t('blockSel',names[r.dataset.pick]));
 });
 
-const LEARNED=38,MIN_STORY=50;
 const drv={on:false,k:0,tries:0,rec:null};
-function say(text,cb){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.95;u.onend=cb;u.onerror=cb;speechSynthesis.speak(u)}catch(e){cb&&cb()}}
+function say(text,cb){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.95;if(VOICE)u.voice=VOICE;u.onend=cb;u.onerror=cb;speechSynthesis.speak(u)}catch(e){cb&&cb()}}
 function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
 function driveNext(){drv.k=(drv.k+1)%W.length;drv.tries=0;driveAsk()}
@@ -244,13 +262,50 @@ $('#drvBtn').onclick=()=>{
   if(!(window.SpeechRecognition||window.webkitSpeechRecognition)){toast(t('drvNoSpeech'));return}
   drv.on=true;drv.tries=0;$('#drvBox').style.display='block';$('#drvBtn').textContent=t('drvStop');driveAsk();
 };
-$('#stBtn').onclick=()=>toast(t('stSoon'));
+
+/* ---------- short stories ---------- */
+let stI=0;
+const storyHTML=s=>s.en.replace(/\{(\w+)\|([^}]+)\}/g,(m,id,sf)=>`<span class="sw" role="button" tabindex="0" data-w="${id}">${sf}</span>`);
+function closeWord(){$('#wpanel').classList.remove('on');document.querySelectorAll('.sw.on').forEach(e=>e.classList.remove('on'))}
+function renderStory(dir){
+  const s=STORIES[stI],box=$('#stText');
+  box.innerHTML=storyHTML(s);
+  box.classList.remove('slide-l','slide-r');if(dir){void box.offsetWidth;box.classList.add(dir>0?'slide-l':'slide-r')}
+  $('#stPos').textContent=(stI+1)+' / '+STORIES.length;
+  $('#stDots').innerHTML=STORIES.map((_,k)=>`<i class="${k===stI?'on':''}"></i>`).join('');
+  $('#stPrev').disabled=stI===0;$('#stNext').disabled=stI===STORIES.length-1;
+  $('#stTr').innerHTML=md(s.ru);
+  closeWord();
+}
+function goStory(d){const n=stI+d;if(n<0||n>=STORIES.length)return;stI=n;renderStory(d)}
+function toggleWord(el){
+  if(el.classList.contains('on')){closeWord();return}
+  const w=W.find(x=>x.id===el.dataset.w);if(!w)return;
+  closeWord();el.classList.add('on');
+  const p=$('#wpanel');
+  p.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o wplay" aria-label="${t('defListen')}">${PLAY}</button><button class="wclose" aria-label="${t('wordClose')}">✕</button></div><p class="wru">${esc(w.ru)}</p><p class="wdef">${esc(w.def)}</p>`;
+  p.classList.add('on');
+  p.querySelector('.wplay').onclick=()=>speak(w.en.replace(/^to\s+/,'')+'. '+w.def);
+  p.querySelector('.wclose').onclick=closeWord;
+  p.scrollIntoView({block:'nearest',behavior:'smooth'});
+}
+(function(){
+  const v=$('#stView');let sx=0,sy=0,tracking=false,swiped=false;
+  v.addEventListener('pointerdown',e=>{tracking=true;swiped=false;sx=e.clientX;sy=e.clientY});
+  v.addEventListener('pointerup',e=>{if(!tracking)return;tracking=false;const dx=e.clientX-sx,dy=e.clientY-sy;
+    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){swiped=true;goStory(dx<0?1:-1)}});
+  v.addEventListener('pointercancel',()=>{tracking=false});
+  v.addEventListener('click',e=>{if(swiped){swiped=false;return}const el=e.target.closest('.sw');if(el)toggleWord(el)});
+  v.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('sw')){e.preventDefault();toggleWord(e.target)}});
+  $('#stPrev').onclick=()=>goStory(-1);$('#stNext').onclick=()=>goStory(1);
+  $('#stTrBtn').onclick=function(){this.classList.toggle('open');$('#stTr').classList.toggle('show')};
+})();
 function renderFree(){
   $('#freeTitle').textContent=t('freeTitle');$('#freeSub').textContent=t('freeSub');
   $('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');$('#drvBtn').textContent=drv.on?t('drvStop'):t('drvStart');
-  $('#stTitle').textContent=t('stTitle');$('#stDesc').textContent=t('stDesc');
-  $('#stBar').style.width=Math.min(100,LEARNED/MIN_STORY*100)+'%';$('#stCnt').textContent=t('stCnt',LEARNED,MIN_STORY);
-  const open=LEARNED>=MIN_STORY;$('#stBtn').textContent=open?t('stOpen'):'🔒 '+t('stLocked');$('#stBtn').disabled=!open;
+  $('#stTitle').textContent=t('stTitle');$('#stHint').textContent=t('stHint');$('#stTrLbl').textContent=t('trStory');
+  $('#stPrev').setAttribute('aria-label',t('stPrev'));$('#stNext').setAttribute('aria-label',t('stNext'));
+  renderStory();
 }
 
 /* ---------- card menu (3 dots) ---------- */
@@ -258,7 +313,7 @@ const clean=v=>v.replace(/[<>]/g,'').trim();
 function closeSheet(){$('#ovl').classList.remove('on')}
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
 function openSheet(kind){
-  const k=NAV.learn&&NAV.learn.cur?NAV.learn.cur():0;const w=W[k];
+  const w=NAV.learn&&NAV.learn.cur?NAV.learn.cur():null;
   if(!w){toast(t('toastNoCard'));return}
   const sh=$('#sheet');
   if(kind==='edit'){

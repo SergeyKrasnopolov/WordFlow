@@ -12,13 +12,13 @@
   <div class="hero"><p class="mu" id="dueLabel"></p><h1 style="font-size:44px" id="dueCount"></h1><p class="mu" id="estimateLabel"></p><button data-go="review" id="startReviewBtn"></button></div>
   <h2 id="modesHeading"></h2>
   <div class="grid">
-    <button class="tile" data-go="learn"><b>10</b><span id="tileLearn"></span></button>
-    <button class="tile" data-go="review"><b>62</b><span id="tileReview"></span></button>
-    <button class="tile" data-go="blocks"><b>3</b><span id="tileBlocks"></span></button>
+    <button class="tile" data-go="learn"><b id="nLearn"></b><span id="tileLearn"></span></button>
+    <button class="tile" data-go="review"><b id="nReview"></b><span id="tileReview"></span></button>
+    <button class="tile" data-go="blocks"><b id="nBlocks"></b><span id="tileBlocks"></span></button>
     <button class="tile" data-go="free"><b>2</b><span id="tileFree"></span></button>
   </div>
   <h2 id="progressHeading"></h2>
-  <div class="card"><div style="display:flex;justify-content:space-between"><span id="wordsLearnedLabel"></span><b>38 / 60</b></div><div class="bar"><i style="width:63%"></i></div><p class="mu" style="margin-top:10px"><span id="ownExLabel"></span> <span id="cnt">0</span></p></div>
+  <div class="card"><div style="display:flex;justify-content:space-between"><span id="wordsLearnedLabel"></span><b id="learnedFrac"></b></div><div class="bar"><i id="learnedBar" style="width:0%"></i></div><p class="mu" style="margin-top:10px"><span id="ownExLabel"></span> <span id="cnt">0</span></p><button class="pill" id="resetBtn" style="margin-top:10px"></button></div>
 </section>
 
 <section class="scr" id="blocks">
@@ -36,9 +36,15 @@
   <div class="card"><h2 style="margin:0 0 6px" id="drvTitle"></h2><p class="mu" id="drvDesc"></p>
     <div id="drvBox" style="display:none;margin-top:14px"><p id="dstat" style="font-weight:600;color:var(--ac)"></p><p class="def" id="ddef"></p></div>
     <button class="btn" id="drvBtn" style="margin-top:14px"></button></div>
-  <div class="card" style="margin-top:12px"><h2 style="margin:0 0 6px" id="stTitle"></h2><p class="mu" id="stDesc"></p>
-    <div class="bar"><i id="stBar"></i></div><p class="mu" id="stCnt" style="margin-top:6px"></p>
-    <button class="btn g" id="stBtn" style="margin-top:14px"></button></div>
+  <div class="card" id="stCard" style="margin-top:12px">
+    <div class="sthead"><h2 id="stTitle"></h2><span class="mu" id="stPos"></span></div>
+    <div id="stView"><p class="story" id="stText"></p></div>
+    <p class="mu" id="stHint" style="font-size:12px"></p>
+    <div class="trrow"><button class="arrow" id="stTrBtn" aria-label="translation">▾</button><span class="mu" id="stTrLbl"></span></div>
+    <div class="story-tr" id="stTr"></div>
+    <div class="stfoot"><button class="stnav" id="stPrev">‹</button><div class="dots" id="stDots"></div><button class="stnav" id="stNext">›</button></div>
+    <div class="wpanel" id="wpanel"></div>
+  </div>
 </section>
 
 </main>
