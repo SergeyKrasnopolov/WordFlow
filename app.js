@@ -133,9 +133,10 @@ function deck(steps,box,mode,screenId){
     if(!g)return;kbfield.classList.add(g===target?'ok':target.startsWith(g)?'short':'bad')}
   function shake(){kbfield.classList.remove('shake');void kbfield.offsetWidth;kbfield.classList.add('shake','empty');setTimeout(()=>kbfield.classList.remove('empty'),900)}
   function renderHelp(){
-    const g=kbinput.value.trim().toLowerCase();let h='';
+    const g=kbinput.value.trim().toLowerCase();const okPrefix=target.startsWith(g);let h='';
     for(let k=0;k<Math.max(g.length,target.length);k++){
       if(k<g.length)h+=`<span style="color:var(--${g[k]===target[k]?'ok':'bad'})">${esc(g[k])}</span>`;
+      else if(k===g.length&&okPrefix)h+=`<span style="color:var(--wa);text-decoration:underline">${esc(target[k])}</span>`;
       else h+='<span style="color:var(--mu)">·</span>';
     }
     helphint.innerHTML=h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${target.length} ${t('letters')}</span>`;helphint.style.opacity=1;
