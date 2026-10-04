@@ -7,7 +7,10 @@ let saved=[];
 const PKEY='wf_progress';
 let PROG={};try{PROG=JSON.parse(localStorage.getItem(PKEY)||'{}')}catch(e){}
 const status=w=>PROG[w.id]||'new';
-const queueFor=mode=>W.filter(w=>mode==='learn'?status(w)==='new':status(w)!=='new');
+let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
+if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
+const pool=()=>W.filter(w=>SEL.has(w.block));          // words of the selected blocks
+const queueFor=mode=>pool().filter(w=>mode==='learn'?status(w)==='new':status(w)!=='new');
 function setStatus(w,s){PROG[w.id]=s;try{localStorage.setItem(PKEY,JSON.stringify(PROG))}catch(e){}renderHome();renderBlocks()}
 function go(id){if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
@@ -77,7 +80,7 @@ function exampleHTML(x,idx){
 
 function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
- return `<div class="card wc"><p class="tags">${t('tags')}</p>
+ return `<div class="card wc"><p class="tags">${t('blockNames')[w.block]}</p>
   <div class="art"><svg viewBox="0 0 64 64"><path d="M8 54l18-26 10 12 8-10 12 24z"/><circle cx="46" cy="14" r="5"/></svg></div>
   <div class="defrow"><button class="round o defplay" aria-label="${t('defListen')}">${PLAY}</button><p class="def">${w.def}</p></div>
   <div class="trrow"><button class="arrow trword" aria-label="translation">▾</button><span class="mu">${t('translation')}</span></div>
@@ -157,7 +160,7 @@ function deck(steps,box,mode,screenId){
       else if(k===g.length&&okPrefix)h+=`<span style="color:var(--wa);text-decoration:underline">${vis(R[k])}</span>`;
       else h+='<span style="color:var(--mu)">·</span>';
     }
-    helphint.innerHTML=h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${target.length} ${t('letters')}</span>`;helphint.style.opacity=1;
+    helphint.innerHTML=h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${R.length} ${t('letters')}</span>`;helphint.style.opacity=1;
     if(!g){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty')}
     else if(isOk(g)){kbmsg.style.color='var(--ok)';kbmsg.textContent=t('helpDone')}
     else if(pre(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,R.length)}
@@ -214,7 +217,7 @@ function buildNav(){
   const activeId=document.querySelector('.scr.on').id;
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===activeId));
 }
-function counts(){return{nNew:queueFor('learn').length,nRev:queueFor('review').length,known:W.filter(w=>status(w)==='known').length}}
+function counts(){return{nNew:queueFor('learn').length,nRev:queueFor('review').length,known:pool().filter(w=>status(w)==='known').length}}
 function renderHome(){
   const c=counts(),rev=c.nRev>0,n=rev?c.nRev:c.nNew;
   $('#hiText').textContent=t('hi');
@@ -224,35 +227,35 @@ function renderHome(){
   $('#modesHeading').textContent=t('modes');
   $('#tileLearn').textContent=t('tileLearn');$('#tileReview').textContent=t('tileReview');
   $('#tileBlocks').textContent=t('tileBlocks');$('#tileFree').textContent=t('tileFree');
-  $('#nLearn').textContent=c.nNew;$('#nReview').textContent=c.nRev;$('#nBlocks').textContent=t('blockNames').length;
+  $('#nLearn').textContent=c.nNew;$('#nReview').textContent=c.nRev;$('#nBlocks').textContent=SEL.size;
   $('#progressHeading').textContent=t('progress');$('#wordsLearnedLabel').textContent=t('wordsLearned');$('#ownExLabel').textContent=t('ownEx');
-  $('#learnedFrac').textContent=c.known+' / '+W.length;$('#learnedBar').style.width=(W.length?c.known/W.length*100:0)+'%';$('#resetBtn').textContent=t('resetProgress');
+  const tot=pool().length;$('#learnedFrac').textContent=c.known+' / '+tot;$('#learnedBar').style.width=(tot?c.known/tot*100:0)+'%';$('#resetBtn').textContent=t('resetProgress');
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
 $('#resetBtn').onclick=()=>{PROG={};try{localStorage.removeItem(PKEY)}catch(e){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};
 function renderBlocks(){
   $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('createBlock');
-  const names=t('blockNames'),known=counts().known;
-  $('#blist').innerHTML=names.map((nm,i)=>`<button class="row" data-pick="${i}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',W.length)} · ${t('learnedN',known)}</span><div class="bar" style="height:5px"><i style="width:${known/W.length*100}%"></i></div></span><span class="pill ${i==0?'sel':''}">${i==0?t('chosen'):t('choose')}</span></button>`).join('');
+  $('#blist').innerHTML=t('blockNames').map((nm,i)=>{const ws=W.filter(w=>w.block===i),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i);
+    return `<button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button>`}).join('');
 }
 document.addEventListener('click',e=>{
-  const r=e.target.closest('#blist [data-pick]');if(!r)return;
-  const names=t('blockNames');
-  document.querySelectorAll('#blist .pill').forEach((p,i)=>{p.className='pill'+(i==r.dataset.pick?' sel':'');p.textContent=i==r.dataset.pick?t('chosen'):t('choose')});
-  toast(t('blockSel',names[r.dataset.pick]));
+  const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
+  if(SEL.has(i)){if(SEL.size===1){toast(t('toastKeepOne'));return}SEL.delete(i)}else SEL.add(i);
+  try{localStorage.setItem('wf_blocks',JSON.stringify([...SEL]))}catch(e){}
+  renderBlocks();renderHome();
 });
 
 const drv={on:false,k:0,tries:0,rec:null};
 function say(text,cb){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.95;if(VOICE)u.voice=VOICE;u.onend=cb;u.onerror=cb;speechSynthesis.speak(u)}catch(e){cb&&cb()}}
 function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
-function driveNext(){drv.k=(drv.k+1)%W.length;drv.tries=0;driveAsk()}
-function driveAsk(){if(!drv.on)return;$('#ddef').textContent=W[drv.k].def;$('#dstat').textContent=t('drvSpeaking');say(W[drv.k].def,driveListen)}
+function driveNext(){drv.k=(drv.k+1)%pool().length;drv.tries=0;driveAsk()}
+function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen)}
 function driveListen(){
   if(!drv.on)return;
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   const r=new R();r.lang='en-US';r.maxAlternatives=5;r.interimResults=false;drv.rec=r;let handled=false;
-  const w=W[drv.k];
+  const w=pool()[drv.k];
   const bad=()=>{if(!drv.on)return;drv.tries++;
     if(drv.tries>=3)say('The word is '+w.en+'. Next one.',driveNext);else say('Not quite. Try again.',driveListen)};
   r.onresult=e=>{handled=true;const alts=[...e.results[0]].map(a=>a.transcript.toLowerCase().replace(/[^a-z\s]/g,''));
@@ -265,7 +268,7 @@ function driveListen(){
 $('#drvBtn').onclick=()=>{
   if(drv.on){driveStop();return}
   if(!(window.SpeechRecognition||window.webkitSpeechRecognition)){toast(t('drvNoSpeech'));return}
-  drv.on=true;drv.tries=0;$('#drvBox').style.display='block';$('#drvBtn').textContent=t('drvStop');driveAsk();
+  drv.on=true;drv.k=0;drv.tries=0;$('#drvBox').style.display='block';$('#drvBtn').textContent=t('drvStop');driveAsk();
 };
 
 /* ---------- short stories ---------- */
@@ -318,8 +321,8 @@ function renderFree(){
 const clean=v=>v.replace(/[<>]/g,'').trim();
 function closeSheet(){$('#ovl').classList.remove('on')}
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
-function openSheet(kind){
-  const w=NAV.learn&&NAV.learn.cur?NAV.learn.cur():null;
+function openSheet(kind,scr){
+  const w=NAV[scr]&&NAV[scr].cur?NAV[scr].cur():null;
   if(!w){toast(t('toastNoCard'));return}
   const sh=$('#sheet');
   if(kind==='edit'){
@@ -343,10 +346,12 @@ function openSheet(kind){
   $('#sCancel').onclick=closeSheet;
   $('#ovl').classList.add('on');
 }
-$('#lmore').onclick=e=>{e.stopPropagation();$('#lmenu').classList.toggle('on')};
-document.addEventListener('click',()=>$('#lmenu').classList.remove('on'));
-$('#miEdit').onclick=()=>openSheet('edit');
-$('#miAdd').onclick=()=>openSheet('add');
+[['l','learn'],['r','review']].forEach(([p,scr])=>{
+  $('#'+p+'more').onclick=e=>{e.stopPropagation();$('#'+p+'menu').classList.toggle('on')};
+  $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
+  $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
+});
+document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
@@ -354,7 +359,7 @@ function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
-  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();$('#miEdit').textContent=t('menuEdit');$('#miAdd').textContent=t('menuAdd');renderHome();renderBlocks();renderFree();
+  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
 }

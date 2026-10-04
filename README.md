@@ -20,10 +20,12 @@ into one HTML file for previews that cannot load sibling files.
 ## Screens
 - **Home** — due count, mode tiles and progress, all computed from your
   real swipes/ratings (stored in `localStorage`; "Reset progress" clears it)
-- **Blocks** — the current word block with its real progress
-- **Learn / Review** — the flashcard flow (see below). Learn also has a
-  **⋯ menu** to edit the current card's word/translation/definition or
-  add another example sentence to it
+- **Blocks** — word blocks with their real progress; tap to select one or
+  several (at least one stays selected), Learn/Review/Drive mode use the
+  words of the selected blocks
+- **Learn / Review** — the flashcard flow (see below). Both have a **⋯ menu**
+  to edit the current card's word/translation/definition or add another
+  example sentence to it
 - **Practice** — two hands-free-leaning modes:
   - *Drive mode* — the app reads a word's definition aloud, listens for
     the spoken answer, and retries up to 3 times before moving on
@@ -40,8 +42,8 @@ into one HTML file for previews that cannot load sibling files.
   "Help" to turn on live letter-by-letter feedback (green/red per
   letter) until you check or give up
 - Swipe (or arrow keys on desktop) left = know it, right = don't know /
-  repeat soon; Enter checks the typed guess. The ‹ button next to the
-  progress bar goes back to the previous card
+  repeat soon; Enter checks the typed guess. The ‹ button in the top
+  bar (left of the RU toggle) goes back to the previous card
 - Once revealed: listen to the word/each example (browser TTS) or record
   your own voice and switch playback between "original" and "my
   recording"

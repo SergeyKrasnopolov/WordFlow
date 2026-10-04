@@ -33,7 +33,7 @@ nav button.on{color:var(--ac);font-weight:600}
 .chips button{padding:8px 14px;border-radius:20px;background:var(--s2);font-size:14px}
 .chips button.on{background:var(--ac);color:#fff}
 .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.topbtns{display:flex;gap:8px}
+.topbtns{display:flex;gap:8px;align-items:center}
 .steps{display:flex;gap:4px;margin-bottom:14px}.steps i{flex:1;height:4px;border-radius:4px;background:var(--s2)}.steps i.d{background:var(--ac)}
 .wc .tags{font-size:13px;color:var(--mu)}
 .art{height:130px;border-radius:16px;margin:12px 0;background:linear-gradient(135deg,var(--ac2),var(--s2));display:grid;place-items:center;color:var(--ac)}
@@ -144,7 +144,5 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .wclose{margin-left:auto;width:32px;height:32px;border-radius:9px;background:var(--s2);color:var(--mu);flex:none}
 .wpanel .trword-box{font-size:18px;margin:4px 0 0}.wpanel .trrow{margin:8px 0 0}.wdef{color:var(--mu);font-size:14px;margin:0}
 
-.stepsrow{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.stepsrow .steps{flex:1;margin:0}
 .prevBtn{width:30px;height:30px;border-radius:9px;background:var(--s2);color:var(--mu);font-size:20px;line-height:1;flex:none}
 .prevBtn:disabled{opacity:.35;cursor:default}
