@@ -86,7 +86,7 @@ nav button.on{color:var(--ac);font-weight:600}
 @media (prefers-reduced-motion:reduce){.rec.on{animation:none}}
 .mine{display:flex;align-items:center;gap:10px;margin-top:10px}
 textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radius:14px;padding:12px;color:var(--tx);font:inherit;min-height:84px;resize:none}
-.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s}.toast.on{opacity:1}
+.toast{z-index:60;position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s}.toast.on{opacity:1}
 .card.wc{touch-action:pan-y}
 .stamp{position:absolute;top:16px;padding:5px 12px;border-radius:9px;border:2.5px solid;font-weight:700;font-size:13px;opacity:0;pointer-events:none;z-index:2}
 .stampL{left:16px;color:var(--ok);border-color:var(--ok)}
@@ -121,7 +121,7 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .sheet{background:var(--s1);width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:90%;overflow-y:auto}
 .sheet h2{margin:0 0 6px}
 .sheet label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
-.sheet input,.sheet textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;color:var(--tx);font:inherit;min-height:0}
+.sheet select,.sheet input,.sheet textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;color:var(--tx);font:inherit;min-height:0}
 .sheet textarea{min-height:64px}
 .kbfield.bad{box-shadow:0 0 0 2px var(--bad) inset}
 .kbfield.ok{box-shadow:0 0 0 2px var(--ok) inset}
@@ -163,3 +163,11 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .mopt{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:var(--s2);text-align:left}
 .mopt.on{outline:2px solid var(--ac)}
 .mopt .blur{font-size:18px}
+
+.lblrow{display:flex;align-items:center;justify-content:space-between}
+.lblrow .pill{margin-top:8px}
+.expreview{font-size:14px;margin-top:8px;color:var(--mu);line-height:1.5}
+.expreview u{text-decoration-color:var(--ac);text-decoration-thickness:2px}
+.expreview b{color:var(--tx)}
+.serr{color:var(--bad);font-size:13px;min-height:18px;margin:8px 0 0}
+.wordblock{margin:6px 0 4px}

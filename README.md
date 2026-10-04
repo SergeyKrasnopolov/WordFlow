@@ -25,7 +25,7 @@ into one HTML file for previews that cannot load sibling files.
   words of the selected blocks
 - **Learn / Review** — the flashcard flow (see below). Both have a **⋯ menu**
   to edit the current card's word/translation/definition or add another
-  example sentence to it, or pick how the hidden word looks (blur, solid bar,
+  example sentence to it, or add a whole new word, or pick how the hidden word looks (blur, solid bar,
   blanks, first letter + blanks, dots)
 - **Practice** — two hands-free-leaning modes:
   - *Drive mode* — the app reads a word's definition aloud, listens for
@@ -55,6 +55,16 @@ into one HTML file for previews that cannot load sibling files.
 - Once revealed: listen to the word/each example (browser TTS) or record
   your own voice and switch playback between "original" and "my
   recording"
+
+## Your own words
+**Add word** (card ⋯ menu, or the button on the Blocks screen) creates a card: word,
+transcription, translation, definition, synonyms, block (default *My words*) and a
+first example. The word is found in the sentence in any form (attempt → attempted,
+persuade → persuading) and gets hidden like in the built-in cards; for an irregular
+form wrap it in `*stars*`. The Russian equivalent in the example translation is
+bolded automatically when it can be found, otherwise select it and press **B**
+(or type `*stars*`). Edited cards, added examples and added words are kept in
+`localStorage` (`wf_user_words`).
 
 ## Interface language & theme
 EN/RU and light/dark toggles live in the top bar of every screen

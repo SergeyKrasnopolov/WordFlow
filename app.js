@@ -7,6 +7,13 @@ let saved=[];
 const PKEY='wf_progress';
 let PROG={};try{PROG=JSON.parse(localStorage.getItem(PKEY)||'{}')}catch(e){}
 const status=w=>PROG[w.id]||'new';
+/* user changes (edited cards, added examples, added words) are kept in localStorage */
+const UKEY='wf_user_words';
+let USERW={};try{USERW=JSON.parse(localStorage.getItem(UKEY)||'{}')}catch(e){}
+function saveUser(w){USERW[w.id]=JSON.parse(JSON.stringify(w,(k,v)=>typeof v==='string'&&v.startsWith('data:')?undefined:v));try{localStorage.setItem(UKEY,JSON.stringify(USERW))}catch(e){}}
+Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
+  if(i>=0){const o=W[i];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice(0,4);if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
+  else W.push(u)});
 let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
 const MASKS=['blur','bar','blank','first','dots'];
@@ -86,7 +93,10 @@ function exampleHTML(x,idx){
 
 function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
+ // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
+ const wordBlock=`<div class="hid wordblock"><div class="big">${w.en}</div><p class="mu">${w.tr}</p><p class="mu" style="margin:8px 0 4px;font-size:13px">${t('pronCap')}</p><div class="rbox"></div></div>`;
  return `<div class="card wc"><p class="tags">${t('blockNames')[w.block]}</p>
+  ${mode==='learn'?wordBlock:''}
   <div class="art"><svg viewBox="0 0 64 64"><path d="M8 54l18-26 10 12 8-10 12 24z"/><circle cx="46" cy="14" r="5"/></svg></div>
   <div class="defrow"><button class="round o defplay" aria-label="${t('defListen')}">${PLAY}</button><p class="def">${w.def}</p></div>
   <div class="trrow"><button class="arrow trword" aria-label="translation">▾</button><span class="mu">${t('translation')}</span></div>
@@ -99,9 +109,7 @@ function cardHTML(w,mode){
     <div class="two"><button class="btn g showbtn">${t('showWord')}</button><button class="btn kbcheck">${t('check')}</button></div>
   </div>
   <div class="hint"><span>${t(mode==='learn'?'hintLL':'hintL')}</span><span>${t(mode==='learn'?'hintRL':'hintR')}</span></div>
-  <div class="hid" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div class="big">${w.en}</div><p class="mu">${w.tr}</p></div></div>
-  <p class="mu" style="margin:10px 0 4px;font-size:13px">${t('pronCap')}</p>
-  <div class="rbox"></div>
+  <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
   <div class="stamp stampL">${t('rateKnow')}</div><div class="stamp stampR">${t(mode==='learn'?'rateShowMore':'rateForgot')}</div></div>`;
 }
@@ -206,7 +214,8 @@ function deck(steps,box,mode,screenId){
   if(mode==='learn')reveal(root,w);
   attachSwipe(root,NAV[screenId].left,NAV[screenId].right);
  }
- NAV[screenId]={redraw:draw,restart,cur:()=>queue[i]};
+ function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
+ NAV[screenId]={redraw:draw,restart,append,cur:()=>queue[i]};
  draw();
 }
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
@@ -247,7 +256,7 @@ function renderHome(){
 }
 $('#resetBtn').onclick=()=>{PROG={};try{localStorage.removeItem(PKEY)}catch(e){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};
 function renderBlocks(){
-  $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('createBlock');
+  $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('addWordBtn');
   $('#blist').innerHTML=t('blockNames').map((nm,i)=>{const ws=W.filter(w=>w.block===i),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i);
     return `<button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button>`}).join('');
 }
@@ -343,36 +352,95 @@ function openMask(){
   sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;try{localStorage.setItem('wf_mask',MASK)}catch(e){}applyMask();closeSheet()});
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
+/* find the word (any form) in the sentence -> [before, hidden part, after]; *starred* text wins (irregular forms) */
+function splitSentence(sent,stem){
+  const star=/\*([^*]+)\*/.exec(sent);
+  if(star)return [sent.slice(0,star.index),star[1],sent.slice(star.index+star[0].length)];
+  const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  let m=new RegExp('\\b'+rx(stem),'i').exec(sent);                         // attempt -> attempted
+  if(m)return [sent.slice(0,m.index),m[0],sent.slice(m.index+m[0].length)];
+  const root=stem.replace(/[ey]$/i,'');                                      // persuade -> persuading
+  if(root.length>=3&&root!==stem){m=new RegExp('\\b'+rx(root)+'[\\w\']*','i').exec(sent);
+    if(m)return [sent.slice(0,m.index),m[0],sent.slice(m.index+m[0].length)]}
+  return null;
+}
+/* bold the Russian equivalent in the example translation unless the user already used *stars* */
+function autoBold(tr,w){
+  if(!tr||tr.includes('*'))return tr;
+  for(const v of (w.ru||'').split(/[,;]/)){const s=v.trim().toLowerCase();if(s.length<4)continue;
+    for(let n=Math.max(4,s.length-3);n>=4;n--){
+      const m=new RegExp('(^|[^а-яё])('+s.slice(0,n)+'[а-яё]*)','i').exec(tr);
+      if(m){const at=m.index+m[1].length;return tr.slice(0,at)+'*'+m[2]+'*'+tr.slice(at+m[2].length)}
+      if(n===4)break}}
+  return tr;
+}
+const exFields=()=>`<label>${t('fSent')}</label><textarea id="aSent" placeholder="${t('fSentPh')}"></textarea>
+  <div class="lblrow"><label>${t('fSentTr')}</label><button type="button" class="pill" id="aBold" title="${t('boldHint')}" aria-label="${t('boldHint')}"><b>B</b></button></div>
+  <textarea id="aTr"></textarea><div class="expreview" id="aPrev"></div><p class="serr" id="sErr"></p>`;
+function wireEx(getW){
+  const upd=()=>{const w=getW(),sent=clean($('#aSent').value),tr=clean($('#aTr').value);$('#sErr').textContent='';
+    if(!sent){$('#aPrev').innerHTML='';return}
+    const sp=w.stem?splitSentence(sent,w.stem):null;
+    $('#aPrev').innerHTML=(sp?esc(sp[0])+'<u>'+esc(sp[1])+'</u>'+esc(sp[2]):`<span style="color:var(--wa)">${esc(t('needWordIn',w.stem||'…'))}</span>`)+(tr?'<br>'+md(esc(autoBold(tr,w))):'')};
+  ['#aSent','#aTr'].forEach(s=>$(s).addEventListener('input',upd));
+  $('#aBold').onclick=()=>{const ta=$('#aTr'),s=ta.selectionStart,e=ta.selectionEnd;if(s===e){$('#sErr').textContent=t('needSel');return}
+    ta.setRangeText('*'+ta.value.slice(s,e)+'*',s,e,'end');upd();ta.focus()};
+  return upd;
+}
+const sheetBtns=()=>`<div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
+function openAddWord(){
+  const sh=$('#sheet'),last=t('blockNames').length-1;
+  sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>`<option value="${i}"${i===last?' selected':''}>${n}</option>`).join('')}</select>${exFields()}${sheetBtns()}`;
+  const getW=()=>({stem:clean($('#nEn').value).replace(/^to\s+/i,'').toLowerCase(),ru:$('#nRu').value});
+  const upd=wireEx(getW);['#nEn','#nRu'].forEach(s=>$(s).addEventListener('input',upd));
+  $('#sSave').onclick=()=>{
+    const en=clean($('#nEn').value),g=getW(),ru=clean($('#nRu').value),sent=clean($('#aSent').value),err=m=>{$('#sErr').textContent=m};
+    if(!g.stem||!ru||!sent){err(t('errFill'));return}
+    if(W.some(x=>x.stem===g.stem)){err(t('errDup'));return}
+    const sp=splitSentence(sent,g.stem);if(!sp){err(t('needWordIn',g.stem));return}
+    const w={id:'u'+Date.now().toString(36),block:+$('#nBlock').value,syn:clean($('#nSyn').value).toLowerCase().split(/\s*,\s*/).filter(Boolean),
+      en,tr:clean($('#nTr').value),ru,def:clean($('#nDef').value),stem:g.stem,ex:[[sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),{ru})]]};
+    W.push(w);saveUser(w);
+    if(!SEL.has(w.block)){SEL.add(w.block);try{localStorage.setItem('wf_blocks',JSON.stringify([...SEL]))}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
+    else toast(t('toastWordAdded'));
+    closeSheet();renderHome();renderBlocks();
+    if(document.querySelector('.scr.on').id==='learn')NAV.learn.append(w);else NAV.learn.restart();
+  };
+  $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
+}
 function openSheet(kind,scr){
   if(kind==='mask'){openMask();return}
+  if(kind==='word'){openAddWord();return}
   const w=NAV[scr]&&NAV[scr].cur?NAV[scr].cur():null;
   if(!w){toast(t('toastNoCard'));return}
   const sh=$('#sheet');
   if(kind==='edit'){
-    sh.innerHTML=`<h2>${t('editTitle')}</h2><label>${t('fWord')}</label><input id="eEn"><label>${t('fTr')}</label><input id="eTr"><label>${t('fRu')}</label><input id="eRu"><label>${t('fDef')}</label><textarea id="eDef"></textarea><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
+    sh.innerHTML=`<h2>${t('editTitle')}</h2><label>${t('fWord')}</label><input id="eEn"><label>${t('fTr')}</label><input id="eTr"><label>${t('fRu')}</label><input id="eRu"><label>${t('fDef')}</label><textarea id="eDef"></textarea>${sheetBtns()}`;
     $('#eEn').value=w.en;$('#eTr').value=w.tr;$('#eRu').value=w.ru;$('#eDef').value=w.def;
     $('#sSave').onclick=()=>{
       const en=clean($('#eEn').value);if(!en){$('#eEn').focus();return}
       w.en=en;w.stem=en.replace(/^to\s+/i,'').toLowerCase();w.tr=clean($('#eTr').value);w.ru=clean($('#eRu').value);w.def=clean($('#eDef').value);
-      closeSheet();redrawCards();toast(t('toastCardSaved'));
+      saveUser(w);closeSheet();redrawCards();toast(t('toastCardSaved'));
     };
   }else{
-    sh.innerHTML=`<h2>${t('addTitle')}</h2><p class="mu">${esc(w.en)}</p><label>${t('fSent')}</label><textarea id="aSent"></textarea><label>${t('fSentTr')}</label><textarea id="aTr"></textarea><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
+    sh.innerHTML=`<h2>${t('addTitle')}</h2><p class="mu">${esc(w.en)}</p>${exFields()}${sheetBtns()}`;
+    wireEx(()=>w);
     $('#sSave').onclick=()=>{
-      const sent=clean($('#aSent').value);if(!sent){$('#aSent').focus();return}
-      const m=new RegExp(w.stem.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i').exec(sent);
-      if(!m){toast(t('needWordIn',w.stem));return}
-      w.ex.push([sent.slice(0,m.index),m[0],sent.slice(m.index+m[0].length),clean($('#aTr').value)]);
-      closeSheet();redrawCards();toast(t('toastExAdded'));
+      const sent=clean($('#aSent').value);if(!sent){$('#sErr').textContent=t('errFill');$('#aSent').focus();return}
+      const sp=splitSentence(sent,w.stem);if(!sp){$('#sErr').textContent=t('needWordIn',w.stem);return}
+      w.ex.push([sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),w)]);
+      saveUser(w);closeSheet();redrawCards();toast(t('toastExAdded'));
     };
   }
   $('#sCancel').onclick=closeSheet;
   $('#ovl').classList.add('on');
 }
+$('#createBlockBtn').onclick=()=>openAddWord();
 [['l','learn'],['r','review']].forEach(([p,scr])=>{
   $('#'+p+'more').onclick=e=>{e.stopPropagation();$('#'+p+'menu').classList.toggle('on')};
   $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
+  $('#'+p+'miWord').onclick=()=>openSheet('word',scr);
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
 });
 document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));
@@ -383,7 +451,7 @@ function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
-  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));renderHome();renderBlocks();renderFree();
+  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));['lmiWord','rmiWord'].forEach(id=>$('#'+id).textContent=t('menuWord'));renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
 }
