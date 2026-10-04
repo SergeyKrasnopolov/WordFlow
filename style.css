@@ -98,3 +98,25 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .vrec i{width:12px;height:12px;border-radius:50%;background:#fff;display:block}
 .vrec.on i{border-radius:3px}
 .vchoice{display:flex;gap:6px;margin-left:4px}
+.top{position:relative}
+.more{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--s2);padding:0}
+.more svg{width:18px;height:18px;fill:currentColor}
+.menu{position:absolute;right:0;top:100%;margin-top:6px;z-index:20;background:var(--s1);border:1px solid var(--ln);border-radius:14px;padding:6px;min-width:190px;box-shadow:0 8px 24px #0003;display:none}
+.menu.on{display:block}
+.menu button{display:block;width:100%;text-align:left;padding:11px 12px;border-radius:10px}
+.menu button:hover{background:var(--s2)}
+.ovl{position:fixed;inset:0;background:#0008;z-index:30;display:none;align-items:flex-end;justify-content:center}
+.ovl.on{display:flex}
+.sheet{background:var(--s1);width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:90%;overflow-y:auto}
+.sheet h2{margin:0 0 6px}
+.sheet label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+.sheet input,.sheet textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;color:var(--tx);font:inherit;min-height:0}
+.sheet textarea{min-height:64px}
+.kbfield.bad{box-shadow:0 0 0 2px var(--bad) inset}
+.kbfield.ok{box-shadow:0 0 0 2px var(--ok) inset}
+.kbfield.empty{box-shadow:0 0 0 2px var(--wa) inset}
+.kbfield.shake{animation:shk .35s}
+@keyframes shk{20%{transform:translateX(-7px)}50%{transform:translateX(7px)}80%{transform:translateX(-4px)}}
+@media (prefers-reduced-motion:reduce){.kbfield.shake{animation:none}}
+.defrow{display:flex;gap:10px;align-items:center;margin:4px 0}.defrow .def{margin:0}
+.helphint{letter-spacing:.18em;font-size:20px}

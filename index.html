@@ -4,19 +4,18 @@
 <title>English — app design</title>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-</head><body>
 <div id="app">
 <main>
 
 <section class="scr on" id="home">
-  <div class="top"><div><h1 id="hiText">Hi!</h1><p class="mu" id="dateText"></p></div><div class="topbtns"><button class="pill" id="langBtn">RU</button><button class="pill" id="theme">Theme</button></div></div>
+  <div class="top"><div><h1 id="hiText">Hi!</h1><p class="mu" id="dateText"></p></div><div class="topbtns"><button class="pill langToggle">RU</button><button class="pill themeToggle">Theme</button></div></div>
   <div class="hero"><p class="mu" id="dueLabel"></p><h1 style="font-size:44px" id="dueCount"></h1><p class="mu" id="estimateLabel"></p><button data-go="review" id="startReviewBtn"></button></div>
   <h2 id="modesHeading"></h2>
   <div class="grid">
     <button class="tile" data-go="learn"><b>10</b><span id="tileLearn"></span></button>
     <button class="tile" data-go="review"><b>62</b><span id="tileReview"></span></button>
     <button class="tile" data-go="blocks"><b>3</b><span id="tileBlocks"></span></button>
-    <button class="tile" data-go="free"><b>Free</b><span id="tileFree"></span></button>
+    <button class="tile" data-go="free"><b>2</b><span id="tileFree"></span></button>
   </div>
   <h2 id="progressHeading"></h2>
   <div class="card"><div style="display:flex;justify-content:space-between"><span id="wordsLearnedLabel"></span><b>38 / 60</b></div><div class="bar"><i style="width:63%"></i></div><p class="mu" style="margin-top:10px"><span id="ownExLabel"></span> <span id="cnt">0</span></p></div>
@@ -28,26 +27,25 @@
   <button class="btn g" id="createBlockBtn"></button>
 </section>
 
-<section class="scr" id="learn"><div class="top"><h1 id="ltitle"></h1><span class="pill" id="lbadge"></span></div><div class="steps" id="lsteps"></div><div id="lcard"></div></section>
+<section class="scr" id="learn"><div class="top"><h1 id="ltitle"></h1><div class="topbtns"><span class="pill" id="lbadge"></span><button class="pill langToggle">RU</button><button class="pill themeToggle">Theme</button><button class="more" id="lmore" aria-label="menu" aria-haspopup="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div><div class="menu" id="lmenu"><button id="miEdit"></button><button id="miAdd"></button></div></div><div class="steps" id="lsteps"></div><div id="lcard"></div></section>
 
-<section class="scr" id="review"><div class="top"><h1 id="rtitle"></h1><span class="pill" id="rbadge"></span></div><div class="steps" id="rsteps"></div><div id="rcard"></div></section>
+<section class="scr" id="review"><div class="top"><h1 id="rtitle"></h1><div class="topbtns"><span class="pill" id="rbadge"></span><button class="pill langToggle">RU</button><button class="pill themeToggle">Theme</button></div></div><div class="steps" id="rsteps"></div><div id="rcard"></div></section>
 
 <section class="scr" id="free">
-  <h1>Free hand</h1><p class="mu" style="margin:4px 0 14px" id="freeSub"></p>
-  <div class="chips" id="fchips"></div>
-  <div class="card" style="margin-top:14px"><div class="big" id="fword"></div><p class="mu" id="ftr"></p>
-    <h3 style="margin:14px 0 8px;font-size:15px" id="yourSentenceLabel"></h3>
-    <textarea id="ftext"></textarea>
-    <div id="frec"></div>
-    <button class="btn" id="fsave" style="margin-top:14px"></button>
-  </div>
-  <h2 id="mySentencesHeading"></h2><div id="fsaved"><p class="mu" id="emptyMy"></p></div>
+  <div class="top"><h1 id="freeTitle"></h1><div class="topbtns"><button class="pill langToggle">RU</button><button class="pill themeToggle">Theme</button></div></div><p class="mu" style="margin:4px 0 14px" id="freeSub"></p>
+  <div class="card"><h2 style="margin:0 0 6px" id="drvTitle"></h2><p class="mu" id="drvDesc"></p>
+    <div id="drvBox" style="display:none;margin-top:14px"><p id="dstat" style="font-weight:600;color:var(--ac)"></p><p class="def" id="ddef"></p></div>
+    <button class="btn" id="drvBtn" style="margin-top:14px"></button></div>
+  <div class="card" style="margin-top:12px"><h2 style="margin:0 0 6px" id="stTitle"></h2><p class="mu" id="stDesc"></p>
+    <div class="bar"><i id="stBar"></i></div><p class="mu" id="stCnt" style="margin-top:6px"></p>
+    <button class="btn g" id="stBtn" style="margin-top:14px"></button></div>
 </section>
 
 </main>
 <nav id="nav"></nav>
 </div>
 <div class="toast" id="toast"></div>
+<div class="ovl" id="ovl"><div class="sheet" id="sheet"></div></div>
 
 <script src="data.js"></script>
 <script src="app.js"></script>

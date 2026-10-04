@@ -1,8 +1,8 @@
 /* ---------- i18n ---------- */
 const L={
- en:{navHome:'Home',navBlocks:'Blocks',navLearn:'Learn',navReview:'Review',navFree:'Free',
+ en:{navHome:'Home',navBlocks:'Blocks',navLearn:'Learn',navReview:'Review',navFree:'Practice',
   hi:'Hi!',today:'Today',dueLabel:'Due for review',estimate:'About 10 minutes',startReview:'Start review',
-  modes:'Modes',tileLearn:'Learn new words',tileReview:'Review',tileBlocks:'Word blocks',tileFree:'Free mode',
+  modes:'Modes',tileLearn:'Learn new words',tileReview:'Review',tileBlocks:'Word blocks',tileFree:'Voice mode & stories',
   progress:'Weekly progress',wordsLearned:'Words learned',ownEx:'Own examples saved:',theme:'Theme',
   blocksTitle:'Word blocks',blocksSub:'Choose what to study now',createBlock:'Create your own block',
   words:n=>n+' words',learnedN:n=>'learned '+n,chosen:'chosen',choose:'choose',blockSel:n=>'Block: '+n,
@@ -17,7 +17,7 @@ const L={
   helpDone:'Correct — press Check',helpProgress:l=>'So far correct — next is "'+l+'…"',
   exAudioCap:'Listen to the example / record your own version',chOrig:'original',chMine:'my recording',
   swipeLeftToast:"Don't know — you'll see it again soon",swipeRightToast:'Nice — marked as known',
-  freeSub:'Pick a word and write your own sentence. No grading, no timer.',yourSentence:'Your sentence',
+  freeSub:'Two extra ways to practice.',yourSentence:'Your sentence',
   textPlaceholder:'Write an example with the word…',recordLabel:'Record your own example',saveExample:'Save example',
   mySentences:'My sentences',emptyMy:'Nothing yet — saved examples will show up here.',
   toastNeedText:'Write a sentence first',toastSaved:'Example saved',
@@ -25,10 +25,16 @@ const L={
   recNoMic:'No microphone access. Allow it in your browser settings.',recDeleted:'Recording deleted',recSavedMsg:'Saved',
   toastRecSaved:'Recording saved',toastNoMic:'No microphone access',
   toastNoSpeech:'Voice input is not supported in this browser',toastNoRecognize:"Couldn't recognize speech",toastNoTTS:'Playback is unavailable',
-  blockNames:['Basic verbs','My words','NGSL 101–1000']},
- ru:{navHome:'Главная',navBlocks:'Блоки',navLearn:'Учить',navReview:'Повтор',navFree:'Free',
+  blockNames:['Basic verbs','My words','NGSL 101–1000'],
+  freeTitle:'Practice',drvTitle:'Drive mode (voice only)',drvDesc:'Hands-free: the app reads a definition, listens, and you say the word out loud. If it is wrong, it asks you to try again. No need to touch the screen.',drvStart:'Start',drvStop:'Stop',drvSpeaking:'Listen to the definition…',drvListening:'Listening — say the word',drvNoSpeech:'Voice recognition is not supported in this browser (try Chrome).',
+  stTitle:'Short stories',stDesc:'A short story made from the words you already learned. It unlocks after 50 learned words, so there is enough material for a real story.',stCnt:(a,b)=>'Learned '+a+' of '+b+' needed',stLocked:'Locked until 50 words',stOpen:'Create story',stSoon:'Story generation comes in the next stage',
+  letters:'letters',msgEmpty:'Nothing entered yet',msgShortN:(a,b)=>'Incomplete: '+a+' of '+b+' letters',defListen:'Listen to the definition',
+  menuEdit:'Edit card',menuAdd:'Add example',editTitle:'Edit card',addTitle:'Add example',
+  fWord:'Word',fTr:'Transcription',fRu:'Translation',fDef:'Definition',fSent:'Sentence with the word',fSentTr:'Translation (optional)',
+  save:'Save',cancel:'Cancel',needWordIn:w=>'The sentence must contain "'+w+'"',toastCardSaved:'Card updated',toastExAdded:'Example added',toastNoCard:'No card to edit'},
+ ru:{navHome:'Главная',navBlocks:'Блоки',navLearn:'Учить',navReview:'Повтор',navFree:'Практика',
   hi:'Привет!',today:'Сегодня',dueLabel:'Ждут повторения',estimate:'Займёт около 10 минут',startReview:'Начать повторение',
-  modes:'Режимы',tileLearn:'Учить новые слова',tileReview:'Повторение',tileBlocks:'Блоки слов',tileFree:'Свободный режим',
+  modes:'Режимы',tileLearn:'Учить новые слова',tileReview:'Повторение',tileBlocks:'Блоки слов',tileFree:'Голос и истории',
   progress:'Прогресс недели',wordsLearned:'Выучено слов',ownEx:'Записано своих примеров:',theme:'Тема',
   blocksTitle:'Блоки слов',blocksSub:'Выберите, что учить сейчас',createBlock:'Создать свой блок',
   words:n=>n+' слов',learnedN:n=>'выучено '+n,chosen:'выбран',choose:'выбрать',blockSel:n=>'Блок: '+n,
@@ -43,7 +49,7 @@ const L={
   helpDone:'Верно — нажмите «Проверить»',helpProgress:l=>'Пока верно, продолжайте — дальше «'+l+'…»',
   exAudioCap:'Прослушать пример / надиктовать свой вариант',chOrig:'оригинал',chMine:'моя запись',
   swipeLeftToast:'Не помню — скоро увидите снова',swipeRightToast:'Отмечено как выученное',
-  freeSub:'Выберите слово и придумайте своё предложение. Без оценок и таймера.',yourSentence:'Ваше предложение',
+  freeSub:'Два дополнительных режима практики.',yourSentence:'Ваше предложение',
   textPlaceholder:'Напишите пример со словом…',recordLabel:'Озвучьте свой пример',saveExample:'Сохранить пример',
   mySentences:'Мои примеры',emptyMy:'Пока пусто. Сохранённые примеры появятся здесь.',
   toastNeedText:'Сначала напишите предложение',toastSaved:'Пример сохранён',
@@ -51,7 +57,13 @@ const L={
   recNoMic:'Нет доступа к микрофону. Разрешите его в настройках браузера.',recDeleted:'Запись удалена',recSavedMsg:'Сохранено',
   toastRecSaved:'Запись сохранена',toastNoMic:'Нет доступа к микрофону',
   toastNoSpeech:'Голосовой ввод не поддерживается в этом браузере',toastNoRecognize:'Не удалось распознать речь',toastNoTTS:'Озвучка недоступна',
-  blockNames:['Базовые глаголы','Свои слова','NGSL 101–1000']}
+  blockNames:['Базовые глаголы','Свои слова','NGSL 101–1000'],
+  freeTitle:'Практика',drvTitle:'Режим за рулём (только голос)',drvDesc:'Без рук: приложение зачитывает определение, слушает, а вы называете слово вслух. Если неверно — попросит попробовать ещё. Экрана касаться не нужно.',drvStart:'Начать',drvStop:'Остановить',drvSpeaking:'Слушайте определение…',drvListening:'Слушаю — назовите слово',drvNoSpeech:'Распознавание речи не поддерживается в этом браузере (попробуйте Chrome).',
+  stTitle:'Короткие истории',stDesc:'Короткая история из уже выученных слов. Открывается после 50 выученных слов, чтобы материала хватило на настоящую историю.',stCnt:(a,b)=>'Выучено '+a+' из '+b+' нужных',stLocked:'Откроется после 50 слов',stOpen:'Составить историю',stSoon:'Генерация историй появится на следующем этапе',
+  letters:'букв',msgEmpty:'Ничего не введено',msgShortN:(a,b)=>'Слово не полностью: '+a+' из '+b+' букв',defListen:'Озвучить определение',
+  menuEdit:'Редактировать карточку',menuAdd:'Добавить пример',editTitle:'Редактирование карточки',addTitle:'Новый пример',
+  fWord:'Слово',fTr:'Транскрипция',fRu:'Перевод',fDef:'Определение',fSent:'Предложение со словом',fSentTr:'Перевод (необязательно)',
+  save:'Сохранить',cancel:'Отмена',needWordIn:w=>'В предложении должно быть «'+w+'»',toastCardSaved:'Карточка обновлена',toastExAdded:'Пример добавлен',toastNoCard:'Нет карточки для редактирования'}
 };
 let LANG='en';try{LANG=localStorage.getItem('wf_lang')||'en'}catch(e){}
 function t(k,...a){const v=L[LANG][k];return typeof v==='function'?v(...a):v}
