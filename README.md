@@ -29,16 +29,19 @@ into one HTML file for previews that cannot load sibling files.
     the spoken answer, and retries up to 3 times before moving on
   - *Short stories* — three short stories built from the studied words;
     swipe or use ‹ › to flip. Studied words are underlined; tap one to see
-    its translation and definition in a panel at the bottom of the card
+    its definition in a panel at the bottom of the card (the translation is
+    behind an arrow, like on the cards)
 
 ## Card flow
 - Definition is shown with a listen button; the Russian translation and
   each example's translation are hidden behind a toggle arrow
-- Type the English word (3 attempts) or dictate it via the mic. Press
+- Type the English word (3 attempts) or dictate it via the mic. For verbs both
+  "attempt" and "to attempt" are accepted. Press
   "Help" to turn on live letter-by-letter feedback (green/red per
   letter) until you check or give up
-- Swipe (or arrow keys on desktop) left = don't know / repeat soon,
-  right = know it; Enter checks the typed guess
+- Swipe (or arrow keys on desktop) left = know it, right = don't know /
+  repeat soon; Enter checks the typed guess. The ‹ button next to the
+  progress bar goes back to the previous card
 - Once revealed: listen to the word/each example (browser TTS) or record
   your own voice and switch playback between "original" and "my
   recording"

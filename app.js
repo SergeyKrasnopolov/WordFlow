@@ -93,8 +93,8 @@ function cardHTML(w,mode){
   <div class="hid" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div class="big">${w.en}</div><p class="mu">${w.tr}</p></div></div>
   <p class="mu" style="margin:10px 0 4px;font-size:13px">${t('pronCap')}</p>
   <div class="rbox"></div>
-  ${mode==='learn'?`<div class="two"><button class="btn g nx">${t('rateShowMore')}</button><button class="btn nx">${t('rateKnow')}</button></div>`:`<div class="four"><button class="nx">${t('rateForgot')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateEasy')}</button></div>`}</div>
-  <div class="stamp stampL">${t('rateForgot')}</div><div class="stamp stampR">${t('rateKnow')}</div></div>`;
+  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
+  <div class="stamp stampL">${t('rateKnow')}</div><div class="stamp stampR">${t('rateForgot')}</div></div>`;
 }
 
 function attachSwipe(el,onLeft,onRight){
@@ -115,6 +115,8 @@ function attachSwipe(el,onLeft,onRight){
 const NAV={};
 function deck(steps,box,mode,screenId){
  let i=0,queue=queueFor(mode);
+ const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
+ prevBtn.onclick=()=>{if(i>0){i--;draw()}};
  function advance(msg,st){if(st)setStatus(queue[i],st);if(msg)toast(msg);i++;draw()}
  function restart(){queue=queueFor(mode);i=0;draw()}
  function reveal(root,w){
@@ -127,9 +129,13 @@ function deck(steps,box,mode,screenId){
      voiceRow(slot.querySelector('.vv'),w.en+':ex'+idx,x[0]+x[1]+x[2],x[4]);
    });
  }
- function draw(){$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+ function draw(){prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
+  const forms=/^to\s/i.test(w.en)?[target,'to '+target]:[target];   // verbs: "attempt" and "to attempt" are both right
+  const isOk=g=>forms.includes(g),pre=g=>forms.some(f=>f.startsWith(g)),refFor=g=>forms.find(f=>f.startsWith(g))||target;
+  const norm=()=>kbinput.value.trim().toLowerCase().replace(/\s+/g,' ');
+  const vis=c=>c===' '?'␣':esc(c);
   const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
 
   root.querySelector('.defplay').onclick=()=>speak(w.def);
@@ -141,20 +147,20 @@ function deck(steps,box,mode,screenId){
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
 
   let helpOn=false;
-  function paint(){const g=kbinput.value.trim().toLowerCase();kbfield.classList.remove('short','bad','ok','empty');
-    if(!g)return;kbfield.classList.add(g===target?'ok':target.startsWith(g)?'short':'bad')}
+  function paint(){const g=norm();kbfield.classList.remove('short','bad','ok','empty');
+    if(!g)return;kbfield.classList.add(isOk(g)?'ok':pre(g)?'short':'bad')}
   function shake(){kbfield.classList.remove('shake');void kbfield.offsetWidth;kbfield.classList.add('shake','empty');setTimeout(()=>kbfield.classList.remove('empty'),900)}
   function renderHelp(){
-    const g=kbinput.value.trim().toLowerCase();const okPrefix=target.startsWith(g);let h='';
-    for(let k=0;k<Math.max(g.length,target.length);k++){
-      if(k<g.length)h+=`<span style="color:var(--${g[k]===target[k]?'ok':'bad'})">${esc(g[k])}</span>`;
-      else if(k===g.length&&okPrefix)h+=`<span style="color:var(--wa);text-decoration:underline">${esc(target[k])}</span>`;
+    const g=norm();const R=refFor(g);const okPrefix=R.startsWith(g);let h='';
+    for(let k=0;k<Math.max(g.length,R.length);k++){
+      if(k<g.length)h+=`<span style="color:var(--${g[k]===R[k]?'ok':'bad'})">${vis(g[k])}</span>`;
+      else if(k===g.length&&okPrefix)h+=`<span style="color:var(--wa);text-decoration:underline">${vis(R[k])}</span>`;
       else h+='<span style="color:var(--mu)">·</span>';
     }
     helphint.innerHTML=h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${target.length} ${t('letters')}</span>`;helphint.style.opacity=1;
     if(!g){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty')}
-    else if(g===target){kbmsg.style.color='var(--ok)';kbmsg.textContent=t('helpDone')}
-    else if(target.startsWith(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,target.length)}
+    else if(isOk(g)){kbmsg.style.color='var(--ok)';kbmsg.textContent=t('helpDone')}
+    else if(pre(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,R.length)}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong')}
   }
   kbinput.addEventListener('input',()=>{paint();kbmsg.textContent='';if(helpOn)renderHelp();else helphint.style.opacity=0});
@@ -167,21 +173,21 @@ function deck(steps,box,mode,screenId){
 
   function doCheck(){
     if(done)return;
-    const g=kbinput.value.trim().toLowerCase();
+    const g=norm();
     if(!g){shake();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty');return}
-    if(g===target){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>reveal(root,w),350);return}
+    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>reveal(root,w),350);return}
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
-    if(g.length<target.length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,target.length);}
+    if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong');}
     if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();setTimeout(()=>reveal(root,w),500)}
   }
   kbcheck.onclick=doCheck;
   showbtn.onclick=()=>{done=true;lock();reveal(root,w)};
 
-  const map=mode==='learn'?['learning','known']:['learning','learning','known','known'];
+  const map=mode==='learn'?['known','learning']:['known','known','learning','learning'];
   root.querySelectorAll('.nx').forEach((b,k)=>b.onclick=()=>advance(null,map[k]));
-  NAV[screenId].left=()=>advance(t('swipeLeftToast'),'learning');
-  NAV[screenId].right=()=>advance(t('swipeRightToast'),'known');
+  NAV[screenId].left=()=>advance(t('swipeKnowToast'),'known');
+  NAV[screenId].right=()=>advance(t('swipeDontToast'),'learning');
   attachSwipe(root,NAV[screenId].left,NAV[screenId].right);
  }
  NAV[screenId]={redraw:draw,restart,cur:()=>queue[i]};
@@ -222,7 +228,6 @@ function renderHome(){
   $('#progressHeading').textContent=t('progress');$('#wordsLearnedLabel').textContent=t('wordsLearned');$('#ownExLabel').textContent=t('ownEx');
   $('#learnedFrac').textContent=c.known+' / '+W.length;$('#learnedBar').style.width=(W.length?c.known/W.length*100:0)+'%';$('#resetBtn').textContent=t('resetProgress');
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
-  $('#lbadge').textContent=t('wordsBadge',c.nNew);$('#rbadge').textContent=t('wordsBadge',c.nRev);
 }
 $('#resetBtn').onclick=()=>{PROG={};try{localStorage.removeItem(PKEY)}catch(e){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};
 function renderBlocks(){
@@ -283,10 +288,11 @@ function toggleWord(el){
   const w=W.find(x=>x.id===el.dataset.w);if(!w)return;
   closeWord();el.classList.add('on');
   const p=$('#wpanel');
-  p.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o wplay" aria-label="${t('defListen')}">${PLAY}</button><button class="wclose" aria-label="${t('wordClose')}">✕</button></div><p class="wru">${esc(w.ru)}</p><p class="wdef">${esc(w.def)}</p>`;
+  p.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o wplay" aria-label="${t('defListen')}">${PLAY}</button><button class="wclose" aria-label="${t('wordClose')}">✕</button></div><p class="wdef">${esc(w.def)}</p><div class="trrow"><button class="arrow wtr" aria-label="${t('translation')}">▾</button><span class="mu">${t('translation')}</span></div><div class="trword-box">${esc(w.ru)}</div>`;
   p.classList.add('on');
   p.querySelector('.wplay').onclick=()=>speak(w.en.replace(/^to\s+/,'')+'. '+w.def);
   p.querySelector('.wclose').onclick=closeWord;
+  p.querySelector('.wtr').onclick=function(){this.classList.toggle('open');p.querySelector('.trword-box').classList.toggle('show')};
   p.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
 (function(){
@@ -348,7 +354,7 @@ function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
-  buildNav();$('#miEdit').textContent=t('menuEdit');$('#miAdd').textContent=t('menuAdd');renderHome();renderBlocks();renderFree();
+  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();$('#miEdit').textContent=t('menuEdit');$('#miAdd').textContent=t('menuAdd');renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
 }
