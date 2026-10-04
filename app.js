@@ -9,6 +9,8 @@ let PROG={};try{PROG=JSON.parse(localStorage.getItem(PKEY)||'{}')}catch(e){}
 const status=w=>PROG[w.id]||'new';
 let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
+const MASKS=['blur','bar','blank','first','dots'];
+let MASK='blur';try{const m=localStorage.getItem('wf_mask');if(MASKS.includes(m))MASK=m}catch(e){}
 const pool=()=>W.filter(w=>SEL.has(w.block));          // words of the selected blocks
 const queueFor=mode=>pool().filter(w=>mode==='learn'?status(w)==='new':status(w)!=='new');
 function setStatus(w,s){PROG[w.id]=s;try{localStorage.setItem(PKEY,JSON.stringify(PROG))}catch(e){}renderHome();renderBlocks()}
@@ -70,9 +72,13 @@ function voiceRow(container,key,text,src){
   ch.onclick=e=>{const b=e.target.closest('.vc');if(!b)return;REC[key+':c']=b.dataset.c;markChoice()};
 }
 
+/* the hidden word: real text (.rt) plus a mask (.mt) - CSS shows one of them depending on the style (m-blur / m-bar / m-blank / m-first / m-dots) */
+function maskSpan(s,mode=MASK,extra=''){const f=(s[0]||'').replace(/"/g,'&quot;')+'_'.repeat(Math.max(0,s.length-1));
+  return `<span class="blur m-${mode}${extra}"><span class="rt">${s}</span><span class="mt" aria-hidden="true" data-b="${'_'.repeat(s.length)}" data-f="${f}"></span></span>`}
+function applyMask(){document.querySelectorAll('.blur:not(.sample)').forEach(el=>{el.className=el.className.replace(/\bm-\w+/,'m-'+MASK)})}
 function exampleHTML(x,idx){
  return `<div class="ex" data-idx="${idx}">
-   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><div class="ex-text">${x[0]}<span class="blur">${x[1]}</span>${x[2]}</div></div>
+   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><div class="ex-text">${x[0]}${maskSpan(x[1])}${x[2]}</div></div>
    <div class="ex-tr">${md(x[3])}</div>
    <div class="ex-audio hid"></div>
  </div>`;
@@ -321,7 +327,14 @@ function renderFree(){
 const clean=v=>v.replace(/[<>]/g,'').trim();
 function closeSheet(){$('#ovl').classList.remove('on')}
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
+function openMask(){
+  const sh=$('#sheet');
+  sh.innerHTML=`<h2>${t('maskTitle')}</h2><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}">${maskSpan('attempt',m,' sample')}<span>${t('mask_'+m)}</span></button>`).join('')}</div><button class="btn g" id="sCancel">${t('cancel')}</button>`;
+  sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;try{localStorage.setItem('wf_mask',MASK)}catch(e){}applyMask();closeSheet()});
+  $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
+}
 function openSheet(kind,scr){
+  if(kind==='mask'){openMask();return}
   const w=NAV[scr]&&NAV[scr].cur?NAV[scr].cur():null;
   if(!w){toast(t('toastNoCard'));return}
   const sh=$('#sheet');
@@ -350,6 +363,7 @@ function openSheet(kind,scr){
   $('#'+p+'more').onclick=e=>{e.stopPropagation();$('#'+p+'menu').classList.toggle('on')};
   $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
+  $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
 });
 document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
@@ -359,7 +373,7 @@ function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
-  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));renderHome();renderBlocks();renderFree();
+  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
 }
