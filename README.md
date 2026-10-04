@@ -20,12 +20,13 @@ into one HTML file for previews that cannot load sibling files.
 ## Screens
 - **Home** — due count, mode tiles and progress, all computed from your
   real swipes/ratings (stored in `localStorage`; "Reset progress" clears it)
-- **Blocks** — word blocks with their real progress; tap to select one or
+- **Blocks** — search over all words (English, Russian, synonyms; tap a result
+  for its info, or add the word if it is not found) and the word blocks with their real progress; tap to select one or
   several (at least one stays selected), Learn/Review/Drive mode use the
   words of the selected blocks
 - **Learn / Review** — the flashcard flow (see below). Both have a **⋯ menu**
-  to edit the current card's word/translation/definition or add another
-  example sentence to it, or add a whole new word, or pick how the hidden word looks (blur, solid bar,
+  to edit the current card's word/translation/definition, add another
+  example sentence to it, or pick how the hidden word looks (blur, solid bar,
   blanks, first letter + blanks, dots)
 - **Practice** — two hands-free-leaning modes:
   - *Drive mode* — the app reads a word's definition aloud, listens for
@@ -57,7 +58,8 @@ into one HTML file for previews that cannot load sibling files.
   recording"
 
 ## Your own words
-**Add word** (card ⋯ menu, or the button on the Blocks screen) creates a card: word,
+**Add word** (Blocks screen: the button, or the *+ Add “…”* offered by the
+search when nothing is found) creates a card: word,
 transcription, translation, definition, synonyms, block (default *My words*) and a
 first example. The word is found in the sentence in any form (attempt → attempted,
 persuade → persuading) and gets hidden like in the built-in cards; for an irregular

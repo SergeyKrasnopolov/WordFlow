@@ -171,3 +171,6 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .expreview b{color:var(--tx)}
 .serr{color:var(--bad);font-size:13px;min-height:18px;margin:8px 0 0}
 .wordblock{margin:6px 0 4px}
+
+.search{width:100%;background:var(--s2);border:1px solid var(--ln);border-radius:14px;padding:12px 14px;color:var(--tx);font:inherit;margin:0 0 12px}
+.search:focus{outline:2px solid var(--ac);outline-offset:1px}

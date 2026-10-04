@@ -255,10 +255,29 @@ function renderHome(){
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
 $('#resetBtn').onclick=()=>{PROG={};try{localStorage.removeItem(PKEY)}catch(e){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};
+function openWordInfo(w){
+  const sh=$('#sheet');
+  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
+  $('#wiPlay').onclick=()=>speak(w.stem);$('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
+}
+function renderSearch(){
+  const q=$('#bSearch').value.trim().toLowerCase(),box=$('#bResults');
+  $('#blist').style.display=q?'none':'';
+  if(!q){box.innerHTML='';return}
+  const names=t('blockNames');
+  const hits=W.filter(w=>[w.en,w.stem,w.ru,(w.syn||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  box.innerHTML=hits.length?hits.map(w=>`<button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]}</span></span><span class="pill">${t('st_'+status(w))}</span></button>`).join('')
+    :`<p class="mu" style="margin:8px 0 12px">${t('noResults')}</p><button class="btn" id="bAddQ">${t('addQ',esc(q))}</button>`;
+  const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q);
+}
+$('#bSearch').addEventListener('input',renderSearch);
+$('#bResults').addEventListener('click',e=>{const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openWordInfo(w)});
 function renderBlocks(){
+  $('#bSearch').placeholder=t('searchPh');
   $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('addWordBtn');
   $('#blist').innerHTML=t('blockNames').map((nm,i)=>{const ws=W.filter(w=>w.block===i),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i);
     return `<button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button>`}).join('');
+  renderSearch();
 }
 document.addEventListener('click',e=>{
   const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
@@ -388,11 +407,12 @@ function wireEx(getW){
   return upd;
 }
 const sheetBtns=()=>`<div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
-function openAddWord(){
+function openAddWord(prefill){
   const sh=$('#sheet'),last=t('blockNames').length-1;
   sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>`<option value="${i}"${i===last?' selected':''}>${n}</option>`).join('')}</select>${exFields()}${sheetBtns()}`;
   const getW=()=>({stem:clean($('#nEn').value).replace(/^to\s+/i,'').toLowerCase(),ru:$('#nRu').value});
   const upd=wireEx(getW);['#nEn','#nRu'].forEach(s=>$(s).addEventListener('input',upd));
+  if(prefill){$(/[а-яё]/i.test(prefill)?'#nRu':'#nEn').value=prefill;upd()}
   $('#sSave').onclick=()=>{
     const en=clean($('#nEn').value),g=getW(),ru=clean($('#nRu').value),sent=clean($('#aSent').value),err=m=>{$('#sErr').textContent=m};
     if(!g.stem||!ru||!sent){err(t('errFill'));return}
@@ -403,14 +423,13 @@ function openAddWord(){
     W.push(w);saveUser(w);
     if(!SEL.has(w.block)){SEL.add(w.block);try{localStorage.setItem('wf_blocks',JSON.stringify([...SEL]))}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
     else toast(t('toastWordAdded'));
-    closeSheet();renderHome();renderBlocks();
+    closeSheet();renderHome();renderBlocks();$('#bSearch').value='';renderSearch();
     if(document.querySelector('.scr.on').id==='learn')NAV.learn.append(w);else NAV.learn.restart();
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
 function openSheet(kind,scr){
   if(kind==='mask'){openMask();return}
-  if(kind==='word'){openAddWord();return}
   const w=NAV[scr]&&NAV[scr].cur?NAV[scr].cur():null;
   if(!w){toast(t('toastNoCard'));return}
   const sh=$('#sheet');
@@ -440,7 +459,6 @@ $('#createBlockBtn').onclick=()=>openAddWord();
   $('#'+p+'more').onclick=e=>{e.stopPropagation();$('#'+p+'menu').classList.toggle('on')};
   $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
-  $('#'+p+'miWord').onclick=()=>openSheet('word',scr);
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
 });
 document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));
@@ -451,7 +469,7 @@ function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
-  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));['lmiWord','rmiWord'].forEach(id=>$('#'+id).textContent=t('menuWord'));renderHome();renderBlocks();renderFree();
+  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
 }
