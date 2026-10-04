@@ -162,11 +162,11 @@ function deck(steps,box,mode,screenId){
   function paint(){const g=norm();kbfield.classList.remove('short','bad','ok','near','empty');
     if(!g)return;kbfield.classList.add(isOk(g)?'ok':isSyn(g)?'near':pre(g)?'short':'bad')}
   function shake(){kbfield.classList.remove('shake');void kbfield.offsetWidth;kbfield.classList.add('shake','empty');setTimeout(()=>kbfield.classList.remove('empty'),900)}
-  function renderHelp(){
+  function renderHelp(reveal){   // reveal = Help was just pressed: show the next letter; while typing it stays hidden
     const g=norm();const R=refFor(g);const okPrefix=R.startsWith(g);let h='';
     for(let k=0;k<Math.max(g.length,R.length);k++){
       if(k<g.length)h+=`<span style="color:var(--${g[k]===R[k]?'ok':'bad'})">${vis(g[k])}</span>`;
-      else if(k===g.length&&okPrefix)h+=`<span style="color:var(--wa);text-decoration:underline">${vis(R[k])}</span>`;
+      else if(reveal&&k===g.length&&okPrefix)h+=`<span style="color:var(--wa);text-decoration:underline">${vis(R[k])}</span>`;
       else h+='<span style="color:var(--mu)">·</span>';
     }
     helphint.innerHTML=h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${R.length} ${t('letters')}</span>`;helphint.style.opacity=1;
@@ -176,11 +176,11 @@ function deck(steps,box,mode,screenId){
     else if(pre(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,R.length)}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong')}
   }
-  kbinput.addEventListener('input',()=>{paint();kbmsg.textContent='';if(helpOn)renderHelp();else helphint.style.opacity=0});
+  kbinput.addEventListener('input',()=>{paint();kbmsg.textContent='';if(helpOn)renderHelp(false);else helphint.style.opacity=0});
   kbinput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doCheck()}});
   mic.onclick=()=>dictate(mic,tr=>{kbinput.value=tr.trim();kbinput.dispatchEvent(new Event('input'))});
 
-  helpbtn.onclick=()=>{helpOn=true;if(!kbinput.value.trim())shake();renderHelp()};
+  helpbtn.onclick=()=>{helpOn=true;if(!kbinput.value.trim())shake();renderHelp(true)};
 
   function lock(){kbinput.disabled=true;mic.disabled=true;kbcheck.disabled=true;helpbtn.disabled=true;showbtn.disabled=true}
 
