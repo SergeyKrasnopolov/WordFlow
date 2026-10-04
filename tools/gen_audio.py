@@ -5,7 +5,7 @@ Needs the Piper binary + an English voice (both from github.com/rhasspy/piper
 releases) unpacked in PIPER_DIR, and `pip install lameenc`.
 Usage: python3 tools/gen_audio.py
 """
-import os, subprocess, wave, lameenc
+import array, os, subprocess, wave, lameenc
 
 PIPER_DIR = os.environ.get("PIPER_DIR", "/tmp/tts")
 MODEL = os.path.join(PIPER_DIR, "en-us-lessac-medium.onnx")
@@ -27,7 +27,9 @@ for name, text in CLIPS.items():
     enc = lameenc.Encoder()
     enc.set_bit_rate(48); enc.set_in_sample_rate(w.getframerate())
     enc.set_channels(1); enc.set_quality(2)
-    mp3 = enc.encode(w.readframes(w.getnframes())) + enc.flush()
+    pcm = array.array("h", w.readframes(w.getnframes()))
+    pcm = array.array("h", (int(x * 0.8) for x in pcm))  # headroom: the voice peaks at full scale and MP3 encoding would clip
+    mp3 = enc.encode(pcm.tobytes()) + enc.flush()
     with open(os.path.join(OUT, name + ".mp3"), "wb") as f:
         f.write(mp3)
     print(name, len(mp3), "bytes")
