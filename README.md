@@ -36,6 +36,10 @@ into one HTML file for previews that cannot load sibling files.
     behind an arrow, like on the cards)
 
 ## Card flow
+- **Learn** is the first look: the new word is shown at once (word, examples,
+  audio). "Got it" (swipe left) moves it to Review as *learning*, "Show again"
+  (swipe right) puts it back at the end of the queue. **Review** is the recall
+  exercise below; only a word recalled there becomes *known*
 - Definition is shown with a listen button; the Russian translation and
   each example's translation are hidden behind a toggle arrow
 - Type the English word (3 attempts) or dictate it via the mic. For verbs both

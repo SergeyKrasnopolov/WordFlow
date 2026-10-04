@@ -98,12 +98,12 @@ function cardHTML(w,mode){
     <p class="kbmsg"></p><p class="helphint"></p>
     <div class="two"><button class="btn g showbtn">${t('showWord')}</button><button class="btn kbcheck">${t('check')}</button></div>
   </div>
-  <div class="hint"><span>${t('hintL')}</span><span>${t('hintR')}</span></div>
+  <div class="hint"><span>${t(mode==='learn'?'hintLL':'hintL')}</span><span>${t(mode==='learn'?'hintRL':'hintR')}</span></div>
   <div class="hid" style="margin-top:14px"><div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><div class="big">${w.en}</div><p class="mu">${w.tr}</p></div></div>
   <p class="mu" style="margin:10px 0 4px;font-size:13px">${t('pronCap')}</p>
   <div class="rbox"></div>
   ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
-  <div class="stamp stampL">${t('rateKnow')}</div><div class="stamp stampR">${t('rateForgot')}</div></div>`;
+  <div class="stamp stampL">${t('rateKnow')}</div><div class="stamp stampR">${t(mode==='learn'?'rateShowMore':'rateForgot')}</div></div>`;
 }
 
 function attachSwipe(el,onLeft,onRight){
@@ -126,7 +126,7 @@ function deck(steps,box,mode,screenId){
  let i=0,queue=queueFor(mode);
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0){i--;draw()}};
- function advance(msg,st){if(st)setStatus(queue[i],st);if(msg)toast(msg);i++;draw()}
+ function advance(msg,st){const cur=queue[i];if(st==='again')queue.push(cur);else if(st)setStatus(cur,st);if(msg)toast(msg);i++;draw()}
  function restart(){queue=queueFor(mode);i=0;draw()}
  function reveal(root,w){
    root.classList.add('open');
@@ -198,10 +198,12 @@ function deck(steps,box,mode,screenId){
   kbcheck.onclick=doCheck;
   showbtn.onclick=()=>{done=true;lock();reveal(root,w)};
 
-  const map=mode==='learn'?['known','learning']:['known','known','learning','learning'];
+  // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
+  const map=mode==='learn'?['learning','again']:['known','known','learning','learning'];
   root.querySelectorAll('.nx').forEach((b,k)=>b.onclick=()=>advance(null,map[k]));
-  NAV[screenId].left=()=>advance(t('swipeKnowToast'),'known');
-  NAV[screenId].right=()=>advance(t('swipeDontToast'),'learning');
+  if(mode==='learn'){NAV[screenId].left=()=>advance(t('learnGotToast'),'learning');NAV[screenId].right=()=>advance(t('learnAgainToast'),'again')}
+  else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'known');NAV[screenId].right=()=>advance(t('swipeDontToast'),'learning')}
+  if(mode==='learn')reveal(root,w);
   attachSwipe(root,NAV[screenId].left,NAV[screenId].right);
  }
  NAV[screenId]={redraw:draw,restart,cur:()=>queue[i]};
