@@ -141,7 +141,10 @@ function deck(steps,box,mode,screenId){
  function draw(){prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
-  const forms=/^to\s/i.test(w.en)?[target,'to '+target]:[target];   // verbs: "attempt" and "to attempt" are both right
+  const isVerb=/^to\s/i.test(w.en);
+  const forms=isVerb?[target,'to '+target]:[target];
+  const synForms=(w.syn||[]).flatMap(s=>isVerb?[s.toLowerCase(),'to '+s.toLowerCase()]:[s.toLowerCase()]);   // near-synonyms: "close", not wrong
+  const isSyn=g=>synForms.includes(g);   // verbs: "attempt" and "to attempt" are both right
   const isOk=g=>forms.includes(g),pre=g=>forms.some(f=>f.startsWith(g)),refFor=g=>forms.find(f=>f.startsWith(g))||target;
   const norm=()=>kbinput.value.trim().toLowerCase().replace(/\s+/g,' ');
   const vis=c=>c===' '?'␣':esc(c);
@@ -156,8 +159,8 @@ function deck(steps,box,mode,screenId){
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
 
   let helpOn=false;
-  function paint(){const g=norm();kbfield.classList.remove('short','bad','ok','empty');
-    if(!g)return;kbfield.classList.add(isOk(g)?'ok':pre(g)?'short':'bad')}
+  function paint(){const g=norm();kbfield.classList.remove('short','bad','ok','near','empty');
+    if(!g)return;kbfield.classList.add(isOk(g)?'ok':isSyn(g)?'near':pre(g)?'short':'bad')}
   function shake(){kbfield.classList.remove('shake');void kbfield.offsetWidth;kbfield.classList.add('shake','empty');setTimeout(()=>kbfield.classList.remove('empty'),900)}
   function renderHelp(){
     const g=norm();const R=refFor(g);const okPrefix=R.startsWith(g);let h='';
@@ -169,6 +172,7 @@ function deck(steps,box,mode,screenId){
     helphint.innerHTML=h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${R.length} ${t('letters')}</span>`;helphint.style.opacity=1;
     if(!g){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty')}
     else if(isOk(g)){kbmsg.style.color='var(--ok)';kbmsg.textContent=t('helpDone')}
+    else if(isSyn(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0])}
     else if(pre(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,R.length)}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong')}
   }
@@ -185,6 +189,7 @@ function deck(steps,box,mode,screenId){
     const g=norm();
     if(!g){shake();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty');return}
     if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>reveal(root,w),350);return}
+    if(isSyn(g)){paint();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0]);return}   // a synonym costs no attempt
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
     if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong');}
@@ -265,7 +270,10 @@ function driveListen(){
   const bad=()=>{if(!drv.on)return;drv.tries++;
     if(drv.tries>=3)say('The word is '+w.en+'. Next one.',driveNext);else say('Not quite. Try again.',driveListen)};
   r.onresult=e=>{handled=true;const alts=[...e.results[0]].map(a=>a.transcript.toLowerCase().replace(/[^a-z\s]/g,''));
-    if(alts.some(a=>a.split(/\s+/).includes(w.stem)))say('Correct!',driveNext);else bad()};
+    const syn=(w.syn||[]).map(s=>s.toLowerCase());
+    if(alts.some(a=>a.split(/\s+/).includes(w.stem)))say('Correct!',driveNext);
+    else if(alts.some(a=>a.split(/\s+/).some(x=>syn.includes(x))))say('Close. That is a synonym. Try another word.',driveListen);
+    else bad()};
   r.onerror=e=>{if(handled)return;handled=true;if(e.error==='not-allowed'){driveStop();toast(t('toastNoMic'));return}bad()};
   r.onend=()=>{if(!handled){handled=true;bad()}};
   $('#dstat').textContent=t('drvListening');

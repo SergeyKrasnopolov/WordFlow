@@ -39,7 +39,10 @@ into one HTML file for previews that cannot load sibling files.
 - Definition is shown with a listen button; the Russian translation and
   each example's translation are hidden behind a toggle arrow
 - Type the English word (3 attempts) or dictate it via the mic. For verbs both
-  "attempt" and "to attempt" are accepted. Press
+  "attempt" and "to attempt" are accepted. A near-synonym
+  (`syn` in `data.js`, e.g. "try" for "attempt") is answered with "Close: that is a
+  synonym, we need a different word, it starts with …" and costs no attempt;
+  Drive mode does the same Press
   "Help" to turn on live letter-by-letter feedback (green/red per
   letter) until you check or give up
 - Swipe (or arrow keys on desktop) left = know it, right = don't know /
