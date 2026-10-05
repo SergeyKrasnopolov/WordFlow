@@ -1,35 +1,50 @@
 #!/usr/bin/env python3
-"""Generate natural-sounding example audio with Piper (offline neural TTS).
+"""Generate the entire built-in English audio library with one neural voice.
 
-Needs the Piper binary + an English voice (both from github.com/rhasspy/piper
-releases) unpacked in PIPER_DIR, and `pip install lameenc`.
-Usage: python3 tools/gen_audio.py
+pip install piper-tts==1.8.0 lameenc==1.8.4
+PIPER_MODEL=/path/to/en_US-ljspeech-high.onnx python tools/gen_audio.py
+Needs Node.js and a downloaded Piper model + matching .onnx.json.
+Generation runs locally; neither scripts nor runtime send text to a cloud TTS API.
+User-created/edited text uses browser TTS; personal recordings are never uploaded.
 """
-import array, os, subprocess, wave, lameenc
+import hashlib, json, pathlib, subprocess, os, array
+# Disable telemetry before importing ONNX Runtime or Piper (full process opt-out).
+os.environ['ORT_DISABLE_TELEMETRY']='1'
+import onnxruntime
+onnxruntime.disable_telemetry_events()
+from piper import PiperVoice, SynthesisConfig
+import lameenc
 
-PIPER_DIR = os.environ.get("PIPER_DIR", "/tmp/tts")
-MODEL = os.path.join(PIPER_DIR, "en-us-lessac-medium.onnx")
-OUT = os.path.join(os.path.dirname(__file__), "..", "audio")
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+VOICE = 'en_US-ljspeech-high'
 
-CLIPS = {  # file name -> sentence (must match the example text in data.js)
-    "attempt-ex0": "They're attempting to contact her.",
-    "maintain-ex0": "He can't maintain a conversation.",
-}
+def main():
+    model = os.environ.get('PIPER_MODEL', VOICE+'.onnx')
+    voice = PiperVoice.load(model)
+    config = SynthesisConfig(length_scale=1.0, noise_scale=0.667, noise_w_scale=0.8, volume=0.85)
+    script = "const fs=require('fs'),vm=require('vm');const c={};vm.createContext(c);vm.runInContext(fs.readFileSync('data.js','utf8'),c);console.log(vm.runInContext('JSON.stringify({words:W,stories:STORIES})',c));"
+    data = json.loads(subprocess.check_output(['node', '-e', script], cwd=ROOT))
+    texts = []
+    for w in data['words']:
+        texts += [w['en'], w['en'].removeprefix('to '), w['def'], 'The word is '+w['en']+'. Next one.', w['en'].removeprefix('to ')+'. '+w['def']]
+        texts += [''.join(x[:3]) for x in w['ex']]
+    import re
+    texts += [re.sub(r'\{[^|]+\|([^}]+)\}', r'\1', s['en']) for s in data['stories']]
+    texts += ['Correct!', 'Not quite. Try again.', 'Close. That is a synonym. Try another word.']
+    texts = list(dict.fromkeys(texts))
+    out = ROOT/'audio'/'neural';out.mkdir(parents=True, exist_ok=True)
+    manifest = {}
+    for text in texts:
+        name = hashlib.sha256((VOICE+'\n'+text).encode()).hexdigest()[:20]+'.mp3'
+        target = out/name
+        enc = lameenc.Encoder();enc.set_bit_rate(96);enc.set_in_sample_rate(voice.config.sample_rate);enc.set_channels(1);enc.set_quality(2)
+        chunks = list(voice.synthesize(text, config))
+        pcm = b''.join(c.audio_int16_bytes + bytes(int(c.sample_rate*0.16)*2) for c in chunks)
+        target.write_bytes(enc.encode(pcm)+enc.flush())
+        manifest[text] = 'audio/neural/'+name
+        print(name, len(pcm), flush=True)
+    (ROOT/'audio-clips.js').write_text('// Generated locally with Piper '+VOICE+'. Exact text matching prevents stale audio after edits.\nconst AUDIO_CLIPS='+json.dumps(manifest, ensure_ascii=False, indent=2)+';\n')
+    (out/'manifest.json').write_text(json.dumps({'voice':VOICE,'length_scale':1.0,'clips':manifest}, ensure_ascii=False, indent=2)+'\n')
 
-os.makedirs(OUT, exist_ok=True)
-for name, text in CLIPS.items():
-    wav = f"/tmp/{name}.wav"
-    subprocess.run([os.path.join(PIPER_DIR, "piper", "piper"), "--model", MODEL,
-                    "--config", MODEL + ".json", "--output_file", wav,
-                    "--length_scale", "1.08", "--sentence_silence", "0.2"],
-                   input=text.encode(), check=True, capture_output=True)
-    w = wave.open(wav)
-    enc = lameenc.Encoder()
-    enc.set_bit_rate(48); enc.set_in_sample_rate(w.getframerate())
-    enc.set_channels(1); enc.set_quality(2)
-    pcm = array.array("h", w.readframes(w.getnframes()))
-    pcm = array.array("h", (int(x * 0.8) for x in pcm))  # headroom: the voice peaks at full scale and MP3 encoding would clip
-    mp3 = enc.encode(pcm.tobytes()) + enc.flush()
-    with open(os.path.join(OUT, name + ".mp3"), "wb") as f:
-        f.write(mp3)
-    print(name, len(mp3), "bytes")
+if __name__ == '__main__':
+    main()

@@ -1,1 +1,15 @@
-{"name":"wordflow","private":true,"version":"0.1.0","scripts":{"test":"node tests/mvp.cjs"},"devDependencies":{"fake-indexeddb":"6.2.5","jsdom":"30.1.2"},"engines":{"node":">=22"}}
+{
+  "name": "wordflow",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "test": "node tests/mvp.cjs && node tests/audio.cjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.5",
+    "jsdom": "30.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

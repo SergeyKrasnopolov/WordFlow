@@ -72,10 +72,10 @@ function t(k,...a){const v=L[LANG][k];return typeof v==='function'?v(...a):v}
 
 const W=[
  {id:'attempt',block:0,syn:['try','endeavor','endeavour'],en:'to attempt',tr:"[tu] [ə'tempt]",ru:'пытаться',def:'to try to do something, especially something difficult',stem:'attempt',
-  ex:[["They're ","attempt","ing to contact her.","Они *пытаются* связаться с ней.","audio/attempt-ex0.mp3"],
+  ex:[["They're ","attempt","ing to contact her.","Они *пытаются* связаться с ней."],
       ["She ","attempt","ed to persuade her father.","Она *пыталась* убедить отца."]]},
  {id:'maintain',block:0,syn:['keep','sustain','preserve'],en:'to maintain',tr:"[tə] [meɪn'teɪn]",ru:'поддерживать, сохранять',def:'to keep something in good condition or at the same level',stem:'maintain',
-  ex:[["He can't ","maintain"," a conversation.","Он не может *поддержать* разговор.","audio/maintain-ex0.mp3"],
+  ex:[["He can't ","maintain"," a conversation.","Он не может *поддержать* разговор."],
       ["I tried to ","maintain"," my composure.","Я пытался *сохранить* самообладание."]]},
  {id:'persuade',block:0,syn:['convince'],en:'to persuade',tr:"[tu] [pə'sweɪd]",ru:'убеждать',def:'to make someone agree to do something by giving reasons',stem:'persuade',
   ex:[["Can you ","persuade"," him to stay?","Можешь *убедить* его остаться?"],

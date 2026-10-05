@@ -130,3 +130,22 @@ Left/right arrows use the same animated card action as a swipe; Shift + Left ret
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
 The language/theme chevron collapses those controls and remembers the choice across screens.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
+
+### Bundled neural audio
+
+All built-in words, definitions, examples, story narration and drive-mode prompts use
+bundled MP3 recordings generated locally with Piper `en_US-ljspeech-high` (US English).
+Playback uses natural speed, a single channel, and cancellation when navigating/stopping.
+Edited/custom text that has no exact matching recording falls back to the browser's
+English voice. Voice quality for that fallback depends on the browser/device.
+Personal microphone recordings remain local and are never replaced by generated speech.
+
+Regenerate with `pip install piper-tts==1.8.0 lameenc==1.8.4` and
+`PIPER_MODEL=/path/to/en_US-ljspeech-high.onnx python tools/gen_audio.py`.
+Place the matching `.onnx.json` beside the model. ONNX telemetry is disabled before import.
+The model is a build dependency, not downloaded by the website. Audio source/model details:
+https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high
+The model card identifies the LJ Speech dataset as public domain:
+https://keithito.com/LJ-Speech-Dataset/
+These are synthesized clips, not recordings made by a hired narrator. Naturalness still
+needs listening feedback on actual phones and desktop browsers.

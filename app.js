@@ -28,16 +28,11 @@ let MASK='blur';try{const m=localStorage.getItem('wf_mask');if(MASKS.includes(m)
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>pool().filter(w=>mode==='learn'?!state(w).seen:WFStudy.isDue(PROG[w.id])).sort((a,b)=>mode==='learn'?0:state(a).due-state(b).due);
 function setStatus(w,rating){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0}
+function go(id){WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
-let VOICE=null;
-function pickVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
-  for(const p of [/natural|neural|online/i,/google.*us|samantha|aria|jenny|ava|allison/i,/en[-_]us/i]){const v=vs.find(v=>p.test(v.name+' '+v.lang));if(v){VOICE=v;return}}
-  VOICE=vs[0]||null}catch(e){}}
-try{speechSynthesis.onvoiceschanged=pickVoice;pickVoice()}catch(e){}
-function speak(text){try{const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.9;if(VOICE)u.voice=VOICE;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){toast(t('toastNoTTS'))}}
+function speak(text){WFSpeech.play(text,{onerror:()=>toast(t('toastNoTTS'))})}
 const PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const MIC='<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5a3 3 0 003 3z"/><path d="M6 11a6 6 0 0012 0M12 19v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
 
@@ -68,7 +63,7 @@ function recorder(box,label,onSave){
 }
 
 const REC={};let CHOICE={};try{CHOICE=JSON.parse(localStorage.getItem('wf_audio_choices')||'{}')||{};Object.entries(CHOICE).forEach(([k,v])=>REC[k+':c']=v)}catch(e){}
-function playFor(key,text,src){const choice=REC[key+':c']||'orig';if(choice==='mine'&&REC[key])new Audio(REC[key]).play();else if(src){new Audio(src).play().catch(()=>speak(text))}else speak(text)}
+function playFor(key,text,src){const mine=REC[key+':c']==='mine'&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS'))})}
 function voiceRow(container,key,text,src){
   container.dataset.recordingKey=key;
   container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="listen">${PLAY}</button><button class="vrec" aria-label="record"><i></i></button><div class="vchoice" style="display:${REC[key]?'flex':'none'}"><button class="pill vc" data-c="orig">${t('chOrig')}</button><button class="pill vc" data-c="mine">${t('chMine')}</button></div></div>`;
@@ -160,7 +155,7 @@ function deck(steps,box,mode,screenId){
      voiceRow(slot.querySelector('.vv'),w.id+':ex'+idx,x[0]+x[1]+x[2],x[4]);
    });
  }
- function draw(){prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+ function draw(){WFSpeech.stop();prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
   const isVerb=/^to\s/i.test(w.en);
@@ -310,8 +305,8 @@ document.addEventListener('click',e=>{
 });
 
 const drv={on:false,k:0,tries:0,rec:null};
-function say(text,cb){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=.95;if(VOICE)u.voice=VOICE;u.onend=cb;u.onerror=cb;speechSynthesis.speak(u)}catch(e){cb&&cb()}}
-function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
+function say(text,cb){WFSpeech.play(text,{onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
+function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}WFSpeech.stop();
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
 function driveNext(){drv.k=(drv.k+1)%pool().length;drv.tries=0;driveAsk()}
 function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen)}
@@ -344,6 +339,7 @@ const storyHTML=s=>s.en.replace(/\{(\w+)\|([^}]+)\}/g,(m,id,sf)=>`<span class="s
 function closeWord(){$('#wpanel').classList.remove('on');document.querySelectorAll('.sw.on').forEach(e=>e.classList.remove('on'))}
 function renderStory(dir){
   const s=STORIES[stI],box=$('#stText');
+  $('#stListen').textContent=tx('Listen to story','Слушать историю');$('#stListen').onclick=()=>speak(s.en.replace(/\{[^|]+\|([^}]+)\}/g,'$1'));$('#stStop').textContent=tx('Stop','Стоп');$('#stStop').onclick=()=>WFSpeech.stop();
   box.innerHTML=storyHTML(s);
   box.classList.remove('slide-l','slide-r');if(dir){void box.offsetWidth;box.classList.add(dir>0?'slide-l':'slide-r')}
   $('#stPos').textContent=(stI+1)+' / '+STORIES.length;
@@ -352,7 +348,7 @@ function renderStory(dir){
   $('#stTr').innerHTML=md(s.ru);
   closeWord();
 }
-function goStory(d){const n=stI+d;if(n<0||n>=STORIES.length)return;stI=n;renderStory(d)}
+function goStory(d){WFSpeech.stop();const n=stI+d;if(n<0||n>=STORIES.length)return;stI=n;renderStory(d)}
 function toggleWord(el){
   if(el.classList.contains('on')){closeWord();return}
   const w=W.find(x=>x.id===el.dataset.w);if(!w)return;
