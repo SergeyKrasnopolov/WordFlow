@@ -42,6 +42,17 @@ function app(seed={}){
  c.click('#resetBtn');c.click('#confirmReset');assert.equal(c.$('#nReview').textContent,'0');assert.equal(c.$('#cnt').textContent,'1');assert(c.w.localStorage.getItem('wf_user_words'));assert(c.w.localStorage.getItem('wf_favorites'));assert(c.w.localStorage.getItem('wf_stories'));
  // Disabled storage must not report successful updates.
  const d=app();d.w.Storage.prototype.setItem=()=>{throw new Error('quota')};d.click('[data-go="learn"]');d.click('#learn .favorite');assert.equal(d.$('#learn .favorite').getAttribute('aria-pressed'),'false');
- for(const x of [a,b,c,d])x.dom.window.close();
+ // UI: 10 illustrated words, keyboard animation, no duplicate ratings, back shortcut and persisted chrome.
+ const u=app();const evaluate=code=>require('node:vm').runInContext(code,u.dom.getInternalVMContext());
+ assert.equal(evaluate('W.length'),10);assert.equal(evaluate('Object.keys(WORD_ART).length'),10);
+ for(const src of evaluate('Object.values(WORD_ART)'))assert(fs.existsSync(path.join(root,src)));
+ u.click('[data-go="learn"]');assert(u.$('#learn .art img'));
+ const key=(key,extra={})=>u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key,bubbles:true,...extra}));
+ key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
+ key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');
+ const saved=u.w.localStorage.getItem('wf_progress');key('ArrowLeft',{shiftKey:true});assert.equal(evaluate('NAV.learn.cur().id'),'attempt');assert.equal(u.w.localStorage.getItem('wf_progress'),saved);
+ u.click('#learn .settingsFold');assert.equal(u.$('#learn .settingsFold').getAttribute('aria-expanded'),'false');
+ const v=app(u.snapshot());assert.equal(v.$('#home .settingsFold').getAttribute('aria-expanded'),'false');
+ for(const x of [a,b,c,d,u,v])x.dom.window.close();
  console.log('PASS: six spaced stages, migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});

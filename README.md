@@ -122,3 +122,11 @@ still finds it. Current built-in block membership remains unchanged.
 requires no npm packages. Tests use jsdom and fake-indexeddb for migration,
 scheduling, no duplicates, reset confirmation, persistence and storage failures.
 No live microphone or production deployment is exercised by these tests.
+
+### Desktop controls and starter illustrations
+
+The starter set contains 10 words with bundled, original SVG illustrations (no image CDN).
+Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
+an earlier card without changing its progress. Text fields retain normal cursor navigation.
+The language/theme chevron collapses those controls and remembers the choice across screens.
+Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.

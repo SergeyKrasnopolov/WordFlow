@@ -15,8 +15,8 @@ html = rd("index.html")
 html = html.replace('<link rel="stylesheet" href="style.css">', "<style>\n" + rd("style.css") + "</style>")
 data = re.sub(r'"audio/([\w.-]+\.mp3)"', audio, rd("data.js"))
 html = html.replace('<script src="data.js"></script>', "<script>\n" + data + "</script>")
-html = html.replace('<script src="app.js"></script>', "<script>\n" + rd("app.js") + "</script>")
+app = re.sub(r'"images/([\w.-]+\.svg)"', lambda m: '"data:image/svg+xml;base64,' + base64.b64encode(rd('images/'+m.group(1)).encode()).decode() + '"', rd("app.js"))
+html = html.replace('<script src="app.js"></script>', "<script>\n" + app + "</script>")
 for name in ("study.js", "storage.js"):
     html = html.replace('<script src="'+name+'"></script>', "<script>\n" + rd(name) + "</script>")
 open(sys.argv[1] if len(sys.argv) > 1 else "single.html", "w", encoding="utf-8").write(html)
-

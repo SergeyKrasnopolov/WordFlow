@@ -82,7 +82,13 @@ const W=[
       ["She ","persuade","d me to join.","Она *убедила* меня присоединиться."]]},
   {id:'reliable',block:1,syn:['dependable','trustworthy'],en:'reliable',tr:"[rɪ'laɪəbl]",ru:'надёжный',def:'able to be trusted to do what is expected',stem:'reliable',
    ex:[["He is a ","reliable"," friend.","Он *надёжный* друг."],
-       ["We need a ","reliable"," car for the trip.","Нам нужна *надёжная* машина для поездки."]]}
+       ["We need a ","reliable"," car for the trip.","Нам нужна *надёжная* машина для поездки."]]},
+{"id": "discover", "block": 0, "en": "to discover", "tr": "[dɪˈskʌvər]", "ru": "обнаруживать", "stem": "discover", "ex": [["We ", "discover", "ed a quiet beach.", "Мы *обнаружили* тихий пляж."], ["You can ", "discover", " new places on foot.", "Можно *открывать* новые места пешком."]], "def": "to find something for the first time"},
+{"id": "improve", "block": 0, "en": "to improve", "tr": "[ɪmˈpruːv]", "ru": "улучшать", "stem": "improve", "ex": [["Practice helps you ", "improve", " your skills.", "Практика помогает *улучшать* навыки."], ["I want to ", "improve", " my English.", "Я хочу *улучшить* свой английский."]], "def": "to make something better"},
+{"id": "prepare", "block": 0, "en": "to prepare", "tr": "[prɪˈper]", "ru": "готовить, готовиться", "stem": "prepare", "ex": [["We ", "prepare", " dinner together.", "Мы вместе *готовим* ужин."], ["Please ", "prepare", " for the meeting.", "Пожалуйста, *подготовьтесь* к встрече."]], "def": "to get ready for something"},
+{"id": "notice", "block": 0, "en": "to notice", "tr": "[ˈnoʊtɪs]", "ru": "замечать", "stem": "notice", "ex": [["Did you ", "notice", " the rainbow?", "Ты *заметил* радугу?"], ["I ", "notice", " small changes.", "Я *замечаю* небольшие изменения."]], "def": "to become aware of something"},
+{"id": "share", "block": 0, "en": "to share", "tr": "[ʃer]", "ru": "делиться", "stem": "share", "ex": [["Let us ", "share", " this apple.", "Давай *поделим* это яблоко."], ["I often ", "share", " my ideas with friends.", "Я часто *делюсь* идеями с друзьями."]], "def": "to give part of something to another person"},
+{"id": "curious", "block": 1, "en": "curious", "tr": "[ˈkjʊriəs]", "ru": "любопытный", "stem": "curious", "ex": [["The ", "curious", " child opened the box.", "*Любопытный* ребёнок открыл коробку."], ["Stay ", "curious", " about the world.", "Сохраняй *любопытство* к миру."]], "def": "wanting to learn or know more about something"}
 ];
 
 /* Short stories: {wordId|surface form} marks a studied word; *...* bolds it in the Russian text */

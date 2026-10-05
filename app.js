@@ -1,3 +1,4 @@
+const WORD_ART={"attempt": "images/attempt.svg", "maintain": "images/maintain.svg", "persuade": "images/persuade.svg", "reliable": "images/reliable.svg", "discover": "images/discover.svg", "improve": "images/improve.svg", "prepare": "images/prepare.svg", "notice": "images/notice.svg", "share": "images/share.svg", "curious": "images/curious.svg"};
 const $=s=>document.querySelector(s);
 function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function md(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
@@ -104,7 +105,7 @@ function cardHTML(w,mode){
  const wordBlock=`<div class="hid wordblock"><div class="big">${w.en}</div><p class="mu">${w.tr}</p><p class="mu" style="margin:8px 0 4px;font-size:13px">${t('pronCap')}</p><div class="rbox"></div></div>`;
  return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${state(w).stage}/6</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p>
   ${mode==='learn'?wordBlock:''}
-  <div class="art"><svg viewBox="0 0 64 64"><path d="M8 54l18-26 10 12 8-10 12 24z"/><circle cx="46" cy="14" r="5"/></svg></div>
+  ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   <div class="defrow"><button class="round o defplay" aria-label="${t('defListen')}">${PLAY}</button><p class="def">${w.def}</p></div>
   <div class="trrow"><button class="arrow trword" aria-label="translation">▾</button><span class="mu">${t('translation')}</span></div>
   <div class="trword-box">${w.ru}</div>
@@ -122,18 +123,23 @@ function cardHTML(w,mode){
 }
 
 function attachSwipe(el,onLeft,onRight){
-  let sx=0,dx=0,dragging=false;
+  let sx=0,sy=0,dx=0,dragging=false,busy=false;
   const stL=el.querySelector('.stampL'),stR=el.querySelector('.stampR');
   const from=e=>e.touches?e.touches[0].clientX:e.clientX;
-  function start(e){if(e.target.closest('button,input,textarea,a'))return;dragging=true;sx=from(e);el.style.transition='none'}
-  function move(e){if(!dragging)return;dx=from(e)-sx;el.style.transform=`translateX(${dx}px) rotate(${dx/24}deg)`;stL.style.opacity=Math.max(0,-dx/70);stR.style.opacity=Math.max(0,dx/70)}
+  function position(){const r=el.getBoundingClientRect(),m=$('main').getBoundingClientRect();const y=m.top+m.height*2/3-r.top;for(const s of [stL,stR])s.style.top=Math.max(24,Math.min(r.height-64,y))+'px'}
+  function run(dir,callback){if(busy||!el.isConnected)return;busy=true;dragging=false;position();const stamp=dir<0?stL:stR;stamp.style.opacity=1;el.classList.add('leaving');const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+    setTimeout(()=>{el.style.transition=reduced?'none':'transform .28s ease-in, opacity .28s';el.style.transform=`translateX(${dir*650}px) rotate(${dir*16}deg)`;el.style.opacity='0';setTimeout(()=>{if(el.isConnected)callback();if(el.isConnected){busy=false;el.classList.remove('leaving');el.style.transform='';el.style.opacity='';stL.style.opacity=stR.style.opacity=0}},reduced?0:280)},reduced?0:100)}
+  function start(e){if(busy||e.button>0||e.target.closest('button,input,textarea,a'))return;dragging=true;dx=0;sx=from(e);sy=e.clientY;position();el.style.transition='none';el.setPointerCapture?.(e.pointerId)}
+  function move(e){if(!dragging)return;dx=from(e)-sx;if(Math.abs(e.clientY-sy)>Math.abs(dx)&&Math.abs(e.clientY-sy)>12){cancel();return}el.style.transform=`translateX(${dx}px) rotate(${dx/24}deg)`;stL.style.opacity=Math.min(1,Math.max(0,-dx/70));stR.style.opacity=Math.min(1,Math.max(0,dx/70))}
+  function cancel(){dragging=false;dx=0;el.style.transition='transform .2s';el.style.transform='';stL.style.opacity=stR.style.opacity=0}
   function end(){if(!dragging)return;dragging=false;el.style.transition='transform .25s';
-    if(dx>90){el.style.transform='translateX(650px) rotate(20deg)';setTimeout(onRight,160)}
-    else if(dx<-90){el.style.transform='translateX(-650px) rotate(-20deg)';setTimeout(onLeft,160)}
+    if(dx>90){run(1,onRight)}
+    else if(dx<-90){run(-1,onLeft)}
     else{el.style.transform='';stL.style.opacity=0;stR.style.opacity=0}
     dx=0}
   el.addEventListener('pointerdown',start);el.addEventListener('pointermove',move);
-  el.addEventListener('pointerup',end);el.addEventListener('pointerleave',end);
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',cancel);
+  return {run,isBusy:()=>busy};
 }
 
 L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенное время.';
@@ -141,7 +147,7 @@ const NAV={};
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=queueFor(mode);
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
- prevBtn.onclick=()=>{if(i>0){i--;draw()}};
+ prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;draw();$(box).firstElementChild.classList.add('returning')}};
  function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st==='again')queue.push(cur);else if(st&&!setStatus(cur,st))return;if(msg)toast(msg);i++;highWater=i;draw()}
  function restart(){queue=queueFor(mode);i=0;highWater=0;draw()}
  function reveal(root,w){
@@ -220,7 +226,9 @@ function deck(steps,box,mode,screenId){
   if(mode==='learn'){NAV[screenId].left=()=>advance(t('learnGotToast'),'learn');NAV[screenId].right=()=>advance(t('learnAgainToast'),'again')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeDontToast'),'forgot')}
   if(mode==='learn'||i<highWater)reveal(root,w);
-  attachSwipe(root,NAV[screenId].left,NAV[screenId].right);
+  const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right);
+  NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
+  root.querySelectorAll('.nx').forEach((b,k)=>b.onclick=()=>swipe.run(k===map.length-1?1:-1,()=>advance(null,map[k])));
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
  NAV[screenId]={redraw:draw,restart,append,cur:()=>queue[i]};
@@ -231,11 +239,12 @@ deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','revie
 document.addEventListener('keydown',e=>{
   const tag=(document.activeElement.tagName||'').toLowerCase();
   if($('#ovl').classList.contains('on'))return;
-  if(tag==='input'||tag==='textarea')return;
+  if(tag==='input'||tag==='textarea'||document.activeElement.isContentEditable||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
   const scr=document.querySelector('.scr.on').id;
   if(scr==='free'){if(e.key==='ArrowLeft')goStory(-1);else if(e.key==='ArrowRight')goStory(1)}
   if((scr==='learn'||scr==='review')&&NAV[scr]){
-    if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left&&NAV[scr].left()}
+    if(e.key==='ArrowLeft'&&e.shiftKey){e.preventDefault();$(scr==='learn'?'#lprev':'#rprev').click()}
+    else if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left&&NAV[scr].left()}
     else if(e.key==='ArrowRight'){e.preventDefault();NAV[scr].right&&NAV[scr].right()}
   }
 });
@@ -529,3 +538,10 @@ function initWriting(){
  }
  draw();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',draw));
 }
+
+/* Collapsible language/theme controls: explicit choice shared by all screens. */
+let chromeClosed=false;try{chromeClosed=JSON.parse(localStorage.getItem('wf_chrome_closed'))===true}catch(e){}
+function updateChrome(){document.querySelectorAll('.settingsFold').forEach(b=>{b.setAttribute('aria-expanded',String(!chromeClosed));b.title=tx('Language and theme','Язык и тема');b.setAttribute('aria-label',b.title);b.textContent=chromeClosed?'‹':'›';b.parentElement.classList.toggle('settings-closed',chromeClosed)})}
+document.querySelectorAll('.topbtns').forEach((row,i)=>{const lang=row.querySelector('.langToggle');if(!lang)return;const wrap=document.createElement('div');wrap.className='settingsOptions';wrap.id='settings-'+i;row.insertBefore(wrap,lang);wrap.append(lang,row.querySelector('.themeToggle'));const toggle=document.createElement('button');toggle.className='settingsFold';toggle.setAttribute('aria-controls',wrap.id);row.insertBefore(toggle,wrap);toggle.onclick=()=>{chromeClosed=!chromeClosed;storeJSON('wf_chrome_closed',chromeClosed);updateChrome()}});
+updateChrome();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',updateChrome));
+for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}

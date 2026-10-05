@@ -186,3 +186,19 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 
 
 .card-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}.favorite{font-size:27px;color:var(--ac);padding:4px 10px}.schedule{font-size:12px;margin:4px 0 10px}.nx small{display:block;font-size:10px;font-weight:400;margin-top:4px}.write-card{margin-top:12px}.write-card textarea{min-height:180px;margin:12px 0}.write-words{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.write-words .pill{font-size:15px}.write-used{color:var(--ok);font-size:13px;margin:8px 0}.write-status{font-size:13px;color:var(--mu)}
+
+/* Quiet scrollbars, shared touch/desktop card feedback, and compact settings. */
+main,.sheet{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ac) 35%,var(--s2)) transparent;scrollbar-gutter:stable}
+main::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:7px}
+main::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ac) 35%,var(--s2));border-radius:12px;border:2px solid var(--bg)}
+main{overflow-x:hidden}
+.art{height:auto;overflow:hidden}.art img{display:block;width:100%;height:auto;max-height:195px;object-fit:contain}
+.stamp{top:auto;font-size:20px;padding:12px 18px;border-width:3px;background:var(--s1);box-shadow:0 6px 24px #0002;z-index:8;max-width:90%;text-align:center}
+.stampL{color:var(--ok);border-color:var(--ok);transform:rotate(-8deg)}
+.stampR{color:var(--bad);border-color:var(--bad);transform:rotate(8deg)}
+.leaving{pointer-events:none}.returning{animation:cardReturn .25s ease-out}
+@keyframes cardReturn{from{transform:translateX(-45px);opacity:.4}to{transform:none;opacity:1}}
+.settingsOptions{display:flex;align-items:center;gap:6px}.settingsFold{width:20px;min-height:36px;border-radius:9px;background:var(--s2);color:var(--mu);font-size:22px;flex:none}
+.settings-closed .settingsOptions{display:none}.settings-closed .settingsFold{width:14px;box-shadow:inset -2px 0 var(--ln)}
+.topbtns{align-items:center;gap:5px}.prevBtn{flex:none}
+@media(prefers-reduced-motion:reduce){.returning{animation:none}.wc{transition:none!important}}
