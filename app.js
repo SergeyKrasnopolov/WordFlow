@@ -317,22 +317,24 @@ const drv={on:false,k:0,tries:0,rec:null};
 function say(text,cb){WFSpeech.play(text,{onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
 function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}WFSpeech.stop();
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
-function driveNext(){drv.k=(drv.k+1)%pool().length;drv.tries=0;driveAsk()}
-function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen)}
+function driveNext(){if(!drv.on)return;drv.k=(drv.k+1)%pool().length;drv.tries=0;driveAsk()}
+function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen)}
+function isDrivePass(text){return /^(i dont know|i do not know|dont know|pass)$/.test(text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim())}
+function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;say('The word is '+w.en+'. Next one.',driveNext)}
 function driveListen(){
   if(!drv.on)return;
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
   const r=new R();r.lang='en-US';r.maxAlternatives=5;r.interimResults=false;drv.rec=r;let handled=false;
   const w=pool()[drv.k];
   const bad=()=>{if(!drv.on)return;drv.tries++;
-    if(drv.tries>=3)say('The word is '+w.en+'. Next one.',driveNext);else say('Not quite. Try again.',driveListen)};
-  r.onresult=e=>{handled=true;const alts=[...e.results[0]].map(a=>a.transcript.toLowerCase().replace(/[^a-z\s]/g,''));
+    if(drv.tries>=3)driveReveal(w);else say('Not quite. Try again.',driveListen)};
+  r.onresult=e=>{if(handled||!drv.on||drv.rec!==r)return;handled=true;const results=[...e.results[0]];try{r.abort()}catch(err){}if(results.some(a=>isDrivePass(a.transcript))){driveReveal(w);return}const alts=[...e.results[0]].map(a=>a.transcript.toLowerCase().replace(/[^a-z\s]/g,''));
     const syn=(w.syn||[]).map(s=>s.toLowerCase());
     if(alts.some(a=>a.split(/\s+/).includes(w.stem)))say('Correct!',driveNext);
     else if(alts.some(a=>a.split(/\s+/).some(x=>syn.includes(x))))say('Close. That is a synonym. Try another word.',driveListen);
     else bad()};
-  r.onerror=e=>{if(handled)return;handled=true;if(e.error==='not-allowed'){driveStop();toast(t('toastNoMic'));return}bad()};
-  r.onend=()=>{if(!handled){handled=true;bad()}};
+  r.onerror=e=>{if(handled||!drv.on||drv.rec!==r)return;handled=true;if(e.error==='not-allowed'){driveStop();toast(t('toastNoMic'));return}bad()};
+  r.onend=()=>{if(!handled&&drv.on&&drv.rec===r){handled=true;bad()}};
   $('#dstat').textContent=t('drvListening');
   try{r.start()}catch(e){bad()}
 }
@@ -544,13 +546,4 @@ function initWriting(){
  draw();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',draw));
 }
 
-/* This preference only hides Home's language/theme buttons. */
-let hideHomeControls=false;try{hideHomeControls=JSON.parse(localStorage.getItem('wf_hide_home_controls'))===true}catch(e){}
-function updateHomeControls(){
- $('#home').classList.toggle('hide-home-controls',hideHomeControls);
- $('#hideHomeControls').checked=hideHomeControls;
- $('#hideHomeControlsLabel').textContent=tx('Hide language and theme on Home','Скрыть язык и тему на главной');
-}
-$('#hideHomeControls').onchange=e=>{const next=e.target.checked;if(storeJSON('wf_hide_home_controls',next))hideHomeControls=next;updateHomeControls()};
-updateHomeControls();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',updateHomeControls));
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}

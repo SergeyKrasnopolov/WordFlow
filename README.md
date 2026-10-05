@@ -30,7 +30,9 @@ exists. `tools/build_single.py` inlines scripts, illustrations and audio into a 
   blanks, first letter + blanks, dots)
 - **Practice** — three modes:
   - *Drive mode* — the app reads a word's definition aloud, listens for
-    the spoken answer, and retries up to 3 times before moving on
+    the spoken answer, and retries up to 3 times before moving on. Say **I don’t know**
+    or **pass** while listening to display the word/translation, hear the answer,
+    then continue immediately without using the remaining guesses. This does not mark the word as known.
   - *Short stories* — three short stories built from the studied words;
     swipe or use ‹ › to flip. Studied words are underlined; tap one to see
     its definition in a panel at the bottom of the card (the translation is
@@ -135,8 +137,7 @@ No live microphone or production deployment is exercised by these tests.
 The starter set contains 10 words with bundled, original SVG illustrations (no image CDN).
 Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
-A checkbox on Home hides language/theme buttons on Home only and remembers the choice.
-The checkbox stays accessible so the buttons can be restored; other screens keep their controls.
+Language/theme buttons stay visible. There is no collapse arrow or visibility setting.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
 
 ### Bundled neural audio

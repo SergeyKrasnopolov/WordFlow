@@ -46,8 +46,21 @@ function app(seed={}){
  key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
  key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');
  const saved=u.w.localStorage.getItem('wf_progress');key('ArrowLeft',{shiftKey:true});assert.equal(evaluate('NAV.learn.cur().id'),'attempt');assert.equal(u.w.localStorage.getItem('wf_progress'),saved);
- assert.equal(u.$('.settingsFold'),null);u.click('#hideHomeControls');assert(u.$('#home').classList.contains('hide-home-controls'));assert(!u.$('#learn').classList.contains('hide-home-controls'));
- const v=app(u.snapshot());assert.equal(v.$('#hideHomeControls').checked,true);v.click('#hideHomeControls');assert(!v.$('#home').classList.contains('hide-home-controls'));
+ assert.equal(u.$('.settingsFold'),null);assert.equal(u.$('#hideHomeControls'),null);
+ const v=app({...u.snapshot(),wf_hide_home_controls:'true',wf_chrome_closed:'true'});assert(v.$('#home .langToggle'));assert(v.$('#home .themeToggle'));assert(!v.$('#home').classList.contains('hide-home-controls'));
+ // Drive commands reveal and speak the answer once without grading or spending guesses.
+ let recognizer,spoken=[],nextAudio;v.w.SpeechRecognition=class{constructor(){recognizer=this}start(){}abort(){this.onend?.()}};
+ const ctx=v.dom.getInternalVMContext();v.w.captureSpeech=(text,options)=>{spoken.push(text);nextAudio=options.onend};
+ require('node:vm').runInContext('WFSpeech.play=captureSpeech',ctx);
+ v.click('[data-go="free"]');v.click('#drvBtn');nextAudio();
+ const progressBefore=v.w.localStorage.getItem('wf_progress');const firstRecognizer=recognizer;
+ firstRecognizer.onresult({results:[[{transcript:"I don’t know."}]]});
+ assert.match(spoken.at(-1),/^The word is to attempt/);assert.match(v.$('#ddef').textContent,/to attempt/);assert.equal(v.w.localStorage.getItem('wf_progress'),progressBefore);
+ const n=spoken.length;firstRecognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,n);
+ nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'PASS!'}]]});assert.match(spoken.at(-1),/^The word is to maintain/);
+ assert.equal(require('node:vm').runInContext('isDrivePass("compass")',ctx),false);
+ assert.equal(require('node:vm').runInContext('isDrivePass("I do not know")',ctx),true);
+ v.click('#drvBtn');const stopped=spoken.length;recognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,stopped);
 
  for(const x of [a,b,c,d,u,v])x.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
