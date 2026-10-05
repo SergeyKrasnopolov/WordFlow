@@ -46,8 +46,9 @@ function app(seed={}){
  key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
  key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');
  const saved=u.w.localStorage.getItem('wf_progress');key('ArrowLeft',{shiftKey:true});assert.equal(evaluate('NAV.learn.cur().id'),'attempt');assert.equal(u.w.localStorage.getItem('wf_progress'),saved);
- u.click('#learn .settingsFold');assert.equal(u.$('#learn .settingsFold').getAttribute('aria-expanded'),'false');
- const v=app(u.snapshot());assert.equal(v.$('#home .settingsFold').getAttribute('aria-expanded'),'false');
+ assert.equal(u.$('.settingsFold'),null);u.click('#hideHomeControls');assert(u.$('#home').classList.contains('hide-home-controls'));assert(!u.$('#learn').classList.contains('hide-home-controls'));
+ const v=app(u.snapshot());assert.equal(v.$('#hideHomeControls').checked,true);v.click('#hideHomeControls');assert(!v.$('#home').classList.contains('hide-home-controls'));
+
  for(const x of [a,b,c,d,u,v])x.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});

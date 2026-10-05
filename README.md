@@ -135,7 +135,8 @@ No live microphone or production deployment is exercised by these tests.
 The starter set contains 10 words with bundled, original SVG illustrations (no image CDN).
 Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
-The language/theme chevron collapses those controls and remembers the choice across screens.
+A checkbox on Home hides language/theme buttons on Home only and remembers the choice.
+The checkbox stays accessible so the buttons can be restored; other screens keep their controls.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
 
 ### Bundled neural audio

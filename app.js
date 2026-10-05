@@ -544,9 +544,13 @@ function initWriting(){
  draw();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',draw));
 }
 
-/* Collapsible language/theme controls: explicit choice shared by all screens. */
-let chromeClosed=false;try{chromeClosed=JSON.parse(localStorage.getItem('wf_chrome_closed'))===true}catch(e){}
-function updateChrome(){document.querySelectorAll('.settingsFold').forEach(b=>{b.setAttribute('aria-expanded',String(!chromeClosed));b.title=tx('Language and theme','Язык и тема');b.setAttribute('aria-label',b.title);b.textContent=chromeClosed?'‹':'›';b.parentElement.classList.toggle('settings-closed',chromeClosed)})}
-document.querySelectorAll('.topbtns').forEach((row,i)=>{const lang=row.querySelector('.langToggle');if(!lang)return;const wrap=document.createElement('div');wrap.className='settingsOptions';wrap.id='settings-'+i;row.insertBefore(wrap,lang);wrap.append(lang,row.querySelector('.themeToggle'));const toggle=document.createElement('button');toggle.className='settingsFold';toggle.setAttribute('aria-controls',wrap.id);row.insertBefore(toggle,wrap);toggle.onclick=()=>{chromeClosed=!chromeClosed;storeJSON('wf_chrome_closed',chromeClosed);updateChrome()}});
-updateChrome();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',updateChrome));
+/* This preference only hides Home's language/theme buttons. */
+let hideHomeControls=false;try{hideHomeControls=JSON.parse(localStorage.getItem('wf_hide_home_controls'))===true}catch(e){}
+function updateHomeControls(){
+ $('#home').classList.toggle('hide-home-controls',hideHomeControls);
+ $('#hideHomeControls').checked=hideHomeControls;
+ $('#hideHomeControlsLabel').textContent=tx('Hide language and theme on Home','Скрыть язык и тему на главной');
+}
+$('#hideHomeControls').onchange=e=>{const next=e.target.checked;if(storeJSON('wf_hide_home_controls',next))hideHomeControls=next;updateHomeControls()};
+updateHomeControls();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',updateHomeControls));
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}
