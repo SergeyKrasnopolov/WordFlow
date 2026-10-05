@@ -183,3 +183,6 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .wrow{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--s2);text-align:left;width:100%}
 .wrow b{font-weight:600}.wrow .mu{flex:1}
 .bwords>.mu{margin:2px 0}
+
+
+.card-tools{display:flex;align-items:center;justify-content:space-between;gap:8px}.favorite{font-size:27px;color:var(--ac);padding:4px 10px}.schedule{font-size:12px;margin:4px 0 10px}.nx small{display:block;font-size:10px;font-weight:400;margin-top:4px}.write-card{margin-top:12px}.write-card textarea{min-height:180px;margin:12px 0}.write-words{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.write-words .pill{font-size:15px}.write-used{color:var(--ok);font-size:13px;margin:8px 0}.write-status{font-size:13px;color:var(--mu)}

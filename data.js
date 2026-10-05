@@ -17,7 +17,7 @@ const L={
   helpDone:'Correct — press Check',helpProgress:l=>'So far correct — next is "'+l+'…"',
   exAudioCap:'Listen to the example / record your own version',chOrig:'original',chMine:'my recording',
   swipeDontToast:"Don't know — you'll see it again soon",swipeKnowToast:'Nice — marked as known',
-  freeSub:'Two extra ways to practice.',yourSentence:'Your sentence',
+  freeSub:'Listen, read and write with your words.',yourSentence:'Your sentence',
   textPlaceholder:'Write an example with the word…',recordLabel:'Record your own example',saveExample:'Save example',
   mySentences:'My sentences',emptyMy:'Nothing yet — saved examples will show up here.',
   toastNeedText:'Write a sentence first',toastSaved:'Example saved',
@@ -50,7 +50,7 @@ const L={
   helpDone:'Верно — нажмите «Проверить»',helpProgress:l=>'Пока верно, продолжайте — дальше «'+l+'…»',
   exAudioCap:'Прослушать пример / надиктовать свой вариант',chOrig:'оригинал',chMine:'моя запись',
   swipeDontToast:'Не помню — скоро увидите снова',swipeKnowToast:'Отмечено как выученное',
-  freeSub:'Два дополнительных режима практики.',yourSentence:'Ваше предложение',
+  freeSub:'Слушайте, читайте и пишите со своими словами.',yourSentence:'Ваше предложение',
   textPlaceholder:'Напишите пример со словом…',recordLabel:'Озвучьте свой пример',saveExample:'Сохранить пример',
   mySentences:'Мои примеры',emptyMy:'Пока пусто. Сохранённые примеры появятся здесь.',
   toastNeedText:'Сначала напишите предложение',toastSaved:'Пример сохранён',
@@ -95,3 +95,4 @@ const STORIES=[
   ru:"У Лены небольшой книжный магазин. Прошлой зимой протекла крыша, а денег на ремонт не было. Она *попыталась* взять кредит в банке, но ей отказали. Тогда она написала постоянным покупателям, и многие ответили уже через несколько дней. Их доброта *убедила* её, что магазин стоит спасать, и вместе они помогли ей *сохранить* любимое место."}
 ];
 const ICON={home:'<path d="M3 11l9-8 9 8v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',blocks:'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',learn:'<path d="M12 3l2.5 6 6.5.5-5 4.3 1.6 6.4L12 16.7 6.4 20.2 8 13.8 3 9.5 9.5 9z"/>',review:'<path d="M20 12a8 8 0 10-3 6.2M20 4v5h-5"/>',free:'<path d="M4 20l4-1L19 8a2.1 2.1 0 00-3-3L5 16z"/>'};
+

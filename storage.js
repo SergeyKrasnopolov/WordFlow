@@ -1,0 +1,20 @@
+/* Audio blobs are committed before the UI reports a successful save. */
+const WFAudio=(function(){
+ let dbPromise;
+ function open(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+  const req=indexedDB.open('wordflow-audio',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('recordings');
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  req.onblocked=()=>reject(new Error('Storage blocked'));
+ });return dbPromise}
+ async function put(key,blob){const db=await open();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').put(blob,key);
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ })}
+ async function all(){const db=await open();return new Promise((resolve,reject)=>{
+  const out=[],tx=db.transaction('recordings','readonly'),req=tx.objectStore('recordings').openCursor();
+  req.onsuccess=()=>{const c=req.result;if(c){out.push([c.key,c.value]);c.continue()}};
+  tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);
+ })}
+ return {put,all};
+})();

@@ -1,8 +1,9 @@
 # English Learning App — UI Prototype
 
 Static HTML/CSS/JS prototype of the learning-flow UI for a personal
-English-learning app (planned backend: Django + PostgreSQL, SM-2 spaced
-repetition). No build step — open `index.html` in a browser.
+English-learning app. The current six-stage scheduler is deterministic, not FSRS
+or SM-2. No runtime build step. Serve this folder over HTTPS (or localhost for
+development) so browser storage and microphone APIs have a stable origin.
 
 ## Audio
 Some example sentences have natural recorded audio (`audio/*.mp3`, made with
@@ -15,7 +16,9 @@ into one HTML file for previews that cannot load sibling files.
 - `index.html` — markup only
 - `style.css` — all styling
 - `data.js` — word list and EN/RU interface strings (load this before `app.js`)
-- `app.js` — screen navigation, card/voice/swipe logic
+- `study.js` — pure six-stage scheduling and writing word matching
+- `storage.js` — IndexedDB recording storage
+- `app.js` — screen navigation, card/voice/swipe and writing logic
 
 ## Screens
 - **Home** — due count, mode tiles and progress, all computed from your
@@ -28,13 +31,19 @@ into one HTML file for previews that cannot load sibling files.
   to edit the current card's word/translation/definition, add another
   example sentence to it, or pick how the hidden word looks (blur, solid bar,
   blanks, first letter + blanks, dots)
-- **Practice** — two hands-free-leaning modes:
+- **Practice** — three modes:
   - *Drive mode* — the app reads a word's definition aloud, listens for
     the spoken answer, and retries up to 3 times before moving on
   - *Short stories* — three short stories built from the studied words;
     swipe or use ‹ › to flip. Studied words are underlined; tap one to see
     its definition in a panel at the bottom of the card (the translation is
     behind an arrow, like on the cards)
+
+  - *Write a story* — up to 6 familiar words from the selected blocks, alternating
+    older and recent words. Three suggestions stay visible; completed words move
+    to the used list. Draft and saved stories persist locally. Word matching is
+    not an AI grammar/meaning evaluation; irregular forms can be listed in a
+    word’s `forms` array.
 
 ## Card flow
 - **Learn** is the first look: the new word is shown at once (word, examples,
@@ -73,11 +82,43 @@ EN/RU and light/dark toggles live in the top bar of every screen
 (Home, Learn, Review, Practice), stored in `localStorage`.
 
 ## Status
-Front-end prototype only — no backend, no persistence beyond the
-current browser session (recordings and saved examples are lost on
-reload). Meant to validate the interaction design before wiring it into
-the Django app.
+Local-first frontend only: no server, accounts or cross-device sync yet.
+Progress, favorites, edited cards/examples, writing drafts/stories and preferences
+use localStorage; audio blobs use IndexedDB, keyed by stable word ID and example
+index. Audio success is reported after the database transaction completes.
+Browser data clearing or changing the site origin can remove/separate these data.
+Do not treat browser storage as a cloud backup. Microphone capture and audio
+quality still require a real-device check.
 
 ## Stack
 Vanilla HTML/CSS/JS, Web Speech API (TTS + STT), MediaRecorder for
 voice capture. No dependencies, no build step.
+
+
+## Review scheduling and migration
+Learn introduces a word and schedules its first recall in 10 minutes (stage 0).
+Six successful **due Review** answers advance to stages 1–6. Good intervals after
+stages 1–5 are 1, 3, 7, 14, 30 days; Easy uses 1.5 times those intervals but still
+advances only one stage. Hard keeps the stage and schedules a shorter interval.
+Forgot lowers one stage and schedules 10 minutes. Stage 6 leaves the scheduled
+queue; it remains available in blocks and practice. These are explicit product
+rules, not a claim about permanent mastery. Revisiting a previous card does not
+record another answer. Legacy `learning` becomes stage 0 and `known` stage 1,
+both initially due; there is no history from which to infer six successful reviews.
+In a story, opening a definition or translation has no progress side effect.
+Only **I did not remember** lowers the stage. Reset requires confirmation and
+clears ALL word progress, preserving favorites, cards, recordings and stories.
+
+## My words
+The existing third block is now a favorite collection. The star in a card or word
+information panel toggles membership by ID without copying a card or its progress.
+A union of selected blocks contains each word once. Existing custom words from
+the third block are initially starred; newly created words assigned there are
+starred automatically. Removing a star never deletes the underlying word; search
+still finds it. Current built-in block membership remains unchanged.
+
+## Tests
+`npm install` then `npm test` (Node.js 22+). Dev dependencies only; serving the app
+requires no npm packages. Tests use jsdom and fake-indexeddb for migration,
+scheduling, no duplicates, reset confirmation, persistence and storage failures.
+No live microphone or production deployment is exercised by these tests.
