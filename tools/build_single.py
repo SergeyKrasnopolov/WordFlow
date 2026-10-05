@@ -17,7 +17,7 @@ data = re.sub(r'"audio/([\w.-]+\.mp3)"', audio, rd("data.js"))
 html = html.replace('<script src="data.js"></script>', "<script>\n" + data + "</script>")
 app = re.sub(r'"images/([\w.-]+\.svg)"', lambda m: '"data:image/svg+xml;base64,' + base64.b64encode(rd('images/'+m.group(1)).encode()).decode() + '"', rd("app.js"))
 html = html.replace('<script src="app.js"></script>', "<script>\n" + app + "</script>")
-for name in ("study.js", "storage.js", "audio-player.js"):
+for name in ("vendor/ts-fsrs.js", "study.js", "storage.js", "audio-player.js"):
     html = html.replace('<script src="'+name+'"></script>', "<script>\n" + rd(name) + "</script>")
 clips=re.sub(r'"audio/([\w./-]+\.mp3)"', audio, rd("audio-clips.js"))
 html=html.replace('<script src="audio-clips.js"></script>', '<script>\n'+clips+'</script>')

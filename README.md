@@ -1,22 +1,19 @@
 # English Learning App — UI Prototype
 
 Static HTML/CSS/JS prototype of the learning-flow UI for a personal
-English-learning app. The current six-stage scheduler is deterministic, not FSRS
-or SM-2. No runtime build step. Serve this folder over HTTPS (or localhost for
+English-learning app. Scheduling uses FSRS-6 through vendored `ts-fsrs@5.4.2`. No runtime build step. Serve this folder over HTTPS (or localhost for
 development) so browser storage and microphone APIs have a stable origin.
 
 ## Audio
-Some example sentences have natural recorded audio (`audio/*.mp3`, made with
-the offline neural voice Piper via `tools/gen_audio.py`); the rest fall back
-to the browser's speech synthesis, which now prefers the best installed
-English voice. `tools/build_single.py` inlines everything (audio as data URIs)
-into one HTML file for previews that cannot load sibling files.
+All built-in words, definitions, examples, stories and practice prompts have locally
+generated neural MP3 audio. Custom text uses the browser voice when no matching clip
+exists. `tools/build_single.py` inlines scripts, illustrations and audio into a portable HTML preview.
 
 ## Files
 - `index.html` — markup only
 - `style.css` — all styling
 - `data.js` — word list and EN/RU interface strings (load this before `app.js`)
-- `study.js` — pure six-stage scheduling and writing word matching
+- `study.js` — FSRS scheduling adapter and writing word matching
 - `storage.js` — IndexedDB recording storage
 - `app.js` — screen navigation, card/voice/swipe and writing logic
 
@@ -48,8 +45,8 @@ into one HTML file for previews that cannot load sibling files.
 ## Card flow
 - **Learn** is the first look: the new word is shown at once (word, examples,
   audio). "Got it" (swipe left) moves it to Review as *learning*, "Show again"
-  (swipe right) puts it back at the end of the queue. **Review** is the recall
-  exercise below; only a word recalled there becomes *known*
+  (swipe right) schedules a short FSRS retry. **Review** is the recall
+  exercise below; successful learning graduates a card into ongoing review
 - Definition is shown with a listen button; the Russian translation and
   each example's translation are hidden behind a toggle arrow
 - Type the English word (3 attempts) or dictate it via the mic. For verbs both
@@ -62,7 +59,7 @@ into one HTML file for previews that cannot load sibling files.
 - Swipe (or arrow keys on desktop) left = know it, right = don't know /
   repeat soon; Enter checks the typed guess. The U-turn arrow in the
   top bar (left of the RU toggle) goes back to the previous card
-- Once revealed: listen to the word/each example (browser TTS) or record
+- Once revealed: listen to the word/each example (bundled audio, with browser TTS fallback) or record
   your own voice and switch playback between "original" and "my
   recording"
 
@@ -92,22 +89,32 @@ quality still require a real-device check.
 
 ## Stack
 Vanilla HTML/CSS/JS, Web Speech API (TTS + STT), MediaRecorder for
-voice capture. No dependencies, no build step.
+voice capture, and the bundled ts-fsrs scheduler. No runtime install or build step.
 
 
 ## Review scheduling and migration
-Learn introduces a word and schedules its first recall in 10 minutes (stage 0).
-Six successful **due Review** answers advance to stages 1–6. Good intervals after
-stages 1–5 are 1, 3, 7, 14, 30 days; Easy uses 1.5 times those intervals but still
-advances only one stage. Hard keeps the stage and schedules a shorter interval.
-Forgot lowers one stage and schedules 10 minutes. Stage 6 leaves the scheduled
-queue; it remains available in blocks and practice. These are explicit product
-rules, not a claim about permanent mastery. Revisiting a previous card does not
-record another answer. Legacy `learning` becomes stage 0 and `known` stage 1,
-both initially due; there is no history from which to infer six successful reviews.
-In a story, opening a definition or translation has no progress side effect.
-Only **I did not remember** lowers the stage. Reset requires confirmation and
-clears ALL word progress, preserving favorites, cards, recordings and stories.
+FSRS-6 is supplied by the unmodified UMD build of `ts-fsrs@5.4.2` in `vendor/`,
+with its MIT license. It runs locally, with 90% requested retention, default FSRS
+weights, short-term learning steps 1m/10m, relearning 10m, and fuzz disabled.
+Parameters are not yet trained on each user's history. Actual rating logs are
+saved atomically alongside each card for a future optimizer and sync.
+
+Learn's Got it applies the initial Good answer; Show again applies Again.
+Review buttons map to Easy/Good/Hard/Again. Reopening an earlier card does not
+record another answer. Words remain scheduled beyond six successes. The progress
+indicator counts cards that have graduated into the Review state, not permanently mastered words.
+
+Legacy aggregates are backed up in `wf_progress_before_fsrs`, then migrated once.
+Stored last/due dates are retained; formerly completed stage-6 words get a date
+30 days after their last answer. Without past answer logs, memory stability is
+initialized conservatively from the old stage and difficulty to 5; no historical
+ratings are fabricated. This bootstrap is an estimate, refined by new answers.
+
+Opening a story translation is neutral. Explicit **I did not remember** records
+Again, including before the due date. Reset still requires confirmation and leaves
+favorites, cards, recordings and stories intact. Displayed dates use the device's
+local calendar: Today/Tomorrow/date, with no hours or minutes. Due checks retain
+precise timestamps so short-term learning remains functional.
 
 ## My words
 The existing third block is now a favorite collection. The star in a card or word

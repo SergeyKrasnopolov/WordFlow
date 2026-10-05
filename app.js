@@ -9,8 +9,17 @@ let saved=[];
 /* progress: word status new -> learning (swiped left / "show again") -> known (swiped right / "got it") */
 const PKEY='wf_progress';
 let PROG={};try{PROG=JSON.parse(localStorage.getItem(PKEY)||'{}')}catch(e){}
+if(Object.values(PROG).some(v=>!v||v.version!==2)){
+ try{if(!localStorage.getItem('wf_progress_before_fsrs'))localStorage.setItem('wf_progress_before_fsrs',JSON.stringify(PROG));
+  const migrated=Object.fromEntries(Object.entries(PROG).map(([id,v])=>[id,WFStudy.read(v)]));
+  if(storeJSON(PKEY,migrated))PROG=migrated;
+ }catch(e){toast(tx('Progress migration could not be saved','Не удалось сохранить перенос прогресса'))}
+}
+L.en.st_known='In review';L.ru.st_known='На повторении';
+L.en.wordsLearned='Words in review';L.ru.wordsLearned='Слов на повторении';
+L.en.progress='Learning progress';L.ru.progress='Прогресс обучения';
 const state=w=>WFStudy.read(PROG[w.id]);
-const status=w=>!state(w).seen?'new':state(w).stage===6?'known':'learning';
+const status=w=>!state(w).seen?'new':WFStudy.isEstablished(PROG[w.id])?'known':'learning';
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
 let USERW={};try{USERW=JSON.parse(localStorage.getItem(UKEY)||'{}')}catch(e){}
@@ -27,7 +36,7 @@ const MASKS=['blur','bar','blank','first','dots'];
 let MASK='blur';try{const m=localStorage.getItem('wf_mask');if(MASKS.includes(m))MASK=m}catch(e){}
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>pool().filter(w=>mode==='learn'?!state(w).seen:WFStudy.isDue(PROG[w.id])).sort((a,b)=>mode==='learn'?0:state(a).due-state(b).due);
-function setStatus(w,rating){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
+function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function go(id){WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
@@ -98,7 +107,7 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="big">${w.en}</div><p class="mu">${w.tr}</p><p class="mu" style="margin:8px 0 4px;font-size:13px">${t('pronCap')}</p><div class="rbox"></div></div>`;
- return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${state(w).stage}/6</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p>
+ return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p>
   ${mode==='learn'?wordBlock:''}
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   <div class="defrow"><button class="round o defplay" aria-label="${t('defListen')}">${PLAY}</button><p class="def">${w.def}</p></div>
@@ -137,13 +146,13 @@ function attachSwipe(el,onLeft,onRight){
   return {run,isBusy:()=>busy};
 }
 
-L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенное время.';
+L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
 const NAV={};
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=queueFor(mode);
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;draw();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st==='again')queue.push(cur);else if(st&&!setStatus(cur,st))return;if(msg)toast(msg);i++;highWater=i;draw()}
+ function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st&&!setStatus(cur,st))return;if(msg)toast(msg);i++;highWater=i;draw()}
  function restart(){queue=queueFor(mode);i=0;highWater=0;draw()}
  function reveal(root,w){
    root.classList.add('open');
@@ -264,7 +273,7 @@ function renderHome(){
   $('#nLearn').textContent=c.nNew;$('#nReview').textContent=c.nRev;$('#nBlocks').textContent=SEL.size;
   $('#progressHeading').textContent=t('progress');$('#wordsLearnedLabel').textContent=t('wordsLearned');$('#ownExLabel').textContent=t('ownEx');
   const tot=pool().length;$('#learnedFrac').textContent=c.known+' / '+tot;$('#learnedBar').style.width=(tot?c.known/tot*100:0)+'%';$('#resetBtn').textContent=t('resetProgress');
-  if(n===0){$('#dueLabel').textContent=tx('All caught up','На сегодня всё');$('#dueCount').textContent='✓';const upcoming=pool().filter(w=>state(w).seen&&state(w).stage<6).sort((a,b)=>state(a).due-state(b).due);$('#estimateLabel').textContent=upcoming.length?dueText(upcoming[0]):tx('Choose another block or practice','Выберите другой блок или практику');hb.textContent=t('navFree');hb.dataset.go='free'}
+  if(n===0){$('#dueLabel').textContent=tx('All caught up','На сегодня всё');$('#dueCount').textContent='✓';const upcoming=pool().filter(w=>state(w).seen).sort((a,b)=>state(a).due-state(b).due);$('#estimateLabel').textContent=upcoming.length?dueText(upcoming[0]):tx('Choose another block or practice','Выберите другой блок или практику');hb.textContent=t('navFree');hb.dataset.go='free'}
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
 $('#resetBtn').onclick=()=>{const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')};
@@ -357,7 +366,7 @@ function toggleWord(el){
   p.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o wplay" aria-label="${t('defListen')}">${PLAY}</button><button class="wclose" aria-label="${t('wordClose')}">✕</button></div><p class="wdef">${esc(w.def)}</p>${starHTML(w)}<button class="pill story-forgot">${tx('I did not remember','Не вспомнил')}</button><div class="trrow"><button class="arrow wtr" aria-label="${t('translation')}">▾</button><span class="mu">${t('translation')}</span></div><div class="trword-box">${esc(w.ru)}</div>`;
   p.classList.add('on');
   p.querySelector('.wplay').onclick=()=>speak(w.en.replace(/^to\s+/,'')+'. '+w.def);
-  p.querySelector('.wclose').onclick=closeWord;p.querySelector('.story-forgot').onclick=e=>{if(setStatus(w,'forgot')){e.target.disabled=true;toast(tx('One stage back; review in 10 min','На ступень назад; повторение через 10 мин'))}};
+  p.querySelector('.wclose').onclick=closeWord;p.querySelector('.story-forgot').onclick=e=>{if(setStatus(w,'forgot','story')){e.target.disabled=true;toast(dueText(w))}};
   p.querySelector('.wtr').onclick=function(){this.classList.toggle('open');p.querySelector('.trword-box').classList.toggle('show')};
   p.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
@@ -500,12 +509,12 @@ initLocalFeatures();
 
 function starHTML(w){return `<button class="favorite" data-favorite="${w.id}" aria-pressed="${FAV.has(w.id)}" aria-label="${tx('My words','Мои слова')}">${FAV.has(w.id)?'★':'☆'}</button>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-favorite]');if(!b)return;e.stopPropagation();const id=b.dataset.favorite,next=new Set(FAV);next.has(id)?next.delete(id):next.add(id);if(!storeJSON('wf_favorites',[...next]))return;FAV=next;document.querySelectorAll('[data-favorite]').forEach(el=>{const on=FAV.has(el.dataset.favorite);el.textContent=on?'★':'☆';el.setAttribute('aria-pressed',on)});renderHome();renderBlocks()});
-function formatDue(s){if(s.stage===6)return tx('Mastered','Закреплено');return new Date(s.due).toLocaleString(LANG==='ru'?'ru-RU':'en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
-function dueText(w){const s=state(w);return !s.seen?tx('New word','Новое слово'):s.stage===6?tx('6/6 — no scheduled reviews','6/6 — плановые повторения завершены'):tx('Next review: ','Следующее повторение: ')+formatDue(s)}
+function formatDue(s){return WFStudy.dayLabel(s.due,LANG==='ru'?'ru-RU':'en-US')}
+function dueText(w){const s=state(w);return !s.seen?tx('New word','Новое слово'):tx('Next review: ','Следующее повторение: ')+formatDue(s)}
 function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')).length}
 function initLocalFeatures(){
  try{const theme=JSON.parse(localStorage.getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
- L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенное время.';
+ L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
  WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{REC[key]=URL.createObjectURL(blob);if(!REC[key+':c'])REC[key+':c']='mine'});updateRecordingCount();document.querySelectorAll('[data-recording-key]').forEach(el=>{if(REC[el.dataset.recordingKey]){el.querySelector('.vchoice').style.display='flex';el.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===REC[el.dataset.recordingKey+':c']))}});}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
  initWriting();
 }
