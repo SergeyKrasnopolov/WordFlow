@@ -200,3 +200,8 @@ main{overflow-x:hidden}
 @keyframes cardReturn{from{transform:translateX(-45px);opacity:.4}to{transform:none;opacity:1}}
 .topbtns{align-items:center;gap:5px}.prevBtn{flex:none}
 @media(prefers-reduced-motion:reduce){.returning{animation:none}.wc{transition:none!important}}
+
+[hidden]{display:none!important}
+.sheet select{width:100%;padding:12px;border:1px solid var(--ln);border-radius:12px;background:var(--s2);color:var(--tx);font:inherit}
+.sheet input[type=range]{padding:10px 0;accent-color:var(--ac)}
+.wordblock{margin:12px 0 18px}

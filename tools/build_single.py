@@ -19,6 +19,7 @@ app = re.sub(r'"images/([\w.-]+\.svg)"', lambda m: '"data:image/svg+xml;base64,'
 html = html.replace('<script src="app.js"></script>', "<script>\n" + app + "</script>")
 for name in ("vendor/ts-fsrs.js", "study.js", "storage.js", "audio-player.js"):
     html = html.replace('<script src="'+name+'"></script>', "<script>\n" + rd(name) + "</script>")
-clips=re.sub(r'"audio/([\w./-]+\.mp3)"', audio, rd("audio-clips.js"))
-html=html.replace('<script src="audio-clips.js"></script>', '<script>\n'+clips+'</script>')
+for name in ('audio-clips.js','audio-male-clips.js'):
+    clips=re.sub(r'"audio/([\w./-]+\.mp3)"', audio, rd(name))
+    html=html.replace('<script src="'+name+'"></script>', '<script>\n'+clips+'</script>')
 open(sys.argv[1] if len(sys.argv) > 1 else "single.html", "w", encoding="utf-8").write(html)

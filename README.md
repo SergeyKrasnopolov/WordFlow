@@ -158,3 +158,22 @@ The model card identifies the LJ Speech dataset as public domain:
 https://keithito.com/LJ-Speech-Dataset/
 These are synthesized clips, not recordings made by a hired narrator. Naturalness still
 needs listening feedback on actual phones and desktop browsers.
+
+
+### Study controls and voice preferences
+Learn presents the illustration, word, then definition. Learn/Review's ⋮ menu
+contains Audio settings and Hide/Show language & theme; visibility applies to both
+study screens and persists locally. Home and Practice retain their controls.
+Audio settings are also available on the Drive card. The existing voice stays the
+default; a bundled male voice, speed (0.75–1.25×) and silent lead-in (0–600 ms,
+default 300 ms) are available. A lead-in can help output devices wake up but cannot
+guarantee elimination of device-specific Bluetooth clipping. Personal recordings
+retain their own source. Edited/custom text falls back to browser TTS, whose male
+voice availability depends on the device.
+Drive mode plays “Correct!”, the word, “For example.” and its first example before
+continuing. “I don't know” and “pass” still reveal the answer and move on.
+The additional male clips use Piper en_US-john-medium (LibriVox dataset, public
+domain per its model card):
+https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/john/medium/MODEL_CARD
+Generate with PIPER_VOICE=en_US-john-medium and its matching PIPER_MODEL.
+Both sets are synthetic speech, generated locally; existing female clips are preserved.

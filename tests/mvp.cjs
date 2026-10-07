@@ -9,7 +9,7 @@ function app(seed={}){
  Object.entries(seed).forEach(([k,v])=>w.localStorage.setItem(k,v));
  w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=indexedDB;
  w.URL.createObjectURL=()=>`blob:test-${Math.random()}`;w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
- for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-player.js','app.js'])require('node:vm').runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
+ for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])require('node:vm').runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
  const $=q=>w.document.querySelector(q);return {dom,w,$,click:q=>$(q).click(),snapshot:()=>Object.fromEntries(Array.from({length:w.localStorage.length},(_,i)=>{const k=w.localStorage.key(i);return[k,w.localStorage.getItem(k)]}))};
 }
 (async()=>{
@@ -42,6 +42,11 @@ function app(seed={}){
  assert.equal(evaluate('W.length'),10);assert.equal(evaluate('Object.keys(WORD_ART).length'),10);
  for(const src of evaluate('Object.values(WORD_ART)'))assert(fs.existsSync(path.join(root,src)));
  u.click('[data-go="learn"]');assert(u.$('#learn .art img'));
+ assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
+ assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
+ u.click('#lmore');u.click('#lmiControls');assert(u.$('#learn .langToggle').hidden);assert(u.$('#review .themeToggle').hidden);assert(!u.$('#home .langToggle').hidden);
+ u.click('#lmore');u.click('#lmiControls');assert(!u.$('#learn .langToggle').hidden);
+ u.click('#lmore');u.click('#lmiAudio');u.$('#audioVoice').value='male';u.$('#audioVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).voice,'male');
  const key=(key,extra={})=>u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key,bubbles:true,...extra}));
  key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
  key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');
@@ -60,6 +65,7 @@ function app(seed={}){
  nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'PASS!'}]]});assert.match(spoken.at(-1),/^The word is to maintain/);
  assert.equal(require('node:vm').runInContext('isDrivePass("compass")',ctx),false);
  assert.equal(require('node:vm').runInContext('isDrivePass("I do not know")',ctx),true);
+ nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'persuade'}]]});assert.equal(spoken.at(-1),'Correct!');nextAudio();assert.equal(spoken.at(-1),'to persuade');nextAudio();assert.equal(spoken.at(-1),'For example.');nextAudio();assert.equal(spoken.at(-1),require('node:vm').runInContext("W[2].ex[0].slice(0,3).join('')",ctx));
  v.click('#drvBtn');const stopped=spoken.length;recognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,stopped);
 
  for(const x of [a,b,c,d,u,v])x.dom.window.close();

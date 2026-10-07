@@ -1,26 +1,31 @@
-/* One cancellable playback channel for bundled clips, personal recordings and TTS. */
+/* One cancellable channel for bundled voices, browser speech and personal recordings. */
 const WFSpeech=(()=>{
- let serial=0,active=null,voice=null;
- function chooseVoice(){
-  try{const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));
-   const score=v=>(/^en[-_]US$/i.test(v.lang)?100:0)+(/natural|neural|online/i.test(v.name)?30:0)+(/samantha|aria|jenny|ava|google/i.test(v.name)?10:0);
-   voice=voices.sort((a,b)=>score(b)-score(a))[0]||null;
-  }catch(e){}
- }
+ let serial=0,active=null;
+ const defaults={voice:'original',speed:1,pauseMs:300};let prefs={...defaults};
+ function normalize(p){return {voice:p.voice==='male'?'male':'original',speed:Number.isFinite(+p.speed)?Math.max(.75,Math.min(1.25,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300}}
+ try{prefs=normalize({...defaults,...JSON.parse(localStorage.getItem('wf_audio_settings')||'{}')})}catch(e){}
+ function configure(p){stop();prefs=normalize({...prefs,...p});try{localStorage.setItem('wf_audio_settings',JSON.stringify(prefs))}catch(e){}return {...prefs}}
  function stop(){serial++;if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}}
+ // Actual silent audio opens the output route before the spoken clip starts.
+ function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
  function play(text,{src,onend,onerror,recording=false}={}){
-  stop();const ticket=serial;let finished=false,fallingBack=false;
-  const finish=err=>{if(ticket!==serial||finished)return;finished=true;active=null;if(err)onerror?.(err);else onend?.()};
-  const fallback=()=>{if(ticket!==serial||finished||fallingBack)return;fallingBack=true;
+  stop();const ticket=serial,p={...prefs};let finished=false,fallingBack=false;
+  const valid=()=>ticket===serial&&!finished;
+  const finish=err=>{if(!valid())return;finished=true;active=null;if(err)onerror?.(err);else onend?.()};
+  const fallback=()=>{if(!valid()||fallingBack)return;fallingBack=true;
    if(active){active.onended=active.onerror=null;active.pause();active=null}
    if(recording){finish(new Error('Recording unavailable'));return}
-   try{chooseVoice();const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=1;u.pitch=1;if(voice)u.voice=voice;u.onend=()=>finish();u.onerror=e=>finish(e);speechSynthesis.speak(u)}catch(e){finish(e)}
+   try{const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));const male=/\b(david|mark|daniel|alex|aaron|guy|george|james|thomas|ryan)\b/i;
+    const score=v=>(/^en[-_]US$/i.test(v.lang)?10:0)+(/natural|neural|online/i.test(v.name)?5:0)+(p.voice==='male'&&male.test(v.name)?100:0);
+    const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=p.speed;u.pitch=1;u.voice=voices.sort((a,b)=>score(b)-score(a))[0]||null;u.onend=()=>finish();u.onerror=e=>finish(e);speechSynthesis.speak(u)
+   }catch(e){finish(e)}
   };
-  const bundled=typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS[text]:null;
-  const url=recording?src:(bundled||src);
-  if(!url){fallback();return}
-  try{active=new Audio(url);active.playbackRate=1;active.onended=()=>finish();active.onerror=fallback;const promise=active.play();if(promise)promise.catch(fallback)}catch(e){fallback()}
+  const clips=p.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
+  const url=recording?src:(clips[text]||src);
+  const begin=()=>{if(!valid())return;if(!url){fallback();return}
+   try{if(!active)active=new Audio();active.src=url;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
+  };
+  if(p.pauseMs){try{active=new Audio(silence(p.pauseMs));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();
  }
- chooseVoice();try{speechSynthesis.addEventListener('voiceschanged',chooseVoice)}catch(e){}
- return {play,stop};
+ return {play,stop,settings:()=>({...prefs}),configure};
 })();

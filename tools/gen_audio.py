@@ -16,7 +16,8 @@ from piper import PiperVoice, SynthesisConfig
 import lameenc
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VOICE = 'en_US-ljspeech-high'
+VOICE = os.environ.get('PIPER_VOICE', 'en_US-ljspeech-high')
+MALE = VOICE == 'en_US-john-medium'
 
 def main():
     model = os.environ.get('PIPER_MODEL', VOICE+'.onnx')
@@ -30,20 +31,24 @@ def main():
         texts += [''.join(x[:3]) for x in w['ex']]
     import re
     texts += [re.sub(r'\{[^|]+\|([^}]+)\}', r'\1', s['en']) for s in data['stories']]
-    texts += ['Correct!', 'Not quite. Try again.', 'Close. That is a synonym. Try another word.']
+    texts += ['For example.', 'Correct!', 'Not quite. Try again.', 'Close. That is a synonym. Try another word.']
     texts = list(dict.fromkeys(texts))
-    out = ROOT/'audio'/'neural';out.mkdir(parents=True, exist_ok=True)
+    folder = 'male' if MALE else 'neural'
+    out = ROOT/'audio'/folder;out.mkdir(parents=True, exist_ok=True)
     manifest = {}
     for text in texts:
         name = hashlib.sha256((VOICE+'\n'+text).encode()).hexdigest()[:20]+'.mp3'
         target = out/name
+        manifest[text] = 'audio/'+folder+'/'+name
+        if target.exists():
+            continue  # Preserve existing recordings byte for byte.
         enc = lameenc.Encoder();enc.set_bit_rate(96);enc.set_in_sample_rate(voice.config.sample_rate);enc.set_channels(1);enc.set_quality(2)
         chunks = list(voice.synthesize(text, config))
         pcm = b''.join(c.audio_int16_bytes + bytes(int(c.sample_rate*0.16)*2) for c in chunks)
         target.write_bytes(enc.encode(pcm)+enc.flush())
-        manifest[text] = 'audio/neural/'+name
+        manifest[text] = 'audio/'+folder+'/'+name
         print(name, len(pcm), flush=True)
-    (ROOT/'audio-clips.js').write_text('// Generated locally with Piper '+VOICE+'. Exact text matching prevents stale audio after edits.\nconst AUDIO_CLIPS='+json.dumps(manifest, ensure_ascii=False, indent=2)+';\n')
+    (ROOT/('audio-male-clips.js' if MALE else 'audio-clips.js')).write_text('// Generated locally with Piper '+VOICE+'. Exact text matching prevents stale audio after edits.\nconst '+('AUDIO_MALE_CLIPS' if MALE else 'AUDIO_CLIPS')+'='+json.dumps(manifest, ensure_ascii=False, indent=2)+';\n')
     (out/'manifest.json').write_text(json.dumps({'voice':VOICE,'length_scale':1.0,'clips':manifest}, ensure_ascii=False, indent=2)+'\n')
 
 if __name__ == '__main__':
