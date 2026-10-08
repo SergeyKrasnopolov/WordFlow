@@ -220,3 +220,5 @@ main{overflow-x:hidden}
 .shortcut-list{margin:14px 0}.shortcut-list>div{display:grid;grid-template-columns:minmax(110px,1fr) 1.4fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln);font-size:13px}.shortcut-list kbd{font:inherit;font-weight:600;color:var(--ac)}
 
 .instruction-caption{font-size:12px;margin:8px 0}.learn-help{margin-top:8px}:root[data-hints="minimal"] .instruction-caption,:root[data-hints="none"] .instruction-caption{display:none}
+
+.answer-modes{margin-bottom:12px}.answer-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.answer-choice{display:flex;align-items:center;gap:8px;text-align:left;border:1px solid var(--ln);background:var(--s2);border-radius:12px;padding:12px;min-height:52px;overflow-wrap:anywhere}.answer-choice small{color:var(--mu)}.answer-choice.wrong{border-color:var(--bad);opacity:.55}.answer-choice.correct{border-color:var(--ok);color:var(--ok)}.choice-note{font-size:12px;margin:8px 0}
