@@ -36,8 +36,10 @@ const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
 let OPEN=new Set();   // expanded blocks on the Blocks screen
 let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
-const MASKS=['blur','bar','blank','first','dots'];
-let MASK='blur';try{const m=localStorage.getItem('wf_mask');if(MASKS.includes(m))MASK=m}catch(e){}
+const MASKS=['blur','bar','blank','dots'];
+let MASK='blur',HIDE={suffix:false,first:true};   // HIDE.suffix: also hide the ending (-ed, -ing); HIDE.first: hide the first letter too
+try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=false}   // the old "first letter + blanks" style = blanks with the first letter shown
+  if(MASKS.includes(m))MASK=m;const h=JSON.parse(localStorage.getItem('wf_hide')||'null');if(h&&typeof h==='object')HIDE={suffix:!!h.suffix,first:h.first!==false}}catch(e){}
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
@@ -113,13 +115,19 @@ function cardAudio(root,w,mode){
  root.studyAudio=api;return api;
 }
 
-/* the hidden word: real text (.rt) plus a mask (.mt) - CSS shows one of them depending on the style (m-blur / m-bar / m-blank / m-first / m-dots) */
-function maskSpan(s,mode=MASK,extra=''){const f=(s[0]||'').replace(/"/g,'&quot;')+'_'.repeat(Math.max(0,s.length-1));
-  return `<span class="blur m-${mode}${extra}"><span class="rt">${s}</span><span class="mt" aria-hidden="true" data-b="${'_'.repeat(s.length)}" data-f="${f}"></span></span>`}
-function applyMask(){document.querySelectorAll('.blur:not(.sample)').forEach(el=>{el.className=el.className.replace(/\bm-\w+/,'m-'+MASK)})}
+/* the hidden word: real text (.rt) plus a mask (.mt) - CSS shows one of them depending on the style (m-blur / m-bar / m-blank / m-dots) */
+function maskSpan(s,mode=MASK,extra=''){
+  return `<span class="blur m-${mode}${extra}"><span class="rt">${s}</span><span class="mt" aria-hidden="true" data-b="${'_'.repeat(s.length)}"></span></span>`}
+/* the hidden part of an example: the root by default; the ending (-ed, -ing) and the first letter follow the settings */
+function hiddenHTML(root,after,mode=MASK,extra=''){
+  let hide=root,rest=after,pre='';
+  if(HIDE.suffix){const m=/^[A-Za-z']+/.exec(after);if(m){hide+=m[0];rest=after.slice(m[0].length)}}
+  if(!HIDE.first&&hide.length>1){pre=hide[0];hide=hide.slice(1)}
+  return pre+maskSpan(hide,mode,extra)+rest;
+}
 function exampleHTML(x,idx){
  return `<div class="ex" data-idx="${idx}">
-   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><div class="ex-text">${x[0]}${maskSpan(x[1])}${x[2]}</div></div>
+   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><div class="ex-text">${x[0]}${hiddenHTML(x[1],x[2])}</div></div>
    <div class="ex-tr">${md(x[3])}</div>
    <div class="ex-audio hid"></div>
  </div>`;
@@ -517,11 +525,17 @@ function openAudioSettings(){
 $('#audioSettingsBtn').onclick=openAudioSettings;
 function closeSheet(){$('#ovl').classList.remove('on')}
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
+function saveMask(){try{localStorage.setItem('wf_mask',MASK);localStorage.setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
 function openMask(){
   const sh=$('#sheet');
-  sh.innerHTML=`<h2>${t('maskTitle')}</h2><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}">${maskSpan('attempt',m,' sample')}<span>${t('mask_'+m)}</span></button>`).join('')}</div><button class="btn g" id="sCancel">${t('cancel')}</button>`;
-  sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;try{localStorage.setItem('wf_mask',MASK)}catch(e){}applyMask();closeSheet()});
-  $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
+  const sw=(k,label)=>`<button class="swrow" data-k="${k}" role="switch" aria-checked="${HIDE[k]}"><span>${label}</span><i class="sw2${HIDE[k]?' on':''}"></i></button>`;
+  const draw=()=>{
+    sh.innerHTML=`<h2>${t('maskTitle')}</h2><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}"><span class="mline">${hiddenHTML('attempt','ing',m,' sample')}</span><small>${t('mask_'+m)}</small></button>`).join('')}</div>${sw('suffix',t('hideSuffix'))}${sw('first',t('hideFirst'))}<button class="btn" id="sCancel">${t('maskDone')}</button>`;
+    sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;saveMask();draw();redrawCards()});
+    sh.querySelectorAll('.swrow').forEach(b=>b.onclick=()=>{HIDE[b.dataset.k]=!HIDE[b.dataset.k];saveMask();draw();redrawCards()});
+    $('#sCancel').onclick=closeSheet;
+  };
+  draw();$('#ovl').classList.add('on');
 }
 /* find the word (any form) in the sentence -> [before, hidden part, after]; *starred* text wins (irregular forms) */
 function splitSentence(sent,stem){
@@ -660,7 +674,7 @@ function initWriting(){
  function paint(){const used=usedIds(),remaining=draft.ids.filter(id=>!used.includes(id));const label=id=>esc(W.find(w=>w.id===id)?.stem||id);
  $('#writeAvailable').textContent=tx('Available for practice: ','Доступно для практики: ')+eligible().length;
  $('#writeWords').innerHTML=remaining.slice(0,3).map(id=>`<span class="pill">${label(id)}</span>`).join('');
- $('#writeUsed').innerHTML=used.length?tx('Used: ','Использовано: ')+used.map(label).join(', '):'';
+ $('#writeUsed').innerHTML=used.length?tx('Used: ','Использовано: ')+used.map(id=>label(id)+`<span class="cnt" title="${tx('times in your text','раз в вашем тексте')}">${WFStudy.countWord(draft.text,W.find(w=>w.id===id))}</span>`).join(', '):'';
  $('#writeProgress').textContent=draft.ids.length?`${used.length} / ${draft.ids.length} · `+tx('Word matches only; meaning and grammar are not checked.','Проверяется наличие слов, а не смысл и грамматика.'):(W.some(w=>state(w).seen)?tx('No familiar words in the selected blocks. Choose another block.','В выбранных блоках нет знакомых слов. Выберите другой блок.'):tx('Learn some words first, then return here.','Сначала познакомьтесь со словами, затем вернитесь сюда.'));
  $('#writeFinish').disabled=!draft.ids.length||used.length!==draft.ids.length||!draft.text.trim();
  }

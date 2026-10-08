@@ -53,17 +53,25 @@
   if(days<365){const n=Math.round(days/30.4375*10)/10;return ru?'Через '+n+' '+(Number.isInteger(n)?plural(n,['месяц','месяца','месяцев']):'месяца'):'In '+n+' month'+(n===1?'':'s')}
   const n=Math.round(days/365.25*10)/10;return ru?'Через '+(n===1?'год':n+' '+(Number.isInteger(n)?plural(n,['год','года','лет']):'года')):'In '+n+' year'+(n===1?'':'s');
  }
- function containsWord(text,w){
+ function wordForms(w){
   const stem=w.stem.toLowerCase(),forms=new Set([stem,...(w.forms||[])]);
   if(/^to\s/i.test(w.en)){
    forms.add(stem+'s');forms.add(stem+'ed');forms.add(stem+'ing');
    if(stem.endsWith('e')){forms.add(stem+'d');forms.add(stem.slice(0,-1)+'ing')}
    if(/[^aeiou]y$/.test(stem)){forms.add(stem.slice(0,-1)+'ies');forms.add(stem.slice(0,-1)+'ied')}
   }
-  const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  return [...forms].some(form=>new RegExp('(^|[^a-z])'+escape(form.toLowerCase())+'(?=$|[^a-z])','i').test(text));
+  return [...forms];
+ }
+ const escapeRx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ function containsWord(text,w){
+  return wordForms(w).some(form=>new RegExp('(^|[^a-z])'+escapeRx(form.toLowerCase())+'(?=$|[^a-z])','i').test(text));
+ }
+ /* how many times the word occurs in the text, in any of its forms */
+ function countWord(text,w){
+  const alt=wordForms(w).map(f=>escapeRx(f.toLowerCase())).sort((a,b)=>b.length-a.length).join('|');
+  return (String(text).match(new RegExp('(^|[^a-z])(?:'+alt+')(?=$|[^a-z])','gi'))||[]).length;
  }
  function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual'].includes(log.source)).length}
- const api={successCount,read,rate,containsWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ const api={successCount,read,rate,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -1,106 +1,213 @@
-const assert=require('node:assert/strict');
-const fs=require('node:fs');const path=require('node:path');
-const {JSDOM}=require('jsdom');const {indexedDB}=require('fake-indexeddb');
-const root=path.join(__dirname,'..');const study=require('../study.js');
-assert(study.containsWord('He persuaded her.',{en:'to persuade',stem:'persuade'}));
-assert(!study.containsWord('She is unreliable.',{en:'reliable',stem:'reliable'}));
-function app(seed={}){
- const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',url:'https://wordflow.test'}),w=dom.window;
- Object.entries(seed).forEach(([k,v])=>w.localStorage.setItem(k,v));
- w.Audio=class{play(){return Promise.resolve()}pause(){}};w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=indexedDB;
- w.URL.createObjectURL=()=>`blob:test-${Math.random()}`;w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
- for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])require('node:vm').runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
- const $=q=>w.document.querySelector(q);return {dom,w,$,click:q=>$(q).click(),snapshot:()=>Object.fromEntries(Array.from({length:w.localStorage.length},(_,i)=>{const k=w.localStorage.key(i);return[k,w.localStorage.getItem(k)]}))};
-}
-(async()=>{
- const a=app({wf_progress:JSON.stringify({attempt:'known',maintain:'learning'})});
- assert.equal(a.$('#nReview').textContent,'2');assert(a.w.localStorage.getItem('wf_progress_before_fsrs'));
- a.click('[data-go="review"]');a.click('#review .favorite');
- assert.deepEqual(JSON.parse(a.w.localStorage.getItem('wf_favorites')),['attempt']);
- a.click('[data-go="blocks"]');a.click('[data-pick="0"]');a.click('[data-pick="1"]');
- assert.equal(a.$('#nReview').textContent,'1'); // My words only
- a.click('[data-pick="0"]');assert.equal(a.$('#nReview').textContent,'2'); // no duplicates
- a.click('#resetBtn');a.click('#sCancel');assert.equal(a.$('#nReview').textContent,'2');
- a.click('[data-go="review"]');
- a.click('#rmore');a.click('#rmiEdit');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
- assert.match(a.w.localStorage.getItem('wf_user_words'),/locally edited/);
- a.click('[data-go="free"]');a.click('#writeNew');
- const ta=a.$('#writeText');ta.value='I attempted to maintain a conversation.';ta.dispatchEvent(new a.w.Event('input'));
- assert.equal(a.$('#writeFinish').disabled,false); // only 2 familiar words
- const draft=a.snapshot();
- const b=app(draft);assert.equal(b.$('#writeText').value,ta.value);b.click('[data-go="review"]');assert.match(b.$('#review .def').textContent,/locally edited/);
- b.click('[data-go="free"]');b.click('#writeFinish');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_stories')).length,1);
- b.$('#stText .sw').click();const before=b.w.localStorage.getItem('wf_progress');b.$('#wpanel .wtr').click();assert.equal(b.w.localStorage.getItem('wf_progress'),before);
- b.click('.story-forgot');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_progress')).attempt.history.at(-1).rating,1);
- await require('node:vm').runInContext('WFAudio.put("w:attempt",new Blob(["test"],{type:"audio/webm"}))',b.dom.getInternalVMContext());
- const c=app(b.snapshot());await new Promise(r=>setTimeout(r,30));assert.equal(c.$('#cnt').textContent,'1');
- c.click('#resetBtn');c.click('#confirmReset');assert.equal(c.$('#nReview').textContent,'0');assert.equal(c.$('#cnt').textContent,'1');assert(c.w.localStorage.getItem('wf_user_words'));assert(c.w.localStorage.getItem('wf_favorites'));assert(c.w.localStorage.getItem('wf_stories'));
- // Disabled storage must not report successful updates.
- const d=app();d.w.Storage.prototype.setItem=()=>{throw new Error('quota')};d.click('[data-go="learn"]');d.click('#learn .favorite');assert.equal(d.$('#learn .favorite').getAttribute('aria-pressed'),'false');
- // UI: 10 illustrated words, keyboard animation, no duplicate ratings, back shortcut and persisted chrome.
- const u=app();const evaluate=code=>require('node:vm').runInContext(code,u.dom.getInternalVMContext());
- assert.equal(evaluate('W.length'),10);assert.equal(evaluate('Object.keys(WORD_ART).length'),10);
- for(const src of evaluate('Object.values(WORD_ART)'))assert(fs.existsSync(path.join(root,src)));
- u.click('[data-go="learn"]');assert(u.$('#learn .art img'));
- assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
- assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
- u.click('#lmore');u.click('#lmiControls');assert(u.$('#learn .langToggle').hidden);assert(u.$('#review .themeToggle').hidden);assert(!u.$('#home .langToggle').hidden);
- u.click('#lmore');u.click('#lmiControls');assert(!u.$('#learn .langToggle').hidden);
- u.click('#lmore');u.click('#lmiAudio');u.$('#audioVoice').value='male';u.$('#audioVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).voice,'male');
- const key=(key,extra={})=>u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key,bubbles:true,...extra}));
- key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
- key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');
- const saved=u.w.localStorage.getItem('wf_progress');key('ArrowLeft',{shiftKey:true});assert.equal(evaluate('NAV.learn.cur().id'),'attempt');assert.equal(u.w.localStorage.getItem('wf_progress'),saved);
- assert.equal(u.$('.settingsFold'),null);assert.equal(u.$('#hideHomeControls'),null);
- const v=app({...u.snapshot(),wf_hide_home_controls:'true',wf_chrome_closed:'true'});assert(v.$('#home .langToggle'));assert(v.$('#home .themeToggle'));assert(!v.$('#home').classList.contains('hide-home-controls'));
- // Drive commands reveal and speak the answer once without grading or spending guesses.
- let recognizer,spoken=[],nextAudio;v.w.SpeechRecognition=class{constructor(){recognizer=this}start(){}abort(){this.onend?.()}};
- const ctx=v.dom.getInternalVMContext();v.w.captureSpeech=(text,options)=>{spoken.push(text);nextAudio=options.onend};
- require('node:vm').runInContext('WFSpeech.play=captureSpeech',ctx);
- v.click('[data-go="free"]');v.click('#drvBtn');nextAudio();
- const progressBefore=v.w.localStorage.getItem('wf_progress');const firstRecognizer=recognizer;
- firstRecognizer.onresult({results:[[{transcript:"I don’t know."}]]});
- assert.match(spoken.at(-1),/^The word is to attempt/);assert.match(v.$('#ddef').textContent,/to attempt/);assert.equal(v.w.localStorage.getItem('wf_progress'),progressBefore);
- const n=spoken.length;firstRecognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,n);
- nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'PASS!'}]]});assert.match(spoken.at(-1),/^The word is to maintain/);
- assert.equal(require('node:vm').runInContext('isDrivePass("compass")',ctx),false);
- assert.equal(require('node:vm').runInContext('isDrivePass("I do not know")',ctx),true);
- nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'persuade'}]]});assert.equal(spoken.at(-1),'Correct!');nextAudio();assert.equal(spoken.at(-1),'to persuade');nextAudio();assert.equal(spoken.at(-1),'For example.');nextAudio();assert.equal(spoken.at(-1),require('node:vm').runInContext("W[2].ex[0].slice(0,3).join('')",ctx));
- v.click('#drvBtn');const stopped=spoken.length;recognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,stopped);
+# English Learning App — UI Prototype
 
- // Preferences, priority entry, keyboard continuation and personal voice fallback.
- const z=app();const ze=code=>require('node:vm').runInContext(code,z.dom.getInternalVMContext());
- z.click('[data-go="learn"]');assert(z.$('#learn .word-heading .rbox .vplay'));assert.match(z.$('#lprev').title,/Shift/);
- z.click('#lmore');z.click('#lmiHints');z.click('[data-hints="none"]');z.click('#hintDone');assert.equal(z.w.document.documentElement.dataset.hints,'none');assert.equal(z.w.localStorage.getItem('wf_hints'),'none');
- z.click('#lmore');z.click('#lmiAudio');assert.equal(z.$('#audioSpeed'),null);assert.equal(z.w.document.querySelectorAll('[data-speed]').length,6);z.click('[data-speed="2"]');z.click('#audioMine');z.click('#audioClose');assert.equal(ze('WFSpeech.settings().speed'),2);assert.equal(ze('WFSpeech.settings().myVoice'),true);
- let chosen;z.w.capture=(text,options)=>chosen={text,...options};ze('WFSpeech.play=capture;REC["w:attempt"]="blob:own";REC["w:attempt:c"]="orig";playFor("w:attempt","attempt")');assert.equal(chosen.src,'blob:own');assert.equal(chosen.recording,true);ze('playFor("w:maintain","maintain")');assert.equal(chosen.recording,false);
- z.click('[data-go="blocks"]');z.click('[data-exp="0"]');z.click('[data-w="maintain"]');const prog=z.w.localStorage.getItem('wf_progress');z.click('#learnNext');assert.equal(z.$('.scr.on').id,'blocks');assert.equal(ze('status(W[1])'),'next');z.click('#sCancel');z.click('[data-go="learn"]');assert.equal(ze('NAV.learn.cur().id'),'maintain');assert.equal(z.w.localStorage.getItem('wf_progress'),prog);
- const k=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})});k.w.matchMedia=()=>({matches:true});k.click('[data-go="review"]');await new Promise(r=>setTimeout(r,10));assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
- k.$('#review .defplay').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));assert.equal(k.$('#review .kbinput').value,'a');assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
- k.click('#review .showbtn');k.$('#review .nx').click();await new Promise(r=>setTimeout(r,30));k.$('#review .kbinput').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));assert.equal(require('node:vm').runInContext('NAV.review.cur().id',k.dom.getInternalVMContext()),'attempt');
- const fresh=app();fresh.click('[data-go="learn"]');require('node:vm').runInContext("setStatus(W[0],'learn')",fresh.dom.getInternalVMContext());fresh.click('[data-go="free"]');assert.match(fresh.$('#writeWords').textContent,/attempt/);assert.match(fresh.$('#writeAvailable').textContent,/1/);fresh.$('#writeText').value='My draft';fresh.$('#writeText').dispatchEvent(new fresh.w.Event('input'));fresh.click('[data-go="home"]');fresh.click('[data-go="free"]');assert.equal(fresh.$('#writeText').value,'My draft');
- const aud=app();const ae=code=>require('node:vm').runInContext(code,aud.dom.getInternalVMContext());let lines=[],endAudio;
- aud.w.captureAudio=(text,options)=>{lines.push(text);endAudio=options.onend};ae('WFSpeech.play=captureAudio');
- const press=(key,code,extra={})=>aud.w.document.dispatchEvent(new aud.w.KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true,...extra}));
- aud.click('[data-go="learn"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),'attempt');
- press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press(' ','Space');assert.equal(lines.at(-1),ae("W[0].ex[0].slice(0,3).join('')"));press(' ','Space');assert.equal(lines.at(-1),ae("W[0].ex[1].slice(0,3).join('')"));press(' ','Space');assert.equal(lines.at(-1),'attempt');press(' ','Space',{ctrlKey:true});assert.equal(lines.at(-1),'attempt');
- ae('WFSpeech.configure({learnDefinition:true})');aud.click('[data-go="learn"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),'attempt');endAudio();assert.equal(lines.at(-1),ae('W[0].def'));
- let trackStopped=0;Object.defineProperty(aud.w.navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){trackStopped++}}]})}});
- aud.w.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new aud.w.Blob(['voice'])});this.onstop?.()}};
- press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,5));assert(aud.$('#learn .defaudio .vrec').classList.contains('on'));press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,20));assert.equal(ae('!!REC["d:attempt"]'),true);assert(trackStopped>0);
- ae("setStatus(W[0],'learn');PROG.attempt.card.due=new Date(Date.now()-1000).toISOString()");aud.click('[data-go="review"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),ae('W[0].def'));aud.w.document.activeElement.blur();press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press('!','Digit1',{shiftKey:true});assert.equal(ae('PROG.attempt.history.length'),1);
- aud.click('#review .showbtn');assert.equal(lines.at(-1),'attempt');press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press('#','Digit3',{shiftKey:true});await new Promise(r=>setTimeout(r,430));assert.equal(ae('PROG.attempt.history.at(-1).rating'),3);
- const mem=app();const me=code=>require('node:vm').runInContext(code,mem.dom.getInternalVMContext());mem.click('[data-go="learn"]');const untouched=mem.w.localStorage.getItem('wf_progress');
- const memory=mem.$('#learn .learn-input');memory.value='atte';memory.dispatchEvent(new mem.w.Event('input'));assert(mem.$('#learn .wc').classList.contains('practicing'));mem.click('#learn .learn-check');assert(mem.$('#learn .wc').classList.contains('practicing'));assert.equal(mem.w.localStorage.getItem('wf_progress'),untouched);
- memory.value='attempt';memory.dispatchEvent(new mem.w.Event('input'));memory.dispatchEvent(new mem.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert(!mem.$('#learn .wc').classList.contains('practicing'));assert.equal(mem.w.localStorage.getItem('wf_progress'),untouched);
- mem.$('#learn .nx').click();await new Promise(r=>setTimeout(r,430));assert.equal(me('PROG.attempt.history.length'),1);assert.equal(mem.$('#learn .learn-input').value,'');
- memory.value='a';memory.dispatchEvent(new mem.w.Event('input'));memory.dispatchEvent(new mem.w.KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));
- const currentMemory=mem.$('#learn .learn-input');currentMemory.value='ma';currentMemory.dispatchEvent(new mem.w.Event('input'));currentMemory.dispatchEvent(new mem.w.KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));assert.equal(currentMemory.value,'ma');assert.match(mem.$('#learn .learn-hint').textContent,/mai/);assert(mem.$('#learn .wc').classList.contains('practicing'));currentMemory.value='';currentMemory.dispatchEvent(new mem.w.Event('input'));assert(!mem.$('#learn .wc').classList.contains('practicing'));assert.equal(me('PROG.attempt.history.length'),1);
- const nextApp=app();const ne=code=>require('node:vm').runInContext(code,nextApp.dom.getInternalVMContext());nextApp.click('[data-go="blocks"]');nextApp.click('[data-exp="0"]');nextApp.click('[data-w="maintain"]');nextApp.click('#learnNext');assert.equal(ne('status(W[1])'),'next');assert.equal(ne('state(W[1]).seen'),false);nextApp.click('#learnNext');assert.equal(ne('status(W[1])'),'new');nextApp.click('#learnNext');nextApp.click('#sCancel');nextApp.click('[data-go="learn"]');assert.equal(ne('NAV.learn.cur().id'),'maintain');nextApp.$('#learn .nx').click();await new Promise(r=>setTimeout(r,430));assert(!JSON.parse(nextApp.w.localStorage.getItem('wf_next')).includes('maintain'));assert.equal(ne('status(W[1])'),'learning');
- ne("let p=WFStudy.rate(null,'learn');for(let j=0;j<6;j++)p=WFStudy.rate(p,'good',p.due);PROG.attempt=p");assert.equal(ne('status(W[0])'),'known');assert.equal(ne('WFStudy.successCount(PROG.attempt)'),6);
- const hot=app();const he=code=>require('node:vm').runInContext(code,hot.dom.getInternalVMContext());const hk=(key,code,extra={})=>hot.w.document.dispatchEvent(new hot.w.KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true,...extra}));hk('1','Digit1',{altKey:true});assert.equal(hot.$('.scr.on').id,'learn');hk(' ','Space',{altKey:true});assert.equal(hot.$('.scr.on').id,'review');hk('3','Digit3',{altKey:true});assert.equal(hot.$('.scr.on').id,'free');hk('?','Slash',{shiftKey:true});assert(hot.$('#shortcutDone'));hot.click('#shortcutDone');
- he("setStatus(W[0],'learn');PROG.attempt.card.due=new Date(Date.now()-1000).toISOString()");hk('2','Digit2',{altKey:true});const answer=hot.$('#review .kbinput');answer.focus();answer.dispatchEvent(new hot.w.KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));assert.equal(answer.value,'');assert.match(hot.$('#review .helphint').textContent,/a/);assert.match(hot.$('#review .attempts').textContent,/3/);
- const choices=app({wf_progress:JSON.stringify({attempt:'learning'})});const ce=code=>require('node:vm').runInContext(code,choices.dom.getInternalVMContext());choices.click('[data-go="review"]');assert.equal(choices.$('#review .wc').dataset.answer,'type');choices.click('[data-answer="choice"]');assert.equal(choices.w.document.querySelectorAll('#review .answer-choice').length,6);assert.equal(ce('studyInput()'),null);const buttons=[...choices.w.document.querySelectorAll('#review .answer-choice')];assert.equal(new Set(buttons.map(b=>b.textContent.replace(/^\d/,''))).size,6);const wrong=buttons.find(b=>!b.textContent.includes('attempt'));wrong.click();assert(wrong.disabled);assert.match(choices.$('#review .attempts').textContent,/2/);choices.click('[data-answer="type"]');choices.click('[data-answer="choice"]');assert.match(choices.$('#review .attempts').textContent,/2/);const beforeChoices=choices.w.localStorage.getItem('wf_progress');const correct=buttons.find(b=>b.textContent.includes('attempt'));const num=buttons.indexOf(correct)+1;choices.w.document.dispatchEvent(new choices.w.KeyboardEvent('keydown',{key:String(num),code:'Digit'+num,bubbles:true}));await new Promise(r=>setTimeout(r,400));assert(choices.$('#review .wc').classList.contains('open'));assert.equal(choices.w.localStorage.getItem('wf_progress'),beforeChoices);const resumed=app(choices.snapshot());resumed.click('[data-go="review"]');assert.equal(resumed.$('#review .wc').dataset.answer,'choice');
- for(const x of [a,b,c,d,u,v,z,k,fresh,aud,mem,nextApp,hot,choices,resumed])x.dom.window.close();
- console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
-})().catch(e=>{console.error(e);process.exitCode=1});
+Static HTML/CSS/JS prototype of the learning-flow UI for a personal
+English-learning app. Scheduling uses FSRS-6 through vendored `ts-fsrs@5.4.2`. No runtime build step. Serve this folder over HTTPS (or localhost for
+development) so browser storage and microphone APIs have a stable origin.
+
+## Audio
+All built-in words, definitions, examples, stories and practice prompts have locally
+generated neural MP3 audio. Custom text uses the browser voice when no matching clip
+exists. `tools/build_single.py` inlines scripts, illustrations and audio into a portable HTML preview.
+
+## Files
+- `index.html` — markup only
+- `style.css` — all styling
+- `data.js` — word list and EN/RU interface strings (load this before `app.js`)
+- `study.js` — FSRS scheduling adapter and writing word matching
+- `storage.js` — IndexedDB recording storage
+- `app.js` — screen navigation, card/voice/swipe and writing logic
+
+## Screens
+- **Home** — due count, mode tiles and progress, all computed from your
+  real swipes/ratings (stored in `localStorage`; "Reset progress" clears it)
+- **Blocks** — search over all words (English, Russian, synonyms; tap a result
+  for its info, or add the word if it is not found) and the word blocks with their real progress; the ▾ on a block lists its words (tap one for its info); tap to select one or
+  several (at least one stays selected), Learn/Review/Drive mode use the
+  words of the selected blocks
+- **Learn / Review** — the flashcard flow (see below). Both have a **⋯ menu**
+  to edit the current card's word/translation/definition, add another
+  example sentence to it, or set up the hidden word: a style (blur, solid bar, blanks,
+  dots) plus two switches — also hide the ending (-ed, -ing) and hide the first
+  letter. By default only the root is hidden, the ending stays visible.
+- **Practice** — three modes:
+  - *Drive mode* — the app reads a word's definition aloud, listens for
+    the spoken answer, and retries up to 3 times before moving on. Say **I don’t know**
+    or **pass** while listening to display the word/translation, hear the answer,
+    then continue immediately without using the remaining guesses. This does not mark the word as known.
+  - *Short stories* — three short stories built from the studied words;
+    swipe or use ‹ › to flip. Studied words are underlined; tap one to see
+    its definition in a panel at the bottom of the card (the translation is
+    behind an arrow, like on the cards)
+
+  - *Write a story* — up to 6 familiar words from the selected blocks, alternating
+    older and recent words. Three suggestions stay visible; completed words move
+    to the used list, with a small number next to each word showing how many
+    times it occurs in your text. Draft and saved stories persist locally. Word matching is
+    not an AI grammar/meaning evaluation; irregular forms can be listed in a
+    word’s `forms` array.
+
+## Card flow
+- **Learn** is the first look: the new word is shown at once (word, examples,
+  audio). "Got it" (swipe left) moves it to Review as *learning*, "Show again"
+  (swipe right) schedules a short FSRS retry. **Review** is the recall
+  exercise below; successful learning graduates a card into ongoing review
+- Definition is shown with a listen button; the Russian translation and
+  each example's translation are hidden behind a toggle arrow
+- Type the English word (3 attempts) or dictate it via the mic. For verbs both
+  "attempt" and "to attempt" are accepted. A near-synonym
+  (`syn` in `data.js`, e.g. "try" for "attempt") is answered with "Close: that is a
+  synonym, we need a different word, it starts with …" and costs no attempt;
+  Drive mode does the same Press
+  "Help" to turn on live letter-by-letter feedback (green/red per
+  letter) until you check or give up
+- Swipe (or arrow keys on desktop) left = know it, right = don't know /
+  repeat soon; Enter checks the typed guess. The U-turn arrow in the
+  top bar (left of the RU toggle) goes back to the previous card
+- Once revealed: listen to the word/each example (bundled audio, with browser TTS fallback) or record
+  your own voice and switch playback between "original" and "my
+  recording"
+
+## Your own words
+**Add word** (Blocks screen: the button, or the *+ Add “…”* offered by the
+search when nothing is found) creates a card: word,
+transcription, translation, definition, synonyms, block (default *My words*) and a
+first example. The word is found in the sentence in any form (attempt → attempted,
+persuade → persuading) and gets hidden like in the built-in cards; for an irregular
+form wrap it in `*stars*`. The Russian equivalent in the example translation is
+bolded automatically when it can be found, otherwise select it and press **B**
+(or type `*stars*`). Edited cards, added examples and added words are kept in
+`localStorage` (`wf_user_words`).
+
+## Interface language & theme
+EN/RU and light/dark toggles live in the top bar of every screen
+(Home, Learn, Review, Practice), stored in `localStorage`.
+
+## Status
+Local-first frontend only: no server, accounts or cross-device sync yet.
+Progress, favorites, edited cards/examples, writing drafts/stories and preferences
+use localStorage; audio blobs use IndexedDB, keyed by stable word ID and example
+index. Audio success is reported after the database transaction completes.
+Browser data clearing or changing the site origin can remove/separate these data.
+Do not treat browser storage as a cloud backup. Microphone capture and audio
+quality still require a real-device check.
+
+## Stack
+Vanilla HTML/CSS/JS, Web Speech API (TTS + STT), MediaRecorder for
+voice capture, and the bundled ts-fsrs scheduler. No runtime install or build step.
+
+
+## Review scheduling and migration
+FSRS-6 is supplied by the unmodified UMD build of `ts-fsrs@5.4.2` in `vendor/`,
+with its MIT license. It runs locally, with 90% requested retention, default FSRS
+weights, short-term learning steps 1m/10m, relearning 10m, and fuzz disabled.
+Parameters are not yet trained on each user's history. Actual rating logs are
+saved atomically alongside each card for a future optimizer and sync.
+
+Learn's Got it applies the initial Good answer; Show again applies Again.
+Review buttons map to Easy/Good/Hard/Again. Reopening an earlier card does not
+record another answer. Words remain scheduled beyond six successes. The progress
+indicator counts cards that have graduated into the Review state, not permanently mastered words.
+
+Legacy aggregates are backed up in `wf_progress_before_fsrs`, then migrated once.
+Stored last/due dates are retained; formerly completed stage-6 words get a date
+30 days after their last answer. Without past answer logs, memory stability is
+initialized conservatively from the old stage and difficulty to 5; no historical
+ratings are fabricated. This bootstrap is an estimate, refined by new answers.
+
+Opening a story translation is neutral. Explicit **I did not remember** records
+Again, including before the due date. Reset still requires confirmation and leaves
+favorites, cards, recordings and stories intact. Displayed dates use the device's
+local calendar: Today/Tomorrow/date, with no hours or minutes. Due checks retain
+precise timestamps so short-term learning remains functional.
+
+## My words
+The existing third block is now a favorite collection. The star in a card or word
+information panel toggles membership by ID without copying a card or its progress.
+A union of selected blocks contains each word once. Existing custom words from
+the third block are initially starred; newly created words assigned there are
+starred automatically. Removing a star never deletes the underlying word; search
+still finds it. Current built-in block membership remains unchanged.
+
+## Tests
+`npm install` then `npm test` (Node.js 22+). Dev dependencies only; serving the app
+requires no npm packages. Tests use jsdom and fake-indexeddb for migration,
+scheduling, no duplicates, reset confirmation, persistence and storage failures.
+No live microphone or production deployment is exercised by these tests.
+
+### Desktop controls and starter illustrations
+
+The starter set contains 10 words with bundled, original SVG illustrations (no image CDN).
+Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
+an earlier card without changing its progress. Text fields retain normal cursor navigation.
+Language/theme buttons stay visible. There is no collapse arrow or visibility setting.
+Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
+
+### Bundled neural audio
+
+All built-in words, definitions, examples, story narration and drive-mode prompts use
+bundled MP3 recordings generated locally with Piper `en_US-ljspeech-high` (US English).
+Playback uses natural speed, a single channel, and cancellation when navigating/stopping.
+Edited/custom text that has no exact matching recording falls back to the browser's
+English voice. Voice quality for that fallback depends on the browser/device.
+Personal microphone recordings remain local and are never replaced by generated speech.
+
+Regenerate with `pip install piper-tts==1.8.0 lameenc==1.8.4` and
+`PIPER_MODEL=/path/to/en_US-ljspeech-high.onnx python tools/gen_audio.py`.
+Place the matching `.onnx.json` beside the model. ONNX telemetry is disabled before import.
+The model is a build dependency, not downloaded by the website. Audio source/model details:
+https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/high
+The model card identifies the LJ Speech dataset as public domain:
+https://keithito.com/LJ-Speech-Dataset/
+These are synthesized clips, not recordings made by a hired narrator. Naturalness still
+needs listening feedback on actual phones and desktop browsers.
+
+
+### Study controls and voice preferences
+Learn presents the illustration, word, then definition. Learn/Review's ⋮ menu
+contains Audio settings and Hide/Show language & theme; visibility applies to both
+study screens and persists locally. Home and Practice retain their controls.
+Audio settings are also available on the Drive card. The existing voice stays the
+default; a bundled male voice, speed (0.75–1.25×) and silent lead-in (0–600 ms,
+default 300 ms) are available. A lead-in can help output devices wake up but cannot
+guarantee elimination of device-specific Bluetooth clipping. Personal recordings
+retain their own source. Edited/custom text falls back to browser TTS, whose male
+voice availability depends on the device.
+Drive mode plays “Correct!”, the word, “For example.” and its first example before
+continuing. “I don't know” and “pass” still reveal the answer and move on.
+The additional male clips use Piper en_US-john-medium (LibriVox dataset, public
+domain per its model card):
+https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/john/medium/MODEL_CARD
+Generate with PIPER_VOICE=en_US-john-medium and its matching PIPER_MODEL.
+Both sets are synthetic speech, generated locally; existing female clips are preserved.
+
+### Study ergonomics
+Word playback/recording sits next to the word. Interface hints have All/Minimal/Hidden
+levels in the study menus; answer assistance and errors are never hidden. Desktop
+Review focuses the answer field and redirects typed characters from audio buttons;
+Shift+Left returns to the previous card even from the answer field.
+Audio speed presets: 0.5, 0.75, 1.0, 1.25, 1.5, 2.0. My voice prefers a saved
+recording for the word/example, including Drive's correct-answer sequence, falling
+back to the selected original/male voice when absent. Individual recording choices
+remain available. Blocks word details offer Study next for new/learning words; it
+opens that card first without resetting its FSRS state or changing block selection.
+
+
+### Keyboard study and interval updates
+- Learn automatically plays the word. Audio settings can also read its definition.
+- Review automatically plays only the definition before reveal; afterward the full
+  word → definition → examples cycle is available. Space advances, Ctrl+Space
+  repeats and Shift+Space toggles recording for the current fragment. Tooltips
+  show these shortcuts. Plain Space remains text when editing; Escape leaves the
+  answer field for playback controls. Shift+Left returns to the previous card.
+- Review ratings are ordered Forgot/Hard/Good/Easy; Shift+1/2/3/4 grades after reveal.
+- Changing cards stops audio and cancels unfinished microphone capture.
+- Learn's optional memory input masks the word, transcription and target words in
+  examples. Enter checks, Show word reveals. This drill never changes FSRS; only
+  the card's explicit rating records one event.
+- Explicit Study next reviews may grade early. Ordinary queue/history navigation
+  still prevents duplicate grades. Relative labels show minutes/hours within the
+  current calendar day, tomorrow/day after tomorrow, days, then fractional months
+  (30.4375-day approximation) and years. Actual FSRS due timestamps are unchanged
+  by display rounding.
+- Empty Practice writing tasks populate on entry using familiar words from selected
+  blocks. Existing drafts are preserved, with an eligible-word count shown.
