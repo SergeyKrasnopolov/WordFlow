@@ -226,9 +226,10 @@ function deck(steps,box,mode,screenId){
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong')}
   }
   kbinput.addEventListener('input',()=>{paint();kbmsg.textContent='';if(helpOn)renderHelp(false);else helphint.style.opacity=0});
-  kbinput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doCheck()}});
+  kbinput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();doCheck()}});
   mic.onclick=()=>dictate(mic,tr=>{kbinput.value=tr.trim();kbinput.dispatchEvent(new Event('input'))});
 
+  helpbtn.title=tx('Help','Подсказка')+' · Ctrl + Enter';helpbtn.setAttribute('aria-keyshortcuts','Control+Enter');
   helpbtn.onclick=()=>{helpOn=true;if(!kbinput.value.trim())shake();renderHelp(true)};
 
   function lock(){kbinput.disabled=true;mic.disabled=true;kbcheck.disabled=true;helpbtn.disabled=true;showbtn.disabled=true}
@@ -272,17 +273,23 @@ function learnMemory(root,w){
  input.addEventListener('input',()=>{field.classList.remove('ok','bad');feedback.textContent='';if(input.value.length&&!root.classList.contains('practicing')){root.classList.add('practicing');WFSpeech.stop();stopCardRecording()}});
  const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
  const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();input.blur()}};
- input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check()}});
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();check()}});
  root.querySelector('.learn-check').onclick=check;root.querySelector('.learn-show').onclick=()=>{reveal();feedback.textContent='';input.blur()};
 }
 function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector(screen.id==='learn'?'.learn-input':'.kbinput');return input&&!input.disabled&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
  const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
- if($('#ovl').classList.contains('on')||e.metaKey||e.altKey||e.isComposing)return;
+ if($('#ovl').classList.contains('on')||e.metaKey||e.isComposing)return;
+ const screens=['learn','review','free','blocks'];
+ if(e.altKey&&!e.ctrlKey&&/^Digit[1-4]$/.test(e.code)){e.preventDefault();if(!e.repeat)go(screens[Number(e.code.slice(-1))-1]);return}
+ if(e.altKey&&!e.ctrlKey&&(e.code==='Space'||e.key===' ')){e.preventDefault();if(!e.repeat)go(screens[(screens.indexOf(scr)+1)%screens.length]);return}
+ if(e.altKey)return;
  const study=scr==='learn'||scr==='review';
  const root=study&&document.querySelector('.scr.on .wc');
  const editing=!active.disabled&&(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable);
+ if(e.key==='?'&&!editing&&!e.ctrlKey){e.preventDefault();if(!e.repeat)openShortcuts();return}
+ if(study&&e.ctrlKey&&e.key==='Enter'){e.preventDefault();if(!e.repeat)root?.querySelector(scr==='learn'?'.learn-help':'.helpbtn')?.click();return}
  if(study&&(e.code==='Space'||e.key===' ')){
   if(e.repeat){if(e.ctrlKey||e.shiftKey||!editing)e.preventDefault();return}
   if(e.ctrlKey){e.preventDefault();root?.studyAudio?.repeat();return}
@@ -452,11 +459,16 @@ function renderFree(){
 const clean=v=>v.replace(/[<>]/g,'').trim();
 let hintLevel='all';try{hintLevel=localStorage.getItem('wf_hints')||'all'}catch(e){}
 function applyHints(){document.documentElement.dataset.hints=['all','minimal','none'].includes(hintLevel)?hintLevel:'all'}
+function openShortcuts(){
+ document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));
+ const rows=[['Space',tx('Next audio fragment (outside text fields)','Следующий фрагмент (вне поля ввода)')],['Ctrl + Space',tx('Repeat audio','Повторить озвучку')],['Shift + Space',tx('Record / stop current fragment','Записать / остановить текущий фрагмент')],['Enter',tx('Check answer','Проверить ответ')],['Ctrl + Enter',tx('Help: next letter','Подсказка: следующая буква')],['Shift + 1 / 2 / 3 / 4',tx('Forgot / Hard / Good / Easy after reveal','Забыл / Трудно / Хорошо / Легко после раскрытия')],['Shift + ←',tx('Previous card','Предыдущая карточка')],['← / →',tx('Know / forgot outside text fields','Знаю / не помню вне поля ввода')],['Alt + Space',tx('Cycle Learn → Review → Practice → Blocks','Переключить Learn → Review → Practice → Blocks')],['Alt + 1 / 2 / 3 / 4','Learn / Review / Practice / Blocks'],['Esc',tx('Leave answer field / close dialog','Выйти из поля ответа / закрыть окно')],['?',tx('Show shortcuts outside text fields','Показать сочетания вне поля ввода')]];
+ $('#sheet').innerHTML=`<h2>${tx('Keyboard shortcuts','Горячие клавиши')}</h2><p class="mu">${tx('On Windows, Alt + Space may open the window menu. Use Alt + Shift + Space or Alt + 1–4 instead.','В Windows Alt + пробел может открывать меню окна. Используйте Alt + Shift + пробел или Alt + 1–4.')}</p><div class="shortcut-list">${rows.map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><button class="btn" id="shortcutDone">${tx('Done','Готово')}</button>`;$('#shortcutDone').onclick=closeSheet;$('#ovl').classList.add('on');$('#shortcutDone').focus();
+}
 function openHintSettings(){document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));$('#sheet').innerHTML=`<h2>${tx('Interface hints','Подсказки интерфейса')}</h2><div class="chips">${[['all',tx('All','Все')],['minimal',tx('Minimal','Минимум')],['none',tx('Hidden','Скрыты')]].map(([v,label])=>`<button data-hints="${v}" class="${hintLevel===v?'on':''}">${label}</button>`).join('')}</div><p class="mu" style="margin:12px 0">${tx('Minimal keeps swipe hints. Hidden removes instructional captions. Answer hints and errors remain available.','Минимум оставляет подсказки свайпов. Скрыты — убирает пояснения интерфейса. Помощь с ответом и сообщения об ошибках остаются.')}</p><button class="btn" id="hintDone">${tx('Done','Готово')}</button>`;$('#sheet').querySelectorAll('[data-hints]').forEach(b=>b.onclick=()=>{hintLevel=b.dataset.hints;try{localStorage.setItem('wf_hints',hintLevel)}catch(e){}applyHints();$('#sheet').querySelectorAll('[data-hints]').forEach(x=>x.classList.toggle('on',x===b))});$('#hintDone').onclick=closeSheet;$('#ovl').classList.add('on')}
 let studyControlsHidden=false;
 try{studyControlsHidden=localStorage.getItem('wf_hide_study_controls')==='true'}catch(e){}
 function applyStudyControls(){
- applyHints();['l','r'].forEach(p=>{$('#'+p+'miHints').textContent=tx('Interface hints','Подсказки интерфейса');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←'});
+ applyHints();['l','r'].forEach(p=>{$('#'+p+'miKeys').textContent=tx('Keyboard shortcuts','Горячие клавиши');$('#'+p+'miHints').textContent=tx('Interface hints','Подсказки интерфейса');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←'});
  ['learn','review'].forEach(id=>document.querySelectorAll('#'+id+' .langToggle, #'+id+' .themeToggle').forEach(el=>el.hidden=studyControlsHidden));
  ['l','r'].forEach(p=>{$('#'+p+'miControls').textContent=studyControlsHidden?tx('Show language & theme','Показать язык и тему'):tx('Hide language & theme','Скрыть язык и тему');$('#'+p+'miAudio').textContent=tx('Audio settings','Настройки озвучки')});
 }
@@ -578,6 +590,7 @@ $('#createBlockBtn').onclick=()=>openAddWord();
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
   $('#'+p+'miAudio').onclick=openAudioSettings;
   $('#'+p+'miHints').onclick=openHintSettings;
+  $('#'+p+'miKeys').onclick=openShortcuts;
   $('#'+p+'miControls').onclick=()=>{studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(e){}applyStudyControls()};
 });
 document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));

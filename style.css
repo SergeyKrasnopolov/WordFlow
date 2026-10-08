@@ -216,3 +216,5 @@ main{overflow-x:hidden}
 .wc.practicing .wordblock .big,.wc.practicing .wordblock>p{visibility:hidden}
 .wc.practicing .blur .rt,.wc.practicing .blur .mt{display:none!important}.wc.practicing .blur::after{content:'•••';color:var(--mu)}
 .wc.practicing .trword-box,.wc.practicing .ex-tr{visibility:hidden}
+
+.shortcut-list{margin:14px 0}.shortcut-list>div{display:grid;grid-template-columns:minmax(110px,1fr) 1.4fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--ln);font-size:13px}.shortcut-list kbd{font:inherit;font-weight:600;color:var(--ac)}
