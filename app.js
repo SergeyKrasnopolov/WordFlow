@@ -37,7 +37,7 @@ let MASK='blur';try{const m=localStorage.getItem('wf_mask');if(MASKS.includes(m)
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>pool().filter(w=>mode==='learn'?!state(w).seen:WFStudy.isDue(PROG[w.id])).sort((a,b)=>mode==='learn'?0:state(a).due-state(b).due);
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0;if(id==='free')document.dispatchEvent(new Event('wf:practice'))}
+function go(id){stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0;if(id==='free')document.dispatchEvent(new Event('wf:practice'))}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -72,23 +72,41 @@ function recorder(box,label,onSave){
 }
 
 const REC={};let CHOICE={};try{CHOICE=JSON.parse(localStorage.getItem('wf_audio_choices')||'{}')||{};Object.entries(CHOICE).forEach(([k,v])=>REC[k+':c']=v)}catch(e){}
-function playFor(key,text,src){const mine=(WFSpeech.settings().myVoice||REC[key+':c']==='mine')&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS'))})}
+function playFor(key,text,src,options={}){const mine=(WFSpeech.settings().myVoice||REC[key+':c']==='mine')&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS')),...options})}
+const cardRecorders=new Set();
+function stopCardRecording(){for(const cancel of cardRecorders)cancel();cardRecorders.clear()}
 function voiceRow(container,key,text,src){
-  container.dataset.recordingKey=key;
-  container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="listen">${PLAY}</button><button class="vrec" aria-label="record"><i></i></button><div class="vchoice" style="display:${REC[key]?'flex':'none'}"><button class="pill vc" data-c="orig">${t('chOrig')}</button><button class="pill vc" data-c="mine">${t('chMine')}</button></div></div>`;
-  const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec'),ch=container.querySelector('.vchoice');
-  function markChoice(){ch.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===(WFSpeech.settings().myVoice&&REC[key]?'mine':REC[key+':c']||'orig')))}
-  markChoice();play.onclick=()=>playFor(key,text,src);
-  let mr,chunks=[];
-  rec.onclick=async()=>{
-    if(mr&&mr.state==='recording'){mr.stop();return}
-    try{const s=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(s);chunks=[];
-      mr.ondataavailable=e=>chunks.push(e.data);
-      mr.onstop=async()=>{s.getTracks().forEach(tr=>tr.stop());rec.classList.remove('on');const blob=new Blob(chunks,{type:mr.mimeType});try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);REC[key+':c']='mine';CHOICE[key]='mine';storeJSON('wf_audio_choices',CHOICE);ch.style.display='flex';markChoice();updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}};
-      mr.start();rec.classList.add('on');
-    }catch(e){toast(t('toastNoMic'))}
-  };
-  ch.onclick=e=>{const b=e.target.closest('.vc');if(!b)return;REC[key+':c']=b.dataset.c;CHOICE[key]=b.dataset.c;storeJSON('wf_audio_choices',CHOICE);markChoice()};
+ container.dataset.recordingKey=key;
+ container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button><div class="vchoice" style="display:${REC[key]?'flex':'none'}"><button class="pill vc" data-c="orig">${t('chOrig')}</button><button class="pill vc" data-c="mine">${t('chMine')}</button></div></div>`;
+ const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec'),ch=container.querySelector('.vchoice');
+ play.setAttribute('aria-keyshortcuts','Control+Space');rec.setAttribute('aria-keyshortcuts','Shift+Space');
+ const mark=()=>ch.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===(WFSpeech.settings().myVoice&&REC[key]?'mine':REC[key+':c']||'orig')));
+ mark();play.onclick=()=>{const audio=container.closest('.wc')?.studyAudio;if(audio)audio.playKey(key);else playFor(key,text,src)};
+ let mr,stream,chunks=[],pending=false,abandoned=false;
+ const cancel=()=>{abandoned=true;pending=false;if(mr?.state==='recording')mr.stop();stream?.getTracks().forEach(t=>t.stop());rec.classList.remove('on')};
+ rec.onclick=async()=>{
+  if(mr?.state==='recording'){mr.stop();return}if(pending)return;
+  stopCardRecording();WFSpeech.stop();abandoned=false;pending=true;cardRecorders.add(cancel);
+  container.closest('.wc')?.studyAudio?.select(key);
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   if(abandoned||!container.isConnected){stream.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);return}
+   mr=new MediaRecorder(stream);chunks=[];mr.ondataavailable=e=>chunks.push(e.data);
+   mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());rec.classList.remove('on');cardRecorders.delete(cancel);if(abandoned)return;
+    const blob=new Blob(chunks,{type:mr.mimeType});try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);REC[key+':c']='mine';CHOICE[key]='mine';storeJSON('wf_audio_choices',CHOICE);ch.style.display='flex';mark();updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}
+   };mr.start();rec.classList.add('on');
+  }catch(e){stream?.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);if(!abandoned)toast(t('toastNoMic'))}finally{pending=false}
+ };
+ ch.onclick=e=>{const b=e.target.closest('.vc');if(!b)return;REC[key+':c']=b.dataset.c;CHOICE[key]=b.dataset.c;storeJSON('wf_audio_choices',CHOICE);mark()};
+}
+function cardAudio(root,w,mode){
+ const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...w.ex.map((x,i)=>({key:w.id+':ex'+i,text:x.slice(0,3).join(''),src:x[4]}))];
+ let index=mode==='learn'?0:1;
+ const valid=()=>root.isConnected&&root.closest('.scr').classList.contains('on')&&!root.classList.contains('leaving')&&!$('#ovl').classList.contains('on');
+ const locked=()=>!root.classList.contains('open')||root.classList.contains('practicing');
+ function select(key){const n=parts.findIndex(p=>p.key===key);if(n>=0)index=n;root.querySelectorAll('[data-recording-key]').forEach(el=>el.classList.toggle('audio-current',el.dataset.recordingKey===parts[index].key))}
+ function play(n=index,onend){if(!valid())return;if(locked()&&n!==1)n=1;stopCardRecording();index=n;select(parts[n].key);const p=parts[n];playFor(p.key,p.text,p.src,{onend:()=>{if(valid())onend?.()}})}
+ const api={select,playKey:key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n)},next:()=>play(locked()?1:(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=1;const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').click()},start:()=>play(mode==='learn'?0:1,mode==='learn'&&WFSpeech.settings().learnDefinition?()=>play(1):null)};
+ root.studyAudio=api;return api;
 }
 
 /* the hidden word: real text (.rt) plus a mask (.mt) - CSS shows one of them depending on the style (m-blur / m-bar / m-blank / m-first / m-dots) */
@@ -110,7 +128,7 @@ function cardHTML(w,mode){
  return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button class="round o defplay" aria-label="${t('defListen')}">${PLAY}</button><p class="def">${w.def}</p></div>
+  <div class="defrow"><div class="defaudio"></div><p class="def">${w.def}</p></div>
   <div class="trrow"><button class="arrow trword" aria-label="translation">▾</button><span class="mu">${t('translation')}</span></div>
   <div class="trword-box">${w.ru}</div>
   ${ex}
@@ -122,7 +140,7 @@ function cardHTML(w,mode){
   </div>
   <div class="hint"><span>${t(mode==='learn'?'hintLL':'hintL')}</span><span>${t(mode==='learn'?'hintRL':'hintR')}</span></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
-  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
+  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateForgot')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateEasy')}</button></div>`}</div>
   <div class="stamp stampL">${t('rateKnow')}</div><div class="stamp stampR">${t(mode==='learn'?'rateShowMore':'rateForgot')}</div></div>`;
 }
 
@@ -164,7 +182,7 @@ function deck(steps,box,mode,screenId){
      voiceRow(slot.querySelector('.vv'),w.id+':ex'+idx,x[0]+x[1]+x[2],x[4]);
    });
  }
- function draw(){WFSpeech.stop();prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+ function draw(){if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
   const isVerb=/^to\s/i.test(w.en);
@@ -176,7 +194,7 @@ function deck(steps,box,mode,screenId){
   const vis=c=>c===' '?'␣':esc(c);
   const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
 
-  root.querySelector('.defplay').onclick=()=>speak(w.def);
+  voiceRow(root.querySelector('.defaudio'),'d:'+w.id,w.def);root.querySelector('.defaudio .vplay').classList.add('defplay');
   root.querySelector('.trword').onclick=function(){this.classList.toggle('open');root.querySelector('.trword-box').classList.toggle('show')};
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
 
@@ -214,18 +232,18 @@ function deck(steps,box,mode,screenId){
     if(done)return;
     const g=norm();
     if(!g){shake();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty');return}
-    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>reveal(root,w),350);return}
+    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);root.studyAudio.playKey('w:'+w.id)}},350);return}
     if(isSyn(g)){paint();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0]);return}   // a synonym costs no attempt
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
     if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong');}
-    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();setTimeout(()=>reveal(root,w),500)}
+    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);root.studyAudio.playKey('w:'+w.id)}},500)}
   }
   kbcheck.onclick=doCheck;
-  showbtn.onclick=()=>{done=true;lock();reveal(root,w)};
+  showbtn.onclick=()=>{done=true;lock();reveal(root,w);root.studyAudio.playKey('w:'+w.id)};
 
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
-  const map=mode==='learn'?['learn','again']:['easy','good','hard','forgot'];
+  const map=mode==='learn'?['learn','again']:['forgot','hard','good','easy'];
   root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const next=WFStudy.rate(PROG[w.id],map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=formatDue(next);b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(t('learnGotToast'),'learn');NAV[screenId].right=()=>advance(t('learnAgainToast'),'again')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeDontToast'),'forgot')}
@@ -233,7 +251,8 @@ function deck(steps,box,mode,screenId){
   const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right);
   if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
-  root.querySelectorAll('.nx').forEach((b,k)=>b.onclick=()=>swipe.run(k===map.length-1?1:-1,()=>advance(null,map[k])));
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(map[k]==='forgot'||map[k]==='again'?1:-1,()=>advance(null,map[k]))});
+  const audio=cardAudio(root,w,mode);setTimeout(()=>audio.start(),0);
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
  NAV[screenId]={redraw:draw,restart,append,startWith:w=>{reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw()},cur:()=>queue[i]};
@@ -245,8 +264,20 @@ function studyInput(){const input=document.querySelector('.scr.on .kbinput');ret
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
  const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
- if($('#ovl').classList.contains('on')||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+ if($('#ovl').classList.contains('on')||e.metaKey||e.altKey||e.isComposing)return;
  const study=scr==='learn'||scr==='review';
+ const root=study&&document.querySelector('.scr.on .wc');
+ const editing=!active.disabled&&(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable);
+ if(study&&(e.code==='Space'||e.key===' ')){
+  if(e.repeat){if(e.ctrlKey||e.shiftKey||!editing)e.preventDefault();return}
+  if(e.ctrlKey){e.preventDefault();root?.studyAudio?.repeat();return}
+  if(e.shiftKey){e.preventDefault();root?.studyAudio?.record();return}
+  if(!editing){e.preventDefault();root?.studyAudio?.next();return}
+ }
+ if(e.ctrlKey)return;
+ if(scr==='review'&&e.shiftKey&&/^Digit[1-4]$/.test(e.code)){e.preventDefault();if(root?.classList.contains('open')&&!e.repeat)root.querySelectorAll('.nx')[Number(e.code.slice(-1))-1]?.click();return}
+ if(study&&e.key==='Escape'&&tag==='input'){e.preventDefault();active.blur();return}
+
  if(study&&e.key==='ArrowLeft'&&e.shiftKey&&!e.repeat){e.preventDefault();$(scr==='learn'?'#lprev':'#rprev').click();return}
  if(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable)return;
  const input=study&&studyInput();
@@ -416,9 +447,10 @@ function applyStudyControls(){
 }
 function openAudioSettings(){
  driveStop();document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));
- const prefs=WFSpeech.settings();
+ stopCardRecording();const prefs=WFSpeech.settings();
  $('#sheet').innerHTML=`<h2>${tx('Audio settings','Настройки озвучки')}</h2>
  <label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select>
+ <label class="my-voice"><input type="checkbox" id="learnDefinition" ${prefs.learnDefinition?'checked':''}> ${tx('Learn: read definition after the word','Learn: читать определение после слова')}</label>
  <label class="my-voice"><input type="checkbox" id="audioMine" ${prefs.myVoice?'checked':''}> My voice — ${tx('prefer my recording','предпочитать мою запись')}</label>
  <p class="mu">${tx('Without a recording, use the voice selected above.','Если записи нет, звучит голос, выбранный выше.')}</p>
  <label>${tx('Speed','Скорость')}</label><div class="chips speed-options" role="group" aria-label="${tx('Speed','Скорость')}">${[.5,.75,1,1.25,1.5,2].map(n=>`<button data-speed="${n}" aria-pressed="${prefs.speed===n}" class="${prefs.speed===n?'on':''}">${Number.isInteger(n)?n.toFixed(1):n}×</button>`).join('')}</div>
@@ -426,8 +458,8 @@ function openAudioSettings(){
  <p class="mu" style="margin-top:10px">${tx('Settings are saved automatically. A short pause can help headphones play the beginning of a word.','Настройки сохраняются автоматически. Короткая пауза помогает наушникам воспроизвести начало слова.')}</p>
  <div class="two"><button class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button class="btn" id="audioClose">${tx('Done','Готово')}</button></div>`;
  $('#audioVoice').value=prefs.voice;$('#audioPause').value=prefs.pauseMs;
- const update=()=>WFSpeech.configure({voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,pauseMs:Number($('#audioPause').value)});
- ['audioVoice','audioMine','audioPause'].forEach(id=>$('#'+id).oninput=update);
+ const update=()=>WFSpeech.configure({voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});
+ ['audioVoice','audioMine','audioPause','learnDefinition'].forEach(id=>$('#'+id).oninput=update);
  $('#sheet').querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{WFSpeech.configure({speed:Number(b.dataset.speed)});$('#sheet').querySelectorAll('[data-speed]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
  $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=()=>{WFSpeech.stop();closeSheet()};$('#ovl').classList.add('on');
 }

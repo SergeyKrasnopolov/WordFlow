@@ -7,7 +7,7 @@ assert(!study.containsWord('She is unreliable.',{en:'reliable',stem:'reliable'})
 function app(seed={}){
  const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',url:'https://wordflow.test'}),w=dom.window;
  Object.entries(seed).forEach(([k,v])=>w.localStorage.setItem(k,v));
- w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=indexedDB;
+ w.Audio=class{play(){return Promise.resolve()}pause(){}};w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=indexedDB;
  w.URL.createObjectURL=()=>`blob:test-${Math.random()}`;w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
  for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])require('node:vm').runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
  const $=q=>w.document.querySelector(q);return {dom,w,$,click:q=>$(q).click(),snapshot:()=>Object.fromEntries(Array.from({length:w.localStorage.length},(_,i)=>{const k=w.localStorage.key(i);return[k,w.localStorage.getItem(k)]}))};
@@ -79,6 +79,17 @@ function app(seed={}){
  k.$('#review .defplay').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));assert.equal(k.$('#review .kbinput').value,'a');assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
  k.click('#review .showbtn');k.$('#review .nx').click();await new Promise(r=>setTimeout(r,30));k.$('#review .kbinput').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));assert.equal(require('node:vm').runInContext('NAV.review.cur().id',k.dom.getInternalVMContext()),'attempt');
  const fresh=app();fresh.click('[data-go="learn"]');require('node:vm').runInContext("setStatus(W[0],'learn')",fresh.dom.getInternalVMContext());fresh.click('[data-go="free"]');assert.match(fresh.$('#writeWords').textContent,/attempt/);assert.match(fresh.$('#writeAvailable').textContent,/1/);fresh.$('#writeText').value='My draft';fresh.$('#writeText').dispatchEvent(new fresh.w.Event('input'));fresh.click('[data-go="home"]');fresh.click('[data-go="free"]');assert.equal(fresh.$('#writeText').value,'My draft');
- for(const x of [a,b,c,d,u,v,z,k,fresh])x.dom.window.close();
+ const aud=app();const ae=code=>require('node:vm').runInContext(code,aud.dom.getInternalVMContext());let lines=[],endAudio;
+ aud.w.captureAudio=(text,options)=>{lines.push(text);endAudio=options.onend};ae('WFSpeech.play=captureAudio');
+ const press=(key,code,extra={})=>aud.w.document.dispatchEvent(new aud.w.KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true,...extra}));
+ aud.click('[data-go="learn"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),'attempt');
+ press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press(' ','Space');assert.equal(lines.at(-1),ae("W[0].ex[0].slice(0,3).join('')"));press(' ','Space');assert.equal(lines.at(-1),ae("W[0].ex[1].slice(0,3).join('')"));press(' ','Space');assert.equal(lines.at(-1),'attempt');press(' ','Space',{ctrlKey:true});assert.equal(lines.at(-1),'attempt');
+ ae('WFSpeech.configure({learnDefinition:true})');aud.click('[data-go="learn"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),'attempt');endAudio();assert.equal(lines.at(-1),ae('W[0].def'));
+ let trackStopped=0;Object.defineProperty(aud.w.navigator,'mediaDevices',{value:{getUserMedia:async()=>({getTracks:()=>[{stop(){trackStopped++}}]})}});
+ aud.w.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new aud.w.Blob(['voice'])});this.onstop?.()}};
+ press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,5));assert(aud.$('#learn .defaudio .vrec').classList.contains('on'));press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,20));assert.equal(ae('!!REC["d:attempt"]'),true);assert(trackStopped>0);
+ ae("setStatus(W[0],'learn');PROG.attempt.card.due=new Date(Date.now()-1000).toISOString()");aud.click('[data-go="review"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),ae('W[0].def'));aud.w.document.activeElement.blur();press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press('!','Digit1',{shiftKey:true});assert.equal(ae('PROG.attempt.history.length'),1);
+ aud.click('#review .showbtn');assert.equal(lines.at(-1),'attempt');press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press('#','Digit3',{shiftKey:true});await new Promise(r=>setTimeout(r,430));assert.equal(ae('PROG.attempt.history.at(-1).rating'),3);
+ for(const x of [a,b,c,d,u,v,z,k,fresh,aud])x.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});
