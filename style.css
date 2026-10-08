@@ -90,8 +90,6 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .stamp{position:absolute;top:16px;padding:5px 12px;border-radius:9px;border:2.5px solid;font-weight:700;font-size:13px;opacity:0;pointer-events:none;z-index:2}
 .stampL{left:16px;color:var(--ok);border-color:var(--ok)}
 .stampR{right:16px;color:var(--bad);border-color:var(--bad)}
-.hint{display:flex;justify-content:space-between;margin-top:10px}
-.hint span{font-size:12px;color:var(--mu)}
 .entry{margin-top:14px}
 .kbfield{display:flex;gap:8px;align-items:center;background:var(--s2);border-radius:14px;padding:6px 6px 6px 14px;transition:box-shadow .15s}
 .kbfield.short,.kbfield.near{box-shadow:0 0 0 2px var(--wa) inset}
@@ -193,7 +191,7 @@ main,.sheet{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ac) 35%
 main::-webkit-scrollbar,.sheet::-webkit-scrollbar{width:7px}
 main::-webkit-scrollbar-thumb,.sheet::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ac) 35%,var(--s2));border-radius:12px;border:2px solid var(--bg)}
 main{overflow-x:hidden}
-.art{height:auto;overflow:hidden}.art img{display:block;width:100%;height:auto;max-height:195px;object-fit:contain}
+.art{height:auto;overflow:hidden}.art img{display:block;width:100%;height:auto;max-height:104px;object-fit:contain}
 .stamp{top:auto;font-size:20px;padding:12px 18px;border-width:3px;background:var(--s1);box-shadow:0 6px 24px #0002;z-index:8;max-width:90%;text-align:center}
 .stampL{color:var(--ok);border-color:var(--ok);transform:rotate(-8deg)}
 .stampR{color:var(--bad);border-color:var(--bad);transform:rotate(8deg)}
@@ -208,7 +206,7 @@ main{overflow-x:hidden}
 .wordblock{margin:12px 0 18px}
 
 .word-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.word-heading .rbox{flex:1;min-width:88px}.word-heading .exvoice{flex-wrap:wrap}.word-heading .vchoice{flex-basis:100%;margin:0}
-:root[data-hints="minimal"] .ex-audio-cap,:root[data-hints="none"] .ex-audio-cap,:root[data-hints="none"] .hint,:root[data-hints="none"] #driveHint{display:none}
+:root[data-hints="minimal"] .ex-audio-cap,:root[data-hints="none"] .ex-audio-cap,:root[data-hints="none"] #driveHint{display:none}
 .sheet .my-voice{display:flex;align-items:center;gap:10px;margin-top:16px;color:var(--tx)}.sheet .my-voice input{width:18px;height:18px;min-height:0;accent-color:var(--ac)}.speed-options{display:grid;grid-template-columns:repeat(3,1fr)}
 
 .defaudio{flex:none}.defaudio .exvoice{max-width:90px;flex-wrap:wrap;gap:6px}.defaudio .vchoice{flex-direction:column;margin:0}.audio-current .vplay{box-shadow:0 0 0 3px var(--ac2)}
@@ -230,3 +228,14 @@ main{overflow-x:hidden}
 .sw2.on{background:var(--ac)}.sw2.on::after{transform:translateX(18px);background:#fff}
 #sheet .btn{margin-top:12px}
 .cnt{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--ac2);color:var(--ac);font-size:11px;font-weight:700;vertical-align:1px}
+
+/* compact top of the study cards */
+.stampR.hard{color:var(--wa);border-color:var(--wa)}
+#learn .top,#review .top{margin-bottom:6px}
+#learn .top h1,#review .top h1{font-size:20px}
+#learn .steps,#review .steps{margin-bottom:8px}
+.card.wc{padding:12px 14px 14px}
+.card.wc .art{margin:6px 0 8px}
+.favorite{font-size:22px;padding:0 8px}
+.tags{margin:0}
+#pTabs{flex-wrap:nowrap}#pTabs button{flex:1}

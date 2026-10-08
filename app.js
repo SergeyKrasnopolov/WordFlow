@@ -33,6 +33,7 @@ Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
   else W.push(u)});
 let FAV=new Set();try{const f=JSON.parse(localStorage.getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
+let PTAB='drive';try{const v=localStorage.getItem('wf_practice_tab');if(['drive','stories','write'].includes(v))PTAB=v}catch(e){}
 let OPEN=new Set();   // expanded blocks on the Blocks screen
 let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
@@ -137,7 +138,7 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="big">${w.en}</div><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
- return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p><p class="mu recall-count">${tx('Successful reviews: ','Успешных повторений: ')}${Math.min(6,WFStudy.successCount(PROG[w.id]))}/6</p>
+ return `<div class="card wc"><div class="card-tools"><p class="tags">${[t('blockNames')[w.block],t('st_'+status(w)),...(mode==='review'?[dueText(w)]:[]),Math.min(6,WFStudy.successCount(PROG[w.id]))+'/6 '+tx('reviews','повторений')].join(' · ')}</p>${starHTML(w)}</div>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow"><div class="defaudio"></div><p class="def">${w.def}</p></div>
@@ -152,10 +153,9 @@ function cardHTML(w,mode){
     <div class="two"><button class="btn g showbtn">${t('showWord')}</button><button class="btn kbcheck">${t('check')}</button></div>
   </div>
   ${mode==='learn'?`<div class="learn-entry"><label class="mu" for="learnMemory">${tx('Try writing from memory','Попробуйте написать по памяти')}</label><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('enterPlaceholder')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"></div><p class="mu instruction-caption">${tx('Type to hide the word. Clear the field to show it again.','Начните печатать — слово скроется. Очистите поле — появится снова.')}</p><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p><div class="two"><button class="btn g learn-show">${t('showWord')}</button><button class="btn learn-check">${t('check')}</button></div></div>`:''}
-  <div class="hint"><span>${t(mode==='learn'?'hintLL':'hintL')}</span><span>${t(mode==='learn'?'hintRL':'hintR')}</span></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateForgot')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateEasy')}</button></div>`}</div>
-  <div class="stamp stampL">${t('rateKnow')}</div><div class="stamp stampR">${t(mode==='learn'?'rateShowMore':'rateForgot')}</div></div>`;
+  <div class="stamp stampL">${t(mode==='learn'?'rateKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?'rateShowMore':'rateHard')}</div></div>`;
 }
 
 function attachSwipe(el,onLeft,onRight){
@@ -282,12 +282,12 @@ function deck(steps,box,mode,screenId){
   const map=mode==='learn'?['learn','again']:['forgot','hard','good','easy'];
   root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const next=WFStudy.rate(PROG[w.id],map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=formatDue(next);b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(t('learnGotToast'),'learn');NAV[screenId].right=()=>advance(t('learnAgainToast'),'again')}
-  else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeDontToast'),'forgot')}
+  else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
   if(mode==='learn'||i<highWater)reveal(root,w);
   const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right);
   if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(map[k]==='forgot'||map[k]==='again'?1:-1,()=>advance(null,map[k]))});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(['forgot','hard','again'].includes(map[k])?1:-1,()=>advance(null,map[k]))});
   if(mode==='learn')learnMemory(root,w);
   const audio=cardAudio(root,w,mode);setTimeout(()=>audio.start(),0);
  }
@@ -479,7 +479,15 @@ function toggleWord(el){
   $('#stPrev').onclick=()=>goStory(-1);$('#stNext').onclick=()=>goStory(1);
   $('#stTrBtn').onclick=function(){this.classList.toggle('open');$('#stTr').classList.toggle('show')};
 })();
+function showTab(k){
+  PTAB=k;try{localStorage.setItem('wf_practice_tab',k)}catch(e){}
+  if(k!=='drive'&&typeof driveStop==='function')driveStop();
+  for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',write:'#writeCard'})){const el=$(sel);if(el)el.hidden=n!==k}
+  document.querySelectorAll('#pTabs button').forEach(b=>{const on=b.dataset.tab===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+}
+$('#pTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
 function renderFree(){
+  $('#pTabs [data-tab="drive"]').textContent=tx('Drive','Голос');$('#pTabs [data-tab="stories"]').textContent=tx('Stories','Истории');$('#pTabs [data-tab="write"]').textContent=tx('Write','Письмо');
   $('#freeTitle').textContent=t('freeTitle');$('#freeSub').textContent=t('freeSub');
   $('#driveHint').textContent=tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass», чтобы услышать ответ.');$('#audioSettingsBtn').textContent=tx('Audio settings','Настройки озвучки');$('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');$('#drvBtn').textContent=drv.on?t('drvStop'):t('drvStart');
   $('#stTitle').textContent=t('stTitle');$('#stHint').textContent=t('stHint');$('#stTrLbl').textContent=t('trStory');
@@ -659,7 +667,7 @@ function initLocalFeatures(){
  try{const theme=JSON.parse(localStorage.getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
  L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
  WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{REC[key]=URL.createObjectURL(blob);if(!REC[key+':c'])REC[key+':c']='mine'});updateRecordingCount();document.querySelectorAll('[data-recording-key]').forEach(el=>{if(REC[el.dataset.recordingKey]){el.querySelector('.vchoice').style.display='flex';el.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===REC[el.dataset.recordingKey+':c']))}});}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
- initWriting();
+ initWriting();showTab(PTAB);
 }
 
 /* Writing practice is local and finite; word detection is not a grammar grade. */
