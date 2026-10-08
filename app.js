@@ -15,11 +15,15 @@ if(Object.values(PROG).some(v=>!v||v.version!==2)){
   if(storeJSON(PKEY,migrated))PROG=migrated;
  }catch(e){toast(tx('Progress migration could not be saved','Не удалось сохранить перенос прогресса'))}
 }
-L.en.st_known='In review';L.ru.st_known='На повторении';
-L.en.wordsLearned='Words in review';L.ru.wordsLearned='Слов на повторении';
+L.en.st_known='Learned';L.ru.st_known='Выучено';L.en.st_learning='Learn';L.ru.st_learning='Изучается';L.en.st_new='New';L.ru.st_new='Новое';L.en.st_next='Next';L.ru.st_next='Следующее';
+L.en.wordsLearned='Words learned';L.ru.wordsLearned='Выучено слов';
 L.en.progress='Learning progress';L.ru.progress='Прогресс обучения';
 const state=w=>WFStudy.read(PROG[w.id]);
-const status=w=>!state(w).seen?'new':WFStudy.isEstablished(PROG[w.id])?'known':'learning';
+let NEXT=[];try{const a=JSON.parse(localStorage.getItem('wf_next')||'[]');if(Array.isArray(a))NEXT=[...new Set(a)].filter(id=>typeof id==='string')}catch(e){}
+const learned=w=>WFStudy.successCount(PROG[w.id])>=6;
+const status=w=>learned(w)?'known':NEXT.includes(w.id)?'next':state(w).seen?'learning':'new';
+function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id):[...NEXT,w.id];if(!storeJSON('wf_next',next))return;NEXT=next;renderBlocks();renderHome();openWordInfo(w)}
+function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
 let USERW={};try{USERW=JSON.parse(localStorage.getItem(UKEY)||'{}')}catch(e){}
@@ -35,7 +39,7 @@ if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
 const MASKS=['blur','bar','blank','first','dots'];
 let MASK='blur';try{const m=localStorage.getItem('wf_mask');if(MASKS.includes(m))MASK=m}catch(e){}
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
-const queueFor=mode=>pool().filter(w=>mode==='learn'?!state(w).seen:WFStudy.isDue(PROG[w.id])).sort((a,b)=>mode==='learn'?0:state(a).due-state(b).due);
+const queueFor=mode=>{if(mode==='review')return pool().filter(w=>WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function go(id){stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0;if(id==='free')document.dispatchEvent(new Event('wf:practice'))}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
@@ -125,7 +129,7 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="big">${w.en}</div><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
- return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p>
+ return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p><p class="mu recall-count">${tx('Successful reviews: ','Успешных повторений: ')}${Math.min(6,WFStudy.successCount(PROG[w.id]))}/6</p>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow"><div class="defaudio"></div><p class="def">${w.def}</p></div>
@@ -171,7 +175,7 @@ function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=queueFor(mode),reviewSource='review';
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;draw();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(msg)toast(msg);i++;highWater=i;draw()}
+ function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st&&!(mode==='learn'&&state(cur).seen)&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=i;draw()}
  function restart(){reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw()}
  function reveal(root,w){
    root.classList.add('open');
@@ -325,8 +329,8 @@ function renderHome(){
 $('#resetBtn').onclick=()=>{const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')};
 function openWordInfo(w){
   const sh=$('#sheet');
-  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${tx('Study next','Учить следующим')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
-  if($('#learnNext'))$('#learnNext').onclick=()=>{closeSheet();const mode=state(w).seen?'review':'learn';go(mode);NAV[mode].startWith(w)};
+  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Study next','Учить следующим')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
+  if($('#learnNext'))$('#learnNext').onclick=()=>toggleNext(w);
   $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
 function renderSearch(){

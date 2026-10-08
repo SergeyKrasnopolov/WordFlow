@@ -63,6 +63,7 @@
   const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   return [...forms].some(form=>new RegExp('(^|[^a-z])'+escape(form.toLowerCase())+'(?=$|[^a-z])','i').test(text));
  }
- const api={read,rate,containsWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual'].includes(log.source)).length}
+ const api={successCount,read,rate,containsWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

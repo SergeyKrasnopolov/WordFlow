@@ -23,3 +23,5 @@ const early=S.rate(s,'good',s.last+1000,{source:'manual'});assert.equal(early.hi
 const base=new Date(2026,9,8,8).getTime();
 for(const [delta,label] of [[60000,'Через 1 минуту'],[6*60000,'Через 6 минут'],[2*3600000,'Через 2 часа'],[86400000,'Завтра'],[2*86400000,'Послезавтра'],[5*86400000,'Через 5 дней'],[36*86400000,'Через 1.2 месяца'],[45*86400000,'Через 1.5 месяца'],[365*86400000,'Через год']])assert.equal(S.intervalLabel(base+delta,'ru-RU',base),label);
 assert.equal(S.intervalLabel(base-1,'en-US',base),'Now');
+
+assert.equal(S.successCount(s),8);assert.equal(S.successCount(S.rate(null,'learn',now)),0);
