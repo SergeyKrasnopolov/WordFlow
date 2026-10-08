@@ -177,3 +177,14 @@ domain per its model card):
 https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/john/medium/MODEL_CARD
 Generate with PIPER_VOICE=en_US-john-medium and its matching PIPER_MODEL.
 Both sets are synthetic speech, generated locally; existing female clips are preserved.
+
+### Study ergonomics
+Word playback/recording sits next to the word. Interface hints have All/Minimal/Hidden
+levels in the study menus; answer assistance and errors are never hidden. Desktop
+Review focuses the answer field and redirects typed characters from audio buttons;
+Shift+Left returns to the previous card even from the answer field.
+Audio speed presets: 0.5, 0.75, 1.0, 1.25, 1.5, 2.0. My voice prefers a saved
+recording for the word/example, including Drive's correct-answer sequence, falling
+back to the selected original/male voice when absent. Individual recording choices
+remain available. Blocks word details offer Study next for new/learning words; it
+opens that card first without resetting its FSRS state or changing block selection.

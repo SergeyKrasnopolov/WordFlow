@@ -205,3 +205,7 @@ main{overflow-x:hidden}
 .sheet select{width:100%;padding:12px;border:1px solid var(--ln);border-radius:12px;background:var(--s2);color:var(--tx);font:inherit}
 .sheet input[type=range]{padding:10px 0;accent-color:var(--ac)}
 .wordblock{margin:12px 0 18px}
+
+.word-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.word-heading .rbox{flex:1;min-width:88px}.word-heading .exvoice{flex-wrap:wrap}.word-heading .vchoice{flex-basis:100%;margin:0}
+:root[data-hints="minimal"] .ex-audio-cap,:root[data-hints="none"] .ex-audio-cap,:root[data-hints="none"] .hint,:root[data-hints="none"] #driveHint{display:none}
+.sheet .my-voice{display:flex;align-items:center;gap:10px;margin-top:16px;color:var(--tx)}.sheet .my-voice input{width:18px;height:18px;min-height:0;accent-color:var(--ac)}.speed-options{display:grid;grid-template-columns:repeat(3,1fr)}

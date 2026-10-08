@@ -72,12 +72,12 @@ function recorder(box,label,onSave){
 }
 
 const REC={};let CHOICE={};try{CHOICE=JSON.parse(localStorage.getItem('wf_audio_choices')||'{}')||{};Object.entries(CHOICE).forEach(([k,v])=>REC[k+':c']=v)}catch(e){}
-function playFor(key,text,src){const mine=REC[key+':c']==='mine'&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS'))})}
+function playFor(key,text,src){const mine=(WFSpeech.settings().myVoice||REC[key+':c']==='mine')&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS'))})}
 function voiceRow(container,key,text,src){
   container.dataset.recordingKey=key;
   container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="listen">${PLAY}</button><button class="vrec" aria-label="record"><i></i></button><div class="vchoice" style="display:${REC[key]?'flex':'none'}"><button class="pill vc" data-c="orig">${t('chOrig')}</button><button class="pill vc" data-c="mine">${t('chMine')}</button></div></div>`;
   const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec'),ch=container.querySelector('.vchoice');
-  function markChoice(){ch.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===(REC[key+':c']||'orig')))}
+  function markChoice(){ch.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===(WFSpeech.settings().myVoice&&REC[key]?'mine':REC[key+':c']||'orig')))}
   markChoice();play.onclick=()=>playFor(key,text,src);
   let mr,chunks=[];
   rec.onclick=async()=>{
@@ -106,7 +106,7 @@ function exampleHTML(x,idx){
 function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="big">${w.en}</div><p class="mu">${w.tr}</p><p class="mu" style="margin:8px 0 4px;font-size:13px">${t('pronCap')}</p><div class="rbox"></div></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="big">${w.en}</div><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
  return `<div class="card wc"><div class="card-tools"><p class="tags">${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${starHTML(w)}</div><p class="mu schedule">${dueText(w)}</p>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
@@ -231,26 +231,30 @@ function deck(steps,box,mode,screenId){
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeDontToast'),'forgot')}
   if(mode==='learn'||i<highWater)reveal(root,w);
   const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right);
+  if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>b.onclick=()=>swipe.run(k===map.length-1?1:-1,()=>advance(null,map[k])));
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
- NAV[screenId]={redraw:draw,restart,append,cur:()=>queue[i]};
+ NAV[screenId]={redraw:draw,restart,append,startWith:w=>{queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw()},cur:()=>queue[i]};
  draw();
 }
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
+function studyInput(){const input=document.querySelector('.scr.on .kbinput');return input&&!input.disabled&&!input.closest('.wc.open')&&!input.closest('.wc.leaving')?input:null}
+function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
-  const tag=(document.activeElement.tagName||'').toLowerCase();
-  if($('#ovl').classList.contains('on'))return;
-  if(tag==='input'||tag==='textarea'||document.activeElement.isContentEditable||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-  const scr=document.querySelector('.scr.on').id;
-  if(scr==='free'){if(e.key==='ArrowLeft')goStory(-1);else if(e.key==='ArrowRight')goStory(1)}
-  if((scr==='learn'||scr==='review')&&NAV[scr]){
-    if(e.key==='ArrowLeft'&&e.shiftKey){e.preventDefault();$(scr==='learn'?'#lprev':'#rprev').click()}
-    else if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left&&NAV[scr].left()}
-    else if(e.key==='ArrowRight'){e.preventDefault();NAV[scr].right&&NAV[scr].right()}
-  }
+ const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
+ if($('#ovl').classList.contains('on')||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+ const study=scr==='learn'||scr==='review';
+ if(study&&e.key==='ArrowLeft'&&e.shiftKey&&!e.repeat){e.preventDefault();$(scr==='learn'?'#lprev':'#rprev').click();return}
+ if(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable)return;
+ const input=study&&studyInput();
+ if(input&&e.key.length===1&&e.key!==' '){e.preventDefault();input.focus({preventScroll:true});input.setRangeText(e.key,input.selectionStart,input.selectionEnd,'end');input.dispatchEvent(new Event('input',{bubbles:true}));return}
+ if(input&&e.key==='Enter'){e.preventDefault();input.focus({preventScroll:true});document.querySelector('.scr.on .kbcheck').click();return}
+ if(e.repeat)return;
+ if(scr==='free'){if(e.key==='ArrowLeft')goStory(-1);else if(e.key==='ArrowRight')goStory(1)}
+ if(study&&NAV[scr]){if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left?.()}else if(e.key==='ArrowRight'){e.preventDefault();NAV[scr].right?.()}}
 });
 
 /* ---------- chrome (re-rendered on language switch) ---------- */
@@ -279,8 +283,9 @@ function renderHome(){
 $('#resetBtn').onclick=()=>{const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')};
 function openWordInfo(w){
   const sh=$('#sheet');
-  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
-  $('#wiPlay').onclick=()=>speak(w.stem);$('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
+  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${tx('Study next','Учить следующим')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
+  if($('#learnNext'))$('#learnNext').onclick=()=>{closeSheet();const mode=state(w).seen?'review':'learn';go(mode);NAV[mode].startWith(w)};
+  $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
 function renderSearch(){
   const q=$('#bSearch').value.trim().toLowerCase(),box=$('#bResults');
@@ -314,18 +319,18 @@ document.addEventListener('click',e=>{
 });
 
 const drv={on:false,k:0,tries:0,rec:null};
-function say(text,cb){WFSpeech.play(text,{onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
+function say(text,cb,key){const mine=key&&WFSpeech.settings().myVoice&&REC[key];WFSpeech.play(text,{src:mine||undefined,recording:!!mine,onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
 function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}WFSpeech.stop();
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
 function driveNext(){if(!drv.on)return;drv.k=(drv.k+1)%pool().length;drv.tries=0;driveAsk()}
 function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen)}
 function isDrivePass(text){return /^(i dont know|i do not know|dont know|pass)$/.test(text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim())}
-function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;say('The word is '+w.en+'. Next one.',driveNext)}
+function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;WFSpeech.settings().myVoice&&REC['w:'+w.id]?say(w.en,driveNext,'w:'+w.id):say('The word is '+w.en+'. Next one.',driveNext)}
 function driveCorrect(w){
  const example=w.ex[0]?.slice(0,3).join('');
  $('#dstat').textContent=tx('Correct!','Верно!');$('#ddef').textContent=w.en+(example?' — '+example:'');
  const queue=['Correct!',w.en,...(example?['For example.',example]:[])];
- const next=()=>{if(!drv.on)return;const line=queue.shift();if(line)say(line,next);else driveNext()};next();
+ const next=()=>{if(!drv.on)return;const line=queue.shift();if(line)say(line,next,line===w.en?'w:'+w.id:line===example?w.id+':ex0':null);else driveNext()};next();
 }
 function driveListen(){
   if(!drv.on)return;
@@ -399,9 +404,13 @@ function renderFree(){
 
 /* ---------- card menu (3 dots) ---------- */
 const clean=v=>v.replace(/[<>]/g,'').trim();
+let hintLevel='all';try{hintLevel=localStorage.getItem('wf_hints')||'all'}catch(e){}
+function applyHints(){document.documentElement.dataset.hints=['all','minimal','none'].includes(hintLevel)?hintLevel:'all'}
+function openHintSettings(){document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));$('#sheet').innerHTML=`<h2>${tx('Interface hints','Подсказки интерфейса')}</h2><div class="chips">${[['all',tx('All','Все')],['minimal',tx('Minimal','Минимум')],['none',tx('Hidden','Скрыты')]].map(([v,label])=>`<button data-hints="${v}" class="${hintLevel===v?'on':''}">${label}</button>`).join('')}</div><p class="mu" style="margin:12px 0">${tx('Minimal keeps swipe hints. Hidden removes instructional captions. Answer hints and errors remain available.','Минимум оставляет подсказки свайпов. Скрыты — убирает пояснения интерфейса. Помощь с ответом и сообщения об ошибках остаются.')}</p><button class="btn" id="hintDone">${tx('Done','Готово')}</button>`;$('#sheet').querySelectorAll('[data-hints]').forEach(b=>b.onclick=()=>{hintLevel=b.dataset.hints;try{localStorage.setItem('wf_hints',hintLevel)}catch(e){}applyHints();$('#sheet').querySelectorAll('[data-hints]').forEach(x=>x.classList.toggle('on',x===b))});$('#hintDone').onclick=closeSheet;$('#ovl').classList.add('on')}
 let studyControlsHidden=false;
 try{studyControlsHidden=localStorage.getItem('wf_hide_study_controls')==='true'}catch(e){}
 function applyStudyControls(){
+ applyHints();['l','r'].forEach(p=>{$('#'+p+'miHints').textContent=tx('Interface hints','Подсказки интерфейса');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←'});
  ['learn','review'].forEach(id=>document.querySelectorAll('#'+id+' .langToggle, #'+id+' .themeToggle').forEach(el=>el.hidden=studyControlsHidden));
  ['l','r'].forEach(p=>{$('#'+p+'miControls').textContent=studyControlsHidden?tx('Show language & theme','Показать язык и тему'):tx('Hide language & theme','Скрыть язык и тему');$('#'+p+'miAudio').textContent=tx('Audio settings','Настройки озвучки')});
 }
@@ -410,13 +419,16 @@ function openAudioSettings(){
  const prefs=WFSpeech.settings();
  $('#sheet').innerHTML=`<h2>${tx('Audio settings','Настройки озвучки')}</h2>
  <label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select>
- <label for="audioSpeed">${tx('Speed','Скорость')} <output id="speedValue">${prefs.speed}×</output></label><input id="audioSpeed" type="range" min="0.75" max="1.25" step="0.05" value="${prefs.speed}">
+ <label class="my-voice"><input type="checkbox" id="audioMine" ${prefs.myVoice?'checked':''}> My voice — ${tx('prefer my recording','предпочитать мою запись')}</label>
+ <p class="mu">${tx('Without a recording, use the voice selected above.','Если записи нет, звучит голос, выбранный выше.')}</p>
+ <label>${tx('Speed','Скорость')}</label><div class="chips speed-options" role="group" aria-label="${tx('Speed','Скорость')}">${[.5,.75,1,1.25,1.5,2].map(n=>`<button data-speed="${n}" aria-pressed="${prefs.speed===n}" class="${prefs.speed===n?'on':''}">${Number.isInteger(n)?n.toFixed(1):n}×</button>`).join('')}</div>
  <label for="audioPause">${tx('Pause before playback','Пауза перед воспроизведением')}</label><select id="audioPause">${[0,150,300,600].map(n=>`<option value="${n}">${n} ${tx('ms','мс')}</option>`).join('')}</select>
  <p class="mu" style="margin-top:10px">${tx('Settings are saved automatically. A short pause can help headphones play the beginning of a word.','Настройки сохраняются автоматически. Короткая пауза помогает наушникам воспроизвести начало слова.')}</p>
  <div class="two"><button class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button class="btn" id="audioClose">${tx('Done','Готово')}</button></div>`;
  $('#audioVoice').value=prefs.voice;$('#audioPause').value=prefs.pauseMs;
- const update=()=>{WFSpeech.configure({voice:$('#audioVoice').value,speed:Number($('#audioSpeed').value),pauseMs:Number($('#audioPause').value)});$('#speedValue').textContent=$('#audioSpeed').value+'×'};
- ['audioVoice','audioSpeed','audioPause'].forEach(id=>$('#'+id).oninput=update);
+ const update=()=>WFSpeech.configure({voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,pauseMs:Number($('#audioPause').value)});
+ ['audioVoice','audioMine','audioPause'].forEach(id=>$('#'+id).oninput=update);
+ $('#sheet').querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{WFSpeech.configure({speed:Number(b.dataset.speed)});$('#sheet').querySelectorAll('[data-speed]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
  $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=()=>{WFSpeech.stop();closeSheet()};$('#ovl').classList.add('on');
 }
 $('#audioSettingsBtn').onclick=openAudioSettings;
@@ -518,6 +530,7 @@ $('#createBlockBtn').onclick=()=>openAddWord();
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
   $('#'+p+'miAudio').onclick=openAudioSettings;
+  $('#'+p+'miHints').onclick=openHintSettings;
   $('#'+p+'miControls').onclick=()=>{studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(e){}applyStudyControls()};
 });
 document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));

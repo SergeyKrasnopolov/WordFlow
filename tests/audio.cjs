@@ -16,4 +16,5 @@ const male=run('AUDIO_MALE_CLIPS');for(const text of Object.keys(male))assert(fs
 run('WFSpeech.configure({voice:"male",speed:.85,pauseMs:300});WFSpeech.play(W[0].def,{onend:done})');
 const warm=players.at(-1);assert.match(warm.src,/^data:audio\/wav/);warm.onended();assert.equal(warm.src,male[words[0].def]);assert.equal(warm.playbackRate,.85);assert.equal(warm.preservesPitch,true);
 run('WFSpeech.play(W[1].def)');const canceled=players.at(-1),delayed=canceled.onended;run('WFSpeech.stop()');delayed();assert.match(canceled.src,/^data:audio\/wav/);assert(canceled.paused);
+run('WFSpeech.configure({speed:2,myVoice:true,pauseMs:0});WFSpeech.play(W[0].def)');assert.equal(players.at(-1).playbackRate,2);run('WFSpeech.configure({speed:.5});WFSpeech.play(W[0].def)');assert.equal(players.at(-1).playbackRate,.5);
 run('WFSpeech.stop()');console.log('PASS: all starter clips present, exact-text fallback, one playback channel, cancellation and personal recordings');

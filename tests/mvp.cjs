@@ -68,6 +68,16 @@ function app(seed={}){
  nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'persuade'}]]});assert.equal(spoken.at(-1),'Correct!');nextAudio();assert.equal(spoken.at(-1),'to persuade');nextAudio();assert.equal(spoken.at(-1),'For example.');nextAudio();assert.equal(spoken.at(-1),require('node:vm').runInContext("W[2].ex[0].slice(0,3).join('')",ctx));
  v.click('#drvBtn');const stopped=spoken.length;recognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,stopped);
 
- for(const x of [a,b,c,d,u,v])x.dom.window.close();
+ // Preferences, priority entry, keyboard continuation and personal voice fallback.
+ const z=app();const ze=code=>require('node:vm').runInContext(code,z.dom.getInternalVMContext());
+ z.click('[data-go="learn"]');assert(z.$('#learn .word-heading .rbox .vplay'));assert.match(z.$('#lprev').title,/Shift/);
+ z.click('#lmore');z.click('#lmiHints');z.click('[data-hints="none"]');z.click('#hintDone');assert.equal(z.w.document.documentElement.dataset.hints,'none');assert.equal(z.w.localStorage.getItem('wf_hints'),'none');
+ z.click('#lmore');z.click('#lmiAudio');assert.equal(z.$('#audioSpeed'),null);assert.equal(z.w.document.querySelectorAll('[data-speed]').length,6);z.click('[data-speed="2"]');z.click('#audioMine');z.click('#audioClose');assert.equal(ze('WFSpeech.settings().speed'),2);assert.equal(ze('WFSpeech.settings().myVoice'),true);
+ let chosen;z.w.capture=(text,options)=>chosen={text,...options};ze('WFSpeech.play=capture;REC["w:attempt"]="blob:own";REC["w:attempt:c"]="orig";playFor("w:attempt","attempt")');assert.equal(chosen.src,'blob:own');assert.equal(chosen.recording,true);ze('playFor("w:maintain","maintain")');assert.equal(chosen.recording,false);
+ z.click('[data-go="blocks"]');z.click('[data-exp="0"]');z.click('[data-w="maintain"]');const prog=z.w.localStorage.getItem('wf_progress');z.click('#learnNext');assert.equal(ze('NAV.learn.cur().id'),'maintain');assert.equal(z.w.localStorage.getItem('wf_progress'),prog);
+ const k=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})});k.w.matchMedia=()=>({matches:true});k.click('[data-go="review"]');await new Promise(r=>setTimeout(r,10));assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
+ k.$('#review .defplay').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));assert.equal(k.$('#review .kbinput').value,'a');assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
+ k.click('#review .showbtn');k.$('#review .nx').click();await new Promise(r=>setTimeout(r,30));k.$('#review .kbinput').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));assert.equal(require('node:vm').runInContext('NAV.review.cur().id',k.dom.getInternalVMContext()),'attempt');
+ for(const x of [a,b,c,d,u,v,z,k])x.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});

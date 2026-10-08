@@ -1,8 +1,8 @@
 /* One cancellable channel for bundled voices, browser speech and personal recordings. */
 const WFSpeech=(()=>{
  let serial=0,active=null;
- const defaults={voice:'original',speed:1,pauseMs:300};let prefs={...defaults};
- function normalize(p){return {voice:p.voice==='male'?'male':'original',speed:Number.isFinite(+p.speed)?Math.max(.75,Math.min(1.25,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300}}
+ const defaults={voice:'original',speed:1,pauseMs:300,myVoice:false};let prefs={...defaults};
+ function normalize(p){return {voice:p.voice==='male'?'male':'original',myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300}}
  try{prefs=normalize({...defaults,...JSON.parse(localStorage.getItem('wf_audio_settings')||'{}')})}catch(e){}
  function configure(p){stop();prefs=normalize({...prefs,...p});try{localStorage.setItem('wf_audio_settings',JSON.stringify(prefs))}catch(e){}return {...prefs}}
  function stop(){serial++;if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}}
