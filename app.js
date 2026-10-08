@@ -138,6 +138,7 @@ function cardHTML(w,mode){
     <p class="kbmsg"></p><p class="helphint"></p>
     <div class="two"><button class="btn g showbtn">${t('showWord')}</button><button class="btn kbcheck">${t('check')}</button></div>
   </div>
+  ${mode==='learn'?`<div class="learn-entry"><label class="mu" for="learnMemory">${tx('Try writing from memory','Попробуйте написать по памяти')}</label><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('enterPlaceholder')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"></div><p class="learn-feedback kbmsg" role="status"></p><div class="two"><button class="btn g learn-show">${t('showWord')}</button><button class="btn learn-check">${t('check')}</button></div></div>`:''}
   <div class="hint"><span>${t(mode==='learn'?'hintLL':'hintL')}</span><span>${t(mode==='learn'?'hintRL':'hintR')}</span></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateForgot')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateEasy')}</button></div>`}</div>
@@ -252,6 +253,7 @@ function deck(steps,box,mode,screenId){
   if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(map[k]==='forgot'||map[k]==='again'?1:-1,()=>advance(null,map[k]))});
+  if(mode==='learn')learnMemory(root,w);
   const audio=cardAudio(root,w,mode);setTimeout(()=>audio.start(),0);
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
@@ -260,7 +262,16 @@ function deck(steps,box,mode,screenId){
 }
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
-function studyInput(){const input=document.querySelector('.scr.on .kbinput');return input&&!input.disabled&&!input.closest('.wc.open')&&!input.closest('.wc.leaving')?input:null}
+function learnMemory(root,w){
+ const input=root.querySelector('.learn-input'),feedback=root.querySelector('.learn-feedback'),field=input.closest('.kbfield');
+ const reveal=()=>root.classList.remove('practicing');
+ input.addEventListener('input',()=>{field.classList.remove('ok','bad');feedback.textContent='';if(input.value.length&&!root.classList.contains('practicing')){root.classList.add('practicing');WFSpeech.stop();stopCardRecording()}});
+ const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
+ const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();input.blur()}};
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();check()}});
+ root.querySelector('.learn-check').onclick=check;root.querySelector('.learn-show').onclick=()=>{reveal();feedback.textContent='';input.blur()};
+}
+function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector(screen.id==='learn'?'.learn-input':'.kbinput');return input&&!input.disabled&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
  const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
@@ -282,7 +293,7 @@ document.addEventListener('keydown',e=>{
  if(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable)return;
  const input=study&&studyInput();
  if(input&&e.key.length===1&&e.key!==' '){e.preventDefault();input.focus({preventScroll:true});input.setRangeText(e.key,input.selectionStart,input.selectionEnd,'end');input.dispatchEvent(new Event('input',{bubbles:true}));return}
- if(input&&e.key==='Enter'){e.preventDefault();input.focus({preventScroll:true});document.querySelector('.scr.on .kbcheck').click();return}
+ if(input&&e.key==='Enter'){e.preventDefault();input.focus({preventScroll:true});document.querySelector(scr==='learn'?'.scr.on .learn-check':'.scr.on .kbcheck').click();return}
  if(e.repeat)return;
  if(scr==='free'){if(e.key==='ArrowLeft')goStory(-1);else if(e.key==='ArrowRight')goStory(1)}
  if(study&&NAV[scr]){if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left?.()}else if(e.key==='ArrowRight'){e.preventDefault();NAV[scr].right?.()}}

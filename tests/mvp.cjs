@@ -90,6 +90,10 @@ function app(seed={}){
  press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,5));assert(aud.$('#learn .defaudio .vrec').classList.contains('on'));press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,20));assert.equal(ae('!!REC["d:attempt"]'),true);assert(trackStopped>0);
  ae("setStatus(W[0],'learn');PROG.attempt.card.due=new Date(Date.now()-1000).toISOString()");aud.click('[data-go="review"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),ae('W[0].def'));aud.w.document.activeElement.blur();press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press('!','Digit1',{shiftKey:true});assert.equal(ae('PROG.attempt.history.length'),1);
  aud.click('#review .showbtn');assert.equal(lines.at(-1),'attempt');press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press('#','Digit3',{shiftKey:true});await new Promise(r=>setTimeout(r,430));assert.equal(ae('PROG.attempt.history.at(-1).rating'),3);
- for(const x of [a,b,c,d,u,v,z,k,fresh,aud])x.dom.window.close();
+ const mem=app();const me=code=>require('node:vm').runInContext(code,mem.dom.getInternalVMContext());mem.click('[data-go="learn"]');const untouched=mem.w.localStorage.getItem('wf_progress');
+ const memory=mem.$('#learn .learn-input');memory.value='atte';memory.dispatchEvent(new mem.w.Event('input'));assert(mem.$('#learn .wc').classList.contains('practicing'));mem.click('#learn .learn-check');assert(mem.$('#learn .wc').classList.contains('practicing'));assert.equal(mem.w.localStorage.getItem('wf_progress'),untouched);
+ memory.value='attempt';memory.dispatchEvent(new mem.w.Event('input'));memory.dispatchEvent(new mem.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));assert(!mem.$('#learn .wc').classList.contains('practicing'));assert.equal(mem.w.localStorage.getItem('wf_progress'),untouched);
+ mem.$('#learn .nx').click();await new Promise(r=>setTimeout(r,430));assert.equal(me('PROG.attempt.history.length'),1);assert.equal(mem.$('#learn .learn-input').value,'');
+ for(const x of [a,b,c,d,u,v,z,k,fresh,aud,mem])x.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});

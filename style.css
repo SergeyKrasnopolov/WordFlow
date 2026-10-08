@@ -211,3 +211,8 @@ main{overflow-x:hidden}
 .sheet .my-voice{display:flex;align-items:center;gap:10px;margin-top:16px;color:var(--tx)}.sheet .my-voice input{width:18px;height:18px;min-height:0;accent-color:var(--ac)}.speed-options{display:grid;grid-template-columns:repeat(3,1fr)}
 
 .defaudio{flex:none}.defaudio .exvoice{max-width:90px;flex-wrap:wrap;gap:6px}.defaudio .vchoice{flex-direction:column;margin:0}.audio-current .vplay{box-shadow:0 0 0 3px var(--ac2)}
+
+.learn-entry{margin-top:18px;padding-top:14px;border-top:1px solid var(--ln)}.learn-entry label{display:block;margin-bottom:8px}.learn-input{min-width:0}
+.wc.practicing .wordblock .big,.wc.practicing .wordblock>p{visibility:hidden}
+.wc.practicing .blur .rt,.wc.practicing .blur .mt{display:none!important}.wc.practicing .blur::after{content:'•••';color:var(--mu)}
+.wc.practicing .trword-box,.wc.practicing .ex-tr{visibility:hidden}

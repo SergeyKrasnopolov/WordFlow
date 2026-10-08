@@ -188,3 +188,24 @@ recording for the word/example, including Drive's correct-answer sequence, falli
 back to the selected original/male voice when absent. Individual recording choices
 remain available. Blocks word details offer Study next for new/learning words; it
 opens that card first without resetting its FSRS state or changing block selection.
+
+
+### Keyboard study and interval updates
+- Learn automatically plays the word. Audio settings can also read its definition.
+- Review automatically plays only the definition before reveal; afterward the full
+  word → definition → examples cycle is available. Space advances, Ctrl+Space
+  repeats and Shift+Space toggles recording for the current fragment. Tooltips
+  show these shortcuts. Plain Space remains text when editing; Escape leaves the
+  answer field for playback controls. Shift+Left returns to the previous card.
+- Review ratings are ordered Forgot/Hard/Good/Easy; Shift+1/2/3/4 grades after reveal.
+- Changing cards stops audio and cancels unfinished microphone capture.
+- Learn's optional memory input masks the word, transcription and target words in
+  examples. Enter checks, Show word reveals. This drill never changes FSRS; only
+  the card's explicit rating records one event.
+- Explicit Study next reviews may grade early. Ordinary queue/history navigation
+  still prevents duplicate grades. Relative labels show minutes/hours within the
+  current calendar day, tomorrow/day after tomorrow, days, then fractional months
+  (30.4375-day approximation) and years. Actual FSRS due timestamps are unchanged
+  by display rounding.
+- Empty Practice writing tasks populate on entry using familiar words from selected
+  blocks. Existing drafts are preserved, with an eligible-word count shown.
