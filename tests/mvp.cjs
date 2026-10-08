@@ -78,6 +78,7 @@ function app(seed={}){
  const k=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})});k.w.matchMedia=()=>({matches:true});k.click('[data-go="review"]');await new Promise(r=>setTimeout(r,10));assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
  k.$('#review .defplay').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));assert.equal(k.$('#review .kbinput').value,'a');assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
  k.click('#review .showbtn');k.$('#review .nx').click();await new Promise(r=>setTimeout(r,30));k.$('#review .kbinput').focus();k.w.document.dispatchEvent(new k.w.KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true}));assert.equal(require('node:vm').runInContext('NAV.review.cur().id',k.dom.getInternalVMContext()),'attempt');
- for(const x of [a,b,c,d,u,v,z,k])x.dom.window.close();
+ const fresh=app();fresh.click('[data-go="learn"]');require('node:vm').runInContext("setStatus(W[0],'learn')",fresh.dom.getInternalVMContext());fresh.click('[data-go="free"]');assert.match(fresh.$('#writeWords').textContent,/attempt/);assert.match(fresh.$('#writeAvailable').textContent,/1/);fresh.$('#writeText').value='My draft';fresh.$('#writeText').dispatchEvent(new fresh.w.Event('input'));fresh.click('[data-go="home"]');fresh.click('[data-go="free"]');assert.equal(fresh.$('#writeText').value,'My draft');
+ for(const x of [a,b,c,d,u,v,z,k,fresh])x.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});

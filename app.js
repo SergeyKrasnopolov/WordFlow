@@ -37,7 +37,7 @@ let MASK='blur';try{const m=localStorage.getItem('wf_mask');if(MASKS.includes(m)
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>pool().filter(w=>mode==='learn'?!state(w).seen:WFStudy.isDue(PROG[w.id])).sort((a,b)=>mode==='learn'?0:state(a).due-state(b).due);
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0}
+function go(id){WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0;if(id==='free')document.dispatchEvent(new Event('wf:practice'))}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -149,11 +149,11 @@ function attachSwipe(el,onLeft,onRight){
 L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
 const NAV={};
 function deck(steps,box,mode,screenId){
- let i=0,highWater=0,queue=queueFor(mode);
+ let i=0,highWater=0,queue=queueFor(mode),reviewSource='review';
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;draw();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st&&!setStatus(cur,st))return;if(msg)toast(msg);i++;highWater=i;draw()}
- function restart(){queue=queueFor(mode);i=0;highWater=0;draw()}
+ function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(msg)toast(msg);i++;highWater=i;draw()}
+ function restart(){reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw()}
  function reveal(root,w){
    root.classList.add('open');
    voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.en.replace('to ',''));
@@ -226,7 +226,7 @@ function deck(steps,box,mode,screenId){
 
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
   const map=mode==='learn'?['learn','again']:['easy','good','hard','forgot'];
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const next=WFStudy.rate(PROG[w.id],map[k]);const label=document.createElement('small');label.textContent=formatDue(next);b.append(label)}});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const next=WFStudy.rate(PROG[w.id],map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=formatDue(next);b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(t('learnGotToast'),'learn');NAV[screenId].right=()=>advance(t('learnAgainToast'),'again')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeDontToast'),'forgot')}
   if(mode==='learn'||i<highWater)reveal(root,w);
@@ -236,7 +236,7 @@ function deck(steps,box,mode,screenId){
   root.querySelectorAll('.nx').forEach((b,k)=>b.onclick=()=>swipe.run(k===map.length-1?1:-1,()=>advance(null,map[k])));
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
- NAV[screenId]={redraw:draw,restart,append,startWith:w=>{queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw()},cur:()=>queue[i]};
+ NAV[screenId]={redraw:draw,restart,append,startWith:w=>{reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw()},cur:()=>queue[i]};
  draw();
 }
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
@@ -554,7 +554,7 @@ initLocalFeatures();
 
 function starHTML(w){return `<button class="favorite" data-favorite="${w.id}" aria-pressed="${FAV.has(w.id)}" aria-label="${tx('My words','Мои слова')}">${FAV.has(w.id)?'★':'☆'}</button>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-favorite]');if(!b)return;e.stopPropagation();const id=b.dataset.favorite,next=new Set(FAV);next.has(id)?next.delete(id):next.add(id);if(!storeJSON('wf_favorites',[...next]))return;FAV=next;document.querySelectorAll('[data-favorite]').forEach(el=>{const on=FAV.has(el.dataset.favorite);el.textContent=on?'★':'☆';el.setAttribute('aria-pressed',on)});renderHome();renderBlocks()});
-function formatDue(s){return WFStudy.dayLabel(s.due,LANG==='ru'?'ru-RU':'en-US')}
+function formatDue(s){return WFStudy.intervalLabel(s.due,LANG==='ru'?'ru-RU':'en-US')}
 function dueText(w){const s=state(w);return !s.seen?tx('New word','Новое слово'):tx('Next review: ','Следующее повторение: ')+formatDue(s)}
 function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')).length}
 function initLocalFeatures(){
@@ -574,19 +574,21 @@ function initWriting(){
  function persist(){const ok=storeJSON('wf_story_draft',draft);$('#writeSaved').textContent=ok?tx('Saved on this device · no cloud sync','Сохранено на устройстве · без синхронизации'):tx('Not saved — keep this page open','Не сохранено — не закрывайте страницу');return ok}
  function usedIds(){const text=draft.text.toLowerCase();return draft.ids.filter(id=>{const w=W.find(w=>w.id===id);return w&&WFStudy.containsWord(text,w)})}
  function paint(){const used=usedIds(),remaining=draft.ids.filter(id=>!used.includes(id));const label=id=>esc(W.find(w=>w.id===id)?.stem||id);
+ $('#writeAvailable').textContent=tx('Available for practice: ','Доступно для практики: ')+eligible().length;
  $('#writeWords').innerHTML=remaining.slice(0,3).map(id=>`<span class="pill">${label(id)}</span>`).join('');
  $('#writeUsed').innerHTML=used.length?tx('Used: ','Использовано: ')+used.map(label).join(', '):'';
- $('#writeProgress').textContent=draft.ids.length?`${used.length} / ${draft.ids.length} · `+tx('Word matches only; meaning and grammar are not checked.','Проверяется наличие слов, а не смысл и грамматика.'):tx('Learn some words first, then start a task.','Сначала познакомьтесь со словами, затем начните задание.');
+ $('#writeProgress').textContent=draft.ids.length?`${used.length} / ${draft.ids.length} · `+tx('Word matches only; meaning and grammar are not checked.','Проверяется наличие слов, а не смысл и грамматика.'):(W.some(w=>state(w).seen)?tx('No familiar words in the selected blocks. Choose another block.','В выбранных блоках нет знакомых слов. Выберите другой блок.'):tx('Learn some words first, then return here.','Сначала познакомьтесь со словами, затем вернитесь сюда.'));
  $('#writeFinish').disabled=!draft.ids.length||used.length!==draft.ids.length||!draft.text.trim();
  }
- function draw(){box.innerHTML=`<h2 style="margin-top:0">${tx('Write a story','Напиши историю')}</h2><p class="mu">${tx('Use the suggested words. New words appear as you write; up to 6 per story.','Используйте предложенные слова. По мере написания появляются следующие; до 6 слов на историю.')}</p><div class="write-words" id="writeWords"></div><label for="writeText" class="mu">${tx('Your story','Ваша история')}</label><textarea id="writeText"></textarea><p class="write-used" id="writeUsed"></p><p class="mu" id="writeProgress"></p><p class="write-status" id="writeSaved"></p><div class="two"><button class="btn g" id="writeNew">${tx('New task','Новое задание')}</button><button class="btn" id="writeFinish">${tx('Save story','Сохранить историю')}</button></div><div id="writeArchive"></div>`;
+ function draw(){box.innerHTML=`<h2 style="margin-top:0">${tx('Write a story','Напиши историю')}</h2><p class="mu">${tx('Use the suggested words. New words appear as you write; up to 6 per story.','Используйте предложенные слова. По мере написания появляются следующие; до 6 слов на историю.')}</p><p class="mu" id="writeAvailable"></p><div class="write-words" id="writeWords"></div><label for="writeText" class="mu">${tx('Your story','Ваша история')}</label><textarea id="writeText"></textarea><p class="write-used" id="writeUsed"></p><p class="mu" id="writeProgress"></p><p class="write-status" id="writeSaved"></p><div class="two"><button class="btn g" id="writeNew">${tx('New task','Новое задание')}</button><button class="btn" id="writeFinish">${tx('Save story','Сохранить историю')}</button></div><div id="writeArchive"></div>`;
  $('#writeText').value=draft.text;
  $('#writeText').oninput=()=>{draft.text=$('#writeText').value;persist();paint()};
  $('#writeNew').onclick=()=>{if(draft.text.trim()&&!confirm(tx('Replace this draft? Saved stories will remain.','Заменить этот черновик? Сохранённые истории останутся.')))return;draft={text:'',ids:select()};persist();draw()};
  $('#writeFinish').onclick=()=>{const used=usedIds();if(!draft.ids.length||used.length!==draft.ids.length)return;const item={id:Date.now(),text:draft.text,ids:[...draft.ids]},next=[item,...archive];if(!storeJSON('wf_stories',next))return;archive=next;draft={text:'',ids:select()};persist();draw();toast(tx('Story saved on this device','История сохранена на устройстве'))};
  const ar=$('#writeArchive');archive.forEach(item=>{const d=document.createElement('details'),head=document.createElement('summary'),body=document.createElement('p');head.textContent=new Date(item.id).toLocaleString(LANG==='ru'?'ru-RU':'en-US');body.textContent=item.text;body.style.whiteSpace='pre-wrap';d.append(head,body);ar.append(d)});paint();
  }
- draw();document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',draw));
+ function refresh(){if(!draft.text.trim()&&!draft.ids.length){draft.ids=select();if(draft.ids.length)persist()}paint()}
+ draw();refresh();document.addEventListener('wf:practice',refresh);document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',draw));
 }
 
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}

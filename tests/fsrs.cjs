@@ -18,3 +18,8 @@ assert.equal(S.read('known').seen,true);assert.equal(S.read('learning').seen,tru
 const today=new Date(2026,9,5,23,50).getTime(),tomorrow=new Date(2026,9,6,0,10).getTime();
 assert.equal(S.dayLabel(today,'ru-RU',today),'Сегодня');assert.equal(S.dayLabel(tomorrow,'ru-RU',today),'Завтра');assert.equal(S.dayLabel(today-86400000,'en-US',today),'Today');assert(!/\d:\d/.test(S.dayLabel(today+5*86400000,'ru-RU',today)));
 console.log('PASS: FSRS reference outcomes, delayed answers, serialisation, six-review continuation, legacy migration, story lapse, day-only dates');
+
+const early=S.rate(s,'good',s.last+1000,{source:'manual'});assert.equal(early.history.length,s.history.length+1);assert.equal(early.history.at(-1).source,'manual');
+const base=new Date(2026,9,8,8).getTime();
+for(const [delta,label] of [[60000,'Через 1 минуту'],[6*60000,'Через 6 минут'],[2*3600000,'Через 2 часа'],[86400000,'Завтра'],[2*86400000,'Послезавтра'],[5*86400000,'Через 5 дней'],[36*86400000,'Через 1.2 месяца'],[45*86400000,'Через 1.5 месяца'],[365*86400000,'Через год']])assert.equal(S.intervalLabel(base+delta,'ru-RU',base),label);
+assert.equal(S.intervalLabel(base-1,'en-US',base),'Now');

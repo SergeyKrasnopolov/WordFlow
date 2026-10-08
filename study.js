@@ -27,7 +27,7 @@
  function rate(value,rating,now=Date.now(),options={}){
   const s=read(value),grades={learn:F.Rating.Good,again:F.Rating.Again,forgot:F.Rating.Again,hard:F.Rating.Hard,good:F.Rating.Good,easy:F.Rating.Easy};
   if(!grades[rating]||(rating==='learn'&&s.seen))return s;
-  if(s.seen&&s.due>now&&options.source!=='story')return s;
+  if(s.seen&&s.due>now&&!['story','manual'].includes(options.source))return s;
   if(!s.seen&&!['learn','again'].includes(rating)&&options.source!=='story')return s;
   const result=scheduler.next(s.seen?s.card:F.createEmptyCard(new Date(now)),new Date(now),grades[rating]);
   return {...s,seen:true,card:serialize(result.card),due:result.card.due.getTime(),last:now,
@@ -41,6 +41,18 @@
   if(key(date)===key(tomorrow))return ru?'Завтра':'Tomorrow';
   return date.toLocaleDateString(locale,{day:'numeric',month:'short',...(date.getFullYear()!==today.getFullYear()?{year:'numeric'}:{})});
  }
+ function intervalLabel(timestamp,locale='en-US',now=Date.now()){
+  const delta=timestamp-now,ru=locale.startsWith('ru');if(delta<=0)return ru?'Сейчас':'Now';
+  const from=new Date(now),to=new Date(timestamp);
+  const days=Math.round((Date.UTC(to.getFullYear(),to.getMonth(),to.getDate())-Date.UTC(from.getFullYear(),from.getMonth(),from.getDate()))/DAY);
+  const plural=(n,forms)=>forms[new Intl.PluralRules(locale).select(n)==='one'?0:new Intl.PluralRules(locale).select(n)==='few'?1:2];
+  const units=(n,en,forms)=>ru?'Через '+n+' '+plural(n,forms):'In '+n+' '+en+(n===1?'':'s');
+  if(days===0){if(delta<3600000)return units(Math.max(1,Math.ceil(delta/60000)),'minute',['минуту','минуты','минут']);return units(Math.ceil(delta/3600000),'hour',['час','часа','часов'])}
+  if(days===1)return ru?'Завтра':'Tomorrow';if(days===2)return ru?'Послезавтра':'Day after tomorrow';
+  if(days<30)return units(days,'day',['день','дня','дней']);
+  if(days<365){const n=Math.round(days/30.4375*10)/10;return ru?'Через '+n+' '+(Number.isInteger(n)?plural(n,['месяц','месяца','месяцев']):'месяца'):'In '+n+' month'+(n===1?'':'s')}
+  const n=Math.round(days/365.25*10)/10;return ru?'Через '+(n===1?'год':n+' '+(Number.isInteger(n)?plural(n,['год','года','лет']):'года')):'In '+n+' year'+(n===1?'':'s');
+ }
  function containsWord(text,w){
   const stem=w.stem.toLowerCase(),forms=new Set([stem,...(w.forms||[])]);
   if(/^to\s/i.test(w.en)){
@@ -51,6 +63,6 @@
   const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   return [...forms].some(form=>new RegExp('(^|[^a-z])'+escape(form.toLowerCase())+'(?=$|[^a-z])','i').test(text));
  }
- const api={read,rate,containsWord,dayLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ const api={read,rate,containsWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
