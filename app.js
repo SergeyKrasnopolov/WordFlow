@@ -78,17 +78,16 @@ function recorder(box,label,onSave){
   box.querySelector('.sv').onclick=()=>{onSave&&onSave(url);mine.style.display='none';st.textContent=t('recSavedMsg');toast(t('toastRecSaved'))};
 }
 
-const REC={};let CHOICE={};try{CHOICE=JSON.parse(localStorage.getItem('wf_audio_choices')||'{}')||{};Object.entries(CHOICE).forEach(([k,v])=>REC[k+':c']=v)}catch(e){}
-function playFor(key,text,src,options={}){const mine=(WFSpeech.settings().myVoice||REC[key+':c']==='mine')&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS')),...options})}
+const REC={};
+function playFor(key,text,src,options={}){const mine=WFSpeech.settings().myVoice&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS')),...options})}
 const cardRecorders=new Set();
 function stopCardRecording(){for(const cancel of cardRecorders)cancel();cardRecorders.clear()}
 function voiceRow(container,key,text,src){
  container.dataset.recordingKey=key;
- container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button><div class="vchoice" style="display:${REC[key]?'flex':'none'}"><button class="pill vc" data-c="orig">${t('chOrig')}</button><button class="pill vc" data-c="mine">${t('chMine')}</button></div></div>`;
- const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec'),ch=container.querySelector('.vchoice');
+ container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button></div>`;
+ const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec');
  play.setAttribute('aria-keyshortcuts','Control+Space');rec.setAttribute('aria-keyshortcuts','Shift+Space');
- const mark=()=>ch.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===(WFSpeech.settings().myVoice&&REC[key]?'mine':REC[key+':c']||'orig')));
- mark();play.onclick=()=>{const audio=container.closest('.wc')?.studyAudio;if(audio)audio.playKey(key);else playFor(key,text,src)};
+ play.onclick=()=>{const audio=container.closest('.wc')?.studyAudio;if(audio)audio.playKey(key);else playFor(key,text,src)};
  let mr,stream,chunks=[],pending=false,abandoned=false;
  const cancel=()=>{abandoned=true;pending=false;if(mr?.state==='recording')mr.stop();stream?.getTracks().forEach(t=>t.stop());rec.classList.remove('on')};
  rec.onclick=async()=>{
@@ -99,11 +98,10 @@ function voiceRow(container,key,text,src){
    if(abandoned||!container.isConnected){stream.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);return}
    mr=new MediaRecorder(stream);chunks=[];mr.ondataavailable=e=>chunks.push(e.data);
    mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());rec.classList.remove('on');cardRecorders.delete(cancel);if(abandoned)return;
-    const blob=new Blob(chunks,{type:mr.mimeType});try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);REC[key+':c']='mine';CHOICE[key]='mine';storeJSON('wf_audio_choices',CHOICE);ch.style.display='flex';mark();updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}
+    const blob=new Blob(chunks,{type:mr.mimeType});try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}
    };mr.start();rec.classList.add('on');
   }catch(e){stream?.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);if(!abandoned)toast(t('toastNoMic'))}finally{pending=false}
  };
- ch.onclick=e=>{const b=e.target.closest('.vc');if(!b)return;REC[key+':c']=b.dataset.c;CHOICE[key]=b.dataset.c;storeJSON('wf_audio_choices',CHOICE);mark()};
 }
 function cardAudio(root,w,mode){
  const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...w.ex.map((x,i)=>({key:w.id+':ex'+i,text:x.slice(0,3).join(''),src:x[4]}))];
@@ -701,7 +699,7 @@ function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=
 function initLocalFeatures(){
  try{const theme=JSON.parse(localStorage.getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
  L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
- WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{REC[key]=URL.createObjectURL(blob);if(!REC[key+':c'])REC[key+':c']='mine'});updateRecordingCount();document.querySelectorAll('[data-recording-key]').forEach(el=>{if(REC[el.dataset.recordingKey]){el.querySelector('.vchoice').style.display='flex';el.querySelectorAll('.vc').forEach(b=>b.classList.toggle('sel',b.dataset.c===REC[el.dataset.recordingKey+':c']))}});}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
+ WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{REC[key]=URL.createObjectURL(blob)});updateRecordingCount();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
  initWriting();showTab(PTAB);
 }
 

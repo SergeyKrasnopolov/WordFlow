@@ -249,10 +249,9 @@ main{overflow-x:hidden}
 /* Example text itself is the playback control; recording sits to the right. */
 .example-play{text-align:left;padding:4px 0;min-width:0;line-height:1.45;border-radius:6px}
 .example-play:enabled{cursor:pointer}.example-play:enabled:hover{color:var(--ac)}
-.exhead .ex-audio{margin:0;padding:2px 0 0;flex:0 0 36px;max-width:36px}
-.exhead .exvoice{flex-wrap:wrap;justify-content:flex-end}.exhead .vrec{width:36px;height:36px}
-.exhead .vchoice{flex-wrap:wrap;justify-content:flex-end;margin:4px 0 0;width:82px;flex:none}
-.exhead .vchoice .pill{font-size:10px;padding:3px 5px}.exvoice [hidden]{display:none!important}
+.exhead .ex-audio{margin:0;padding:2px 0 0;flex:0 0 32px;max-width:32px}
+.exhead .exvoice{justify-content:flex-end}.exhead .vrec{width:32px;height:32px}
+.exvoice [hidden]{display:none!important}
 .wc.practicing .example-play{pointer-events:none}
 
 /* Quiet study header and separate Practice entry cards. */
