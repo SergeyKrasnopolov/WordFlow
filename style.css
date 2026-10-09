@@ -239,3 +239,9 @@ main{overflow-x:hidden}
 .favorite{font-size:22px;padding:0 8px}
 .tags{margin:0}
 #pTabs{flex-wrap:nowrap}#pTabs button{flex:1}
+
+
+/* Compact speed rail: native touch scrolling, wheel and keyboard focus. */
+.speed-options{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:246px;gap:8px;scroll-snap-type:x mandatory;padding:4px 0 8px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.speed-options button{flex:0 0 74px;scroll-snap-align:center;min-height:44px}
+.settings-divider{border:0;border-top:1px solid var(--ln);margin:22px 0 10px}.danger{color:var(--bad)!important}

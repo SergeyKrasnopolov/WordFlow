@@ -112,7 +112,7 @@ function cardAudio(root,w,mode){
  const locked=()=>!root.classList.contains('open')||root.classList.contains('practicing');
  function select(key){const n=parts.findIndex(p=>p.key===key);if(n>=0)index=n;root.querySelectorAll('[data-recording-key]').forEach(el=>el.classList.toggle('audio-current',el.dataset.recordingKey===parts[index].key))}
  function play(n=index,onend){if(!valid())return;if(locked()&&n!==1)n=1;stopCardRecording();index=n;select(parts[n].key);const p=parts[n];playFor(p.key,p.text,p.src,{onend:()=>{if(valid())onend?.()}})}
- const api={select,playKey:key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n)},next:()=>play(locked()?1:(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=1;const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').click()},start:()=>play(mode==='learn'?0:1,mode==='learn'&&WFSpeech.settings().learnDefinition?()=>play(1):null)};
+ const api={select,playKey:key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n)},next:()=>play(locked()?1:(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=1;const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').click()},start:()=>WFSpeech.settings().autoplay&&play(mode==='learn'?0:1,mode==='learn'&&WFSpeech.settings().learnDefinition?()=>play(1):null)};
  root.studyAudio=api;return api;
 }
 
@@ -247,15 +247,15 @@ function deck(steps,box,mode,screenId){
     if(done)return;
     const g=norm();
     if(!g){shake();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty');return}
-    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);root.studyAudio.playKey('w:'+w.id)}},350);return}
+    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);WFSpeech.settings().autoplay&&root.studyAudio.playKey('w:'+w.id)}},350);return}
     if(isSyn(g)){paint();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0]);return}   // a synonym costs no attempt
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
     if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong');}
-    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);root.studyAudio.playKey('w:'+w.id)}},500)}
+    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);WFSpeech.settings().autoplay&&root.studyAudio.playKey('w:'+w.id)}},500)}
   }
   kbcheck.onclick=doCheck;
-  showbtn.onclick=()=>{done=true;lock();reveal(root,w);root.studyAudio.playKey('w:'+w.id)};
+  showbtn.onclick=()=>{done=true;lock();reveal(root,w);WFSpeech.settings().autoplay&&root.studyAudio.playKey('w:'+w.id)};
 
   if(mode==='review'){
    const grid=root.querySelector('.answer-choices'),note=root.querySelector('.choice-note');
@@ -361,11 +361,16 @@ function renderHome(){
   $('#tileBlocks').textContent=t('tileBlocks');$('#tileFree').textContent=t('tileFree');
   $('#nLearn').textContent=c.nNew;$('#nReview').textContent=c.nRev;$('#nBlocks').textContent=SEL.size;
   $('#progressHeading').textContent=t('progress');$('#wordsLearnedLabel').textContent=t('wordsLearned');$('#ownExLabel').textContent=t('ownEx');
-  const tot=pool().length;$('#learnedFrac').textContent=c.known+' / '+tot;$('#learnedBar').style.width=(tot?c.known/tot*100:0)+'%';$('#resetBtn').textContent=t('resetProgress');
+  const tot=pool().length;$('#learnedFrac').textContent=c.known+' / '+tot;$('#learnedBar').style.width=(tot?c.known/tot*100:0)+'%';$('#settingsBtn').title=tx('Settings','Настройки');
   if(n===0){$('#dueLabel').textContent=tx('All caught up','На сегодня всё');$('#dueCount').textContent='✓';const upcoming=pool().filter(w=>state(w).seen).sort((a,b)=>state(a).due-state(b).due);$('#estimateLabel').textContent=upcoming.length?dueText(upcoming[0]):tx('Choose another block or practice','Выберите другой блок или практику');hb.textContent=t('navFree');hb.dataset.go='free'}
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
-$('#resetBtn').onclick=()=>{const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')};
+function confirmResetProgress(){const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
+function openSettings(){
+ $('#sheet').innerHTML=`<h2>${tx('Settings','Настройки')}</h2><button class="btn g" id="settingsAudio">${tx('Audio','Озвучка')}</button><button class="btn g" id="settingsHints">${tx('Interface hints','Подсказки интерфейса')}</button><button class="btn g" id="settingsKeys">${tx('Keyboard shortcuts','Горячие клавиши')}</button><hr class="settings-divider"><button class="btn g danger" id="resetBtn">${t('resetProgress')}</button><button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
+ $('#settingsAudio').onclick=openAudioSettings;$('#settingsHints').onclick=openHintSettings;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=closeSheet;$('#ovl').classList.add('on');
+}
+$('#settingsBtn').onclick=openSettings;
 function openWordInfo(w){
   const sh=$('#sheet');
   sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Study next','Учить следующим')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
@@ -516,6 +521,7 @@ function openAudioSettings(){
  driveStop();document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));
  stopCardRecording();const prefs=WFSpeech.settings();
  $('#sheet').innerHTML=`<h2>${tx('Audio settings','Настройки озвучки')}</h2>
+ <label class="my-voice"><input type="checkbox" id="audioAutoplay" ${prefs.autoplay?'checked':''}> ${tx('Automatic playback in Learn and Review','Автоозвучка в Learn и Review')}</label>
  <label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select>
  <label class="my-voice"><input type="checkbox" id="learnDefinition" ${prefs.learnDefinition?'checked':''}> ${tx('Learn: read definition after the word','Learn: читать определение после слова')}</label>
  <label class="my-voice"><input type="checkbox" id="audioMine" ${prefs.myVoice?'checked':''}> My voice — ${tx('prefer my recording','предпочитать мою запись')}</label>
@@ -525,9 +531,10 @@ function openAudioSettings(){
  <p class="mu" style="margin-top:10px">${tx('Settings are saved automatically. A short pause can help headphones play the beginning of a word.','Настройки сохраняются автоматически. Короткая пауза помогает наушникам воспроизвести начало слова.')}</p>
  <div class="two"><button class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button class="btn" id="audioClose">${tx('Done','Готово')}</button></div>`;
  $('#audioVoice').value=prefs.voice;$('#audioPause').value=prefs.pauseMs;
- const update=()=>WFSpeech.configure({voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});
- ['audioVoice','audioMine','audioPause','learnDefinition'].forEach(id=>$('#'+id).oninput=update);
+ const update=()=>WFSpeech.configure({voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,autoplay:$('#audioAutoplay').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});
+ ['audioVoice','audioMine','audioPause','learnDefinition','audioAutoplay'].forEach(id=>$('#'+id).oninput=update);
  $('#sheet').querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{WFSpeech.configure({speed:Number(b.dataset.speed)});$('#sheet').querySelectorAll('[data-speed]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
+ setTimeout(()=>{const rail=$('.speed-options'),on=rail?.querySelector('.on');if(on)rail.scrollLeft=Math.max(0,([...rail.children].indexOf(on)-1)*82)});
  $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=()=>{WFSpeech.stop();closeSheet()};$('#ovl').classList.add('on');
 }
 $('#audioSettingsBtn').onclick=openAudioSettings;
@@ -698,3 +705,4 @@ function initWriting(){
 }
 
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}
+
