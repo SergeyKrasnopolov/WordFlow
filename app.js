@@ -138,18 +138,18 @@ function cardHTML(w,mode){
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}</div>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><div class="defaudio"></div><p class="def">${w.def}</p></div>
+  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${w.def}</button><div class="defaudio"></div></div>
   <div class="trrow"><button class="arrow trword" aria-label="translation">▾</button><span class="mu">${t('translation')}</span></div>
   <div class="trword-box">${w.ru}</div>
   ${ex}
   <div class="entry closedonly">
     ${mode==='review'?`<div class="chips answer-modes" role="group" aria-label="${tx('Answer method','Способ ответа')}"><button data-answer="type">${tx('Type','Ввести')}</button><button data-answer="choice">${tx('Choose','Выбрать')}</button></div><div class="answer-choices" hidden></div><p class="mu choice-note" hidden></p>`:''}
-    <div class="kbfield"><input type="text" class="kbinput" placeholder="${t('enterPlaceholder')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="mic" aria-label="dictate">${MIC}</button></div>
+    <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="mic" aria-label="dictate">${MIC}</button></div>
     <div class="entryrow"><button class="pill helpbtn">${t('helpBtn')}</button><span class="mu attempts">${t('attempts',3)}</span></div>
     <p class="kbmsg"></p><p class="helphint"></p>
     <div class="two"><button class="btn g showbtn">${t('showWord')}</button><button class="btn kbcheck">${t('check')}</button></div>
   </div>
-  ${mode==='learn'?`<div class="learn-entry"><label class="mu" for="learnMemory">${tx('Try writing from memory','Попробуйте написать по памяти')}</label><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${t('enterPlaceholder')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"></div><p class="mu instruction-caption">${tx('Type to hide the word. Clear the field to show it again.','Начните печатать — слово скроется. Очистите поле — появится снова.')}</p><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p><div class="two"><button class="btn g learn-show">${t('showWord')}</button><button class="btn learn-check">${t('check')}</button></div></div>`:''}
+  ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"></div><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p><div class="two"><button class="btn g learn-show">${t('showWord')}</button><button class="btn learn-check">${t('check')}</button></div></div>`:''}
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateForgot')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateEasy')}</button></div>`}</div>
   <div class="stamp stampL">${t(mode==='learn'?'rateKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?'rateShowMore':'rateHard')}</div></div>`;
@@ -211,7 +211,9 @@ function deck(steps,box,mode,screenId){
   const vis=c=>c===' '?'␣':esc(c);
   const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
 
-  voiceRow(root.querySelector('.defaudio'),'d:'+w.id,w.def);root.querySelector('.defaudio .vplay').classList.add('defplay');
+  voiceRow(root.querySelector('.defaudio'),'d:'+w.id,w.def);
+  const definitionPlay=root.querySelector('.defaudio .vplay');definitionPlay.classList.add('defplay');definitionPlay.hidden=true;
+  root.querySelector('.definition-play').onclick=()=>definitionPlay.click();
   root.querySelector('.trword').onclick=function(){this.classList.toggle('open');root.querySelector('.trword-box').classList.toggle('show')};
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
 

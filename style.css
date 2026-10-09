@@ -212,7 +212,7 @@ main{overflow-x:hidden}
 .defaudio{flex:none}.defaudio .exvoice{max-width:90px;flex-wrap:wrap;gap:6px}.defaudio .vchoice{flex-direction:column;margin:0}.audio-current .vplay{box-shadow:0 0 0 3px var(--ac2)}
 
 .learn-entry{margin-top:18px;padding-top:14px;border-top:1px solid var(--ln)}.learn-entry label{display:block;margin-bottom:8px}.learn-input{min-width:0}
-.wc.practicing .wordblock .big,.wc.practicing .wordblock>p{visibility:hidden}
+.wc.practicing .wordblock{visibility:hidden}
 .wc.practicing .blur .rt,.wc.practicing .blur .mt{display:none!important}.wc.practicing .blur::after{content:'•••';color:var(--mu)}
 .wc.practicing .trword-box,.wc.practicing .ex-tr{visibility:hidden}
 
@@ -266,3 +266,11 @@ main{overflow-x:hidden}
 
 #continueBtn{margin-top:12px}#continueBtn[hidden]{display:none}
 .progress-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}.progress-summary>div{padding:12px 8px;border-radius:16px;background:var(--s1);border:1px solid var(--ln);text-align:center}.progress-summary b{display:block;font-size:25px}.progress-summary span{display:block;color:var(--mu);font-size:12px;margin-top:3px}
+
+/* Definition audio follows the same text-first layout as examples. */
+.defrow{align-items:flex-start}
+.definition-play{flex:1;min-width:0;text-align:left;padding:4px 0;line-height:1.45;border-radius:6px}
+.definition-play:hover{color:var(--ac)}
+.defaudio{flex:0 0 32px;padding-top:2px}
+.defaudio .vrec{width:32px;height:32px}
+.kbfield input{min-width:0}
