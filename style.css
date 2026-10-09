@@ -254,3 +254,13 @@ main{overflow-x:hidden}
 .exhead .vchoice{flex-wrap:wrap;justify-content:flex-end;margin:4px 0 0;width:82px;flex:none}
 .exhead .vchoice .pill{font-size:10px;padding:3px 5px}.exvoice [hidden]{display:none!important}
 .wc.practicing .example-play{pointer-events:none}
+
+/* Quiet study header and separate Practice entry cards. */
+#learn .top h1,#review .top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#learn .top,#review .top{justify-content:flex-end;margin-bottom:4px;min-height:36px}
+#learn .topbtns,#review .topbtns{width:100%;justify-content:flex-end}#lprev,#rprev{margin-right:auto}
+.card.wc .card-tools{position:absolute;right:18px;top:18px;z-index:1}.card-tools .favorite{background:var(--s1);border-radius:50%;width:36px;height:36px}
+#pTabs{display:flex;flex-direction:column;gap:10px;margin-top:12px!important}
+#pTabs button{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;padding:18px;border:1px solid var(--ln);background:var(--s1);border-radius:18px;min-height:90px;color:var(--tx)}
+#pTabs b{display:block;font-size:17px;font-weight:600}#pTabs small{display:block;color:var(--mu);font-size:13px;margin-top:5px}#pTabs button>span:last-child{font-size:26px;color:var(--ac)}
+#practiceBack{margin-bottom:12px}#free [hidden]{display:none!important}

@@ -33,7 +33,7 @@ Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
   else W.push(u)});
 let FAV=new Set();try{const f=JSON.parse(localStorage.getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
-let PTAB='drive';try{const v=localStorage.getItem('wf_practice_tab');if(['drive','stories','write'].includes(v))PTAB=v}catch(e){}
+let PTAB=null;
 let OPEN=new Set();   // expanded blocks on the Blocks screen
 let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
@@ -44,7 +44,7 @@ try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=f
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0;if(id==='free')document.dispatchEvent(new Event('wf:practice'))}
+function go(id){stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -137,7 +137,7 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="big">${w.en}</div><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
- return `<div class="card wc"><div class="card-tools"><p class="tags">${[t('blockNames')[w.block],t('st_'+status(w)),...(mode==='review'?[dueText(w)]:[]),Math.min(6,WFStudy.successCount(PROG[w.id]))+'/6 '+tx('reviews','повторений')].join(' · ')}</p>${starHTML(w)}</div>
+ return `<div class="card wc"><div class="card-tools">${starHTML(w)}</div>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow"><div class="defaudio"></div><p class="def">${w.def}</p></div>
@@ -451,13 +451,17 @@ const storyHTML=s=>s.en.replace(/\{(\w+)\|([^}]+)\}/g,(m,id,sf)=>`<span class="s
 function closeWord(){$('#wpanel').classList.remove('on');document.querySelectorAll('.sw.on').forEach(e=>e.classList.remove('on'))}
 function renderStory(dir){
   const s=STORIES[stI],box=$('#stText');
+  const ids=[...new Set([...s.en.matchAll(/\{(\w+)\|/g)].map(m=>m[1]))],known=ids.filter(id=>{const w=W.find(w=>w.id===id);return w&&state(w).seen}).length,unlocked=ids.length>0&&known/ids.length>=.8;
+  $('#storyCoverage').textContent=tx('Familiar learning words: ','Знакомые учебные слова: ')+known+' / '+ids.length+' · '+tx('opens at 80%','открывается при 80%');
+  $('#stListen').disabled=!unlocked;$('#stTrBtn').disabled=!unlocked;if(!unlocked){$('#stTr').classList.remove('show');$('#stTrBtn').classList.remove('open')}
+  $('#stHint').hidden=!unlocked;
   $('#stListen').textContent=tx('Listen to story','Слушать историю');$('#stListen').onclick=()=>speak(s.en.replace(/\{[^|]+\|([^}]+)\}/g,'$1'));$('#stStop').textContent=tx('Stop','Стоп');$('#stStop').onclick=()=>WFSpeech.stop();
-  box.innerHTML=storyHTML(s);
+  box.innerHTML=unlocked?storyHTML(s):tx('Study more of this story’s learning words to open it.','Познакомьтесь с учебными словами этой истории, чтобы открыть её.');
   box.classList.remove('slide-l','slide-r');if(dir){void box.offsetWidth;box.classList.add(dir>0?'slide-l':'slide-r')}
   $('#stPos').textContent=(stI+1)+' / '+STORIES.length;
   $('#stDots').innerHTML=STORIES.map((_,k)=>`<i class="${k===stI?'on':''}"></i>`).join('');
   $('#stPrev').disabled=stI===0;$('#stNext').disabled=stI===STORIES.length-1;
-  $('#stTr').innerHTML=md(s.ru);
+  $('#stTr').innerHTML=unlocked?md(s.ru):'';
   closeWord();
 }
 function goStory(d){WFSpeech.stop();const n=stI+d;if(n<0||n>=STORIES.length)return;stI=n;renderStory(d)}
@@ -485,14 +489,17 @@ function toggleWord(el){
   $('#stTrBtn').onclick=function(){this.classList.toggle('open');$('#stTr').classList.toggle('show')};
 })();
 function showTab(k){
-  PTAB=k;try{localStorage.setItem('wf_practice_tab',k)}catch(e){}
+  PTAB=['drive','stories','write'].includes(k)?k:null;WFSpeech.stop();stopCardRecording();
+  $('#pTabs').hidden=!!PTAB;$('#practiceBack').hidden=!PTAB;
   if(k!=='drive'&&typeof driveStop==='function')driveStop();
-  for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',write:'#writeCard'})){const el=$(sel);if(el)el.hidden=n!==k}
+  for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',write:'#writeCard'})){const el=$(sel);if(el)el.hidden=n!==PTAB}
   document.querySelectorAll('#pTabs button').forEach(b=>{const on=b.dataset.tab===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
 }
+$('#practiceBack').onclick=()=>showTab(null);
 $('#pTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
 function renderFree(){
-  $('#pTabs [data-tab="drive"]').textContent=tx('Drive','Голос');$('#pTabs [data-tab="stories"]').textContent=tx('Stories','Истории');$('#pTabs [data-tab="write"]').textContent=tx('Write','Письмо');
+  $('#practiceBack').textContent=tx('← Practice','← Практика');
+  for(const [id,title,desc] of [['drive',tx('Drive mode','Голосовая практика'),tx('Listen and answer aloud','Слушайте и отвечайте вслух')],['stories',tx('Short stories','Короткие истории'),tx('Read stories with familiar words','Читайте истории со знакомыми словами')],['write',tx('Write a story','Напишите историю'),tx('Use words you have studied','Используйте изученные слова')]])$('#pTabs [data-tab="'+id+'"]').innerHTML=`<span><b>${title}</b><small>${desc}</small></span><span aria-hidden="true">›</span>`;
   $('#freeTitle').textContent=t('freeTitle');$('#freeSub').textContent=t('freeSub');
   $('#driveHint').textContent=tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass», чтобы услышать ответ.');$('#audioSettingsBtn').textContent=tx('Audio settings','Настройки озвучки');$('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');$('#drvBtn').textContent=drv.on?t('drvStop'):t('drvStart');
   $('#stTitle').textContent=t('stTitle');$('#stHint').textContent=t('stHint');$('#stTrLbl').textContent=t('trStory');

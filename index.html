@@ -36,14 +36,15 @@
 
 <section class="scr" id="free">
   <div class="top"><h1 id="freeTitle"></h1><div class="topbtns"><button class="pill langToggle">RU</button><button class="pill themeToggle">Theme</button></div></div><p class="mu" style="margin:4px 0 10px" id="freeSub"></p>
-  <div class="chips" id="pTabs" role="tablist" style="margin:0 0 12px"><button role="tab" data-tab="drive"></button><button role="tab" data-tab="stories"></button><button role="tab" data-tab="write"></button></div>
+  <button class="pill" id="practiceBack" hidden></button>
+  <div class="chips" id="pTabs" style="margin:0 0 12px"><button data-tab="drive"></button><button data-tab="stories"></button><button data-tab="write"></button></div>
   <div class="card" id="drvCard"><h2 style="margin:0 0 6px" id="drvTitle"></h2><p class="mu" id="drvDesc"></p>
     <div id="drvBox" style="display:none;margin-top:14px"><p id="dstat" style="font-weight:600;color:var(--ac)"></p><p class="def" id="ddef"></p></div>
     <p class="mu" id="driveHint" style="margin-top:12px"></p><button class="pill" id="audioSettingsBtn" style="margin-top:10px"></button><button class="btn" id="drvBtn" style="margin-top:14px"></button></div>
   <div class="card" id="stCard" style="margin-top:12px">
     <div class="sthead"><h2 id="stTitle"></h2><span class="mu" id="stPos"></span></div>
     <div class="chips" style="margin:8px 0"><button id="stListen"></button><button id="stStop"></button></div>
-    <div id="stView"><p class="story" id="stText"></p></div>
+    <p class="mu" id="storyCoverage"></p><div id="stView"><p class="story" id="stText"></p></div>
     <p class="mu" id="stHint" style="font-size:12px"></p>
     <div class="trrow"><button class="arrow" id="stTrBtn" aria-label="translation">▾</button><span class="mu" id="stTrLbl"></span></div>
     <div class="story-tr" id="stTr"></div>
