@@ -20,7 +20,7 @@ function app(seed={}){
  a.click('[data-go="blocks"]');a.click('[data-pick="0"]');a.click('[data-pick="1"]');
  assert.equal(a.$('#nReview').textContent,'1'); // My words only
  a.click('[data-pick="0"]');assert.equal(a.$('#nReview').textContent,'2'); // no duplicates
- a.click('#resetBtn');a.click('#sCancel');assert.equal(a.$('#nReview').textContent,'2');
+ a.click('#settingsBtn');a.click('#resetBtn');a.click('#sCancel');assert.equal(a.$('#nReview').textContent,'2');
  a.click('[data-go="review"]');
  a.click('#rmore');a.click('#rmiEdit');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
  assert.match(a.w.localStorage.getItem('wf_user_words'),/locally edited/);
@@ -30,11 +30,11 @@ function app(seed={}){
  const draft=a.snapshot();
  const b=app(draft);assert.equal(b.$('#writeText').value,ta.value);b.click('[data-go="review"]');assert.match(b.$('#review .def').textContent,/locally edited/);
  b.click('[data-go="free"]');b.click('#writeFinish');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_stories')).length,1);
- b.$('#stText .sw').click();const before=b.w.localStorage.getItem('wf_progress');b.$('#wpanel .wtr').click();assert.equal(b.w.localStorage.getItem('wf_progress'),before);
+ require('node:vm').runInContext("PROG.persuade=WFStudy.read('learning');renderStory()",b.dom.getInternalVMContext());b.$('#stText .sw').click();const before=b.w.localStorage.getItem('wf_progress');b.$('#wpanel .wtr').click();assert.equal(b.w.localStorage.getItem('wf_progress'),before);
  b.click('.story-forgot');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_progress')).attempt.history.at(-1).rating,1);
  await require('node:vm').runInContext('WFAudio.put("w:attempt",new Blob(["test"],{type:"audio/webm"}))',b.dom.getInternalVMContext());
  const c=app(b.snapshot());await new Promise(r=>setTimeout(r,30));assert.equal(c.$('#cnt').textContent,'1');
- c.click('#resetBtn');c.click('#confirmReset');assert.equal(c.$('#nReview').textContent,'0');assert.equal(c.$('#cnt').textContent,'1');assert(c.w.localStorage.getItem('wf_user_words'));assert(c.w.localStorage.getItem('wf_favorites'));assert(c.w.localStorage.getItem('wf_stories'));
+ c.click('#settingsBtn');c.click('#resetBtn');c.click('#confirmReset');assert.equal(c.$('#nReview').textContent,'0');assert.equal(c.$('#cnt').textContent,'1');assert(c.w.localStorage.getItem('wf_user_words'));assert(c.w.localStorage.getItem('wf_favorites'));assert(c.w.localStorage.getItem('wf_stories'));
  // Disabled storage must not report successful updates.
  const d=app();d.w.Storage.prototype.setItem=()=>{throw new Error('quota')};d.click('[data-go="learn"]');d.click('#learn .favorite');assert.equal(d.$('#learn .favorite').getAttribute('aria-pressed'),'false');
  // UI: 10 illustrated words, keyboard animation, no duplicate ratings, back shortcut and persisted chrome.
@@ -104,3 +104,4 @@ function app(seed={}){
  for(const x of [a,b,c,d,u,v,z,k,fresh,aud,mem,nextApp,hot,choices,resumed])x.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});
+

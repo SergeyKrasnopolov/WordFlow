@@ -15,9 +15,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  // One metadata line on the card, no swipe hint row.
  const a=app();a.click('[data-go="learn"]');
- assert.equal(a.w.document.querySelectorAll('#learn .tags').length,1);
+ assert.equal(a.w.document.querySelectorAll('#learn .tags').length,0);
  assert.equal(a.$('#learn .schedule'),null);assert.equal(a.$('#learn .recall-count'),null);assert.equal(a.$('#learn .hint'),null);
- assert.match(a.$('#learn .tags').textContent,/Basic verbs · New · 0\/6 reviews/);
+
  assert.equal(a.w.document.querySelectorAll('#learn .nx').length,2);   // the visible choices stay
  const tools=a.$('#learn .card-tools');assert(tools.nextElementSibling.classList.contains('art')||tools.nextElementSibling.classList.contains('wordblock'));
 
@@ -37,12 +37,22 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  // Practice: one mode at a time, the choice is remembered.
  const p=app();p.click('[data-go="free"]');
  const vis=()=>['#drvCard','#stCard','#writeCard'].map(s=>!p.$(s).hidden).join();
- assert.equal(vis(),'true,false,false');
- p.click('#pTabs [data-tab="stories"]');assert.equal(vis(),'false,true,false');assert.equal(p.w.localStorage.getItem('wf_practice_tab'),'stories');
+ assert.equal(vis(),'false,false,false');assert.equal(p.$('#pTabs').hidden,false);
+ p.click('#pTabs [data-tab="stories"]');assert.equal(vis(),'false,true,false');assert.equal(p.$('#pTabs').hidden,true);p.click('#practiceBack');
  p.click('#pTabs [data-tab="write"]');assert.equal(vis(),'false,false,true');
- const q=app({wf_practice_tab:'write'});assert.equal(['#drvCard','#stCard','#writeCard'].map(s=>!q.$(s).hidden).join(),'false,false,true');
- assert(q.$('#pTabs .on').dataset.tab==='write');
+ const q=app({wf_practice_tab:'write'});assert.equal(['#drvCard','#stCard','#writeCard'].map(s=>!q.$(s).hidden).join(),'false,false,false');
+ assert(!q.$('#pTabs').hidden);
  assert.equal(q.$('#drvDesc').textContent.length<70,true);
+ // Autoplay off still allows manual audio; reset is only inside Settings.
+ const quiet=app({wf_audio_settings:JSON.stringify({autoplay:false})});let played=[];quiet.w.capture=t=>played.push(t);quiet.ev('WFSpeech.play=capture');quiet.click('[data-go="learn"]');await wait(10);assert.equal(played.length,0);quiet.click('#learn .example-play');assert.equal(played.length,1);assert(quiet.$('#learn .ex-audio .vplay').hidden);assert.equal(quiet.$('#home #resetBtn'),null);quiet.click('#settingsBtn');quiet.click('#resetBtn');assert(quiet.$('#confirmReset'));quiet.click('#sCancel');
+ // Preserve card, entered answer, attempts and reveal across navigation and reload.
+ const sess=app(seed);sess.click('[data-go="review"]');sess.$('#review .kbinput').value='wrong';sess.click('#review .kbcheck');sess.click('[data-go="home"]');assert(!sess.$('#continueBtn').hidden);sess.click('#continueBtn');assert.equal(sess.$('#review .kbinput').value,'wrong');assert.equal(sess.$('#review .attempts').textContent,'Attempts: 2');sess.ev('NAV.review.save()');
+ const snapshot=Object.fromEntries(Array.from({length:sess.w.localStorage.length},(_,i)=>{const k=sess.w.localStorage.key(i);return[k,sess.w.localStorage.getItem(k)]}));const restored=app(snapshot);restored.click('#continueBtn');assert.equal(restored.$('#review .kbinput').value,'wrong');assert.equal(restored.$('#review .attempts').textContent,'Attempts: 2');assert.equal(restored.ev('NAV.review.cur().id'),sess.ev('NAV.review.cur().id'));
+ restored.click('#review .showbtn');restored.ev('NAV.review.save()');const ratingBefore=restored.ev('PROG.attempt.history.length');restored.click('[data-go="home"]');restored.click('#continueBtn');assert(restored.$('#review .wc').classList.contains('open'));assert.equal(restored.ev('PROG.attempt.history.length'),ratingBefore);
+ // Stories count unique learning words and enforce the threshold before exposing text/audio.
+ const stories=app();assert(stories.$('#stListen').disabled);assert(!stories.$('#stText .sw'));stories.ev("PROG.attempt=WFStudy.read('learning');PROG.maintain=WFStudy.read('learning');renderStory()");assert(stories.$('#stListen').disabled);stories.ev("PROG.persuade=WFStudy.read('learning');renderStory()");assert(!stories.$('#stListen').disabled);assert(stories.$('#stText .sw'));
+ for(const x of [quiet,sess,restored,stories])x.dom.window.close();
  for(const x of [a,left,right,l,p,q])x.dom.window.close();
- console.log('PASS: single header line, no swipe hint row, swipe Good/Hard, Practice tabs');
+ console.log('PASS: compact header, swipe Good/Hard, Practice entry cards');
 })().catch(e=>{console.error(e);process.exitCode=1});
+

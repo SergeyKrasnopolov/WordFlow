@@ -22,7 +22,7 @@ const state=w=>WFStudy.read(PROG[w.id]);
 let NEXT=[];try{const a=JSON.parse(localStorage.getItem('wf_next')||'[]');if(Array.isArray(a))NEXT=[...new Set(a)].filter(id=>typeof id==='string')}catch(e){}
 const learned=w=>WFStudy.successCount(PROG[w.id])>=6;
 const status=w=>learned(w)?'known':NEXT.includes(w.id)?'next':state(w).seen?'learning':'new';
-function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id):[...NEXT,w.id];if(!storeJSON('wf_next',next))return;NEXT=next;renderBlocks();renderHome();openWordInfo(w)}
+function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id):[...NEXT,w.id];if(!storeJSON('wf_next',next))return;NEXT=next;if(NEXT.includes(w.id))NAV.learn.prioritize(w);renderBlocks();renderHome();openWordInfo(w)}
 function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
@@ -44,7 +44,7 @@ try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=f
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if((id==='learn'||id==='review')&&NAV[id]&&NAV[id].restart)NAV[id].restart();$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -180,11 +180,16 @@ function attachSwipe(el,onLeft,onRight){
 L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
 const NAV={};
 function deck(steps,box,mode,screenId){
- let i=0,highWater=0,queue=queueFor(mode),reviewSource='review';
+ let i=0,highWater=0,queue=queueFor(mode),reviewSource='review',started=false,pending=null;
+ const sessionKey='wf_session_'+mode;
+ try{const x=JSON.parse(localStorage.getItem(sessionKey)||'null');if(x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&x.ids.every(id=>W.some(w=>w.id===id))){queue=x.ids.map(id=>W.find(w=>w.id===id));i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;pending=x.ui||null}}catch(e){}
+ function save(){if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui});}
+ function resume(){if(!started||i>=queue.length)restart();else {$(box).querySelector('.wc')?.studyAudio?.start();}started=true;save()}
+
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
- prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;draw();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;draw();return}if(st&&!(mode==='learn'&&state(cur).seen)&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=i;draw()}
- function restart(){reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw()}
+ prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw();save();$(box).firstElementChild.classList.add('returning')}};
+ function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;pending=null;draw();save();return}if(st&&!(mode==='learn'&&state(cur).seen)&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=i;pending=null;draw();save();renderHome()}
+ function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw();save()}
  function reveal(root,w){
    root.classList.add('open');
    voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.en.replace('to ',''));
@@ -197,7 +202,7 @@ function deck(steps,box,mode,screenId){
    });
  }
  function draw(){if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
-  if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].left=NAV[screenId].right=null;return}
+  if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
   const isVerb=/^to\s/i.test(w.en);
   const forms=isVerb?[target,'to '+target]:[target];
@@ -289,12 +294,25 @@ function deck(steps,box,mode,screenId){
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(['forgot','hard','again'].includes(map[k])?1:-1,()=>advance(null,map[k]))});
   if(mode==='learn')learnMemory(root,w);
-  const audio=cardAudio(root,w,mode);setTimeout(()=>audio.start(),0);
+  const audio=cardAudio(root,w,mode);
+  const snapshot=()=>({attempts,done,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
+  NAV[screenId].capture=snapshot;
+  if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
+   if(x.answer)root.querySelector('[data-answer="'+(x.answer==='choice'?'choice':'type')+'"]')?.click();
+   root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
+   if(x.open||done){reveal(root,w);if(mode==='review')lock()}
+   const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing)}
+  }
+  root.addEventListener('input',()=>save());root.addEventListener('click',()=>queueMicrotask(save));
+  setTimeout(()=>{if(root.isConnected)audio.start()},0);
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
- NAV[screenId]={redraw:draw,restart,append,startWith:w=>{reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw()},cur:()=>queue[i]};
+ NAV[screenId]={prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:()=>{pending=NAV[screenId].capture?.();draw()},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw();save()},cur:()=>queue[i]};
  draw();
 }
+window.addEventListener('pagehide',()=>{NAV.learn?.save();NAV.review?.save()});
+window.addEventListener('beforeunload',()=>{NAV.learn?.save();NAV.review?.save()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){NAV.learn?.save();NAV.review?.save()}});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
 function learnMemory(root,w){
@@ -363,9 +381,12 @@ function renderHome(){
   $('#progressHeading').textContent=t('progress');$('#wordsLearnedLabel').textContent=t('wordsLearned');$('#ownExLabel').textContent=t('ownEx');
   const tot=pool().length;$('#learnedFrac').textContent=c.known+' / '+tot;$('#learnedBar').style.width=(tot?c.known/tot*100:0)+'%';$('#settingsBtn').title=tx('Settings','Настройки');
   if(n===0){$('#dueLabel').textContent=tx('All caught up','На сегодня всё');$('#dueCount').textContent='✓';const upcoming=pool().filter(w=>state(w).seen).sort((a,b)=>state(a).due-state(b).due);$('#estimateLabel').textContent=upcoming.length?dueText(upcoming[0]):tx('Choose another block or practice','Выберите другой блок или практику');hb.textContent=t('navFree');hb.dataset.go='free'}
+  const day=new Date().toDateString(),words=pool();$('#learningCount').textContent=words.filter(w=>state(w).seen&&!learned(w)).length;$('#learnedCount').textContent=c.known;$('#todayCount').textContent=words.filter(w=>(state(w).history||[]).some(h=>['review','manual'].includes(h.source)&&new Date(h.review).toDateString()===day)).length;
+  $('#learningLabel').textContent=tx('Learning','Изучается');$('#learnedLabel').textContent=tx('Learned','Выучено');$('#todayLabel').textContent=tx('Reviewed today','Повторено сегодня');
+  const continueBtn=$('#continueBtn');let last=null;try{last=JSON.parse(localStorage.getItem('wf_last_study'));const q=JSON.parse(localStorage.getItem('wf_session_'+last)||'null');if(!q||q.i>=q.ids.length)last=null}catch(e){}continueBtn.hidden=!['learn','review'].includes(last);continueBtn.textContent=tx('Continue learning','Продолжить занятие');continueBtn.onclick=()=>go(last);
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
-function confirmResetProgress(){const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
+function confirmResetProgress(){const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};for(const key of ['wf_session_learn','wf_session_review','wf_last_study'])try{localStorage.removeItem(key)}catch(e){}closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
 function openSettings(){
  $('#sheet').innerHTML=`<h2>${tx('Settings','Настройки')}</h2><button class="btn g" id="settingsAudio">${tx('Audio','Озвучка')}</button><button class="btn g" id="settingsHints">${tx('Interface hints','Подсказки интерфейса')}</button><button class="btn g" id="settingsKeys">${tx('Keyboard shortcuts','Горячие клавиши')}</button><hr class="settings-divider"><button class="btn g danger" id="resetBtn">${t('resetProgress')}</button><button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
  $('#settingsAudio').onclick=openAudioSettings;$('#settingsHints').onclick=openHintSettings;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=closeSheet;$('#ovl').classList.add('on');

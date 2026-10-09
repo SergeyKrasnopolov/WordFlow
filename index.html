@@ -11,6 +11,7 @@
 <section class="scr on" id="home">
   <div class="top"><div><h1 id="hiText">Hi!</h1><p class="mu" id="dateText"></p></div><div class="topbtns"><button class="pill langToggle">RU</button><button class="pill themeToggle">Theme</button><button class="more" id="settingsBtn" aria-label="Settings">⚙</button></div></div>
   <div class="hero"><p class="mu" id="dueLabel"></p><h1 style="font-size:44px" id="dueCount"></h1><p class="mu" id="estimateLabel"></p><button data-go="review" id="startReviewBtn"></button></div>
+  <button class="btn g" id="continueBtn" hidden></button>
   <h2 id="modesHeading"></h2>
   <div class="grid">
     <button class="tile" data-go="learn"><b id="nLearn"></b><span id="tileLearn"></span></button>
@@ -19,6 +20,7 @@
     <button class="tile" data-go="free"><b>3</b><span id="tileFree"></span></button>
   </div>
   <h2 id="progressHeading"></h2>
+  <div class="progress-summary"><div><b id="learningCount"></b><span id="learningLabel"></span></div><div><b id="learnedCount"></b><span id="learnedLabel"></span></div><div><b id="todayCount"></b><span id="todayLabel"></span></div></div>
   <div class="card"><div style="display:flex;justify-content:space-between"><span id="wordsLearnedLabel"></span><b id="learnedFrac"></b></div><div class="bar"><i id="learnedBar" style="width:0%"></i></div><p class="mu" style="margin-top:10px"><span id="ownExLabel"></span> <span id="cnt">0</span></p></div>
 </section>
 
