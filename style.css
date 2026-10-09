@@ -245,3 +245,12 @@ main{overflow-x:hidden}
 .speed-options{display:flex;flex-wrap:nowrap;overflow-x:auto;max-width:246px;gap:8px;scroll-snap-type:x mandatory;padding:4px 0 8px;scrollbar-width:thin;overscroll-behavior-x:contain}
 .speed-options button{flex:0 0 74px;scroll-snap-align:center;min-height:44px}
 .settings-divider{border:0;border-top:1px solid var(--ln);margin:22px 0 10px}.danger{color:var(--bad)!important}
+
+/* Example text itself is the playback control; recording sits to the right. */
+.example-play{text-align:left;padding:4px 0;min-width:0;line-height:1.45;border-radius:6px}
+.example-play:enabled{cursor:pointer}.example-play:enabled:hover{color:var(--ac)}
+.exhead .ex-audio{margin:0;padding:2px 0 0;flex:0 0 36px;max-width:36px}
+.exhead .exvoice{flex-wrap:wrap;justify-content:flex-end}.exhead .vrec{width:36px;height:36px}
+.exhead .vchoice{flex-wrap:wrap;justify-content:flex-end;margin:4px 0 0;width:82px;flex:none}
+.exhead .vchoice .pill{font-size:10px;padding:3px 5px}.exvoice [hidden]{display:none!important}
+.wc.practicing .example-play{pointer-events:none}

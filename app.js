@@ -128,9 +128,8 @@ function hiddenHTML(root,after,mode=MASK,extra=''){
 }
 function exampleHTML(x,idx){
  return `<div class="ex" data-idx="${idx}">
-   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><div class="ex-text">${x[0]}${hiddenHTML(x[1],x[2])}</div></div>
+   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${x[0]}${hiddenHTML(x[1],x[2])}</button><div class="ex-audio hid"></div></div>
    <div class="ex-tr">${md(x[3])}</div>
-   <div class="ex-audio hid"></div>
  </div>`;
 }
 
@@ -191,9 +190,10 @@ function deck(steps,box,mode,screenId){
    voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.en.replace('to ',''));
    root.querySelectorAll('.ex').forEach((exEl,idx)=>{
      const slot=exEl.querySelector('.ex-audio');slot.classList.add('open');
-     slot.innerHTML=`<p class="ex-audio-cap">${t('exAudioCap')}</p><div class="vv"></div>`;
+     slot.innerHTML='<div class="vv"></div>';
      const x=w.ex[idx];
      voiceRow(slot.querySelector('.vv'),w.id+':ex'+idx,x[0]+x[1]+x[2],x[4]);
+     const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;sentence.onclick=()=>{if(!root.classList.contains('practicing'))play.click()};play.hidden=true;
    });
  }
  function draw(){if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
