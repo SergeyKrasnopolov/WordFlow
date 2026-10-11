@@ -274,3 +274,23 @@ main{overflow-x:hidden}
 .defaudio{flex:0 0 32px;padding-top:2px}
 .defaudio .vrec{width:32px;height:32px}
 .kbfield input{min-width:0}
+
+/* Audio text: original in blue, personal recording in purple. */
+.word-heading .word-play{flex:1;min-width:0;text-align:left;border-radius:6px}
+.word-heading .rbox{flex:none;min-width:0}
+.word-heading .exvoice{flex-wrap:nowrap}
+.vrec,.exhead .vrec,.defaudio .vrec{width:28px;height:28px}
+.vrec i{width:10px;height:10px}
+.vrec.on i{border-radius:2px}
+.exhead .ex-audio,.defaudio{flex:0 0 28px;max-width:28px}
+[data-playback-key]{transition:background-color .15s,color .15s;-webkit-touch-callout:none;user-select:none}
+.playing-original{background:var(--ac2)!important;color:var(--ac)!important}
+.recording-text{box-shadow:0 0 0 2px var(--bad) inset}
+.playing-mine{background:#915ee622!important;color:#8050c6!important}
+:root[data-theme="dark"] .playing-mine{color:#c49aff!important}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .playing-mine{color:#c49aff!important}}
+:root[data-record-buttons="hide"] .vrec{display:none}
+:root[data-record-buttons="hide"] .exhead .ex-audio,:root[data-record-buttons="hide"] .defaudio{display:none}
+:root[data-record-buttons="hide"] .word-heading .rbox{display:none}
+@media(prefers-reduced-motion:reduce){[data-playback-key]{transition:none}}
+

@@ -1,17 +1,18 @@
 /* One cancellable channel for bundled voices, browser speech and personal recordings. */
 const WFSpeech=(()=>{
- let serial=0,active=null;
- const defaults={voice:'original',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true};let prefs={...defaults};
- function normalize(p){return {autoplay:p.autoplay!==false,voice:p.voice==='male'?'male':'original',learnDefinition:p.learnDefinition===true,myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300}}
+ let serial=0,active=null,current=null;const listeners=new Set();
+ const announce=()=>{for(const fn of listeners)fn(current)};
+ const defaults={voice:'original',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true};let prefs={...defaults};
+ function normalize(p){return {showRecordButtons:p.showRecordButtons!==false,autoplay:p.autoplay!==false,voice:p.voice==='male'?'male':'original',learnDefinition:p.learnDefinition===true,myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300}}
  try{prefs=normalize({...defaults,...JSON.parse(localStorage.getItem('wf_audio_settings')||'{}')})}catch(e){}
  function configure(p){stop();prefs=normalize({...prefs,...p});try{localStorage.setItem('wf_audio_settings',JSON.stringify(prefs))}catch(e){}return {...prefs}}
- function stop(){serial++;if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}}
+ function stop(){serial++;current=null;announce();if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}}
  // Actual silent audio opens the output route before the spoken clip starts.
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
- function play(text,{src,onend,onerror,recording=false}={}){
-  stop();const ticket=serial,p={...prefs};let finished=false,fallingBack=false;
+ function play(text,{src,onend,onerror,recording=false,key=null}={}){
+  stop();current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false;
   const valid=()=>ticket===serial&&!finished;
-  const finish=err=>{if(!valid())return;finished=true;active=null;if(err)onerror?.(err);else onend?.()};
+  const finish=err=>{if(!valid())return;finished=true;active=null;current=null;announce();if(err)onerror?.(err);else onend?.()};
   const fallback=()=>{if(!valid()||fallingBack)return;fallingBack=true;
    if(active){active.onended=active.onerror=null;active.pause();active=null}
    if(recording){finish(new Error('Recording unavailable'));return}
@@ -27,6 +28,7 @@ const WFSpeech=(()=>{
   };
   if(p.pauseMs){try{active=new Audio(silence(p.pauseMs));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();
  }
- return {play,stop,settings:()=>({...prefs}),configure};
+ return {play,stop,current:()=>current,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>({...prefs}),configure};
 })();
+
 

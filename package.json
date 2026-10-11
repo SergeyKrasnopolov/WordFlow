@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "test": "node tests/fsrs.cjs && node tests/mvp.cjs && node tests/audio.cjs && node tests/mask.cjs && node tests/ui.cjs"
+    "test": "node tests/fsrs.cjs && node tests/mvp.cjs && node tests/audio.cjs && node tests/mask.cjs && node tests/ui.cjs && node tests/playback-controls.cjs"
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.5",

@@ -187,8 +187,7 @@ Review focuses the answer field and redirects typed characters from audio button
 Shift+Left returns to the previous card even from the answer field.
 Audio speed presets: 0.5, 0.75, 1.0, 1.25, 1.5, 2.0. My voice prefers a saved
 recording for the word/example, including Drive's correct-answer sequence, falling
-back to the selected original/male voice when absent. Individual recording choices
-remain available. Blocks word details offer Study next for new/learning words; it
+back to the selected original/male voice when absent. Playback source follows Audio settings or the left/right text tap zones. Blocks word details offer Study next for new/learning words; it
 opens that card first without resetting its FSRS state or changing block selection.
 
 
@@ -211,3 +210,19 @@ opens that card first without resetting its FSRS state or changing block selecti
   by display rounding.
 - Empty Practice writing tasks populate on entry using familiar words from selected
   blocks. Existing drafts are preserved, with an eligible-word count shown.
+
+### Text playback and hold-to-record
+
+Words, definitions and revealed examples are playable by tapping their text. Definitions
+and examples use the left half for the selected original voice and the right half for a
+personal recording, falling back to the original if missing. With My voice enabled,
+both halves prefer the personal recording. Original playback highlights blue and personal
+playback purple; tapping the same text again stops the current playback. Completion,
+errors, changing screens and starting a recording clear the playback highlight.
+
+Recording buttons sit on the right and are 28 px. Hold a button or its text for 450 ms to
+start recording; tap again to stop and save. Moving the pointer cancels a pending hold,
+so scrolling does not start recording. Audio settings can hide all card recording buttons;
+text holds and Shift+Space still work. Text gets a red inset border during recording,
+including with buttons hidden. Navigating away cancels unfinished microphone capture.
+

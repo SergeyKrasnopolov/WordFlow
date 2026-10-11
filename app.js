@@ -70,7 +70,7 @@ function recorder(box,label,onSave){
     try{const s=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(s);ch=[];
       mr.ondataavailable=e=>ch.push(e.data);
       mr.onstop=()=>{s.getTracks().forEach(tr=>tr.stop());url=URL.createObjectURL(new Blob(ch));rec.classList.remove('on');st.textContent=t('recDoneListen');mine.style.display='flex'};
-      mr.start();rec.classList.add('on');st.textContent=t('recRecording');mine.style.display='none'
+      mr.start();rec.classList.add('on');rec.setAttribute('aria-pressed','true');st.textContent=t('recRecording');mine.style.display='none'
     }catch(e){st.textContent=t('recNoMic')}
   };
   box.querySelector('.pl').onclick=()=>url&&new Audio(url).play();
@@ -79,29 +79,74 @@ function recorder(box,label,onSave){
 }
 
 const REC={};
-function playFor(key,text,src,options={}){const mine=WFSpeech.settings().myVoice&&REC[key];WFSpeech.play(text,{src:mine||src,recording:!!mine,onerror:()=>toast(t('toastNoTTS')),...options})}
+function playFor(key,text,src,options={}){
+ const mine=(WFSpeech.settings().myVoice||options.source==='mine')&&options.source!=='original'&&REC[key];
+ const {source,...rest}=options;
+ WFSpeech.play(text,{src:mine||src,recording:!!mine,key,onerror:()=>toast(t('toastNoTTS')),...rest});
+}
+WFSpeech.subscribe(current=>{
+ document.querySelectorAll('[data-playback-key]').forEach(el=>{
+  const active=!!current&&el.dataset.playbackKey===current.key;
+  el.classList.toggle('playing-original',active&&!current.recording);
+  el.classList.toggle('playing-mine',active&&current.recording);
+  el.setAttribute('aria-pressed',String(active));
+ });
+});
+function applyRecordingVisibility(){
+ document.documentElement.dataset.recordButtons=WFSpeech.settings().showRecordButtons?'show':'hide';
+}
+function bindHold(el,action){
+ el.holdAction=action;if(el.holdBound)return;el.holdBound=true;
+ let timer=null,x=0,y=0,held=false;
+ const cancel=()=>{clearTimeout(timer);timer=null};
+ el.addEventListener('pointerdown',e=>{
+  if(e.button>0)return;cancel();held=false;x=e.clientX;y=e.clientY;
+  timer=setTimeout(()=>{timer=null;if(!el.isConnected||el.disabled||!el.closest('.scr')?.classList.contains('on')||$('#ovl').classList.contains('on'))return;held=true;el.holdAction()},450);
+ });
+ el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});
+ for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancel);
+ el.addEventListener('click',e=>{if(held){held=false;e.preventDefault();e.stopImmediatePropagation()}},true);
+ el.addEventListener('contextmenu',e=>e.preventDefault());
+}
+function bindAudioText(button,container,key,split=true){
+ button.dataset.playbackKey=key;button.setAttribute('aria-pressed','false');
+ const rec=container.querySelector('.vrec');
+ rec.audioText=button;
+ button.title=split?tx('Left: original · Right: my recording · Hold: record · Tap again: stop','Слева: оригинал · Справа: моя запись · Удерживать: запись · Повторное нажатие: стоп'):tx('Tap: listen / stop · Hold: record','Нажмите: слушать / стоп · Удерживайте: запись');
+ button.onclick=e=>{
+  if(rec.classList.contains('on')){rec.toggleRecording();return}
+  const rect=button.getBoundingClientRect();
+  const mine=split&&!WFSpeech.settings().myVoice&&e.detail!==0&&e.clientX>rect.left+rect.width/2;
+  const source=WFSpeech.settings().myVoice?'mine':mine?'mine':'original';
+  container.closest('.wc')?.studyAudio?.playKey(key,source);
+ };
+ bindHold(button,()=>rec.toggleRecording());
+}
 const cardRecorders=new Set();
 function stopCardRecording(){for(const cancel of cardRecorders)cancel();cardRecorders.clear()}
 function voiceRow(container,key,text,src){
  container.dataset.recordingKey=key;
  container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button></div>`;
  const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec');
+ applyRecordingVisibility();rec.setAttribute('aria-pressed','false');rec.title=tx('Hold to record · Tap to stop · Shift + Space','Удерживайте для записи · Нажмите для остановки · Shift + Space');
  play.setAttribute('aria-keyshortcuts','Control+Space');rec.setAttribute('aria-keyshortcuts','Shift+Space');
  play.onclick=()=>{const audio=container.closest('.wc')?.studyAudio;if(audio)audio.playKey(key);else playFor(key,text,src)};
  let mr,stream,chunks=[],pending=false,abandoned=false;
- const cancel=()=>{abandoned=true;pending=false;if(mr?.state==='recording')mr.stop();stream?.getTracks().forEach(t=>t.stop());rec.classList.remove('on')};
- rec.onclick=async()=>{
+ const cancel=()=>{abandoned=true;pending=false;if(mr?.state==='recording')mr.stop();stream?.getTracks().forEach(t=>t.stop());rec.classList.remove('on');rec.audioText?.classList.remove('recording-text');rec.setAttribute('aria-pressed','false')};
+ rec.toggleRecording=async()=>{
   if(mr?.state==='recording'){mr.stop();return}if(pending)return;
   stopCardRecording();WFSpeech.stop();abandoned=false;pending=true;cardRecorders.add(cancel);
   container.closest('.wc')?.studyAudio?.select(key);
   try{stream=await navigator.mediaDevices.getUserMedia({audio:true});
    if(abandoned||!container.isConnected){stream.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);return}
    mr=new MediaRecorder(stream);chunks=[];mr.ondataavailable=e=>chunks.push(e.data);
-   mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());rec.classList.remove('on');cardRecorders.delete(cancel);if(abandoned)return;
+   mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());rec.classList.remove('on');rec.audioText?.classList.remove('recording-text');rec.setAttribute('aria-pressed','false');cardRecorders.delete(cancel);if(abandoned)return;
     const blob=new Blob(chunks,{type:mr.mimeType});try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}
-   };mr.start();rec.classList.add('on');
+   };mr.start();rec.classList.add('on');rec.audioText?.classList.add('recording-text');rec.setAttribute('aria-pressed','true');
   }catch(e){stream?.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);if(!abandoned)toast(t('toastNoMic'))}finally{pending=false}
  };
+ bindHold(rec,()=>rec.toggleRecording());
+ rec.onclick=e=>{if(rec.classList.contains('on')||e.detail===0)rec.toggleRecording()};
 }
 function cardAudio(root,w,mode){
  const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...w.ex.map((x,i)=>({key:w.id+':ex'+i,text:x.slice(0,3).join(''),src:x[4]}))];
@@ -109,8 +154,8 @@ function cardAudio(root,w,mode){
  const valid=()=>root.isConnected&&root.closest('.scr').classList.contains('on')&&!root.classList.contains('leaving')&&!$('#ovl').classList.contains('on');
  const locked=()=>!root.classList.contains('open')||root.classList.contains('practicing');
  function select(key){const n=parts.findIndex(p=>p.key===key);if(n>=0)index=n;root.querySelectorAll('[data-recording-key]').forEach(el=>el.classList.toggle('audio-current',el.dataset.recordingKey===parts[index].key))}
- function play(n=index,onend){if(!valid())return;if(locked()&&n!==1)n=1;stopCardRecording();index=n;select(parts[n].key);const p=parts[n];playFor(p.key,p.text,p.src,{onend:()=>{if(valid())onend?.()}})}
- const api={select,playKey:key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n)},next:()=>play(locked()?1:(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=1;const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').click()},start:()=>WFSpeech.settings().autoplay&&play(mode==='learn'?0:1,mode==='learn'&&WFSpeech.settings().learnDefinition?()=>play(1):null)};
+ function play(n=index,onend,source,toggle=false){if(!valid())return;if(locked()&&n!==1)n=1;const p=parts[n];if(toggle&&WFSpeech.current()?.key===p.key){WFSpeech.stop();return}stopCardRecording();index=n;select(p.key);playFor(p.key,p.text,p.src,{source,onend:()=>{if(valid())onend?.()}})}
+ const api={select,playKey:(key,source)=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n,undefined,source,true)},next:()=>play(locked()?1:(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=1;const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').toggleRecording()},start:()=>WFSpeech.settings().autoplay&&play(mode==='learn'?0:1,mode==='learn'&&WFSpeech.settings().learnDefinition?()=>play(1):null)};
  root.studyAudio=api;return api;
 }
 
@@ -134,7 +179,7 @@ function exampleHTML(x,idx){
 function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="big">${w.en}</div><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><button type="button" class="big word-play">${w.en}</button><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}</div>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
@@ -191,12 +236,14 @@ function deck(steps,box,mode,screenId){
  function reveal(root,w){
    root.classList.add('open');
    voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.en.replace('to ',''));
+   root.querySelector('.rbox .vplay').hidden=true;
+   bindAudioText(root.querySelector('.word-play'),root.querySelector('.rbox'),'w:'+w.id,false);
    root.querySelectorAll('.ex').forEach((exEl,idx)=>{
      const slot=exEl.querySelector('.ex-audio');slot.classList.add('open');
      slot.innerHTML='<div class="vv"></div>';
      const x=w.ex[idx];
      voiceRow(slot.querySelector('.vv'),w.id+':ex'+idx,x[0]+x[1]+x[2],x[4]);
-     const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;sentence.onclick=()=>{if(!root.classList.contains('practicing'))play.click()};play.hidden=true;
+     const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),w.id+':ex'+idx);play.hidden=true;
    });
  }
  function draw(){if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
@@ -213,7 +260,7 @@ function deck(steps,box,mode,screenId){
 
   voiceRow(root.querySelector('.defaudio'),'d:'+w.id,w.def);
   const definitionPlay=root.querySelector('.defaudio .vplay');definitionPlay.classList.add('defplay');definitionPlay.hidden=true;
-  root.querySelector('.definition-play').onclick=()=>definitionPlay.click();
+  bindAudioText(root.querySelector('.definition-play'),root.querySelector('.defaudio'),'d:'+w.id);
   root.querySelector('.trword').onclick=function(){this.classList.toggle('open');root.querySelector('.trword-box').classList.toggle('show')};
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
 
@@ -554,13 +601,15 @@ function openAudioSettings(){
  <label class="my-voice"><input type="checkbox" id="learnDefinition" ${prefs.learnDefinition?'checked':''}> ${tx('Learn: read definition after the word','Learn: читать определение после слова')}</label>
  <label class="my-voice"><input type="checkbox" id="audioMine" ${prefs.myVoice?'checked':''}> My voice — ${tx('prefer my recording','предпочитать мою запись')}</label>
  <p class="mu">${tx('Without a recording, use the voice selected above.','Если записи нет, звучит голос, выбранный выше.')}</p>
+ <label class="my-voice"><input type="checkbox" id="showRecordButtons" ${prefs.showRecordButtons?'checked':''}> ${tx('Show recording buttons','Показывать кнопки записи')}</label>
+ <p class="mu">${tx('Hold the text to record even with buttons hidden. Tap again to stop recording.','Удерживайте текст для записи даже со скрытыми кнопками. Нажмите ещё раз, чтобы остановить запись.')}</p>
  <label>${tx('Speed','Скорость')}</label><div class="chips speed-options" role="group" aria-label="${tx('Speed','Скорость')}">${[.5,.75,1,1.25,1.5,2].map(n=>`<button data-speed="${n}" aria-pressed="${prefs.speed===n}" class="${prefs.speed===n?'on':''}">${Number.isInteger(n)?n.toFixed(1):n}×</button>`).join('')}</div>
  <label for="audioPause">${tx('Pause before playback','Пауза перед воспроизведением')}</label><select id="audioPause">${[0,150,300,600].map(n=>`<option value="${n}">${n} ${tx('ms','мс')}</option>`).join('')}</select>
  <p class="mu" style="margin-top:10px">${tx('Settings are saved automatically. A short pause can help headphones play the beginning of a word.','Настройки сохраняются автоматически. Короткая пауза помогает наушникам воспроизвести начало слова.')}</p>
  <div class="two"><button class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button class="btn" id="audioClose">${tx('Done','Готово')}</button></div>`;
  $('#audioVoice').value=prefs.voice;$('#audioPause').value=prefs.pauseMs;
- const update=()=>WFSpeech.configure({voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,autoplay:$('#audioAutoplay').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});
- ['audioVoice','audioMine','audioPause','learnDefinition','audioAutoplay'].forEach(id=>$('#'+id).oninput=update);
+ const update=()=>{WFSpeech.configure({showRecordButtons:$('#showRecordButtons').checked,voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,autoplay:$('#audioAutoplay').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});applyRecordingVisibility()};
+ ['audioVoice','audioMine','audioPause','learnDefinition','audioAutoplay','showRecordButtons'].forEach(id=>$('#'+id).oninput=update);
  $('#sheet').querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{WFSpeech.configure({speed:Number(b.dataset.speed)});$('#sheet').querySelectorAll('[data-speed]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
  setTimeout(()=>{const rail=$('.speed-options'),on=rail?.querySelector('.on');if(on)rail.scrollLeft=Math.max(0,([...rail.children].indexOf(on)-1)*82)});
  $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=()=>{WFSpeech.stop();closeSheet()};$('#ovl').classList.add('on');
@@ -733,4 +782,5 @@ function initWriting(){
 }
 
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}
+
 
