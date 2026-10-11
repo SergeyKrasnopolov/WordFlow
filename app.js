@@ -44,13 +44,14 @@ try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=f
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){closeStudyMenus();const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
 function speak(text){WFSpeech.play(text,{onerror:()=>toast(t('toastNoTTS'))})}
 const PLAY='<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
 const MIC='<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5a3 3 0 003 3z"/><path d="M6 11a6 6 0 0012 0M12 19v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
+const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
 
 function dictate(btn,onText){
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -198,20 +199,18 @@ function cardHTML(w,mode){
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}</div>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${w.def}</button><div class="defaudio"></div></div>
-  <div class="trrow"><button class="arrow trword" aria-label="translation">▾</button><span class="mu">${t('translation')}</span></div>
+  <div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${w.def}</button><div class="defaudio"></div></div>
   <div class="trword-box">${w.ru}</div>
   ${ex}
   <div class="entry closedonly">
-    ${mode==='review'?`<div class="chips answer-modes" role="group" aria-label="${tx('Answer method','Способ ответа')}"><button data-answer="type">${tx('Type','Ввести')}</button><button data-answer="choice">${tx('Choose','Выбрать')}</button></div><div class="answer-choices" hidden></div><p class="mu choice-note" hidden></p>`:''}
-    <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="mic" aria-label="dictate">${MIC}</button></div>
-    <div class="entryrow"><button class="pill helpbtn">${t('helpBtn')}</button><span class="mu attempts">${t('attempts',3)}</span></div>
+    <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="answer-check kbcheck" aria-label="${t('check')}">${CHECK}</button></div>
+    <div class="entryrow answer-actions"><button class="pill helpbtn">${t('helpBtn')}</button><button class="pill showbtn">${t('showWord')}</button>${mode==='review'?`<button class="pill choosebtn" data-answer="choice" aria-pressed="false">${tx('Choose','Выбрать')}</button>`:''}<button class="mic" aria-label="${tx('Dictate an answer','Ввести ответ голосом')}">${MIC}</button></div>
+    ${mode==='review'?'<div class="answer-choices" hidden></div><p class="mu choice-note" hidden></p>':''}<span class="mu attempts">${t('attempts',3)}</span>
     <p class="kbmsg"></p><p class="helphint"></p>
-    <div class="two"><button class="btn g showbtn">${t('showWord')}</button><button class="btn kbcheck">${t('check')}</button></div>
   </div>
-  ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"></div><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p><div class="two"><button class="btn g learn-show">${t('showWord')}</button><button class="btn learn-check">${t('check')}</button></div></div>`:''}
+  ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"><button type="button" class="answer-check learn-check" aria-label="${t('check')}">${CHECK}</button></div><div class="answer-actions"><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button><button class="pill learn-show">${t('showWord')}</button></div><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p></div>`:''}
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
-  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateForgot')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateEasy')}</button></div>`}</div>
+  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
   <div class="stamp stampL">${t(mode==='learn'?'rateKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?'rateShowMore':'rateHard')}</div></div>`;
 }
 
@@ -274,8 +273,9 @@ function deck(steps,box,mode,screenId){
   const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
 
   voiceRow(root.querySelector('.defaudio'),'d:'+w.id,w.def);
-  const definitionPlay=root.querySelector('.defaudio .vplay');definitionPlay.classList.add('defplay');definitionPlay.hidden=true;
-  bindAudioText(root.querySelector('.definition-play'),root.querySelector('.defaudio'),'d:'+w.id);
+  const definitionPlay=root.querySelector('.defaudio .vplay');definitionPlay.hidden=true;
+  const definitionText=root.querySelector('.definition-play');definitionText.classList.add('defplay');
+  bindAudioText(definitionText,root.querySelector('.defaudio'),'d:'+w.id);
   root.querySelector('.trword').onclick=function(){this.classList.toggle('open');root.querySelector('.trword-box').classList.toggle('show')};
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
 
@@ -341,12 +341,12 @@ function deck(steps,box,mode,screenId){
     try{localStorage.setItem('wf_answer_mode',selected)}catch(e){}
     if(mode==='choice'&&!available)toast(tx('Six distinct options are not available. Use typing.','Недостаточно разных вариантов. Используйте ввод.'));
    };
-   root.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{switchAnswer(b.dataset.answer);if(root.dataset.answer==='type')focusStudyInput()});
+   root.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{switchAnswer(root.dataset.answer==='choice'?'type':'choice');if(root.dataset.answer==='type')focusStudyInput()});
    let savedMode='type';try{savedMode=localStorage.getItem('wf_answer_mode')||'type'}catch(e){}switchAnswer(savedMode);
   }
 
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
-  const map=mode==='learn'?['learn','again']:['forgot','hard','good','easy'];
+  const map=mode==='learn'?['learn','again']:['easy','good','hard','forgot'];
   root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const next=WFStudy.rate(PROG[w.id],map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=formatDue(next);b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(t('learnGotToast'),'learn');NAV[screenId].right=()=>advance(t('learnAgainToast'),'again')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
@@ -360,7 +360,7 @@ function deck(steps,box,mode,screenId){
   const snapshot=()=>({attempts,done,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
   NAV[screenId].capture=snapshot;
   if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
-   if(x.answer)root.querySelector('[data-answer="'+(x.answer==='choice'?'choice':'type')+'"]')?.click();
+   if(x.answer&&root.dataset.answer!==x.answer)root.querySelector('[data-answer="choice"]')?.click();
    root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
    if(x.open||done){reveal(root,w);if(mode==='review')lock()}
    const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing)}
@@ -449,49 +449,90 @@ function renderHome(){
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
 function confirmResetProgress(){const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};for(const key of ['wf_session_learn','wf_session_review','wf_last_study'])try{localStorage.removeItem(key)}catch(e){}closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
+function settingsHeading(title,back=false){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${tx('Back to settings','Назад к настройкам')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
+function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${tx('Back to settings','Назад к настройкам')}</button>`}
+function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=()=>{WFSpeech.stop();openSettings()}}$('#sheet').scrollTop=0}
 function openSettings(){
- driveStop();document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));stopCardRecording();
- const prefs=WFSpeech.settings(),cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
- const sw=(id,label,on)=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" id="${id}" ${on?'checked':''}></label>`;
- const chips=(attr,items,sel)=>`<div class="chips">${items.map(([v,l])=>`<button type="button" data-${attr}="${v}" class="${sel===v?'on':''}">${l}</button>`).join('')}</div>`;
- $('#sheet').innerHTML=`<h2>${tx('Settings','Настройки')}</h2>
- <div class="sgroup">${tx('Audio','Озвучка')}</div><div class="sbox">
-  ${sw('audioAutoplay',tx('Autoplay in Learn and Review','Автоозвучка в Learn и Review'),prefs.autoplay)}
-  <div class="srow"><label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select></div>
-  <div class="srow col"><span>${tx('Speed','Скорость')}</span><div class="chips speed-options" role="group" aria-label="${tx('Speed','Скорость')}">${[.5,.75,1,1.25,1.5,2].map(n=>`<button type="button" data-speed="${n}" aria-pressed="${prefs.speed===n}" class="${prefs.speed===n?'on':''}">${Number.isInteger(n)?n.toFixed(1):n}×</button>`).join('')}</div></div>
-  <div class="srow"><label for="audioPause">${tx('Pause before playback','Пауза перед воспроизведением')}</label><select id="audioPause">${[0,150,300,600].map(n=>`<option value="${n}">${n} ${tx('ms','мс')}</option>`).join('')}</select></div>
-  ${sw('learnDefinition',tx('Learn: read definition after the word','Learn: читать определение после слова'),prefs.learnDefinition)}
-  ${sw('audioMine',tx('Prefer my recording','Предпочитать мою запись'),prefs.myVoice)}
-  ${sw('showRecordButtons',tx('Show record buttons','Показывать кнопки записи'),prefs.showRecordButtons)}
-  <div class="srow col"><span>${tx('Line under sentences','Линия под предложением')}</span>${chips('line',[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]],LINE)}</div>
-  <button type="button" class="srow link" id="audioSample"><span>${tx('Listen to a sample','Прослушать пример')}</span></button>
- </div>
- <div class="sgroup">${tx('Study','Учёба')}</div><div class="sbox">
-  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
-  <div class="srow col"><span>${tx('Interface hints','Подсказки интерфейса')}</span>${chips('hints',[['all',tx('All','Все')],['minimal',tx('Minimal','Минимум')],['none',tx('Hidden','Скрыты')]],hintLevel)}</div>
- </div>
+ driveStop();closeStudyMenus();stopCardRecording();
+ const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+ $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'))}<div class="sbox settings-list">
+ <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
+ <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
+ <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
-  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg" id="setLang"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
-  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg" id="setTheme"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div>
-  ${sw('settingsShowControls',tx('Language and theme buttons in Learn and Review','Кнопки языка и темы в Learn и Review'),!studyControlsHidden)}
-  <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button>
- </div>
+ <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
+ <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
  <div class="sgroup">${tx('Data','Данные')}</div><div class="sbox"><button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
- $('#audioVoice').value=prefs.voice;$('#audioPause').value=prefs.pauseMs;
- const update=()=>{WFSpeech.configure({showRecordButtons:$('#showRecordButtons').checked,voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,autoplay:$('#audioAutoplay').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});applyRecordingVisibility()};
- ['audioVoice','audioMine','audioPause','learnDefinition','audioAutoplay','showRecordButtons'].forEach(id=>$('#'+id).oninput=update);
- const sh=$('#sheet'),mark=(sel,attr,val)=>sh.querySelectorAll(sel).forEach(x=>x.classList.toggle('on',x.dataset[attr]===val));
- sh.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{WFSpeech.configure({speed:Number(b.dataset.speed)});sh.querySelectorAll('[data-speed]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
- sh.querySelectorAll('[data-line]').forEach(b=>b.onclick=()=>{LINE=b.dataset.line;try{localStorage.setItem('wf_line',LINE)}catch(e){}applyLine();mark('[data-line]','line',LINE)});
- sh.querySelectorAll('[data-hints]').forEach(b=>b.onclick=()=>{hintLevel=b.dataset.hints;try{localStorage.setItem('wf_hints',hintLevel)}catch(e){}applyHints();mark('[data-hints]','hints',hintLevel)});
- sh.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
- sh.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();mark('[data-th]','th',cur())});
- $('#settingsShowControls').onchange=e=>{studyControlsHidden=!e.target.checked;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(err){}applyStudyControls()};
- $('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;
- setTimeout(()=>{const rail=$('.speed-options'),on=rail?.querySelector('.on');if(on)rail.scrollLeft=Math.max(0,([...rail.children].indexOf(on)-1)*82)});
- $('#audioSample').onclick=()=>speak(W[0].def);$('#settingsDone').onclick=()=>{WFSpeech.stop();closeSheet()};$('#ovl').classList.add('on');
+ $('#settingsAudio').onclick=openAudioSettings;$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=closeSheet;
+ $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
+ $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
+ $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
 }
+function openAudioSettings(){
+ driveStop();closeStudyMenus();stopCardRecording();const prefs=WFSpeech.settings();
+ const sw=(id,label,on)=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" id="${id}" ${on?'checked':''}></label>`;
+ const chips=(attr,items,selected,extra='')=>`<div class="chips ${extra}" role="group">${items.map(([value,label])=>`<button type="button" data-${attr}="${value}" class="${String(selected)===String(value)?'on':''}" aria-pressed="${String(selected)===String(value)}">${label}</button>`).join('')}</div>`;
+ $('#sheet').innerHTML=`${settingsHeading(tx('Audio','Озвучка'),true)}<div class="sbox">
+ ${sw('audioAutoplay',tx('Autoplay in Learn and Review','Автоозвучка в Learn и Review'),prefs.autoplay)}
+ <div class="srow"><label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select></div>
+ ${sw('learnDefinition',tx('Read definition after the word','Читать определение после слова'),prefs.learnDefinition)}
+ ${sw('audioMine',tx('Prefer my recording','Предпочитать мою запись'),prefs.myVoice)}
+ ${sw('showRecordButtons',tx('Show record buttons','Показывать кнопки записи'),prefs.showRecordButtons)}
+ <div class="srow col"><div class="preset-label"><span>${tx('Speed','Скорость')}</span><span>×</span></div>${chips('speed',[.5,.75,1,1.25,1.5,2].map(n=>[n,String(n)]),prefs.speed,'speed-options')}</div>
+ <div class="srow col"><div class="preset-label"><span>${tx('Pause before playback','Пауза перед воспроизведением')}</span><span>${tx('ms','мс')}</span></div>${chips('pause',[0,150,300,600].map(n=>[n,String(n)]),prefs.pauseMs,'pause-options')}</div>
+ <div class="srow col"><span>${tx('Line under sentences','Линия под предложением')}</span>${chips('line',[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]],LINE)}</div>
+ </div><div class="two"><button type="button" class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button type="button" class="btn" id="audioClose">${tx('Done','Готово')}</button></div>${settingsReturn()}`;
+ $('#audioVoice').value=prefs.voice;
+ const update=()=>{WFSpeech.configure({showRecordButtons:$('#showRecordButtons').checked,voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,autoplay:$('#audioAutoplay').checked,learnDefinition:$('#learnDefinition').checked});applyRecordingVisibility()};
+ for(const id of ['audioVoice','audioMine','learnDefinition','audioAutoplay','showRecordButtons'])$('#'+id).oninput=update;
+ for(const attr of ['speed','pause','line'])$('#sheet').querySelectorAll('[data-'+attr+']').forEach(b=>b.onclick=()=>{
+  if(attr==='line'){LINE=b.dataset.line;try{localStorage.setItem('wf_line',LINE)}catch(e){}applyLine()}else WFSpeech.configure({[attr==='pause'?'pauseMs':'speed']:Number(b.dataset[attr])});
+  $('#sheet').querySelectorAll('[data-'+attr+']').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',String(x===b))});
+ });
+ $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=()=>{WFSpeech.stop();closeSheet()};bindSettingsBack();$('#ovl').classList.add('on');
+}
+function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
+function openShortcuts(){
+ closeStudyMenus();
+ const section=(title,rows)=>`<section class="shortcut-section"><h3>${title}</h3>${rows.map(([label,keys])=>`<div class="shortcut-row"><span>${label}</span>${shortcutKeys(keys)}</div>`).join('')}</section>`;
+ $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts','Горячие клавиши'),true)}${section(tx('Answer','Ответ'),[
+ [tx('Check answer','Проверить ответ'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
+ ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
+ [tx('Next fragment outside the answer field','Следующий фрагмент вне поля ввода'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
+ ])}${section(tx('Navigation','Навигация'),[
+ [tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
+ ])}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
+ $('#shortcutDone').onclick=closeSheet;bindSettingsBack();$('#ovl').classList.add('on');$('#settingsBack').focus();
+}
+let studyControlsHidden=false;
+try{studyControlsHidden=localStorage.getItem('wf_hide_study_controls')==='true'}catch(e){}
+function applyStudyControls(){
+ document.documentElement.dataset.hints='all';applyLine();
+ for(const p of ['l','r']){
+  $('#'+p+'miSettings').textContent=tx('Settings…','Настройки…');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
+  const group=$('#'+p+'chrome'),fold=$('#'+p+'chromeFold'),editing=$('#'+p+'menu').classList.contains('on');
+  group.classList.toggle('is-collapsed',studyControlsHidden);group.classList.toggle('is-editing',editing&&!studyControlsHidden);
+  group.querySelectorAll('.langToggle,.themeToggle').forEach(el=>el.hidden=studyControlsHidden);
+  fold.hidden=!studyControlsHidden&&!editing;fold.setAttribute('aria-expanded',String(!studyControlsHidden));fold.setAttribute('aria-label',studyControlsHidden?tx('Show RU and Theme','Показать RU и Theme'):tx('Collapse RU and Theme','Свернуть RU и Theme'));
+ }
+}
+function closeStudyMenus(){for(const p of ['l','r']){$('#'+p+'menu').classList.remove('on');$('#'+p+'more').setAttribute('aria-expanded','false')}applyStudyControls()}
+function closeSheet(){WFSpeech.stop();$('#ovl').classList.remove('on')}
+function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
+function saveMask(){try{localStorage.setItem('wf_mask',MASK);localStorage.setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
+function openMask(){
+ closeStudyMenus();const sh=$('#sheet'),active=document.querySelector('.scr.on')?.id,w=NAV[active]?.cur?.()||W[0],example=w.ex[0];
+ const sw=(k,label)=>`<button class="swrow" data-k="${k}" role="switch" aria-checked="${HIDE[k]}"><span>${label}</span><i class="sw2${HIDE[k]?' on':''}"></i></button>`;
+ const draw=()=>{
+  sh.innerHTML=`${settingsHeading(t('maskTitle'),true)}<div class="mask-preview" aria-live="polite"><p class="mask-caption">${tx('Definition','Определение')}</p><p class="mask-definition">${esc(w.def)}</p>${example?`<p class="mask-caption">${tx('Example','Пример')}</p><div class="mask-example">${esc(example[0])}${hiddenHTML(esc(example[1]),esc(example[2]))}</div>`:''}</div><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}" aria-pressed="${m===MASK}"><span class="mline">${hiddenHTML('attempt','ing',m,' sample')}</span><small>${t('mask_'+m)}</small></button>`).join('')}</div>${sw('suffix',t('hideSuffix'))}${sw('first',t('hideFirst'))}<button class="btn" id="sCancel">${t('maskDone')}</button>${settingsReturn()}`;
+  sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;saveMask();draw();redrawCards()});
+  sh.querySelectorAll('.swrow').forEach(b=>b.onclick=()=>{HIDE[b.dataset.k]=!HIDE[b.dataset.k];saveMask();draw();redrawCards()});
+  $('#sCancel').onclick=closeSheet;bindSettingsBack();
+ };
+ draw();$('#ovl').classList.add('on');
+}
+
 $('#settingsBtn').onclick=openSettings;
 function openWordInfo(w){
   const sh=$('#sheet');
@@ -631,37 +672,7 @@ function renderFree(){
 
 /* ---------- card menu (3 dots) ---------- */
 const clean=v=>v.replace(/[<>]/g,'').trim();
-let hintLevel='all';try{hintLevel=localStorage.getItem('wf_hints')||'all'}catch(e){}
-function applyHints(){document.documentElement.dataset.hints=['all','minimal','none'].includes(hintLevel)?hintLevel:'all'}
-function openShortcuts(){
- document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));
- const rows=[['Space',tx('Next audio fragment (outside text fields)','Следующий фрагмент (вне поля ввода)')],['Ctrl + Space',tx('Repeat audio','Повторить озвучку')],['Shift + Space',tx('Record / stop current fragment','Записать / остановить текущий фрагмент')],['1–6',tx('Choose an option in Choose mode','Выбрать вариант в режиме «Выбрать»')],['Enter',tx('Check answer','Проверить ответ')],['Ctrl + Enter',tx('Help: next letter','Подсказка: следующая буква')],['Shift + 1 / 2 / 3 / 4',tx('Forgot / Hard / Good / Easy after reveal','Забыл / Трудно / Хорошо / Легко после раскрытия')],['Shift + ←',tx('Previous card','Предыдущая карточка')],['← / →',tx('Know / forgot outside text fields','Знаю / не помню вне поля ввода')],['Alt + Space',tx('Cycle Learn → Review → Practice → Blocks','Переключить Learn → Review → Practice → Blocks')],['Alt + 1 / 2 / 3 / 4','Learn / Review / Practice / Blocks'],['Esc',tx('Leave answer field / close dialog','Выйти из поля ответа / закрыть окно')],['?',tx('Show shortcuts outside text fields','Показать сочетания вне поля ввода')]];
- $('#sheet').innerHTML=`<h2>${tx('Keyboard shortcuts','Горячие клавиши')}</h2><p class="mu">${tx('On Windows, Alt + Space may open the window menu. Use Alt + Shift + Space or Alt + 1–4 instead.','В Windows Alt + пробел может открывать меню окна. Используйте Alt + Shift + пробел или Alt + 1–4.')}</p><div class="shortcut-list">${rows.map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><button class="btn" id="shortcutDone">${tx('Done','Готово')}</button>`;$('#shortcutDone').onclick=closeSheet;$('#ovl').classList.add('on');$('#shortcutDone').focus();
-}
-function openHintSettings(){openSettings()}
-let studyControlsHidden=false;
-try{studyControlsHidden=localStorage.getItem('wf_hide_study_controls')==='true'}catch(e){}
-function applyStudyControls(){
- applyHints();applyLine();
- ['l','r'].forEach(p=>{$('#'+p+'miSettings').textContent=tx('Settings…','Настройки…');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←'});
- ['learn','review'].forEach(id=>document.querySelectorAll('#'+id+' .langToggle, #'+id+' .themeToggle').forEach(el=>el.hidden=studyControlsHidden));
-}
-function openAudioSettings(){openSettings()}
 $('#audioSettingsBtn').onclick=openAudioSettings;
-function closeSheet(){$('#ovl').classList.remove('on')}
-function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
-function saveMask(){try{localStorage.setItem('wf_mask',MASK);localStorage.setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
-function openMask(){
-  const sh=$('#sheet');
-  const sw=(k,label)=>`<button class="swrow" data-k="${k}" role="switch" aria-checked="${HIDE[k]}"><span>${label}</span><i class="sw2${HIDE[k]?' on':''}"></i></button>`;
-  const draw=()=>{
-    sh.innerHTML=`<h2>${t('maskTitle')}</h2><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}"><span class="mline">${hiddenHTML('attempt','ing',m,' sample')}</span><small>${t('mask_'+m)}</small></button>`).join('')}</div>${sw('suffix',t('hideSuffix'))}${sw('first',t('hideFirst'))}<button class="btn" id="sCancel">${t('maskDone')}</button>`;
-    sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;saveMask();draw();redrawCards()});
-    sh.querySelectorAll('.swrow').forEach(b=>b.onclick=()=>{HIDE[b.dataset.k]=!HIDE[b.dataset.k];saveMask();draw();redrawCards()});
-    $('#sCancel').onclick=closeSheet;
-  };
-  draw();$('#ovl').classList.add('on');
-}
 /* find the word (any form) in the sentence -> [before, hidden part, after]; *starred* text wins (irregular forms) */
 function splitSentence(sent,stem){
   const star=/\*([^*]+)\*/.exec(sent);
@@ -747,15 +758,16 @@ function openSheet(kind,scr){
 }
 $('#createBlockBtn').onclick=()=>openAddWord();
 [['l','learn'],['r','review']].forEach(([p,scr])=>{
-  $('#'+p+'more').onclick=e=>{e.stopPropagation();$('#'+p+'menu').classList.toggle('on')};
+  $('#'+p+'more').onclick=e=>{e.stopPropagation();const menu=$('#'+p+'menu'),opening=!menu.classList.contains('on');closeStudyMenus();menu.classList.toggle('on',opening);e.currentTarget.setAttribute('aria-expanded',String(opening));applyStudyControls()};
+  $('#'+p+'chromeFold').onclick=e=>{e.stopPropagation();studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(err){}closeStudyMenus()};
   $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
   $('#'+p+'miSettings').onclick=()=>openSettings();
 });
-document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));
+document.addEventListener('click',e=>{if(!e.target.closest('.menu,.study-chrome,.more'))closeStudyMenus()});
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();closeStudyMenus()}});
 
 function applyLang(){
   applyStudyControls();
@@ -812,5 +824,6 @@ function initWriting(){
 }
 
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}
+
 
 

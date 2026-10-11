@@ -12,47 +12,38 @@ function app(seed={}){
  return {w,$,$$,ev,click:q=>$(q).click(),dom};
 }
 (async()=>{
- const a=app();a.click('[data-go="learn"]');
- // The card menu is short: card actions, the hidden word, and one door to Settings.
+ const a=app({wf_hints:'none'});a.click('[data-go="learn"]');
  assert.deepEqual(a.$$('#lmenu button').map(b=>b.id),['lmiEdit','lmiAdd','lmiMask','lmiSettings']);
- assert.deepEqual(a.$$('#rmenu button').map(b=>b.id),['rmiEdit','rmiAdd','rmiMask','rmiSettings']);
- assert.match(a.$('#lmiSettings').textContent,/Settings/);
- // One Settings sheet holds every preference, in groups.
- a.click('#lmore');a.click('#lmiSettings');
- assert.deepEqual(a.$$('#sheet .sgroup').map(g=>g.textContent),['Audio','Study','Interface','Data']);
- for(const id of ['audioAutoplay','audioVoice','audioPause','learnDefinition','audioMine','showRecordButtons','settingsShowControls','settingsMask','settingsKeys','resetBtn','settingsDone'])assert(a.$('#'+id),id);
- assert.equal(a.$$('#sheet [data-speed]').length,6);assert.equal(a.$$('#sheet [data-hints]').length,3);assert.equal(a.$$('#sheet [data-line]').length,3);
- // The same sheet opens from the Home gear, and the old entry points still lead to it.
- a.click('#settingsDone');a.click('[data-go="home"]');a.click('#settingsBtn');assert(a.$('#audioMine'));a.click('#settingsDone');
- a.ev('openAudioSettings()');assert(a.$('#showRecordButtons'));a.ev('openHintSettings()');assert(a.$('#sheet [data-hints="all"]'));a.click('#settingsDone');
+ assert(a.$('#lchromeFold').hidden);a.click('#lmore');assert(!a.$('#lchromeFold').hidden);assert(a.$('#lchrome').classList.contains('is-editing'));
+ a.click('#learn .definition-play');assert(a.$('#lchromeFold').hidden);
+ a.click('#lmore');a.click('#lchromeFold');assert(a.$('#learn .langToggle').hidden);assert(a.$('#review .themeToggle').hidden);assert(!a.$('#home .langToggle').hidden);
+ assert(!a.$('#lchromeFold').hidden);assert.equal(a.$('#lchromeFold').getAttribute('aria-expanded'),'false');assert.equal(a.w.localStorage.getItem('wf_hide_study_controls'),'true');assert(!a.$('#lmenu').classList.contains('on'));
+ a.click('#lchromeFold');assert(!a.$('#learn .langToggle').hidden);assert(a.$('#lchromeFold').hidden);
+ const collapsed=app({wf_hide_study_controls:'true'});assert(!collapsed.$('#rchromeFold').hidden);collapsed.click('[data-go="review"]');collapsed.click('#rchromeFold');assert(!collapsed.$('#review .themeToggle').hidden);collapsed.dom.window.close();
 
- // Underline: on sentences and the definition (split text), not on the word; three levels in the settings.
- a.click('[data-go="learn"]');
- const lines=()=>a.$$('#learn .aline').length;
- assert.equal(lines(),a.$$('#learn .example-play').length+1);          // every example + the definition
- assert.equal(a.$('#learn .word-play .aline'),null);
- assert.equal(a.w.document.documentElement.dataset.line,'full');
- assert.match(a.$('#learn .example-play .aho').textContent,/Original/);assert.match(a.$('#learn .example-play .ahm').textContent,/hold to record/);
- assert.equal(a.$('#learn .example-play').dataset.mine,'0');
+ a.$('#learn .learn-input').value='atte';a.$('#learn .learn-input').dispatchEvent(new a.w.Event('input'));
  a.click('#lmore');a.click('#lmiSettings');
- a.click('#sheet [data-line="line"]');assert.equal(a.w.document.documentElement.dataset.line,'line');assert.equal(a.w.localStorage.getItem('wf_line'),'line');assert(a.$('#sheet [data-line="line"]').classList.contains('on'));
- a.click('#sheet [data-line="off"]');assert.equal(a.w.document.documentElement.dataset.line,'off');
- a.click('#sheet [data-line="full"]');assert.equal(a.w.document.documentElement.dataset.line,'full');
- // A saved recording turns the right half solid and renames its label.
- const key=a.$('#learn .example-play').dataset.playbackKey;
- a.ev(`REC['${key}']='blob:mine';updateRecordingCount()`);
- assert.equal(a.$('#learn .example-play').dataset.mine,'1');assert.match(a.$('#learn .example-play .ahm').textContent,/My recording/);
- assert.equal(a.ev('WFSpeech.progress()'),null);                          // nothing is playing
+ for(const id of ['settingsAudio','settingsMask','settingsKeys','resetBtn','settingsDone'])assert(a.$('#'+id));
+ assert.equal(a.$('#settingsShowControls'),null);assert.equal(a.$('#sheet [data-hints]'),null);assert.equal(a.w.document.documentElement.dataset.hints,'all');
+ a.click('#settingsAudio');assert(a.$('#settingsBack'));assert.equal(a.$$('#sheet [data-speed]').length,6);assert.equal(a.$$('#sheet [data-pause]').length,4);
+ a.click('[data-speed="2"]');a.click('[data-pause="600"]');a.click('#audioMine');
+ assert.equal(a.ev('WFSpeech.settings().speed'),2);assert.equal(a.ev('WFSpeech.settings().pauseMs'),600);assert.equal(a.ev('WFSpeech.settings().myVoice'),true);
+ const saved=JSON.parse(a.w.localStorage.getItem('wf_audio_settings'));assert.equal(saved.speed,2);assert.equal(saved.pauseMs,600);
+ a.click('#showRecordButtons');assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');
+ a.click('[data-line="line"]');assert.equal(a.w.document.documentElement.dataset.line,'line');a.click('[data-line="off"]');assert.equal(a.w.document.documentElement.dataset.line,'off');a.click('[data-line="full"]');assert.equal(a.w.document.documentElement.dataset.line,'full');
+ a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsDone');assert.equal(a.$('#learn .learn-input').value,'atte');assert(a.$('#learn .wc').classList.contains('practicing'));
+ assert.equal(a.$$('#learn .aline').length,a.$$('#learn .example-play').length+1);assert.equal(a.$('#learn .word-play .aline'),null);
+ const key=a.$('#learn .example-play').dataset.playbackKey;a.ev(`REC['${key}']='blob:mine';updateRecordingCount()`);assert.equal(a.$('#learn .example-play').dataset.mine,'1');assert.match(a.$('#learn .example-play .ahm').textContent,/My recording/);
 
- // Interface rows: language, theme, language/theme buttons in the study screens, hints.
- a.click('#sheet [data-l="ru"]');assert.equal(a.w.document.documentElement.lang,'ru');assert.match(a.$('#sheet h2').textContent,/Настройки/);
- a.click('#sheet [data-l="en"]');assert.equal(a.w.document.documentElement.lang,'en');
- a.click('#sheet [data-th="dark"]');assert.equal(a.w.document.documentElement.dataset.theme,'dark');assert(a.$('#sheet [data-th="dark"]').classList.contains('on'));
- a.click('#sheet [data-th="light"]');assert.equal(a.w.document.documentElement.dataset.theme,'light');
- assert(a.$('#settingsShowControls').checked);a.click('#settingsShowControls');assert(a.$('#learn .langToggle').hidden);a.click('#settingsShowControls');assert(!a.$('#learn .langToggle').hidden);
- a.click('#sheet [data-hints="none"]');assert.equal(a.w.document.documentElement.dataset.hints,'none');
- // Hidden word opens from Settings too.
- a.click('#settingsMask');assert.equal(a.$$('#sheet .mopt').length,4);
- a.dom.window.close();
- console.log('PASS: four-item card menu, one Settings sheet, underline levels and states, interface rows');process.exit(0);
-})().catch(e=>{console.error(e);process.exit(1)});
+ a.click('[data-go="home"]');a.click('#settingsBtn');a.click('#settingsKeys');assert.equal(a.$$('.shortcut-grades>div').length,4);assert(a.$('#settingsReturn'));a.click('#settingsReturn');assert(a.$('#settingsMask'));
+ a.click('#settingsMask');assert.equal(a.$('.mask-definition').textContent,a.ev('W[0].def'));assert(a.$('.mask-example .blur'));a.click('[data-k="suffix"]');assert.equal(a.$('.mask-example .rt').textContent,'attempting');a.click('[data-m="blank"]');assert(a.$('.mask-example .m-blank'));a.click('#settingsReturn');assert(a.$('#settingsAudio'));
+ a.click('[data-l="ru"]');assert.equal(a.w.document.documentElement.lang,'ru');a.click('[data-l="en"]');assert.equal(a.w.document.documentElement.lang,'en');a.click('[data-th="dark"]');assert.equal(a.w.document.documentElement.dataset.theme,'dark');a.click('[data-th="light"]');assert.equal(a.w.document.documentElement.dataset.theme,'light');a.click('#settingsDone');
+ assert.equal(a.$('#home').lastElementChild.id,'continueBtn');a.dom.window.close();
+
+ // Every visible position and matching shortcut must retain its actual FSRS rating.
+ for(const [i,name,rating] of [[1,'easy',4],[2,'good',3],[3,'hard',2],[4,'forgot',1]]){
+  const b=app({wf_progress:JSON.stringify({attempt:'learning'})});b.click('[data-go="review"]');b.click('#review .showbtn');assert.deepEqual(b.$$('#review .four .nx').map(el=>el.dataset.grade),['easy','good','hard','forgot']);
+  b.w.document.dispatchEvent(new b.w.KeyboardEvent('keydown',{key:String(i),code:'Digit'+i,shiftKey:true,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,420));assert.equal(b.ev('PROG.attempt.history.at(-1).rating'),rating,name);b.dom.window.close();
+ }
+ console.log('PASS: menu-only collapse arrow and restore/persistence, settings return, audio presets, live mask preview, rating order and shortcuts');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -257,7 +257,7 @@ main{overflow-x:hidden}
 /* Quiet study header and separate Practice entry cards. */
 #learn .top h1,#review .top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #learn .top,#review .top{justify-content:flex-end;margin-bottom:4px;min-height:36px}
-#learn .topbtns,#review .topbtns{width:100%;justify-content:flex-end}#lprev,#rprev{margin-right:auto}
+#learn .topbtns,#review .topbtns{width:100%;justify-content:flex-end}#lprev,#rprev{margin-right:0}
 .card.wc .card-tools{position:absolute;right:18px;top:18px;z-index:1}.card-tools .favorite{background:var(--s1);border-radius:50%;width:36px;height:36px}
 #pTabs{display:flex;flex-direction:column;gap:10px;margin-top:12px!important}
 #pTabs button{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;padding:18px;border:1px solid var(--ln);background:var(--s1);border-radius:18px;min-height:90px;color:var(--tx)}
@@ -331,6 +331,76 @@ input.swi:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 /* settings rows: beat the generic ".sheet label" look */
 .sheet label.srow{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:var(--tx);margin:0}
 .sheet .srow>label{display:inline;font-size:15px;color:var(--tx);margin:0}
-.sheet .sbox .speed-options{display:flex;flex-wrap:nowrap;max-width:none;gap:6px;padding:0;overflow-x:auto}
-.sheet .sbox .speed-options button{flex:1 0 auto;min-width:48px;min-height:38px;padding:6px 8px;font-size:13px;scroll-snap-align:none}
+.sheet .sbox .speed-options,.sheet .sbox .pause-options{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));max-width:none;gap:4px;padding:0;overflow:visible;scroll-snap-type:none}
+.sheet .sbox .pause-options{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sheet .sbox .speed-options button,.sheet .sbox .pause-options button{min-width:0;min-height:38px;padding:8px 1px;border-radius:10px;font-size:13px;scroll-snap-align:none;white-space:nowrap;background:var(--s1);color:var(--tx)}
+.sheet .sbox .speed-options button.on,.sheet .sbox .pause-options button.on{background:var(--ac);color:#fff}
 .sheet .sbox .chips button{min-height:36px}
+
+/* Compact card actions, with the recording beside the sentence at every width. */
+.word-heading{gap:6px;flex-wrap:nowrap}
+.word-heading .word-play{flex:0 1 auto;overflow-wrap:anywhere}
+.defrow,.exhead{align-items:center;gap:6px}
+.defrow>.arrow,.exhead>.arrow{align-self:flex-start;margin-top:2px}
+.defaudio,.exhead .ex-audio{flex:0 0 26px;max-width:26px;align-self:center;padding:0;margin:0}
+.definition-play,.example-play{position:relative;padding:4px 0}
+.definition-play .aline,.example-play .aline{position:absolute;top:100%;left:0;right:0;margin-top:7px}
+.definition-play .alh,.example-play .alh{position:absolute;top:calc(100% + 14px);left:0;right:0;margin-top:0}
+:root[data-line="full"] .defrow,:root[data-line="full"] .exhead{margin-bottom:42px}
+:root[data-line="line"] .defrow,:root[data-line="line"] .exhead{margin-bottom:15px}
+.vrec,.defaudio .vrec,.exhead .vrec{width:26px;height:26px}
+.vrec i{width:9px;height:9px}
+.art{height:176px}.art img{width:100%;height:176px;max-height:176px;object-fit:contain}
+.answer-check{width:35px;height:35px;flex:none;display:grid;place-items:center;border-radius:10px;background:var(--ac);color:#fff}
+.answer-check svg{width:18px;height:18px}
+.answer-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:10px}
+.answer-actions .pill{font-size:12px;padding:5px 9px;min-height:28px}
+.choosebtn{margin-left:auto}.choosebtn.on{background:var(--ac2);color:var(--ac)}
+.answer-actions .mic{width:28px;height:28px;background:var(--s2);color:var(--mu)}
+.answer-actions .mic.on{background:var(--bad);color:#fff}
+.entry .attempts{display:block;margin-top:8px;font-size:12px}
+.trword-box{padding-left:38px}
+.kbfield input{width:100%;min-width:0;font-size:16px}
+#home.on{display:flex;flex-direction:column;min-height:100%}
+#home>.card:last-of-type{margin-bottom:20px}
+#continueBtn{margin-top:auto;padding:17px;font-size:17px}
+
+/* Open the three-dot menu to expose the first-design collapse arrow. */
+.study-chrome,.study-chrome-buttons{display:flex;align-items:center;gap:4px}
+.study-chrome{border-radius:12px;padding:0}
+.study-chrome.is-editing,.study-chrome.is-collapsed{padding:4px;background:var(--ac2)}
+.study-chrome.is-editing{box-shadow:inset 0 0 0 1px var(--ac)}
+.study-chrome.is-editing .pill{color:var(--ac);background:none}
+.study-chrome.is-collapsed .study-chrome-buttons{display:none}
+.chrome-fold{display:grid;place-items:center;width:25px;height:28px;padding:0;color:var(--ac);border-radius:8px}
+.chrome-fold svg{width:16px;height:16px;transition:transform .2s}
+.study-chrome.is-collapsed .chrome-fold svg{transform:rotate(180deg)}
+.study-chrome-buttons:has(.pill:not([hidden])){animation:chrome-reveal .18s ease-out}
+@keyframes chrome-reveal{from{opacity:.35;transform:translateX(8px)}to{opacity:1;transform:none}}
+
+/* Settings sections share a visible route back to the main list. */
+.settings-heading{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.settings-heading h2{margin:0;min-width:0}
+.settings-back{display:grid;place-items:center;width:32px;height:32px;flex:none;background:var(--s2);color:var(--mu);border-radius:9px}
+.settings-back svg{width:17px;height:17px}
+.settings-list{margin-top:12px}
+.preset-label{display:flex;justify-content:space-between;gap:6px}
+.preset-label>span:last-child{font-size:12px;color:var(--mu)}
+.shortcut-section{margin-top:20px}
+.shortcut-section h3{font-size:13px;font-weight:500;color:var(--mu);margin-bottom:5px}
+.shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln);font-size:13px}
+.shortcut-row>span:first-child{min-width:0}
+.shortcut-keys{display:flex;align-items:center;justify-content:flex-end;gap:3px;flex:none}
+.shortcut-keys kbd{font:500 12px/1.3 Onest,system-ui,sans-serif;background:var(--s2);border:1px solid var(--ln);border-bottom-width:2px;border-radius:6px;padding:3px 6px;white-space:nowrap}
+.shortcut-keys small{font-size:11px;color:var(--mu)}
+.shortcut-grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.shortcut-grades>div{background:var(--s2);border-radius:11px;padding:8px 3px;text-align:center;font-size:12px}
+.shortcut-grades .shortcut-keys{justify-content:center;margin-top:6px;gap:2px}
+.shortcut-grades kbd{font-size:11px;padding:2px 4px}
+.mask-preview{border:1px solid var(--ln);border-radius:17px;padding:14px;margin:14px 0}
+.mask-caption{font-size:12px;color:var(--mu);margin-bottom:7px}
+.mask-definition{font-size:15px;line-height:1.65;margin-bottom:15px}
+.mask-example{font-size:15px;line-height:1.65;background:var(--s2);border-radius:11px;padding:11px}
+@media(max-width:360px){.topbtns{gap:5px}.study-chrome .pill{padding-left:7px;padding-right:7px}.shortcut-row{font-size:12px;gap:8px}.shortcut-keys kbd{padding-left:5px;padding-right:5px}.srow{padding-left:10px;padding-right:10px}.answer-actions .pill{padding-left:7px;padding-right:7px}}
+@media(prefers-reduced-motion:reduce){.study-chrome-buttons:has(.pill:not([hidden])){animation:none}.chrome-fold svg{transition:none}}
+

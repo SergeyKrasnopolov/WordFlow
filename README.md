@@ -139,7 +139,8 @@ No live microphone or production deployment is exercised by these tests.
 The starter set contains 10 words with bundled, original SVG illustrations (no image CDN).
 Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
-Language/theme buttons stay visible. There is no collapse arrow or visibility setting.
+Opening the Learn/Review three-dot menu highlights RU/Theme and exposes a right-facing
+collapse arrow. The reverse arrow restores them; visibility is remembered locally.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
 
 ### Bundled neural audio
@@ -163,11 +164,11 @@ needs listening feedback on actual phones and desktop browsers.
 
 
 ### Study controls and voice preferences
-Learn presents the illustration, word, then definition. Learn/Review's ⋮ menu
-contains Audio settings and Hide/Show language & theme; visibility applies to both
-study screens and persists locally. Home and Practice retain their controls.
+Learn presents the larger illustration, word, then definition. Learn/Review's ⋮ menu
+contains card actions and Settings. Its collapse arrow applies to both study screens;
+Home and Practice retain their controls.
 Audio settings are also available on the Drive card. The existing voice stays the
-default; a bundled male voice, speed (0.75–1.25×) and silent lead-in (0–600 ms,
+default; a bundled male voice, speed (0.5–2×) and silent lead-in (0–600 ms,
 default 300 ms) are available. A lead-in can help output devices wake up but cannot
 guarantee elimination of device-specific Bluetooth clipping. Personal recordings
 retain their own source. Edited/custom text falls back to browser TTS, whose male
@@ -181,8 +182,9 @@ Generate with PIPER_VOICE=en_US-john-medium and its matching PIPER_MODEL.
 Both sets are synthetic speech, generated locally; existing female clips are preserved.
 
 ### Study ergonomics
-Word playback/recording sits next to the word. Interface hints have All/Minimal/Hidden
-levels in the study menus; answer assistance and errors are never hidden. Desktop
+Word recording sits immediately after the word. Definition and example recording
+buttons remain beside the text, centered vertically, including multi-line sentences.
+The definition's translation arrow sits to its left. Desktop
 Review focuses the answer field and redirects typed characters from audio buttons;
 Shift+Left returns to the previous card even from the answer field.
 Audio speed presets: 0.5, 0.75, 1.0, 1.25, 1.5, 2.0. My voice prefers a saved
@@ -198,11 +200,13 @@ opens that card first without resetting its FSRS state or changing block selecti
   repeats and Shift+Space toggles recording for the current fragment. Tooltips
   show these shortcuts. Plain Space remains text when editing; Escape leaves the
   answer field for playback controls. Shift+Left returns to the previous card.
-- Review ratings are ordered Forgot/Hard/Good/Easy; Shift+1/2/3/4 grades after reveal.
+- Review ratings are ordered Easy/Good/Hard/Forgot; Shift+1/2/3/4 uses the same order after reveal.
 - Changing cards stops audio and cancels unfinished microphone capture.
 - Learn's optional memory input masks the word, transcription and target words in
   examples. Enter checks, Show word reveals. This drill never changes FSRS; only
   the card's explicit rating records one event.
+- Both answer fields have a blue check arrow inside them. Help and Show word are
+  adjacent compact buttons; Review's Choose button toggles between typing and six options.
 - Explicit Study next reviews may grade early. Ordinary queue/history navigation
   still prevents duplicate grades. Relative labels show minutes/hours within the
   current calendar day, tomorrow/day after tomorrow, days, then fractional months
@@ -227,17 +231,23 @@ text holds and Shift+Space still work. Text gets a red inset border during recor
 including with buttons hidden. Navigating away cancels unfinished microphone capture.
 
 ### Settings and the line under sentences
-- The card menu (⋯) is short: *Edit card*, *Add example*, *Hidden word*, *Settings…*. Everything
-  else lives on one **Settings** screen (also behind the ⚙ on Home), in four groups:
-  *Audio* (autoplay, voice, speed, pause, read the definition after the word, prefer my
-  recording, record buttons, the line under sentences, a sample), *Study* (hidden word, interface
-  hints), *Interface* (language, theme, language/theme buttons in Learn and Review, keyboard
-  shortcuts) and *Data* (reset progress). Changes apply at once; `openAudioSettings()` and
-  `openHintSettings()` simply open this screen.
+- The card menu (⋯) is short: *Edit card*, *Add example*, *Hidden word*, *Settings…*.
+  Settings also opens from the Home gear. Audio, Hidden word and Keyboard shortcuts have
+  a back arrow and a button returning to the main settings list. Interface hints and the
+  separate language/theme visibility switch have been removed.
+- Audio shows all six speed presets in one row and all four pause presets in another.
+  Preferences still apply immediately and remain local. The existing sentence line modes
+  are available under Audio.
+- Hidden word displays the current card's definition and a live example above its mask
+  choices. Mask, ending and first-letter changes update that preview immediately.
+- Keyboard shortcuts are grouped by answer, playback and navigation, with keycaps and
+  the same Easy/Good/Hard/Forgot order as the card. Continue learning is larger and placed
+  at the bottom of Home.
 - A two-tone **line under the definition and every example** shows what the text can play:
   left = the original voice, right = your own recording (dashed until you have one; hold the text
   to record). While a clip plays the matching half fills up like a progress bar
   (`WFSpeech.progress()`; speech synthesis shows a moving stripe instead). *Settings → Audio →
   Line under sentences* has three levels: **With labels** (the line and the captions *Original* /
   *hold to record* · *My recording*), **Line only**, **Off**. Stored as `wf_line`.
+
 
