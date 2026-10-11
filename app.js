@@ -84,6 +84,18 @@ function playFor(key,text,src,options={}){
  const {source,...rest}=options;
  WFSpeech.play(text,{src:mine||src,recording:!!mine,key,onerror:()=>toast(t('toastNoTTS')),...rest});
 }
+/* the underline: left = original, right = my recording (dashed until there is one); it doubles as the progress bar */
+const LINE_MODES=['full','line','off'];let LINE='full';try{const v=localStorage.getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
+function applyLine(){document.documentElement.dataset.line=LINE}applyLine();
+function refreshLines(){document.querySelectorAll('[data-playback-key]').forEach(el=>{const has=!!REC[el.dataset.playbackKey];el.dataset.mine=has?'1':'0';
+ const o=el.querySelector('.aho'),m=el.querySelector('.ahm');if(o)o.textContent=tx('Original','Оригинал');if(m)m.textContent=has?tx('My recording','Моя запись'):tx('hold to record','удерживайте для записи')})}
+let progressFrame=0;const frame=f=>(window.requestAnimationFrame||(g=>setTimeout(g,60)))(f);
+function trackProgress(){
+ progressFrame++;const id=progressFrame;document.querySelectorAll('.aline i').forEach(i=>{i.style.removeProperty('--p');i.classList.remove('wait')});
+ const cur=WFSpeech.current(),el=cur&&document.querySelector('[data-playback-key].playing-original,[data-playback-key].playing-mine');
+ const seg=el&&el.querySelector(cur.recording?'.aline .am':'.aline .ao');if(!seg)return;
+ const tick=()=>{if(id!==progressFrame||!WFSpeech.current())return;const v=WFSpeech.progress();seg.classList.toggle('wait',v==null);seg.style.setProperty('--p',v==null?0:v);frame(tick)};tick();
+}
 WFSpeech.subscribe(current=>{
  document.querySelectorAll('[data-playback-key]').forEach(el=>{
   const active=!!current&&el.dataset.playbackKey===current.key;
@@ -91,6 +103,7 @@ WFSpeech.subscribe(current=>{
   el.classList.toggle('playing-mine',active&&current.recording);
   el.setAttribute('aria-pressed',String(active));
  });
+ trackProgress();
 });
 function applyRecordingVisibility(){
  document.documentElement.dataset.recordButtons=WFSpeech.settings().showRecordButtons?'show':'hide';
@@ -110,6 +123,8 @@ function bindHold(el,action){
 }
 function bindAudioText(button,container,key,split=true){
  button.dataset.playbackKey=key;button.setAttribute('aria-pressed','false');
+ if(split&&!button.querySelector('.aline'))button.insertAdjacentHTML('beforeend','<span class="aline" aria-hidden="true"><i class="ao"></i><i class="am"></i></span><span class="alh" aria-hidden="true"><span class="aho"></span><span class="ahm"></span></span>');
+ refreshLines();
  const rec=container.querySelector('.vrec');
  rec.audioText=button;
  button.title=split?tx('Left: original · Right: my recording · Hold: record · Tap again: stop','Слева: оригинал · Справа: моя запись · Удерживать: запись · Повторное нажатие: стоп'):tx('Tap: listen / stop · Hold: record','Нажмите: слушать / стоп · Удерживайте: запись');
@@ -435,8 +450,47 @@ function renderHome(){
 }
 function confirmResetProgress(){const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};for(const key of ['wf_session_learn','wf_session_review','wf_last_study'])try{localStorage.removeItem(key)}catch(e){}closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
 function openSettings(){
- $('#sheet').innerHTML=`<h2>${tx('Settings','Настройки')}</h2><button class="btn g" id="settingsAudio">${tx('Audio','Озвучка')}</button><button class="btn g" id="settingsHints">${tx('Interface hints','Подсказки интерфейса')}</button><button class="btn g" id="settingsKeys">${tx('Keyboard shortcuts','Горячие клавиши')}</button><hr class="settings-divider"><button class="btn g danger" id="resetBtn">${t('resetProgress')}</button><button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
- $('#settingsAudio').onclick=openAudioSettings;$('#settingsHints').onclick=openHintSettings;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=closeSheet;$('#ovl').classList.add('on');
+ driveStop();document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));stopCardRecording();
+ const prefs=WFSpeech.settings(),cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+ const sw=(id,label,on)=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" id="${id}" ${on?'checked':''}></label>`;
+ const chips=(attr,items,sel)=>`<div class="chips">${items.map(([v,l])=>`<button type="button" data-${attr}="${v}" class="${sel===v?'on':''}">${l}</button>`).join('')}</div>`;
+ $('#sheet').innerHTML=`<h2>${tx('Settings','Настройки')}</h2>
+ <div class="sgroup">${tx('Audio','Озвучка')}</div><div class="sbox">
+  ${sw('audioAutoplay',tx('Autoplay in Learn and Review','Автоозвучка в Learn и Review'),prefs.autoplay)}
+  <div class="srow"><label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select></div>
+  <div class="srow col"><span>${tx('Speed','Скорость')}</span><div class="chips speed-options" role="group" aria-label="${tx('Speed','Скорость')}">${[.5,.75,1,1.25,1.5,2].map(n=>`<button type="button" data-speed="${n}" aria-pressed="${prefs.speed===n}" class="${prefs.speed===n?'on':''}">${Number.isInteger(n)?n.toFixed(1):n}×</button>`).join('')}</div></div>
+  <div class="srow"><label for="audioPause">${tx('Pause before playback','Пауза перед воспроизведением')}</label><select id="audioPause">${[0,150,300,600].map(n=>`<option value="${n}">${n} ${tx('ms','мс')}</option>`).join('')}</select></div>
+  ${sw('learnDefinition',tx('Learn: read definition after the word','Learn: читать определение после слова'),prefs.learnDefinition)}
+  ${sw('audioMine',tx('Prefer my recording','Предпочитать мою запись'),prefs.myVoice)}
+  ${sw('showRecordButtons',tx('Show record buttons','Показывать кнопки записи'),prefs.showRecordButtons)}
+  <div class="srow col"><span>${tx('Line under sentences','Линия под предложением')}</span>${chips('line',[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]],LINE)}</div>
+  <button type="button" class="srow link" id="audioSample"><span>${tx('Listen to a sample','Прослушать пример')}</span></button>
+ </div>
+ <div class="sgroup">${tx('Study','Учёба')}</div><div class="sbox">
+  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
+  <div class="srow col"><span>${tx('Interface hints','Подсказки интерфейса')}</span>${chips('hints',[['all',tx('All','Все')],['minimal',tx('Minimal','Минимум')],['none',tx('Hidden','Скрыты')]],hintLevel)}</div>
+ </div>
+ <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
+  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg" id="setLang"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
+  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg" id="setTheme"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div>
+  ${sw('settingsShowControls',tx('Language and theme buttons in Learn and Review','Кнопки языка и темы в Learn и Review'),!studyControlsHidden)}
+  <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button>
+ </div>
+ <div class="sgroup">${tx('Data','Данные')}</div><div class="sbox"><button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
+ <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
+ $('#audioVoice').value=prefs.voice;$('#audioPause').value=prefs.pauseMs;
+ const update=()=>{WFSpeech.configure({showRecordButtons:$('#showRecordButtons').checked,voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,autoplay:$('#audioAutoplay').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});applyRecordingVisibility()};
+ ['audioVoice','audioMine','audioPause','learnDefinition','audioAutoplay','showRecordButtons'].forEach(id=>$('#'+id).oninput=update);
+ const sh=$('#sheet'),mark=(sel,attr,val)=>sh.querySelectorAll(sel).forEach(x=>x.classList.toggle('on',x.dataset[attr]===val));
+ sh.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{WFSpeech.configure({speed:Number(b.dataset.speed)});sh.querySelectorAll('[data-speed]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
+ sh.querySelectorAll('[data-line]').forEach(b=>b.onclick=()=>{LINE=b.dataset.line;try{localStorage.setItem('wf_line',LINE)}catch(e){}applyLine();mark('[data-line]','line',LINE)});
+ sh.querySelectorAll('[data-hints]').forEach(b=>b.onclick=()=>{hintLevel=b.dataset.hints;try{localStorage.setItem('wf_hints',hintLevel)}catch(e){}applyHints();mark('[data-hints]','hints',hintLevel)});
+ sh.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
+ sh.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();mark('[data-th]','th',cur())});
+ $('#settingsShowControls').onchange=e=>{studyControlsHidden=!e.target.checked;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(err){}applyStudyControls()};
+ $('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;
+ setTimeout(()=>{const rail=$('.speed-options'),on=rail?.querySelector('.on');if(on)rail.scrollLeft=Math.max(0,([...rail.children].indexOf(on)-1)*82)});
+ $('#audioSample').onclick=()=>speak(W[0].def);$('#settingsDone').onclick=()=>{WFSpeech.stop();closeSheet()};$('#ovl').classList.add('on');
 }
 $('#settingsBtn').onclick=openSettings;
 function openWordInfo(w){
@@ -584,36 +638,15 @@ function openShortcuts(){
  const rows=[['Space',tx('Next audio fragment (outside text fields)','Следующий фрагмент (вне поля ввода)')],['Ctrl + Space',tx('Repeat audio','Повторить озвучку')],['Shift + Space',tx('Record / stop current fragment','Записать / остановить текущий фрагмент')],['1–6',tx('Choose an option in Choose mode','Выбрать вариант в режиме «Выбрать»')],['Enter',tx('Check answer','Проверить ответ')],['Ctrl + Enter',tx('Help: next letter','Подсказка: следующая буква')],['Shift + 1 / 2 / 3 / 4',tx('Forgot / Hard / Good / Easy after reveal','Забыл / Трудно / Хорошо / Легко после раскрытия')],['Shift + ←',tx('Previous card','Предыдущая карточка')],['← / →',tx('Know / forgot outside text fields','Знаю / не помню вне поля ввода')],['Alt + Space',tx('Cycle Learn → Review → Practice → Blocks','Переключить Learn → Review → Practice → Blocks')],['Alt + 1 / 2 / 3 / 4','Learn / Review / Practice / Blocks'],['Esc',tx('Leave answer field / close dialog','Выйти из поля ответа / закрыть окно')],['?',tx('Show shortcuts outside text fields','Показать сочетания вне поля ввода')]];
  $('#sheet').innerHTML=`<h2>${tx('Keyboard shortcuts','Горячие клавиши')}</h2><p class="mu">${tx('On Windows, Alt + Space may open the window menu. Use Alt + Shift + Space or Alt + 1–4 instead.','В Windows Alt + пробел может открывать меню окна. Используйте Alt + Shift + пробел или Alt + 1–4.')}</p><div class="shortcut-list">${rows.map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><button class="btn" id="shortcutDone">${tx('Done','Готово')}</button>`;$('#shortcutDone').onclick=closeSheet;$('#ovl').classList.add('on');$('#shortcutDone').focus();
 }
-function openHintSettings(){document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));$('#sheet').innerHTML=`<h2>${tx('Interface hints','Подсказки интерфейса')}</h2><div class="chips">${[['all',tx('All','Все')],['minimal',tx('Minimal','Минимум')],['none',tx('Hidden','Скрыты')]].map(([v,label])=>`<button data-hints="${v}" class="${hintLevel===v?'on':''}">${label}</button>`).join('')}</div><p class="mu" style="margin:12px 0">${tx('Minimal keeps swipe hints. Hidden removes instructional captions. Answer hints and errors remain available.','Минимум оставляет подсказки свайпов. Скрыты — убирает пояснения интерфейса. Помощь с ответом и сообщения об ошибках остаются.')}</p><button class="btn" id="hintDone">${tx('Done','Готово')}</button>`;$('#sheet').querySelectorAll('[data-hints]').forEach(b=>b.onclick=()=>{hintLevel=b.dataset.hints;try{localStorage.setItem('wf_hints',hintLevel)}catch(e){}applyHints();$('#sheet').querySelectorAll('[data-hints]').forEach(x=>x.classList.toggle('on',x===b))});$('#hintDone').onclick=closeSheet;$('#ovl').classList.add('on')}
+function openHintSettings(){openSettings()}
 let studyControlsHidden=false;
 try{studyControlsHidden=localStorage.getItem('wf_hide_study_controls')==='true'}catch(e){}
 function applyStudyControls(){
- applyHints();['l','r'].forEach(p=>{$('#'+p+'miKeys').textContent=tx('Keyboard shortcuts','Горячие клавиши');$('#'+p+'miHints').textContent=tx('Interface hints','Подсказки интерфейса');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←'});
+ applyHints();applyLine();
+ ['l','r'].forEach(p=>{$('#'+p+'miSettings').textContent=tx('Settings…','Настройки…');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←'});
  ['learn','review'].forEach(id=>document.querySelectorAll('#'+id+' .langToggle, #'+id+' .themeToggle').forEach(el=>el.hidden=studyControlsHidden));
- ['l','r'].forEach(p=>{$('#'+p+'miControls').textContent=studyControlsHidden?tx('Show language & theme','Показать язык и тему'):tx('Hide language & theme','Скрыть язык и тему');$('#'+p+'miAudio').textContent=tx('Audio settings','Настройки озвучки')});
 }
-function openAudioSettings(){
- driveStop();document.querySelectorAll('.menu').forEach(el=>el.classList.remove('on'));
- stopCardRecording();const prefs=WFSpeech.settings();
- $('#sheet').innerHTML=`<h2>${tx('Audio settings','Настройки озвучки')}</h2>
- <label class="my-voice"><input type="checkbox" id="audioAutoplay" ${prefs.autoplay?'checked':''}> ${tx('Automatic playback in Learn and Review','Автоозвучка в Learn и Review')}</label>
- <label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select>
- <label class="my-voice"><input type="checkbox" id="learnDefinition" ${prefs.learnDefinition?'checked':''}> ${tx('Learn: read definition after the word','Learn: читать определение после слова')}</label>
- <label class="my-voice"><input type="checkbox" id="audioMine" ${prefs.myVoice?'checked':''}> My voice — ${tx('prefer my recording','предпочитать мою запись')}</label>
- <p class="mu">${tx('Without a recording, use the voice selected above.','Если записи нет, звучит голос, выбранный выше.')}</p>
- <label class="my-voice"><input type="checkbox" id="showRecordButtons" ${prefs.showRecordButtons?'checked':''}> ${tx('Show recording buttons','Показывать кнопки записи')}</label>
- <p class="mu">${tx('Hold the text to record even with buttons hidden. Tap again to stop recording.','Удерживайте текст для записи даже со скрытыми кнопками. Нажмите ещё раз, чтобы остановить запись.')}</p>
- <label>${tx('Speed','Скорость')}</label><div class="chips speed-options" role="group" aria-label="${tx('Speed','Скорость')}">${[.5,.75,1,1.25,1.5,2].map(n=>`<button data-speed="${n}" aria-pressed="${prefs.speed===n}" class="${prefs.speed===n?'on':''}">${Number.isInteger(n)?n.toFixed(1):n}×</button>`).join('')}</div>
- <label for="audioPause">${tx('Pause before playback','Пауза перед воспроизведением')}</label><select id="audioPause">${[0,150,300,600].map(n=>`<option value="${n}">${n} ${tx('ms','мс')}</option>`).join('')}</select>
- <p class="mu" style="margin-top:10px">${tx('Settings are saved automatically. A short pause can help headphones play the beginning of a word.','Настройки сохраняются автоматически. Короткая пауза помогает наушникам воспроизвести начало слова.')}</p>
- <div class="two"><button class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button class="btn" id="audioClose">${tx('Done','Готово')}</button></div>`;
- $('#audioVoice').value=prefs.voice;$('#audioPause').value=prefs.pauseMs;
- const update=()=>{WFSpeech.configure({showRecordButtons:$('#showRecordButtons').checked,voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,autoplay:$('#audioAutoplay').checked,learnDefinition:$('#learnDefinition').checked,pauseMs:Number($('#audioPause').value)});applyRecordingVisibility()};
- ['audioVoice','audioMine','audioPause','learnDefinition','audioAutoplay','showRecordButtons'].forEach(id=>$('#'+id).oninput=update);
- $('#sheet').querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{WFSpeech.configure({speed:Number(b.dataset.speed)});$('#sheet').querySelectorAll('[data-speed]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)})});
- setTimeout(()=>{const rail=$('.speed-options'),on=rail?.querySelector('.on');if(on)rail.scrollLeft=Math.max(0,([...rail.children].indexOf(on)-1)*82)});
- $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=()=>{WFSpeech.stop();closeSheet()};$('#ovl').classList.add('on');
-}
+function openAudioSettings(){openSettings()}
 $('#audioSettingsBtn').onclick=openAudioSettings;
 function closeSheet(){$('#ovl').classList.remove('on')}
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
@@ -718,10 +751,7 @@ $('#createBlockBtn').onclick=()=>openAddWord();
   $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
-  $('#'+p+'miAudio').onclick=openAudioSettings;
-  $('#'+p+'miHints').onclick=openHintSettings;
-  $('#'+p+'miKeys').onclick=openShortcuts;
-  $('#'+p+'miControls').onclick=()=>{studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(e){}applyStudyControls()};
+  $('#'+p+'miSettings').onclick=()=>openSettings();
 });
 document.addEventListener('click',()=>document.querySelectorAll('.menu').forEach(m=>m.classList.remove('on')));
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
@@ -746,7 +776,7 @@ function starHTML(w){return `<button class="favorite" data-favorite="${w.id}" ar
 document.addEventListener('click',e=>{const b=e.target.closest('[data-favorite]');if(!b)return;e.stopPropagation();const id=b.dataset.favorite,next=new Set(FAV);next.has(id)?next.delete(id):next.add(id);if(!storeJSON('wf_favorites',[...next]))return;FAV=next;document.querySelectorAll('[data-favorite]').forEach(el=>{const on=FAV.has(el.dataset.favorite);el.textContent=on?'★':'☆';el.setAttribute('aria-pressed',on)});renderHome();renderBlocks()});
 function formatDue(s){return WFStudy.intervalLabel(s.due,LANG==='ru'?'ru-RU':'en-US')}
 function dueText(w){const s=state(w);return !s.seen?tx('New word','Новое слово'):tx('Next review: ','Следующее повторение: ')+formatDue(s)}
-function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')).length}
+function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')).length;refreshLines()}
 function initLocalFeatures(){
  try{const theme=JSON.parse(localStorage.getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
  L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';

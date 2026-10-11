@@ -226,3 +226,18 @@ so scrolling does not start recording. Audio settings can hide all card recordin
 text holds and Shift+Space still work. Text gets a red inset border during recording,
 including with buttons hidden. Navigating away cancels unfinished microphone capture.
 
+### Settings and the line under sentences
+- The card menu (⋯) is short: *Edit card*, *Add example*, *Hidden word*, *Settings…*. Everything
+  else lives on one **Settings** screen (also behind the ⚙ on Home), in four groups:
+  *Audio* (autoplay, voice, speed, pause, read the definition after the word, prefer my
+  recording, record buttons, the line under sentences, a sample), *Study* (hidden word, interface
+  hints), *Interface* (language, theme, language/theme buttons in Learn and Review, keyboard
+  shortcuts) and *Data* (reset progress). Changes apply at once; `openAudioSettings()` and
+  `openHintSettings()` simply open this screen.
+- A two-tone **line under the definition and every example** shows what the text can play:
+  left = the original voice, right = your own recording (dashed until you have one; hold the text
+  to record). While a clip plays the matching half fills up like a progress bar
+  (`WFSpeech.progress()`; speech synthesis shows a moving stripe instead). *Settings → Audio →
+  Line under sentences* has three levels: **With labels** (the line and the captions *Original* /
+  *hold to record* · *My recording*), **Line only**, **Off**. Stored as `wf_line`.
+

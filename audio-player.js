@@ -1,6 +1,6 @@
 /* One cancellable channel for bundled voices, browser speech and personal recordings. */
 const WFSpeech=(()=>{
- let serial=0,active=null,current=null;const listeners=new Set();
+ let serial=0,active=null,current=null;let realClip=false;const listeners=new Set();
  const announce=()=>{for(const fn of listeners)fn(current)};
  const defaults={voice:'original',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true};let prefs={...defaults};
  function normalize(p){return {showRecordButtons:p.showRecordButtons!==false,autoplay:p.autoplay!==false,voice:p.voice==='male'?'male':'original',learnDefinition:p.learnDefinition===true,myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300}}
@@ -10,7 +10,7 @@ const WFSpeech=(()=>{
  // Actual silent audio opens the output route before the spoken clip starts.
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
  function play(text,{src,onend,onerror,recording=false,key=null}={}){
-  stop();current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false;
+  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false;
   const valid=()=>ticket===serial&&!finished;
   const finish=err=>{if(!valid())return;finished=true;active=null;current=null;announce();if(err)onerror?.(err);else onend?.()};
   const fallback=()=>{if(!valid()||fallingBack)return;fallingBack=true;
@@ -24,11 +24,13 @@ const WFSpeech=(()=>{
   const clips=p.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
   const url=recording?src:(clips[text]||src);
   const begin=()=>{if(!valid())return;if(!url){fallback();return}
-   try{if(!active)active=new Audio();active.src=url;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
+   try{if(!active)active=new Audio();active.src=url;realClip=true;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
   };
   if(p.pauseMs){try{active=new Audio(silence(p.pauseMs));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();
  }
- return {play,stop,current:()=>current,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>({...prefs}),configure};
+ /* 0..1 while a real clip plays (not during the lead-in pause or speech synthesis), otherwise null */
+ function progress(){try{return active&&realClip&&Number.isFinite(active.duration)&&active.duration>0?Math.min(1,active.currentTime/active.duration):null}catch(e){return null}}
+ return {play,stop,progress,current:()=>current,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>({...prefs}),configure};
 })();
 
 
