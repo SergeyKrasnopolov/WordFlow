@@ -140,7 +140,9 @@ The starter set contains 10 words with bundled, original SVG illustrations (no i
 Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
 Opening the Learn/Review three-dot menu highlights RU/Theme and exposes a right-facing
-collapse arrow. The reverse arrow restores them; visibility is remembered locally.
+collapse arrow. The reverse arrow restores them while the menu is open; visibility is
+remembered locally. Changing visibility, language or theme keeps the menu open.
+Another press on the three dots or a click outside closes it and hides the arrow.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
 
 ### Bundled neural audio
@@ -206,7 +208,9 @@ opens that card first without resetting its FSRS state or changing block selecti
   examples. Enter checks, Show word reveals. This drill never changes FSRS; only
   the card's explicit rating records one event.
 - Both answer fields have a blue check arrow inside them. Help and Show word are
-  adjacent compact buttons; Review's Choose button toggles between typing and six options.
+  compact buttons on the same row, with Show word on the right. In Learn, Show word
+  appears when the word is hidden for the memory drill and disappears when revealed.
+  Review's Choose button toggles between typing and six options.
 - Explicit Study next reviews may grade early. Ordinary queue/history navigation
   still prevents duplicate grades. Relative labels show minutes/hours within the
   current calendar day, tomorrow/day after tomorrow, days, then fractional months

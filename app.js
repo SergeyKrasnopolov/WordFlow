@@ -204,11 +204,11 @@ function cardHTML(w,mode){
   ${ex}
   <div class="entry closedonly">
     <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="answer-check kbcheck" aria-label="${t('check')}">${CHECK}</button></div>
-    <div class="entryrow answer-actions"><button class="pill helpbtn">${t('helpBtn')}</button><button class="pill showbtn">${t('showWord')}</button>${mode==='review'?`<button class="pill choosebtn" data-answer="choice" aria-pressed="false">${tx('Choose','Выбрать')}</button>`:''}<button class="mic" aria-label="${tx('Dictate an answer','Ввести ответ голосом')}">${MIC}</button></div>
+    <div class="entryrow answer-actions"><div class="answer-tools"><button class="pill helpbtn">${t('helpBtn')}</button>${mode==='review'?`<button class="pill choosebtn" data-answer="choice" aria-pressed="false">${tx('Choose','Выбрать')}</button>`:''}<button class="mic" aria-label="${tx('Dictate an answer','Ввести ответ голосом')}">${MIC}</button></div><button class="pill showbtn">${t('showWord')}</button></div>
     ${mode==='review'?'<div class="answer-choices" hidden></div><p class="mu choice-note" hidden></p>':''}<span class="mu attempts">${t('attempts',3)}</span>
     <p class="kbmsg"></p><p class="helphint"></p>
   </div>
-  ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"><button type="button" class="answer-check learn-check" aria-label="${t('check')}">${CHECK}</button></div><div class="answer-actions"><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button><button class="pill learn-show">${t('showWord')}</button></div><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p></div>`:''}
+  ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"><button type="button" class="answer-check learn-check" aria-label="${t('check')}">${CHECK}</button></div><div class="answer-actions"><div class="answer-tools"><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button></div><button class="pill learn-show" hidden>${t('showWord')}</button></div><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p></div>`:''}
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
   <div class="stamp stampL">${t(mode==='learn'?'rateKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?'rateShowMore':'rateHard')}</div></div>`;
@@ -363,7 +363,7 @@ function deck(steps,box,mode,screenId){
    if(x.answer&&root.dataset.answer!==x.answer)root.querySelector('[data-answer="choice"]')?.click();
    root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
    if(x.open||done){reveal(root,w);if(mode==='review')lock()}
-   const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing)}
+   const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing);root.querySelector('.learn-show').hidden=!root.classList.contains('practicing')}
   }
   root.addEventListener('input',()=>save());root.addEventListener('click',()=>queueMicrotask(save));
   setTimeout(()=>{if(root.isConnected)audio.start()},0);
@@ -379,13 +379,13 @@ deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','revie
 
 function learnMemory(root,w){
  const input=root.querySelector('.learn-input'),feedback=root.querySelector('.learn-feedback'),field=input.closest('.kbfield');
- const reveal=()=>root.classList.remove('practicing');let shown=0;const hint=root.querySelector('.learn-hint');
- root.querySelector('.learn-help').onclick=()=>{const g=input.value.trim().toLowerCase(),forms=[w.stem.toLowerCase(),w.en.toLowerCase()],ref=forms.find(f=>f.startsWith(g))||forms[0];let prefix=0;while(prefix<g.length&&g[prefix]===ref[prefix])prefix++;shown=Math.min(ref.length,Math.max(shown+1,prefix+1));hint.textContent=ref.slice(0,shown)+'·'.repeat(ref.length-shown);hint.style.opacity=1;root.classList.add('practicing');WFSpeech.stop();stopCardRecording()};
- input.addEventListener('input',()=>{shown=0;hint.textContent='';hint.style.opacity=0;field.classList.remove('ok','bad');feedback.textContent='';if(!input.value.length)reveal();if(input.value.length&&!root.classList.contains('practicing')){root.classList.add('practicing');WFSpeech.stop();stopCardRecording()}});
+ const show=root.querySelector('.learn-show'),practice=on=>{root.classList.toggle('practicing',on);show.hidden=!on},reveal=()=>practice(false);let shown=0;const hint=root.querySelector('.learn-hint');
+ root.querySelector('.learn-help').onclick=()=>{const g=input.value.trim().toLowerCase(),forms=[w.stem.toLowerCase(),w.en.toLowerCase()],ref=forms.find(f=>f.startsWith(g))||forms[0];let prefix=0;while(prefix<g.length&&g[prefix]===ref[prefix])prefix++;shown=Math.min(ref.length,Math.max(shown+1,prefix+1));hint.textContent=ref.slice(0,shown)+'·'.repeat(ref.length-shown);hint.style.opacity=1;practice(true);WFSpeech.stop();stopCardRecording()};
+ input.addEventListener('input',()=>{shown=0;hint.textContent='';hint.style.opacity=0;field.classList.remove('ok','bad');feedback.textContent='';const entering=!!input.value.length,wasPracticing=root.classList.contains('practicing');practice(entering);if(entering&&!wasPracticing){WFSpeech.stop();stopCardRecording()}});
  const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
  const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();input.blur()}};
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();check()}});
- root.querySelector('.learn-check').onclick=check;root.querySelector('.learn-show').onclick=()=>{reveal();feedback.textContent='';input.blur()};
+ root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';input.blur()};
 }
 function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector(screen.id==='learn'?'.learn-input':'.kbinput');return input&&!input.disabled&&!input.closest('[hidden]')&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
@@ -512,9 +512,9 @@ function applyStudyControls(){
  for(const p of ['l','r']){
   $('#'+p+'miSettings').textContent=tx('Settings…','Настройки…');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
   const group=$('#'+p+'chrome'),fold=$('#'+p+'chromeFold'),editing=$('#'+p+'menu').classList.contains('on');
-  group.classList.toggle('is-collapsed',studyControlsHidden);group.classList.toggle('is-editing',editing&&!studyControlsHidden);
+  group.hidden=studyControlsHidden&&!editing;group.classList.toggle('is-collapsed',studyControlsHidden);group.classList.toggle('is-editing',editing);
   group.querySelectorAll('.langToggle,.themeToggle').forEach(el=>el.hidden=studyControlsHidden);
-  fold.hidden=!studyControlsHidden&&!editing;fold.setAttribute('aria-expanded',String(!studyControlsHidden));fold.setAttribute('aria-label',studyControlsHidden?tx('Show RU and Theme','Показать RU и Theme'):tx('Collapse RU and Theme','Свернуть RU и Theme'));
+  fold.hidden=!editing;fold.setAttribute('aria-expanded',String(!studyControlsHidden));fold.setAttribute('aria-label',studyControlsHidden?tx('Show RU and Theme','Показать RU и Theme'):tx('Collapse RU and Theme','Свернуть RU и Theme'));
  }
 }
 function closeStudyMenus(){for(const p of ['l','r']){$('#'+p+'menu').classList.remove('on');$('#'+p+'more').setAttribute('aria-expanded','false')}applyStudyControls()}
@@ -759,7 +759,7 @@ function openSheet(kind,scr){
 $('#createBlockBtn').onclick=()=>openAddWord();
 [['l','learn'],['r','review']].forEach(([p,scr])=>{
   $('#'+p+'more').onclick=e=>{e.stopPropagation();const menu=$('#'+p+'menu'),opening=!menu.classList.contains('on');closeStudyMenus();menu.classList.toggle('on',opening);e.currentTarget.setAttribute('aria-expanded',String(opening));applyStudyControls()};
-  $('#'+p+'chromeFold').onclick=e=>{e.stopPropagation();studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(err){}closeStudyMenus()};
+  $('#'+p+'chromeFold').onclick=e=>{e.stopPropagation();studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(err){}applyStudyControls()};
   $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);

@@ -353,9 +353,12 @@ input.swi:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .art{height:176px}.art img{width:100%;height:176px;max-height:176px;object-fit:contain}
 .answer-check{width:35px;height:35px;flex:none;display:grid;place-items:center;border-radius:10px;background:var(--ac);color:#fff}
 .answer-check svg{width:18px;height:18px}
-.answer-actions{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:6px;margin-top:10px}
+.answer-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px;margin-top:10px}
+.answer-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
 .answer-actions .pill{font-size:12px;padding:5px 9px;min-height:28px}
-.choosebtn{margin-left:auto}.choosebtn.on{background:var(--ac2);color:var(--ac)}
+.answer-actions .learn-help{margin-top:0}
+.answer-actions>.showbtn,.answer-actions>.learn-show{grid-column:2;grid-row:1;justify-self:end;align-self:start}
+.choosebtn.on{background:var(--ac2);color:var(--ac)}
 .answer-actions .mic{width:28px;height:28px;background:var(--s2);color:var(--mu)}
 .answer-actions .mic.on{background:var(--bad);color:#fff}
 .entry .attempts{display:block;margin-top:8px;font-size:12px}
