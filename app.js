@@ -336,12 +336,12 @@ function deck(steps,box,mode,screenId){
    grid.querySelectorAll('button').forEach((b,k)=>b.onclick=()=>{if(done||b.disabled)return;const chosen=candidates[k];kbinput.value=chosen.stem;doCheck();if(chosen.id!==w.id){b.disabled=true;b.classList.add('wrong')}else b.classList.add('correct')});
    const switchAnswer=mode=>{if(done)return;const selected=mode==='choice'&&available?'choice':'type';root.dataset.answer=selected;
     grid.hidden=selected!=='choice';kbfield.hidden=selected==='choice';kbcheck.hidden=selected==='choice';note.hidden=selected!=='choice';note.textContent=tx('Choose an answer · keys 1–6','Выберите ответ · клавиши 1–6');
-    root.querySelectorAll('[data-answer]').forEach(b=>{b.classList.toggle('on',b.dataset.answer===selected);b.setAttribute('aria-pressed',b.dataset.answer===selected)});
+    root.querySelectorAll('[data-answer]').forEach(b=>{b.classList.toggle('on',b.dataset.answer===selected);b.setAttribute('aria-pressed',b.dataset.answer===selected);b.textContent=selected==='choice'?tx('Type','Ввести'):tx('Choose','Выбрать');b.title=selected==='choice'?tx('Return to keyboard input','Вернуться к вводу с клавиатуры'):tx('Choose from six answers','Выбрать из шести вариантов')});
     if(selected==='choice'&&document.activeElement===kbinput)kbinput.blur();
     try{localStorage.setItem('wf_answer_mode',selected)}catch(e){}
     if(mode==='choice'&&!available)toast(tx('Six distinct options are not available. Use typing.','Недостаточно разных вариантов. Используйте ввод.'));
    };
-   root.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{switchAnswer(root.dataset.answer==='choice'?'type':'choice');if(root.dataset.answer==='type')focusStudyInput()});
+   root.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{switchAnswer(root.dataset.answer==='choice'?'type':'choice');if(root.dataset.answer==='type')kbinput.focus({preventScroll:true})});
    let savedMode='type';try{savedMode=localStorage.getItem('wf_answer_mode')||'type'}catch(e){}switchAnswer(savedMode);
   }
 

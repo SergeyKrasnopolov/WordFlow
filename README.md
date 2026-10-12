@@ -210,7 +210,8 @@ opens that card first without resetting its FSRS state or changing block selecti
 - Both answer fields have a blue check arrow inside them. Help and Show word are
   compact buttons on the same row, with Show word on the right. In Learn, Show word
   appears when the word is hidden for the memory drill and disappears when revealed.
-  Review's Choose button toggles between typing and six options.
+  Review's button shows Choose during typing and Type while the six options are shown.
+  Tapping Type returns to the answer field and focuses it, including on touch devices.
 - Explicit Study next reviews may grade early. Ordinary queue/history navigation
   still prevents duplicate grades. Relative labels show minutes/hours within the
   current calendar day, tomorrow/day after tomorrow, days, then fractional months
