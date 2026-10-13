@@ -258,7 +258,9 @@ See [Chrome site permissions](https://support.google.com/chrome/answer/114662?co
 and [getUserMedia privacy requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia#user_privacy).
 
 ### Settings and the line under sentences
-- The card menu (⋯) is short: *Edit card*, *Add example*, *Hidden word*, *Settings…*.
+- The previous-card arrow sits at the right end of the progress row in Learn and Review.
+  The pencil immediately to the right of the favorite star opens editing for the current
+  card. The card menu (⋯) is short: *Add example*, *Hidden word*, *Settings…*.
   Settings also opens from the Home gear. Audio, Hidden word and Keyboard shortcuts have
   a back arrow and a button returning to the main settings list. Interface hints and the
   separate language/theme visibility switch have been removed.

@@ -233,7 +233,10 @@ main{overflow-x:hidden}
 .stampR.hard{color:var(--wa);border-color:var(--wa)}
 #learn .top,#review .top{margin-bottom:6px}
 #learn .top h1,#review .top h1{font-size:20px}
-#learn .steps,#review .steps{margin-bottom:8px}
+.study-progress{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#learn .study-progress .steps,#review .study-progress .steps{flex:1;min-width:0;margin:0}
+.study-progress .prevBtn{width:24px;height:24px;border-radius:8px}
+.study-progress .prevBtn svg{width:16px;height:16px}
 .card.wc{padding:12px 14px 14px}
 .card.wc .art{margin:6px 0 8px}
 .favorite{font-size:22px;padding:0 8px}
@@ -258,7 +261,10 @@ main{overflow-x:hidden}
 #learn .top h1,#review .top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #learn .top,#review .top{justify-content:flex-end;margin-bottom:4px;min-height:36px}
 #learn .topbtns,#review .topbtns{width:100%;justify-content:flex-end}#lprev,#rprev{margin-right:0}
-.card.wc .card-tools{position:absolute;right:18px;top:18px;z-index:1}.card-tools .favorite{background:var(--s1);border-radius:50%;width:36px;height:36px}
+.card.wc .card-tools{position:absolute;right:18px;top:18px;z-index:1;gap:4px}.card-tools .favorite{background:var(--s1);border-radius:50%;width:36px;height:36px}
+.card-edit{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border-radius:50%;background:var(--s1);color:var(--mu)}
+.card-edit svg{width:17px;height:17px}.card-edit:hover{color:var(--ac);background:var(--ac2)}
+.card.wc:not(:has(.art)) .card-tools{position:static;justify-content:flex-end;margin-bottom:4px}
 #pTabs{display:flex;flex-direction:column;gap:10px;margin-top:12px!important}
 #pTabs button{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;padding:18px;border:1px solid var(--ln);background:var(--s1);border-radius:18px;min-height:90px;color:var(--tx)}
 #pTabs b{display:block;font-size:17px;font-weight:600}#pTabs small{display:block;color:var(--mu);font-size:13px;margin-top:5px}#pTabs button>span:last-child{font-size:26px;color:var(--ac)}

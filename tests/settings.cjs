@@ -13,7 +13,7 @@ function app(seed={}){
 }
 (async()=>{
  const a=app({wf_hints:'none'});a.click('[data-go="learn"]');
- assert.deepEqual(a.$$('#lmenu button').map(b=>b.id),['lmiEdit','lmiAdd','lmiMask','lmiSettings']);
+ assert.deepEqual(a.$$('#lmenu button').map(b=>b.id),['lmiAdd','lmiMask','lmiSettings']);
  assert(a.$('#lchromeFold').hidden);a.click('#lmore');assert(!a.$('#lchromeFold').hidden);assert(a.$('#lchrome').classList.contains('is-editing'));
  a.click('#learn .definition-play');assert(a.$('#lchromeFold').hidden);
  a.click('#lmore');a.click('#lchromeFold');assert(a.$('#learn .langToggle').hidden);assert(a.$('#review .themeToggle').hidden);assert(!a.$('#home .langToggle').hidden);

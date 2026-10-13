@@ -22,7 +22,7 @@ function app(seed={}){
  a.click('[data-pick="0"]');assert.equal(a.$('#nReview').textContent,'2'); // no duplicates
  a.click('#settingsBtn');a.click('#resetBtn');a.click('#sCancel');assert.equal(a.$('#nReview').textContent,'2');
  a.click('[data-go="review"]');
- a.click('#rmore');a.click('#rmiEdit');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
+ a.click('#review .card-edit');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
  assert.match(a.w.localStorage.getItem('wf_user_words'),/locally edited/);
  a.click('[data-go="free"]');a.click('#writeNew');
  const ta=a.$('#writeText');ta.value='I attempted to maintain a conversation.';ta.dispatchEvent(new a.w.Event('input'));

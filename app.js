@@ -239,7 +239,7 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><button type="button" class="big word-play">${w.en}</button><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
- return `<div class="card wc"><div class="card-tools">${starHTML(w)}</div>
+ return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${w.def}</button><div class="defaudio"></div></div>
@@ -803,11 +803,11 @@ $('#createBlockBtn').onclick=()=>openAddWord();
 [['l','learn'],['r','review']].forEach(([p,scr])=>{
   $('#'+p+'more').onclick=e=>{e.stopPropagation();const menu=$('#'+p+'menu'),opening=!menu.classList.contains('on');closeStudyMenus();menu.classList.toggle('on',opening);e.currentTarget.setAttribute('aria-expanded',String(opening));applyStudyControls()};
   $('#'+p+'chromeFold').onclick=e=>{e.stopPropagation();studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(err){}applyStudyControls()};
-  $('#'+p+'miEdit').onclick=()=>openSheet('edit',scr);
   $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
   $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
   $('#'+p+'miSettings').onclick=()=>openSettings();
 });
+document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-card]');if(!edit)return;closeStudyMenus();stopCardRecording();WFSpeech.stop();openSheet('edit',edit.dataset.editCard)});
 document.addEventListener('click',e=>{if(!e.target.closest('.menu,.study-chrome,.more'))closeStudyMenus()});
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();closeStudyMenus()}});
@@ -817,7 +817,7 @@ function applyLang(){
   document.documentElement.lang=LANG;
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
-  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiEdit','rmiEdit'].forEach(id=>$('#'+id).textContent=t('menuEdit'));['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));renderHome();renderBlocks();renderFree();
+  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
 }
