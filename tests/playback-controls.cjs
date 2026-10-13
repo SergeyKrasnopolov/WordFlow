@@ -2,13 +2,13 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const {JSDOM}=require('jsdom');const {indexedDB}=require('fake-indexeddb');
 const root=path.join(__dirname,'..');const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function app(){
- const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',url:'https://wordflow.test'}),w=dom.window;
+ const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://wordflow.test'}),w=dom.window;
  w.localStorage.setItem('wf_audio_settings',JSON.stringify({autoplay:false,pauseMs:0}));
  const players=[];w.Audio=class{constructor(){players.push(this)}play(){return Promise.resolve()}pause(){this.paused=true}};
  w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=indexedDB;
  w.URL.createObjectURL=()=> 'blob:mine';w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
  let requests=0,stopped=0,recorders=[];
- Object.defineProperty(w.navigator,'mediaDevices',{value:{getUserMedia:async()=>{requests++;return {getTracks:()=>[{stop(){stopped++}}]}}}});
+ Object.defineProperty(w.navigator,'mediaDevices',{value:{getUserMedia:async()=>{requests++;const track=new w.EventTarget();Object.assign(track,{kind:'audio',readyState:'live',enabled:true,stop(){this.readyState='ended';stopped++}});return {getTracks:()=>[track]}}}});
  w.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm';recorders.push(this)}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new w.Blob(['voice'])});this.onstop?.()}};
  for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
  const ev=code=>vm.runInContext(code,dom.getInternalVMContext()),$=s=>w.document.querySelector(s);
@@ -28,11 +28,12 @@ function app(){
  a.ev(`REC[${JSON.stringify(key)}]='blob:mine';WFSpeech.configure({myVoice:true})`);a.tap(definition,25);assert.equal(a.players.at(-1).src,'blob:mine');a.tap(definition);
  const ex=a.$('#learn .example-play'),exKey=ex.dataset.playbackKey;a.ev(`REC[${JSON.stringify(exKey)}]='blob:example';WFSpeech.configure({myVoice:false})`);a.tap(ex,175);assert.equal(a.players.at(-1).src,'blob:example');assert(ex.classList.contains('playing-mine'));a.tap(ex);
  const rec=a.$('#learn .defaudio .vrec');a.pointer(rec,'pointerdown');await wait(100);a.pointer(rec,'pointerup');a.tap(rec);assert.equal(a.requests,0);
- a.pointer(rec,'pointerdown');await wait(480);assert(rec.classList.contains('on'));assert(definition.classList.contains('recording-text'));a.pointer(rec,'pointerup');a.tap(rec);assert(rec.classList.contains('on'));a.tap(rec);await wait(30);assert(!rec.classList.contains('on'));assert(a.stopped>0);
+ a.pointer(rec,'pointerdown');await wait(480);assert(rec.classList.contains('on'));assert(definition.classList.contains('recording-text'));a.pointer(rec,'pointerup');a.tap(rec);assert(rec.classList.contains('on'));a.tap(rec);await wait(30);assert(!rec.classList.contains('on'));assert.equal(a.stopped,0);
  a.ev('openAudioSettings()');const setting=a.$('#showRecordButtons');setting.checked=false;setting.dispatchEvent(new a.w.Event('input'));assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');assert.equal(a.ev('WFSpeech.settings().showRecordButtons'),false);a.$('#audioClose').click();
- a.pointer(definition,'pointerdown');await wait(480);assert(definition.classList.contains('recording-text'));a.pointer(definition,'pointerup');a.tap(definition);a.tap(definition);await wait(30);assert(!definition.classList.contains('recording-text'));
+ a.pointer(definition,'pointerdown');await wait(480);assert(definition.classList.contains('recording-text'));a.pointer(definition,'pointerup');a.tap(definition);a.tap(definition);await wait(30);assert(!definition.classList.contains('recording-text'));assert.equal(a.requests,1);
  a.pointer(rec,'pointerdown');a.pointer(rec,'pointermove',60);await wait(480);assert(!rec.classList.contains('on'));
  a.tap(definition);assert(a.ev('WFSpeech.current()'));a.$('[data-go="home"]').click();assert.equal(a.ev('WFSpeech.current()'),null);
+ a.w.dispatchEvent(new a.w.Event('pagehide'));assert(a.stopped>0);
  a.dom.window.close();console.log('PASS: split playback, priority, fallback, stop/highlights, hold recording, hidden buttons, scroll cancellation and navigation');
 })().catch(e=>{console.error(e);process.exitCode=1});
 

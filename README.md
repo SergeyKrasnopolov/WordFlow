@@ -235,6 +235,28 @@ so scrolling does not start recording. Audio settings can hide all card recordin
 text holds and Shift+Space still work. Text gets a red inset border during recording,
 including with buttons hidden. Navigating away cancels unfinished microphone capture.
 
+### Microphone access
+
+The first explicit recording requests the microphone. Further word, definition and
+example recordings reuse that stream within the visible page, including across cards.
+Between recordings its audio tracks are disabled (silence); no recorder is running.
+Concurrent starts share one pending request. A cancelled request cannot start recording
+after its permission dialog eventually resolves.
+
+Backgrounding or leaving the page, revoking permission, or the device ending its track
+cancels unfinished capture and releases the stream. Returning does not activate the
+microphone automatically; the next recording acquires it on demand. Completed recordings
+still save when another recording starts before their final data event arrives.
+
+Permission persistence belongs to the browser, not localStorage. For Android Chrome,
+open the production HTTPS URL in Chrome and choose **Allow while visiting the site**
+(the choice applies to future visits too), rather than **Allow this time**. You can also
+use the icon beside the address → Permissions → Microphone. A different hostname,
+browser or private browsing session has its own permission context. Voice dictation
+uses the browser's separate SpeechRecognition service and its permission behavior.
+See [Chrome site permissions](https://support.google.com/chrome/answer/114662?co=GENIE.Platform%3DAndroid)
+and [getUserMedia privacy requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia#user_privacy).
+
 ### Settings and the line under sentences
 - The card menu (⋯) is short: *Edit card*, *Add example*, *Hidden word*, *Settings…*.
   Settings also opens from the Home gear. Audio, Hidden word and Keyboard shortcuts have

@@ -65,17 +65,16 @@ function dictate(btn,onText){
 
 function recorder(box,label,onSave){
   box.innerHTML=`<div class="voice"><h3>${label}</h3><div class="vrow"><button class="rec" aria-label="record"><i></i></button><span class="mu st">${t('recPressSpeak')}</span></div><div class="mine" style="display:none"><button class="round o pl" aria-label="listen">${PLAY}</button><span class="mu" style="flex:1">${t('recSavedMsg')}</span><button class="pill sv">${t('saveExample')}</button><button class="pill dl">✕</button></div></div>`;
-  const rec=box.querySelector('.rec'),st=box.querySelector('.st'),mine=box.querySelector('.mine');let mr,ch=[],url=null;
-  rec.onclick=async()=>{
-    if(mr&&mr.state==='recording'){mr.stop();return}
-    try{const s=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(s);ch=[];
-      mr.ondataavailable=e=>ch.push(e.data);
-      mr.onstop=()=>{s.getTracks().forEach(tr=>tr.stop());url=URL.createObjectURL(new Blob(ch));rec.classList.remove('on');st.textContent=t('recDoneListen');mine.style.display='flex'};
-      mr.start();rec.classList.add('on');rec.setAttribute('aria-pressed','true');st.textContent=t('recRecording');mine.style.display='none'
-    }catch(e){st.textContent=t('recNoMic')}
-  };
+  const rec=box.querySelector('.rec'),st=box.querySelector('.st'),mine=box.querySelector('.mine');let url=null;
+  const recording=recordingController({valid:()=>box.isConnected,
+    onstart:()=>{rec.classList.add('on');rec.setAttribute('aria-pressed','true');st.textContent=t('recRecording');mine.style.display='none'},
+    onidle:()=>{rec.classList.remove('on');rec.setAttribute('aria-pressed','false')},
+    onstop:blob=>{if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);st.textContent=t('recDoneListen');mine.style.display='flex'},
+    onerror:()=>{st.textContent=t('recNoMic')}
+  });
+  rec.onclick=()=>recording.toggle();
   box.querySelector('.pl').onclick=()=>url&&new Audio(url).play();
-  box.querySelector('.dl').onclick=()=>{url=null;mine.style.display='none';st.textContent=t('recDeleted')};
+  box.querySelector('.dl').onclick=()=>{if(url)URL.revokeObjectURL(url);url=null;mine.style.display='none';st.textContent=t('recDeleted')};
   box.querySelector('.sv').onclick=()=>{onSave&&onSave(url);mine.style.display='none';st.textContent=t('recSavedMsg');toast(t('toastRecSaved'))};
 }
 
@@ -140,6 +139,57 @@ function bindAudioText(button,container,key,split=true){
 }
 const cardRecorders=new Set();
 function stopCardRecording(){for(const cancel of cardRecorders)cancel();cardRecorders.clear()}
+/* Reuse the granted stream during this visible visit. Idle tracks carry silence;
+   browser permission is never simulated with a flag in localStorage. */
+const Microphone=(()=>{
+ let stream=null,pending=null,epoch=0;const users=new Set();
+ const abort=()=>new DOMException('Microphone request cancelled','AbortError');
+ const live=s=>s?.getTracks().some(t=>t.kind==='audio'&&t.readyState==='live');
+ const mute=()=>stream?.getTracks().forEach(t=>{t.enabled=users.size>0});
+ function reset(){epoch++;const old=stream;stream=null;pending=null;users.clear();old?.getTracks().forEach(t=>t.stop())}
+ async function acquire(){
+  if(document.hidden)throw abort();
+  if(stream&&!live(stream))reset();
+  const visit=epoch;
+  if(!stream&&!pending){
+   const request=navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{
+    if(visit!==epoch||document.hidden){s.getTracks().forEach(t=>t.stop());throw abort()}
+    stream=s;mute();
+    s.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s)resetMicrophone()},{once:true}));
+    return s;
+   }).finally(()=>{if(pending===request)pending=null});
+   pending=request;
+  }
+  const s=stream||await pending;
+  if(visit!==epoch||document.hidden||!live(s))throw abort();
+  const user={};users.add(user);mute();let released=false;
+  return {stream:s,release(){if(released)return;released=true;users.delete(user);if(stream===s)mute()}};
+ }
+ return {acquire,reset};
+})();
+function resetMicrophone(){stopCardRecording();Microphone.reset()}
+try{navigator.permissions?.query({name:'microphone'}).then(status=>{
+ status.addEventListener('change',()=>{if(status.state!=='granted')resetMicrophone()});
+}).catch(()=>{})}catch(e){/* Some browsers cannot query microphone permission. */}
+function recordingController({valid,onstart,onidle,onstop,onerror}){
+ let capture=null;
+ const idle=session=>{session.lease?.release();if(capture===session){capture=null;cardRecorders.delete(cancel);onidle()}};
+ const cancel=()=>{const session=capture;if(!session)return;if(!session.saveRequested)session.cancelled=true;idle(session);if(session.recorder?.state==='recording')session.recorder.stop()};
+ async function toggle(){
+  if(capture?.recorder?.state==='recording'){capture.saveRequested=true;capture.recorder.stop();return}if(capture)return;
+  stopCardRecording();WFSpeech.stop();const session={cancelled:false,saveRequested:false,lease:null,recorder:null};capture=session;cardRecorders.add(cancel);
+  try{
+   session.lease=await Microphone.acquire();
+   if(session.cancelled||!valid()||document.hidden){session.cancelled=true;idle(session);return}
+   const mr=new MediaRecorder(session.lease.stream),chunks=[];session.recorder=mr;
+   mr.ondataavailable=e=>chunks.push(e.data);
+   mr.onstop=async()=>{idle(session);if(!session.cancelled){try{await onstop(new Blob(chunks,{type:mr.mimeType}))}catch(e){onerror(e)}}};
+   mr.onerror=e=>{if(capture===session){session.cancelled=true;cancel();onerror(e)}};
+   mr.start();onstart();
+  }catch(e){const report=!session.cancelled&&e.name!=='AbortError';session.cancelled=true;idle(session);if(session.recorder?.state==='recording')session.recorder.stop();if(report)onerror(e)}
+ }
+ return {toggle,cancel};
+}
 function voiceRow(container,key,text,src){
  container.dataset.recordingKey=key;
  container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button></div>`;
@@ -147,20 +197,13 @@ function voiceRow(container,key,text,src){
  applyRecordingVisibility();rec.setAttribute('aria-pressed','false');rec.title=tx('Hold to record · Tap to stop · Shift + Space','Удерживайте для записи · Нажмите для остановки · Shift + Space');
  play.setAttribute('aria-keyshortcuts','Control+Space');rec.setAttribute('aria-keyshortcuts','Shift+Space');
  play.onclick=()=>{const audio=container.closest('.wc')?.studyAudio;if(audio)audio.playKey(key);else playFor(key,text,src)};
- let mr,stream,chunks=[],pending=false,abandoned=false;
- const cancel=()=>{abandoned=true;pending=false;if(mr?.state==='recording')mr.stop();stream?.getTracks().forEach(t=>t.stop());rec.classList.remove('on');rec.audioText?.classList.remove('recording-text');rec.setAttribute('aria-pressed','false')};
- rec.toggleRecording=async()=>{
-  if(mr?.state==='recording'){mr.stop();return}if(pending)return;
-  stopCardRecording();WFSpeech.stop();abandoned=false;pending=true;cardRecorders.add(cancel);
-  container.closest('.wc')?.studyAudio?.select(key);
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});
-   if(abandoned||!container.isConnected){stream.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);return}
-   mr=new MediaRecorder(stream);chunks=[];mr.ondataavailable=e=>chunks.push(e.data);
-   mr.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());rec.classList.remove('on');rec.audioText?.classList.remove('recording-text');rec.setAttribute('aria-pressed','false');cardRecorders.delete(cancel);if(abandoned)return;
-    const blob=new Blob(chunks,{type:mr.mimeType});try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}
-   };mr.start();rec.classList.add('on');rec.audioText?.classList.add('recording-text');rec.setAttribute('aria-pressed','true');
-  }catch(e){stream?.getTracks().forEach(t=>t.stop());cardRecorders.delete(cancel);if(!abandoned)toast(t('toastNoMic'))}finally{pending=false}
- };
+ const recording=recordingController({valid:()=>container.isConnected,
+  onstart:()=>{container.closest('.wc')?.studyAudio?.select(key);rec.classList.add('on');rec.audioText?.classList.add('recording-text');rec.setAttribute('aria-pressed','true')},
+  onidle:()=>{rec.classList.remove('on');rec.audioText?.classList.remove('recording-text');rec.setAttribute('aria-pressed','false')},
+  onstop:async blob=>{try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}},
+  onerror:()=>toast(t('toastNoMic'))
+ });
+ rec.toggleRecording=()=>recording.toggle();
  bindHold(rec,()=>rec.toggleRecording());
  rec.onclick=e=>{if(rec.classList.contains('on')||e.detail===0)rec.toggleRecording()};
 }
@@ -372,9 +415,9 @@ function deck(steps,box,mode,screenId){
  NAV[screenId]={prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:()=>{pending=NAV[screenId].capture?.();draw()},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw();save()},cur:()=>queue[i]};
  draw();
 }
-window.addEventListener('pagehide',()=>{NAV.learn?.save();NAV.review?.save()});
+window.addEventListener('pagehide',()=>{NAV.learn?.save();NAV.review?.save();resetMicrophone()});
 window.addEventListener('beforeunload',()=>{NAV.learn?.save();NAV.review?.save()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){NAV.learn?.save();NAV.review?.save()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){NAV.learn?.save();NAV.review?.save();resetMicrophone()}});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
 function learnMemory(root,w){

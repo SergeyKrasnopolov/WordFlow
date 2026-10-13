@@ -1,0 +1,59 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {JSDOM}=require('jsdom'),{IDBFactory}=require('fake-indexeddb');
+const root=path.join(__dirname,'..'),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function app({defer=false,permissionQuery=true}={}){
+ const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://wordflow.test'}),w=dom.window;
+ w.localStorage.setItem('wf_audio_settings',JSON.stringify({autoplay:false,pauseMs:0}));
+ w.matchMedia=()=>({matches:false});w.Audio=class{play(){return Promise.resolve()}pause(){}};
+ w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=new IDBFactory();
+ w.URL.createObjectURL=()=> 'blob:mine';w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+ const streams=[],recorders=[],prompts=[];let requests=0,hidden=false,deny=false,failStart=false;
+ Object.defineProperty(w.document,'hidden',{get:()=>hidden});
+ const permission=new w.EventTarget();permission.state='prompt';
+ Object.defineProperty(w.navigator,'permissions',{value:{query:async()=>{if(!permissionQuery)throw new TypeError('Unsupported permission');return permission}}});
+ function stream(){const track=new w.EventTarget();Object.assign(track,{kind:'audio',readyState:'live',enabled:true,stops:0,stop(){this.readyState='ended';this.stops++}});const s={getTracks:()=>[track]};streams.push(s);return s}
+ Object.defineProperty(w.navigator,'mediaDevices',{value:{getUserMedia:async()=>{requests++;if(deny)throw new w.DOMException('Denied','NotAllowedError');if(defer)return new Promise(resolve=>prompts.push(()=>resolve(stream())));return stream()}}});
+ w.MediaRecorder=class{
+  constructor(stream){this.stream=stream;this.state='inactive';this.mimeType='audio/webm';recorders.push(this)}
+  start(){if(failStart)throw new w.DOMException('Cannot record','NotSupportedError');assert.equal(this.stream.getTracks()[0].enabled,true);this.state='recording'}
+  stop(){if(this.state!=='recording')throw new Error('Already stopped');this.state='inactive';w.setTimeout(()=>{this.ondataavailable?.({data:new w.Blob(['voice'])});this.onstop?.()},0)}
+ };
+ for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
+ const ev=code=>vm.runInContext(code,dom.getInternalVMContext()),$=s=>w.document.querySelector(s);
+ $('[data-go="learn"]').click();
+ return {dom,w,$,ev,streams,recorders,prompts,permission,get requests(){return requests},set deny(v){deny=v},set failStart(v){failStart=v},background(v){hidden=v;w.document.dispatchEvent(new w.Event('visibilitychange'))},close(){w.dispatchEvent(new w.Event('pagehide'));w.close()}};
+}
+(async()=>{
+ const a=app();await wait(10);const rec=a.$('#learn .defaudio .vrec');assert.equal(a.requests,0,'Opening the app does not request the microphone');
+ await rec.toggleRecording();assert.equal(a.requests,1);const first=a.streams[0],track=first.getTracks()[0];assert.equal(track.enabled,true);
+ await rec.toggleRecording();await wait(25);assert.equal(track.enabled,false,'Idle stream is muted');assert.equal(track.readyState,'live');assert(a.ev('!!REC["d:attempt"]'));
+ await rec.toggleRecording();assert.equal(a.requests,1,'Second recording reuses granted access');assert.equal(a.recorders.at(-1).stream,first);
+ a.$('[data-go="home"]').click();await wait(10);assert.equal(track.enabled,false);assert.equal(a.recorders.at(-1).state,'inactive');
+ a.$('[data-go="learn"]').click();a.$('#learn .nx').click();await wait(410);assert.equal(a.ev('NAV.learn.cur().id'),'maintain');
+ const next=a.$('#learn .defaudio .vrec');await next.toggleRecording();assert.equal(a.requests,1,'New card shares the same microphone');
+ a.background(true);await wait(10);assert.equal(track.readyState,'ended');assert.equal(a.ev('!!REC["d:maintain"]'),false,'Backgrounding cancels unfinished audio');
+ a.background(false);assert.equal(a.requests,1,'Returning does not automatically request the microphone');await next.toggleRecording();assert.equal(a.requests,2);
+ a.permission.state='denied';a.permission.dispatchEvent(new a.w.Event('change'));await wait(10);assert.equal(a.streams.at(-1).getTracks()[0].readyState,'ended');assert(!next.classList.contains('on'));a.close();
+
+ const rapid=app();const definition=rapid.$('#learn .defaudio .vrec'),word=rapid.$('#learn .rbox .vrec');await definition.toggleRecording();await definition.toggleRecording();await word.toggleRecording();await wait(25);
+ assert.equal(rapid.requests,1);assert.equal(rapid.streams[0].getTracks()[0].enabled,true,'Old stop event cannot mute a newer recording');assert(rapid.ev('!!REC["d:attempt"]'),'Explicitly stopped audio still saves during a rapid handoff');
+ await word.toggleRecording();await wait(25);assert(rapid.ev('!!REC["w:attempt"]'));rapid.close();
+
+ const b=app({defer:true});await wait(10);const original=b.$('#learn .defaudio .vrec');const oldRequest=original.toggleRecording();
+ b.$('[data-go="home"]').click();b.$('[data-go="learn"]').click();const replacement=b.$('#learn .defaudio .vrec');const newRequest=replacement.toggleRecording();
+ assert.equal(b.requests,1,'Concurrent starts share one pending browser request');b.prompts[0]();await Promise.all([oldRequest,newRequest]);
+ assert.equal(b.recorders.length,1,'Cancelled request cannot create a recorder later');assert.equal(b.streams[0].getTracks()[0].enabled,true);
+ b.w.dispatchEvent(new b.w.Event('pagehide'));await wait(10);assert.equal(b.streams[0].getTracks()[0].readyState,'ended');assert.equal(b.ev('!!REC["d:attempt"]'),false);b.close();
+
+ const c=app({defer:true});const pending=c.$('#learn .defaudio .vrec').toggleRecording();c.background(true);c.background(false);c.prompts[0]();await pending;
+ assert.equal(c.recorders.length,0,'Permission granted after backgrounding cannot start recording');assert.equal(c.streams[0].getTracks()[0].readyState,'ended');c.close();
+
+ const d=app({permissionQuery:false});await wait(10);const dr=d.$('#learn .defaudio .vrec');d.deny=true;await dr.toggleRecording();assert.equal(d.recorders.length,0);assert(!dr.classList.contains('on'));
+ d.deny=false;await dr.toggleRecording();assert.equal(d.requests,2,'A denied request does not poison a later retry');assert(dr.classList.contains('on'));
+ d.streams[0].getTracks()[0].readyState='ended';d.streams[0].getTracks()[0].dispatchEvent(new d.w.Event('ended'));await wait(10);assert(!dr.classList.contains('on'));
+ await dr.toggleRecording();assert.equal(d.requests,3,'Ended device is reacquired on explicit retry');dr.toggleRecording();await wait(15);d.close();
+
+ const e=app();e.failStart=true;const er=e.$('#learn .defaudio .vrec');await er.toggleRecording();assert.equal(e.streams[0].getTracks()[0].enabled,false,'Recorder failure leaves no live audio');assert(!er.classList.contains('on'));
+ e.failStart=false;await er.toggleRecording();assert.equal(e.requests,1);const failed=e.recorders.at(-1);failed.state='inactive';failed.onerror(new e.w.Event('error'));failed.ondataavailable({data:new e.w.Blob(['failed'])});await failed.onstop();assert(!er.classList.contains('on'));assert.equal(e.streams[0].getTracks()[0].enabled,false);assert.equal(e.ev('!!REC["d:attempt"]'),false);e.close();
+ console.log('PASS: microphone reuse, muted idle, card changes, lifecycle/revocation, cancelled/concurrent permission requests, denial and recorder errors');
+})().catch(e=>{console.error(e);process.exitCode=1});
