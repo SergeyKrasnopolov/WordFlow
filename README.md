@@ -25,9 +25,9 @@ exists. `tools/build_single.py` inlines scripts, illustrations and audio into a 
   several (at least one stays selected), Learn/Review/Drive mode use the
   words of the selected blocks
 - **Learn / Review** — the flashcard flow (see below). The pencil beside the star
-  opens one card editor for the illustration, word, transcription, definition,
-  translation, block, synonyms and all examples. Its Settings button opens audio,
-  shortcuts and the hidden word: a style (blur, solid bar, blanks,
+  opens a menu with Edit card, Hidden word, Audio and Settings. Edit card opens the
+  editor for the illustration, word, transcription, definition, translation, block,
+  synonyms, examples and their recordings. Hidden word offers: a style (blur, solid bar, blanks,
   dots) plus two switches — also hide the ending (-ed, -ing) and hide the first
   letter. By default only the root is hidden, the ending stays visible.
 - **Practice** — three modes:
@@ -141,8 +141,8 @@ The starter set contains 10 words with bundled, original SVG illustrations (no i
 Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
 The star and pencil occupy a separate row within the card, above the illustration.
-There is no three-dot menu. RU/Theme visibility is remembered locally and can be
-changed through the pencil → Settings or the Home gear.
+There is no three-dot menu or study header row. Progress starts at the top edge,
+with safe-area padding. Language and theme remain in Settings and the Home header.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
 
 ### Bundled neural audio
@@ -167,8 +167,8 @@ needs listening feedback on actual phones and desktop browsers.
 
 ### Study controls and voice preferences
 Learn presents the larger illustration, word, then definition. The card editor follows
-this reading order and exposes Settings without losing unsaved card edits. RU/Theme
-visibility applies to both study screens; Home and Practice retain their controls.
+this reading order. Its Menu action preserves unsaved card edits while opening
+Hidden word, Audio or full Settings. Home and Practice retain their controls.
 Audio settings are also available on the Drive card. The existing voice stays the
 default; a bundled male voice, speed (0.5–2×) and silent lead-in (0–600 ms,
 default 300 ms) are available. A lead-in can help output devices wake up but cannot
@@ -259,15 +259,15 @@ and [getUserMedia privacy requirements](https://developer.mozilla.org/en-US/docs
 
 ### Settings and the line under sentences
 - The previous-card arrow sits at the right end of the progress row in Learn and Review.
-  The pencil immediately to the right of the favorite star opens editing for the current
-  card in one editor, with the same picture → word → definition → examples order.
+  The pencil immediately to the right of the favorite star opens the card menu.
+  Its Edit card item opens one editor, with the same picture → word → definition → examples order.
   Add example sits below the examples. Each existing example has a trash button with
   inline Cancel/Delete confirmation. Changes apply only on Save; Cancel leaves the
   original card intact. The illustration can be uploaded, removed or restored to its
   built-in version. Uploaded images are resized to at most 960 px and saved locally.
-  Settings opens from the editor or the Home gear. Audio, Hidden word and Keyboard
-  shortcuts return to the settings list; the list returns to the editor with its draft.
-  Interface hints have been removed. RU/Theme visibility is available in Settings.
+  Audio and Hidden word opened from the card menu return to that menu. Full Settings
+  has its own Audio, Hidden word and Keyboard shortcuts sections with back navigation.
+  Returning to Edit card restores the draft. Interface hints have been removed.
 - Audio shows all six speed presets in one row and all four pause presets in another.
   Preferences still apply immediately and remain local. The existing sentence line modes
   are available under Audio.
@@ -294,3 +294,11 @@ After a correct typed/selected answer, Learn and Review show a green checked res
 and a Try again action. Help and the check arrow are hidden. Try again clears the
 answer, conceals the word and returns keyboard focus on the same card without grading
 or advancing it. The completed result is included in the saved local study session.
+
+The card editor includes Record/Stop, Upload audio and Listen controls for the word,
+definition and each example. Uploads accept audio files up to 20 MB. New audio stays in
+the editor draft, survives menu/settings navigation and is committed to IndexedDB on
+Save; Cancel releases it without replacing saved recordings. Edited/new example audio
+uses the final stable example key. A failed audio transaction leaves the draft open
+and restores the previous saved card. Microphone recording uses the shared visible-visit
+permission/stream controller, including cancellation on backgrounding or closing.

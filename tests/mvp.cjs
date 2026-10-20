@@ -22,7 +22,7 @@ function app(seed={}){
  a.click('[data-pick="0"]');assert.equal(a.$('#nReview').textContent,'2'); // no duplicates
  a.click('#settingsBtn');a.click('#resetBtn');a.click('#sCancel');assert.equal(a.$('#nReview').textContent,'2');
  a.click('[data-go="review"]');
- a.click('#review .card-edit');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
+ a.click('#review .card-edit');a.click('#menuEditCard');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
  assert.match(a.w.localStorage.getItem('wf_user_words'),/locally edited/);
  a.click('[data-go="free"]');a.click('#writeNew');
  const ta=a.$('#writeText');ta.value='I attempted to maintain a conversation.';ta.dispatchEvent(new a.w.Event('input'));
@@ -44,9 +44,8 @@ function app(seed={}){
  u.click('[data-go="learn"]');assert(u.$('#learn .art img'));
  assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
  assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
- u.click('#learn .card-edit');u.click('#cardSettings');u.click('#showStudyControls');assert(u.$('#learn .langToggle').hidden);assert(u.$('#review .themeToggle').hidden);assert(!u.$('#home .langToggle').hidden);
- u.click('#showStudyControls');assert(!u.$('#learn .langToggle').hidden);u.click('#settingsDone');u.click('#sCancel');
- u.click('#learn .card-edit');u.click('#cardSettings');u.click('#settingsAudio');u.$('#audioVoice').value='male';u.$('#audioVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');u.click('#sCancel');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).voice,'male');
+ assert.equal(u.$('#learn .top'),null);assert.equal(u.$('#review .top'),null);assert(u.$('#home .langToggle'));
+ u.click('#learn .card-edit');u.click('#menuEditCard');u.click('#cardSettings');u.click('#menuSettings');u.click('#settingsAudio');u.$('#audioVoice').value='male';u.$('#audioVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');u.click('#menuEditCard');u.click('#sCancel');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).voice,'male');
  const key=(key,extra={})=>u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key,bubbles:true,...extra}));
  key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
  key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');
@@ -71,8 +70,8 @@ function app(seed={}){
  // Preferences, priority entry, keyboard continuation and personal voice fallback.
  const z=app();const ze=code=>require('node:vm').runInContext(code,z.dom.getInternalVMContext());
  z.click('[data-go="learn"]');assert(z.$('#learn .word-heading .rbox .vplay'));assert.match(z.$('#lprev').title,/Shift/);
- z.click('#learn .card-edit');z.click('#cardSettings');assert.equal(z.$('#sheet [data-hints]'),null);z.click('#settingsDone');z.click('#sCancel');assert.equal(z.w.document.documentElement.dataset.hints,'all');
- z.click('#learn .card-edit');z.click('#cardSettings');z.click('#settingsAudio');assert.equal(z.$('#audioSpeed'),null);assert.equal(z.w.document.querySelectorAll('[data-speed]').length,6);z.click('[data-speed="2"]');z.click('#audioMine');z.click('#audioClose');z.click('#sCancel');assert.equal(ze('WFSpeech.settings().speed'),2);assert.equal(ze('WFSpeech.settings().myVoice'),true);
+ z.click('#learn .card-edit');z.click('#menuEditCard');z.click('#cardSettings');z.click('#menuSettings');assert.equal(z.$('#sheet [data-hints]'),null);z.click('#settingsDone');z.click('#menuEditCard');z.click('#sCancel');assert.equal(z.w.document.documentElement.dataset.hints,'all');
+ z.click('#learn .card-edit');z.click('#menuEditCard');z.click('#cardSettings');z.click('#menuSettings');z.click('#settingsAudio');assert.equal(z.$('#audioSpeed'),null);assert.equal(z.w.document.querySelectorAll('[data-speed]').length,6);z.click('[data-speed="2"]');z.click('#audioMine');z.click('#audioClose');z.click('#menuEditCard');z.click('#sCancel');assert.equal(ze('WFSpeech.settings().speed'),2);assert.equal(ze('WFSpeech.settings().myVoice'),true);
  let chosen;z.w.capture=(text,options)=>chosen={text,...options};ze('WFSpeech.play=capture;REC["w:attempt"]="blob:own";REC["w:attempt:c"]="orig";playFor("w:attempt","attempt")');assert.equal(chosen.src,'blob:own');assert.equal(chosen.recording,true);ze('playFor("w:maintain","maintain")');assert.equal(chosen.recording,false);
  z.click('[data-go="blocks"]');z.click('[data-exp="0"]');z.click('[data-w="maintain"]');const prog=z.w.localStorage.getItem('wf_progress');z.click('#learnNext');assert.equal(z.$('.scr.on').id,'blocks');assert.equal(ze('status(W[1])'),'next');z.click('#sCancel');z.click('[data-go="learn"]');assert.equal(ze('NAV.learn.cur().id'),'maintain');assert.equal(z.w.localStorage.getItem('wf_progress'),prog);
  const k=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})});k.w.matchMedia=()=>({matches:true});k.click('[data-go="review"]');await new Promise(r=>setTimeout(r,10));assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));

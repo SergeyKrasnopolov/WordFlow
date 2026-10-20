@@ -18,15 +18,14 @@ function app(seed={}){
  const type=value=>{const input=a.$('#learn .learn-input');input.value=value;input.dispatchEvent(new a.w.Event('input'))};
  assert(a.$('#learn .learn-show').hidden);type('atte');assert(!a.$('#learn .learn-show').hidden);type('');assert(a.$('#learn .learn-show').hidden);
  a.click('#learn .learn-help');assert(!a.$('#learn .learn-show').hidden);
- a.click('#learn .langToggle');assert(!a.$('#learn .learn-show').hidden);assert(a.$('#learn .wc').classList.contains('practicing'));
- a.click('#learn .langToggle');assert(!a.$('#learn .learn-show').hidden);
- a.click('#learn .themeToggle');a.click('#learn .themeToggle');
+ a.click('#home .langToggle');assert(!a.$('#learn .learn-show').hidden);assert(a.$('#learn .wc').classList.contains('practicing'));
+ a.click('#home .langToggle');assert(!a.$('#learn .learn-show').hidden);
+ a.click('#home .themeToggle');a.click('#home .themeToggle');
  a.click('#learn .learn-show');assert(a.$('#learn .learn-show').hidden);assert(!a.$('#learn .wc').classList.contains('practicing'));
  type('atte');a.click('#learn .learn-show');a.ev('NAV.learn.redraw()');assert(a.$('#learn .learn-show').hidden);assert(!a.$('#learn .wc').classList.contains('practicing'));type('attempt');a.click('#learn .learn-check');assert(a.$('#learn .learn-show').hidden);
- // Hidden controls can be restored through the pencil without needing a menu.
- const collapsed=app({wf_hide_study_controls:'true'});collapsed.click('[data-go="learn"]');assert(collapsed.$('#lchrome').hidden);
- collapsed.click('#learn .card-edit');collapsed.click('#cardSettings');collapsed.click('#showStudyControls');assert(!collapsed.$('#learn .langToggle').hidden);assert(!collapsed.$('#review .themeToggle').hidden);assert.equal(collapsed.w.localStorage.getItem('wf_hide_study_controls'),'false');collapsed.dom.window.close();
- type('atte');a.click('#learn .card-edit');a.click('#cardSettings');
+ // The study header is absent, even with a legacy visibility setting.
+ const collapsed=app({wf_hide_study_controls:'true'});collapsed.click('[data-go="learn"]');assert.equal(collapsed.$('#learn .top'),null);assert.equal(collapsed.$('#review .langToggle'),null);collapsed.dom.window.close();
+ type('atte');a.click('#learn .card-edit');a.click('#menuEditCard');a.click('#cardSettings');a.click('#menuSettings');
  for(const id of ['settingsAudio','settingsMask','settingsKeys','resetBtn','settingsDone'])assert(a.$('#'+id));
  assert.equal(a.$('#sheet [data-hints]'),null);assert.equal(a.w.document.documentElement.dataset.hints,'all');
  a.click('#settingsAudio');assert(a.$('#settingsBack'));assert.equal(a.$$('#sheet [data-speed]').length,6);assert.equal(a.$$('#sheet [data-pause]').length,4);
@@ -35,7 +34,7 @@ function app(seed={}){
  const saved=JSON.parse(a.w.localStorage.getItem('wf_audio_settings'));assert.equal(saved.speed,2);assert.equal(saved.pauseMs,600);
  a.click('#showRecordButtons');assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');
  a.click('[data-line="line"]');assert.equal(a.w.document.documentElement.dataset.line,'line');a.click('[data-line="off"]');assert.equal(a.w.document.documentElement.dataset.line,'off');a.click('[data-line="full"]');assert.equal(a.w.document.documentElement.dataset.line,'full');
- a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsDone');assert(a.$('#cardEditorForm'));a.click('#sCancel');assert.equal(a.$('#learn .learn-input').value,'atte');assert(a.$('#learn .wc').classList.contains('practicing'));
+ a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsDone');assert(a.$('#menuEditCard'));a.click('#menuEditCard');assert(a.$('#cardEditorForm'));a.click('#sCancel');assert.equal(a.$('#learn .learn-input').value,'atte');assert(a.$('#learn .wc').classList.contains('practicing'));
  assert.equal(a.$$('#learn .aline').length,a.$$('#learn .example-play').length+1);assert.equal(a.$('#learn .word-play .aline'),null);
  const key=a.$('#learn .example-play').dataset.playbackKey;a.ev(`REC['${key}']='blob:mine';updateRecordingCount()`);assert.equal(a.$('#learn .example-play').dataset.mine,'1');assert.match(a.$('#learn .example-play .ahm').textContent,/My recording/);
 

@@ -20,6 +20,10 @@ const WFAudio=(function(){
   const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');keys.forEach(key=>store.delete(key));
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
- return {put,all,remove};
+ async function putMany(entries){const db=await open();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');entries.forEach(([key,blob])=>store.put(blob,key));
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ })}
+ return {put,all,remove,putMany};
 })();
 

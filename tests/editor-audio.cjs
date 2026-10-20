@@ -1,0 +1,44 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {JSDOM}=require('jsdom'),{IDBFactory}=require('fake-indexeddb');
+const root=path.join(__dirname,'..'),wait=ms=>new Promise(r=>setTimeout(r,ms));
+function app(seed={},db=new IDBFactory()){
+ const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',pretendToBeVisual:true,url:'https://wordflow.test'}),w=dom.window;
+ Object.entries({wf_audio_settings:JSON.stringify({autoplay:false}),...seed}).forEach(([k,v])=>w.localStorage.setItem(k,v));
+ w.Blob=Blob;w.File=File;w.Audio=class{play(){return Promise.resolve()}pause(){}};w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=db;
+ w.URL.createObjectURL=()=>`blob:test-${Math.random()}`;w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+ for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
+ const $=s=>w.document.querySelector(s),$$=s=>[...w.document.querySelectorAll(s)],ev=c=>vm.runInContext(c,dom.getInternalVMContext());
+ return {dom,w,db,$,$$,ev,click:s=>$(s).click(),snapshot:()=>Object.fromEntries(Array.from({length:w.localStorage.length},(_,i)=>{const k=w.localStorage.key(i);return[k,w.localStorage.getItem(k)]}))};
+}
+function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
+ const input=a.$(`[data-editor-file="${slot}"]`);Object.defineProperty(input,'files',{configurable:true,value:[new a.w.File([data],name,{type})]});input.onchange();
+}
+(async()=>{
+ const a=app();a.click('[data-go="learn"]');a.click('#learn .card-edit');
+ assert.deepEqual(a.$$('#sheet .srow').map(b=>b.id),['menuEditCard','menuHiddenWord','menuAudio','menuSettings']);
+ assert.equal(a.$('#cardEditorForm'),null);a.click('#menuAudio');assert(a.$('#audioVoice'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
+ a.click('#menuHiddenWord');assert(a.$('.mask-preview'));a.click('#settingsReturn');assert(a.$('#menuEditCard'));
+ a.click('#menuSettings');a.click('#settingsAudio');a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
+ a.click('#menuEditCard');assert.equal(a.$$('#sheet [data-editor-record]').length,4);
+ file(a,'word');assert(a.ev('CARD_EDITOR.audio.has("word")'));assert.equal((await a.ev('WFAudio.all()')).length,0);a.click('#sCancel');assert.equal(a.ev('REC["w:attempt"]'),undefined);assert.equal((await a.ev('WFAudio.all()')).length,0);
+ a.click('#learn .card-edit');a.click('#menuEditCard');file(a,'word','word');file(a,'attempt:ex0','sentence');
+ // Record a definition inside the sheet, stop explicitly, and keep the microphone muted afterwards.
+ let requests=0,track;Object.defineProperty(a.w.navigator,'mediaDevices',{value:{getUserMedia:async()=>{requests++;track=new a.w.EventTarget();Object.assign(track,{kind:'audio',readyState:'live',enabled:true,stop(){this.readyState='ended'}});return {getTracks:()=>[track]}}}});
+ a.w.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['recorded'])});this.onstop?.()}};
+ a.click('[data-editor-record="definition"]');await wait(10);assert.equal(a.$('[data-editor-record="definition"]').getAttribute('aria-pressed'),'true');assert(a.$('#sSave').disabled);
+ a.click('[data-editor-record="definition"]');await wait(10);assert.equal(a.ev('CARD_EDITOR.audio.get("definition").blob.size'),8);assert.equal(track.enabled,false);assert.equal(requests,1);assert(!a.$('#sSave').disabled);
+ a.$('#eDef').value='A definition with uploaded and recorded audio';a.$('#eSent0').value='I will attempt the task tomorrow.';
+ a.click('#cardSettings');a.click('#menuAudio');a.click('#settingsBack');a.click('#menuEditCard');assert.equal(a.$('#eDef').value,'A definition with uploaded and recorded audio');assert.equal(a.ev('CARD_EDITOR.audio.size'),3);
+ a.click('#addCardExample');a.$('#eSent2').value='We attempt it together.';const slot=a.ev('CARD_EDITOR.examples[2].key');file(a,slot,'new example');
+ a.click('#sSave');await wait(30);assert.equal(a.$('#ovl').classList.contains('on'),false);const key=a.ev('exampleKey(W[0],0)');assert.notEqual(key,'attempt:ex0');
+ const stored=[...await a.ev('WFAudio.all()')];assert.equal(stored.length,4);assert.equal(await stored.find(x=>x[0]===key)[1].text(),'sentence');assert.equal(await stored.find(x=>x[0]==='d:attempt')[1].text(),'recorded');
+ const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="learn"]');assert(b.ev('!!REC["w:attempt"]&&!!REC["d:attempt"]&&!!REC[exampleKey(W[0],0)]'));
+ // Invalid upload is rejected; a failed audio transaction keeps the old card and recording.
+ b.click('#learn .card-edit');b.click('#menuEditCard');file(b,'word','invalid','text/plain','bad.txt');assert.equal(b.ev('CARD_EDITOR.audio.size'),0);
+ file(b,'word','replacement');const original=b.ev('W[0].def'),saved=b.w.localStorage.getItem('wf_user_words');b.$('#eDef').value='A change that must roll back';b.ev('const saveAudioBatch=WFAudio.putMany;WFAudio.putMany=async()=>{throw new Error("disk") }');
+ b.click('#sSave');await wait(20);assert(b.$('#ovl').classList.contains('on'));assert.equal(b.ev('W[0].def'),original);assert.equal(b.w.localStorage.getItem('wf_user_words'),saved);assert(!b.$('#sSave').disabled);assert(b.$('#sErr').textContent);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'word');
+ b.ev('WFAudio.putMany=saveAudioBatch');b.click('#sSave');await wait(20);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'replacement');
+ for(const x of [a,b]){x.w.dispatchEvent(new x.w.Event('pagehide'));x.w.close()}
+ console.log('PASS: four-item card menu/back routes, staged audio cancel, in-editor recording, uploads, edited/new example identity, audio reload, invalid upload and failed save rollback');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -14,31 +14,31 @@ function app(seed={},db=new IDBFactory()){
 (async()=>{
  const a=app({wf_progress:JSON.stringify({attempt:'learning'})});a.click('[data-go="review"]');const progress=a.w.localStorage.getItem('wf_progress');
  a.$('#review .kbinput').value='att';a.$('#review .kbinput').dispatchEvent(new a.w.Event('input'));
- a.click('#review .card-edit');assert.equal(a.$('#eEn').value,'to attempt');assert.equal(a.$$('.editor-example').length,2);
+ a.click('#review .card-edit');a.click('#menuEditCard');assert.equal(a.$('#eEn').value,'to attempt');assert.equal(a.$$('.editor-example').length,2);
  // Delete needs an explicit confirmation, and Cancel abandons all card edits.
  a.click('[data-delete-example="0"]');assert(!a.$('[data-example-row="0"] .editor-delete-confirm').hidden);
  a.click('[data-cancel-delete="0"]');assert.equal(a.$$('.editor-example').length,2);
  a.$('#eDef').value='A draft definition';a.click('[data-delete-example="0"]');a.click('[data-confirm-delete="0"]');assert.equal(a.$$('.editor-example').length,1);
- a.click('#cardSettings');a.click('#settingsAudio');a.click('#settingsBack');a.click('[data-l="ru"]');a.click('#settingsBack');
+ a.click('#cardSettings');a.click('#menuSettings');a.click('#settingsAudio');a.click('#settingsBack');a.click('[data-l="ru"]');a.click('#settingsBack');a.click('#menuEditCard');
  assert.equal(a.$('#eDef').value,'A draft definition');assert.equal(a.$$('.editor-example').length,1);assert.match(a.$('#eSent0').value,/She attempted/);
  a.click('#sCancel');assert.equal(a.ev('W[0].ex.length'),2);assert.notEqual(a.ev('W[0].def'),'A draft definition');assert.equal(a.w.localStorage.getItem('wf_user_words'),null);assert.equal(a.$('#review .kbinput').value,'att');assert.equal(a.w.localStorage.getItem('wf_progress'),progress);
  // Removing the first example must keep the second example's own recording, even after reload.
  await a.ev('WFAudio.put("attempt:ex0",new Blob(["first"]));');await a.ev('WFAudio.put("attempt:ex1",new Blob(["second"]));');a.ev('REC["attempt:ex0"]="blob:first";REC["attempt:ex1"]="blob:second"');
- a.click('#review .card-edit');a.click('[data-delete-example="0"]');a.click('[data-confirm-delete="0"]');
+ a.click('#review .card-edit');a.click('#menuEditCard');a.click('[data-delete-example="0"]');a.click('[data-confirm-delete="0"]');
  a.click('#addCardExample');a.$('#eSent1').value='I will attempt it tomorrow.';a.$('#eSentTr1').value='Я попробую это завтра.';
  a.$('#eDef').value='to try to do something tomorrow';a.$('#eEn').value='attempt';a.$('#eTr').value='[attempt]';a.$('#eRu').value='пытаться ещё раз';a.$('#eSyn').value='try, test';a.$('#eBlock').value='1';a.click('#sSave');await wait(30);
  assert.equal(a.$('#ovl').classList.contains('on'),false);assert.equal(a.ev('W[0].ex.length'),2);assert.equal(a.ev('exampleKey(W[0],0)'),'attempt:ex1');assert.equal(a.ev('REC[exampleKey(W[0],0)]'),'blob:second');assert.equal(a.ev('REC["attempt:ex0"]'),undefined);
  assert.deepEqual([...await a.ev('WFAudio.all()')].map(x=>x[0]),['attempt:ex1']);assert.equal(a.w.localStorage.getItem('wf_progress'),progress);
  const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="review"]');b.click('#review .showbtn');assert.equal(b.$('#review .example-play').dataset.playbackKey,'attempt:ex1');assert.equal(b.$('#review .example-play').dataset.mine,'1');assert.equal(b.ev('W[0].def'),'to try to do something tomorrow');assert.equal(b.ev('W[0].en'),'attempt');assert.equal(b.ev('W[0].ru'),'пытаться ещё раз');assert.equal(b.ev('W[0].tr'),'[attempt]');assert.equal(b.ev('W[0].block'),1);assert.equal(b.ev('W[0].syn.join(",")'),'try,test');
  // An edited sentence cannot reuse the old recording, and invalid input must not save.
- b.click('#review .card-edit');b.$('#eSent0').value='She will attempt the task again.';b.$('#eSent1').value='A sentence without the word.';b.click('#sSave');assert(b.$('#ovl').classList.contains('on'));assert(b.$('#sErr').textContent);assert.match(b.ev('W[0].ex[0].slice(0,3).join("")'),/She attempted/);
+ b.click('#review .card-edit');b.click('#menuEditCard');b.$('#eSent0').value='She will attempt the task again.';b.$('#eSent1').value='A sentence without the word.';b.click('#sSave');assert(b.$('#ovl').classList.contains('on'));assert(b.$('#sErr').textContent);assert.match(b.ev('W[0].ex[0].slice(0,3).join("")'),/She attempted/);
  b.$('#eSent1').value='I will attempt it tomorrow.';b.click('#sSave');await wait(30);assert.notEqual(b.ev('exampleKey(W[0],0)'),'attempt:ex1');assert.equal(b.ev('REC[exampleKey(W[0],0)]'),undefined);assert.equal((await b.ev('WFAudio.all()')).length,0);
  // Image removal and restoration persist, and an unsaved removal is harmless.
- b.click('#review .card-edit');b.click('#removeCardImage');assert(b.$('.editor-image-empty'));b.click('#sCancel');assert(b.$('#review .art img'));
- b.click('#review .card-edit');b.click('#removeCardImage');b.click('#sSave');assert.equal(b.$('#review .art'),null);
- const c=app(b.snapshot());c.click('[data-go="review"]');assert.equal(c.$('#review .art'),null);c.click('#review .card-edit');c.click('#resetCardImage');c.click('#sSave');assert(c.$('#review .art img'));
+ b.click('#review .card-edit');b.click('#menuEditCard');b.click('#removeCardImage');assert(b.$('.editor-image-empty'));b.click('#sCancel');assert(b.$('#review .art img'));
+ b.click('#review .card-edit');b.click('#menuEditCard');b.click('#removeCardImage');b.click('#sSave');assert.equal(b.$('#review .art'),null);
+ const c=app(b.snapshot());c.click('[data-go="review"]');assert.equal(c.$('#review .art'),null);c.click('#review .card-edit');c.click('#menuEditCard');c.click('#resetCardImage');c.click('#sSave');assert(c.$('#review .art img'));
  // A storage failure must retain both the original card and the saved override.
- const oldDef=c.ev('W[0].def'),saved=c.w.localStorage.getItem('wf_user_words');c.click('#review .card-edit');c.$('#eDef').value='A change that cannot be saved';
+ const oldDef=c.ev('W[0].def'),saved=c.w.localStorage.getItem('wf_user_words');c.click('#review .card-edit');c.click('#menuEditCard');c.$('#eDef').value='A change that cannot be saved';
  c.w.Storage.prototype.setItem=()=>{throw new Error('quota')};c.click('#sSave');assert(c.$('#ovl').classList.contains('on'));assert.equal(c.ev('W[0].def'),oldDef);assert.equal(c.w.localStorage.getItem('wf_user_words'),saved);assert.equal(c.ev('USERW.attempt.def'),oldDef);
  // Correct-answer feedback and retry survive navigation/reload without changing FSRS.
  for(const mode of ['learn','review']){

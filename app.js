@@ -26,7 +26,7 @@ function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id)
 function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
-let CARD_EDITOR=null;
+let CARD_EDITOR=null,CARD_MENU=null,CARD_SECTION_PARENT="settings";
 let USERW={};try{USERW=JSON.parse(localStorage.getItem(UKEY)||'{}')}catch(e){}
 function saveUser(w){const copy=JSON.parse(JSON.stringify(w,(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v)),next={...USERW,[w.id]:copy};if(!storeJSON(UKEY,next))return false;USERW=next;return true}
 Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
@@ -517,25 +517,23 @@ function renderHome(){
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
 function confirmResetProgress(){const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};for(const key of ['wf_session_learn','wf_session_review','wf_last_study'])try{localStorage.removeItem(key)}catch(e){}closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
-function settingsHeading(title,back=false,backLabel=tx('Back to settings','Назад к настройкам')){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${backLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
-function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${tx('Back to settings','Назад к настройкам')}</button>`}
-function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=()=>{WFSpeech.stop();openSettings()}}$('#sheet').scrollTop=0}
+function settingsHeading(title,back=false,backLabel=CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${backLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
+function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')}</button>`}
+function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=()=>{WFSpeech.stop();if(CARD_MENU&&CARD_SECTION_PARENT==='menu')openCardMenu(CARD_MENU,true);else openSettings()}}$('#sheet').scrollTop=0}
 function openSettings(){
- leaveCardEditor();driveStop();applyStudyControls();stopCardRecording();
+ leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
- $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_EDITOR,tx('Back to card','Назад к карточке'))}<div class="sbox settings-list">
+ $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
  <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
- <div class="sbox"><label class="srow"><span>${tx('Show RU and Theme on cards','Показывать RU и Theme на карточках')}</span><input type="checkbox" class="swi" id="showStudyControls" ${!studyControlsHidden?'checked':''}></label></div>
  <div class="sgroup">${tx('Data','Данные')}</div><div class="sbox"><button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
  $('#settingsAudio').onclick=openAudioSettings;$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
- if(CARD_EDITOR)$('#settingsBack').onclick=()=>drawCardEditor();
- $('#showStudyControls').oninput=()=>{studyControlsHidden=!$('#showStudyControls').checked;storeJSON('wf_hide_study_controls',studyControlsHidden);applyStudyControls()};
+ if(CARD_MENU)$('#settingsBack').onclick=()=>openCardMenu(CARD_MENU,true);
  $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
  $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
@@ -576,19 +574,30 @@ function openShortcuts(){
  ])}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
  $('#shortcutDone').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');$('#settingsBack').focus();
 }
-let studyControlsHidden=false;
-try{studyControlsHidden=localStorage.getItem('wf_hide_study_controls')==='true'}catch(e){}
 function applyStudyControls(){
  document.documentElement.dataset.hints='all';applyLine();
- for(const p of ['l','r']){
-  $('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
-  const group=$('#'+p+'chrome');group.hidden=studyControlsHidden;
-  group.querySelectorAll('.langToggle,.themeToggle').forEach(el=>el.hidden=studyControlsHidden);
- }
+ for(const p of ['l','r'])$('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
 }
-function closeSheet(){WFSpeech.stop();CARD_EDITOR=null;$('#sheet').classList.remove('card-editor-sheet');$('#ovl').classList.remove('on')}
-function finishSettings(){WFSpeech.stop();if(CARD_EDITOR)drawCardEditor();else closeSheet()}
-function leaveCardEditor(){captureCardEditor();$('#sheet').classList.remove('card-editor-sheet')}
+function closeSheet(){
+ if(CARD_EDITOR?.saving)return;
+ stopCardRecording();WFSpeech.stop();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
+ CARD_EDITOR=null;CARD_MENU=null;CARD_SECTION_PARENT='settings';$('#sheet').classList.remove('card-editor-sheet');$('#ovl').classList.remove('on');
+}
+function finishSettings(){WFSpeech.stop();if(CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
+function leaveCardEditor(){captureCardEditor();stopCardRecording();$('#sheet').classList.remove('card-editor-sheet')}
+function openCardMenu(scr,preserve=false){
+ if(CARD_EDITOR?.saving)return;
+ if(preserve)leaveCardEditor();else closeSheet();
+ CARD_MENU=scr;CARD_SECTION_PARENT='menu';stopCardRecording();WFSpeech.stop();
+ $('#sheet').innerHTML=`<h2>${tx('Card','Карточка')}</h2><div class="sbox settings-list">
+ <button type="button" class="srow link" id="menuEditCard"><span>${t('menuEdit')}</span><span class="v">›</span></button>
+ <button type="button" class="srow link" id="menuHiddenWord"><span>${t('menuMask')}</span><span class="v">›</span></button>
+ <button type="button" class="srow link" id="menuAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
+ <button type="button" class="srow link" id="menuSettings"><span>${tx('Settings','Настройки')}</span><span class="v">›</span></button></div><button type="button" class="btn g" id="cardMenuClose">${tx('Close','Закрыть')}</button>`;
+ $('#menuEditCard').onclick=()=>CARD_EDITOR?.scr===scr?drawCardEditor():openCardEditor(scr);
+ $('#menuHiddenWord').onclick=openMask;$('#menuAudio').onclick=openAudioSettings;$('#menuSettings').onclick=openSettings;$('#cardMenuClose').onclick=closeSheet;
+ $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
+}
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
 function saveMask(){try{localStorage.setItem('wf_mask',MASK);localStorage.setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
 function openMask(){
@@ -800,6 +809,55 @@ function openAddWord(prefill){
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
+function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
+function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?'d:'+ctx.word.id:slot}
+function editorAudioURL(ctx,slot){return ctx.audio.get(slot)?.url||REC[editorAudioKey(ctx,slot)]}
+function syncEditorAudio(){
+ const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
+ const current=WFSpeech.current();
+ $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
+  const slot=row.dataset.editorAudio,active=ctx.audioBusy&&ctx.audioSlot===slot,playing=current?.key==='editor:'+slot;
+  const rec=row.querySelector('[data-editor-record]'),upload=row.querySelector('[data-editor-upload]'),listen=row.querySelector('[data-editor-listen]');
+  rec.disabled=ctx.saving||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
+  upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!editorAudioURL(ctx,slot);listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
+  row.querySelector('.editor-audio-state').textContent=active?tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить'):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
+ });
+ $('#sSave').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;$('#sSave').textContent=ctx.saving?tx('Saving…','Сохраняем…'):t('save');
+}
+function stageEditorAudio(ctx,slot,blob){
+ if(CARD_EDITOR!==ctx)return;
+ const previous=ctx.audio.get(slot);if(previous)URL.revokeObjectURL(previous.url);
+ ctx.audio.set(slot,{blob,url:URL.createObjectURL(blob)});syncEditorAudio();
+}
+function readEditorAudio(file){
+ const extension=/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(file.name||'');
+ if(!(file.type.startsWith('audio/')||file.type==='video/webm'||(!file.type&&extension)))throw new Error(tx('Choose an audio file','Выберите аудиофайл'));
+ if(!file.size)throw new Error(tx('The audio file is empty','Аудиофайл пуст'));
+ if(file.size>20*1024*1024)throw new Error(tx('Choose an audio file smaller than 20 MB','Выберите аудиофайл меньше 20 МБ'));
+ return new Blob([file],{type:file.type||'application/octet-stream'});
+}
+function bindEditorAudio(ctx){
+ $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
+  const slot=row.dataset.editorAudio,rec=row.querySelector('[data-editor-record]'),file=row.querySelector('[data-editor-file]');
+  const capture=recordingController({valid:()=>CARD_EDITOR===ctx&&row.isConnected&&!!$('#cardEditorForm'),
+   onstart:()=>{ctx.audioBusy=true;ctx.audioSlot=slot;syncEditorAudio()},
+   onidle:()=>{ctx.audioBusy=false;ctx.audioSlot=null;syncEditorAudio()},
+   onstop:blob=>stageEditorAudio(ctx,slot,blob),
+   onerror:()=>{ctx.audioBusy=false;ctx.audioSlot=null;syncEditorAudio();toast(t('toastNoMic'))}
+  });
+  rec.onclick=()=>{if(!ctx.audioBusy){WFSpeech.stop();ctx.audioBusy=true;ctx.audioSlot=slot;syncEditorAudio()}capture.toggle()};
+  row.querySelector('[data-editor-upload]').onclick=()=>file.click();
+  file.onchange=()=>{const selected=file.files[0];if(!selected)return;try{WFSpeech.stop();stageEditorAudio(ctx,slot,readEditorAudio(selected))}catch(e){toast(e.message)}file.value=''};
+  row.querySelector('[data-editor-listen]').onclick=()=>{
+   if(WFSpeech.current()?.key==='editor:'+slot){WFSpeech.stop();return}
+   const src=editorAudioURL(ctx,slot);if(!src)return;stopCardRecording();captureCardEditor();
+   const text=slot==='word'?ctx.draft.en:slot==='definition'?ctx.draft.def:ctx.examples.find(ex=>ex.key===slot)?.sentence||'';
+   WFSpeech.play(text,{src,recording:true,key:'editor:'+slot,onerror:()=>toast(tx('This audio could not be played','Не удалось воспроизвести это аудио'))});
+  };
+ });syncEditorAudio();
+}
+WFSpeech.subscribe(()=>syncEditorAudio());
+
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 function captureCardEditor(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
@@ -811,21 +869,21 @@ function captureCardEditor(){
 function openCardEditor(scr){
  const w=NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
  stopCardRecording();WFSpeech.stop();
- CARD_EDITOR={scr,word:w,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false};
+ CARD_EDITOR={scr,word:w,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),audioBusy:false,audioSlot:null,saving:false};
  drawCardEditor();
 }
 function drawCardEditor(focusIndex){
- const ctx=CARD_EDITOR;if(!ctx)return;const sh=$('#sheet');WFSpeech.stop();sh.classList.add('card-editor-sheet');
+ const ctx=CARD_EDITOR;if(!ctx)return;const sh=$('#sheet');stopCardRecording();WFSpeech.stop();sh.classList.add('card-editor-sheet');
  const trash='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
- sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">⚙ ${tx('Settings','Настройки')}</button></div>
+ sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">‹ ${tx('Menu','Меню')}</button></div>
  <form id="cardEditorForm" class="editor-card" novalidate>
  <div id="editorImage">${cardImageHTML(ctx.draft)||`<div class="editor-image-empty">${tx('Add an illustration','Добавьте картинку')}</div>`}</div>
  <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
  <input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
- <div class="editor-word"><label for="eEn">${t('fWord')}</label><input id="eEn" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="eTr">${t('fTr')}</label><input id="eTr"></div>
- <div class="editor-definition"><label for="eDef">${t('fDef')}</label><textarea id="eDef" class="editor-definition-input"></textarea><label for="eRu">${t('translation')}</label><input id="eRu"></div>
+ <div class="editor-word"><label for="eEn">${t('fWord')}</label><input id="eEn" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="eTr">${t('fTr')}</label><input id="eTr">${editorAudioHTML("word")}</div>
+ <div class="editor-definition"><label for="eDef">${t('fDef')}</label><textarea id="eDef" class="editor-definition-input"></textarea><label for="eRu">${t('translation')}</label><input id="eRu">${editorAudioHTML("definition")}</div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><label for="eSyn">${t('fSyn')}</label><input id="eSyn" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
- <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><label for="eSentTr${i}">${t('translation')}</label><textarea id="eSentTr${i}" class="editor-translation"></textarea><div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
+ <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><label for="eSentTr${i}">${t('translation')}</label><textarea id="eSentTr${i}" class="editor-translation"></textarea>${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
  <p class="serr" id="sErr" role="status"></p><div class="editor-footer">${sheetBtns()}</div></form>`;
  for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def']])$('#'+id).value=ctx.draft[key]||'';
@@ -833,7 +891,7 @@ function drawCardEditor(focusIndex){
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
  $('#cardEditorForm').onsubmit=e=>{e.preventDefault();saveCardEditor()};$('#sSave').type='submit';$('#sSave').disabled=ctx.imagePending;$('#sCancel').type='button';$('#sCancel').onclick=closeSheet;
- $('#cardSettings').onclick=openSettings;
+ $('#cardSettings').onclick=()=>openCardMenu(ctx.scr,true);bindEditorAudio(ctx);
  $('#addCardExample').onclick=()=>{captureCardEditor();ctx.examples.push({key:newExampleKey(ctx.word.id),original:null,sentence:'',translation:''});drawCardEditor(ctx.examples.length-1)};
  sh.querySelectorAll('[data-delete-example]').forEach(b=>b.onclick=()=>{sh.querySelectorAll('.editor-delete-confirm').forEach(el=>el.hidden=true);const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=false;row.querySelector('[data-confirm-delete]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
@@ -859,7 +917,7 @@ async function readCardImage(file){
  canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.82);
 }
 async function saveCardEditor(){
- const ctx=CARD_EDITOR;if(!ctx||ctx.imagePending)return;captureCardEditor();
+ const ctx=CARD_EDITOR;if(!ctx||ctx.imagePending||ctx.audioBusy||ctx.saving)return;captureCardEditor();
  const error=(message,field)=>{$('#sErr').textContent=message;field?.focus();return false};
  const w=ctx.word,en=clean(ctx.draft.en),stem=en.replace(/^to\s+/i,'').toLowerCase();
  if(!stem)return error(t('errFill'),$('#eEn'));
@@ -873,7 +931,14 @@ async function saveCardEditor(){
   const key=same?row.key:row.original?newExampleKey(w.id):row.key;
   next.ex.push([...sp,autoBold(clean(row.translation),next),same?row.original[4]:null,key]);
  }
- if(!saveUser(next))return;
+ const destinations=new Map([['word','w:'+w.id],['definition','d:'+w.id],...ctx.examples.map((row,i)=>[row.key,exampleKey(next,i)])]);
+ const entries=[...ctx.audio].filter(([slot])=>destinations.has(slot)).map(([slot,entry])=>[destinations.get(slot),entry.blob]);
+ const previous=USERW;if(!saveUser(next))return;
+ if(entries.length){
+  ctx.saving=true;$('#cardEditorForm').inert=true;$('#cardSettings').disabled=true;syncEditorAudio();
+  try{await WFAudio.putMany(entries)}catch(e){if(storeJSON(UKEY,previous))USERW=previous;ctx.saving=false;$('#cardEditorForm').inert=false;$('#cardSettings').disabled=false;syncEditorAudio();$('#sErr').textContent=tx('Audio could not be saved. Your draft is still here; try again.','Не удалось сохранить аудио. Черновик сохранён в этом окне — попробуйте ещё раз.');return}
+  ctx.saving=false;for(const [key,blob] of entries){if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob)}
+ }
  const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),discard=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key));
  if(!Object.hasOwn(next,'image'))delete w.image;
  Object.assign(w,next);closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(t('toastCardSaved'));
@@ -881,7 +946,7 @@ async function saveCardEditor(){
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
 }
 $('#createBlockBtn').onclick=()=>openAddWord();
-document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-card]');if(!edit)return;stopCardRecording();WFSpeech.stop();openCardEditor(edit.dataset.editCard)});
+document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-card]');if(!edit)return;stopCardRecording();WFSpeech.stop();openCardMenu(edit.dataset.editCard)});
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();applyStudyControls()}});
 
