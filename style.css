@@ -439,3 +439,16 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 .editor-audio .pill:disabled{opacity:.45;cursor:default}.editor-audio .pill.on{background:var(--bad);color:#fff}
 .editor-audio-state{width:100%;font-size:12px;color:var(--mu);overflow-wrap:anywhere}
 .editor-audio-state:empty{display:none}
+
+/* Approved compact card: full-width art and readable tools on the image. */
+.card.wc .art{width:calc(100% + 28px);height:208px;margin:-12px -14px 12px;border-radius:19px 19px 0 0}
+.card.wc .art img{width:100%;height:208px;max-height:none;object-fit:cover}
+.card.wc .card-tools{position:absolute;top:9px;right:9px;z-index:5;min-height:34px;margin:0;padding:2px 3px;gap:2px;border:1px solid var(--ln);border-radius:12px;background:color-mix(in srgb,var(--s1) 94%,transparent);box-shadow:0 2px 8px #2636571c;backdrop-filter:blur(8px)}
+.card-tools .favorite,.card-tools .card-edit{background:transparent;border-radius:9px;width:30px;height:30px}.card-tools .card-edit{color:var(--tx)}
+.card.wc:not(:has(>.art)) .card-tools{position:static;justify-content:flex-end;width:fit-content;margin-left:auto;margin-bottom:6px}
+#sheet.card-popover{position:absolute;top:50px;right:9px;z-index:6;width:184px;max-width:calc(100% - 18px);max-height:min(320px,calc(100dvh - 80px));padding:5px;border:1px solid var(--ln);border-radius:13px;box-shadow:0 8px 24px #25345633;scrollbar-gutter:auto}
+#sheet.card-popover .sbox{margin:0;border:0;overflow:hidden}#sheet.card-popover .srow{padding:11px 10px;min-height:40px;font-size:13px}#sheet.card-popover .srow:last-child{border-bottom:0}
+.card.wc>.ex{width:fit-content;max-width:100%;padding:10px 11px;margin-bottom:8px}
+:root[data-line="full"] .card.wc>.ex .exhead{margin-bottom:27px;gap:6px}
+.card.wc>.ex .ex-text{min-width:0;padding-top:3px}.card.wc>.ex .ex-tr{padding-left:32px;margin-top:5px;line-height:1.45}
+.card.wc>.ex .arrow{width:26px;height:26px}.card.wc>.ex .aline{margin-top:4px;height:3px}.card.wc>.ex .alh{top:calc(100% + 10px);font-size:10px;line-height:1.25}

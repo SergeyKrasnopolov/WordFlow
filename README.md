@@ -302,3 +302,12 @@ Save; Cancel releases it without replacing saved recordings. Edited/new example 
 uses the final stable example key. A failed audio transaction leaves the draft open
 and restores the previous saved card. Microphone recording uses the shared visible-visit
 permission/stream controller, including cancellation on backgrounding or closing.
+
+The approved compact study card places its illustration edge to edge, with the favorite
+and pencil actions on a contrasting translucent surface over the image. Cards without
+an illustration retain a separate action row. The pencil opens a top-right popover;
+repeating the press, clicking outside, Escape, navigation or a card redraw closes it.
+Editor/settings sections still open in the normal sheet and return to the popover.
+Example containers fit the visible English text without reserving room for a hidden
+translation. Reduced caption spacing makes them shorter; opening the translation arrow
+expands its container naturally.

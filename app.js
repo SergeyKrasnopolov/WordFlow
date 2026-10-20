@@ -45,7 +45,7 @@ try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=f
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){applyStudyControls();const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -118,7 +118,7 @@ function bindHold(el,action){
  const cancel=()=>{clearTimeout(timer);timer=null};
  el.addEventListener('pointerdown',e=>{
   if(e.button>0)return;cancel();held=false;x=e.clientX;y=e.clientY;
-  timer=setTimeout(()=>{timer=null;if(!el.isConnected||el.disabled||!el.closest('.scr')?.classList.contains('on')||$('#ovl').classList.contains('on'))return;held=true;el.holdAction()},450);
+  timer=setTimeout(()=>{timer=null;if(!el.isConnected||el.disabled||!el.closest('.scr')?.classList.contains('on')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover'))return;held=true;el.holdAction()},450);
  });
  el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});
  for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancel);
@@ -243,7 +243,7 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><button type="button" class="big word-play">${w.en}</button><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
- return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
+ return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${w.def}</button><div class="defaudio"></div></div>
@@ -308,7 +308,7 @@ function deck(steps,box,mode,screenId){
      const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),exampleKey(w,idx));play.hidden=true;
    });
  }
- function draw(){if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+ function draw(){if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false,revealTimer=null,resetAnswerMode=()=>{};
   const isVerb=/^to\s/i.test(w.en);
@@ -459,7 +459,7 @@ function studyInput(){const screen=document.querySelector('.scr.on');const input
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
  const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
- if($('#ovl').classList.contains('on')||e.metaKey||e.isComposing)return;
+ if($('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover')||e.metaKey||e.isComposing)return;
  const screens=['learn','review','free','blocks'];
  if(e.altKey&&!e.ctrlKey&&/^Digit[1-4]$/.test(e.code)){e.preventDefault();if(!e.repeat)go(screens[Number(e.code.slice(-1))-1]);return}
  if(e.altKey&&!e.ctrlKey&&(e.code==='Space'||e.key===' ')){e.preventDefault();if(!e.repeat)go(screens[(screens.indexOf(scr)+1)%screens.length]);return}
@@ -578,25 +578,28 @@ function applyStudyControls(){
  document.documentElement.dataset.hints='all';applyLine();
  for(const p of ['l','r'])$('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
 }
+function restoreSheet(){const sh=$('#sheet');if(sh.parentElement!==$('#ovl'))$('#ovl').append(sh);sh.classList.remove('card-popover');document.querySelectorAll('[data-edit-card]').forEach(b=>b.setAttribute('aria-expanded','false'))}
 function closeSheet(){
  if(CARD_EDITOR?.saving)return;
- stopCardRecording();WFSpeech.stop();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
+ stopCardRecording();WFSpeech.stop();restoreSheet();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
  CARD_EDITOR=null;CARD_MENU=null;CARD_SECTION_PARENT='settings';$('#sheet').classList.remove('card-editor-sheet');$('#ovl').classList.remove('on');
 }
 function finishSettings(){WFSpeech.stop();if(CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
-function leaveCardEditor(){captureCardEditor();stopCardRecording();$('#sheet').classList.remove('card-editor-sheet')}
+function leaveCardEditor(){captureCardEditor();stopCardRecording();restoreSheet();$('#sheet').classList.remove('card-editor-sheet')}
 function openCardMenu(scr,preserve=false){
  if(CARD_EDITOR?.saving)return;
  if(preserve)leaveCardEditor();else closeSheet();
  CARD_MENU=scr;CARD_SECTION_PARENT='menu';stopCardRecording();WFSpeech.stop();
- $('#sheet').innerHTML=`<h2>${tx('Card','Карточка')}</h2><div class="sbox settings-list">
+ $('#sheet').innerHTML=`<div class="sbox settings-list" role="menu" aria-label="${tx('Card','Карточка')}">
  <button type="button" class="srow link" id="menuEditCard"><span>${t('menuEdit')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="menuHiddenWord"><span>${t('menuMask')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="menuAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
- <button type="button" class="srow link" id="menuSettings"><span>${tx('Settings','Настройки')}</span><span class="v">›</span></button></div><button type="button" class="btn g" id="cardMenuClose">${tx('Close','Закрыть')}</button>`;
+ <button type="button" class="srow link" id="menuSettings"><span>${tx('Settings','Настройки')}</span><span class="v">›</span></button></div>`;
  $('#menuEditCard').onclick=()=>CARD_EDITOR?.scr===scr?drawCardEditor():openCardEditor(scr);
- $('#menuHiddenWord').onclick=openMask;$('#menuAudio').onclick=openAudioSettings;$('#menuSettings').onclick=openSettings;$('#cardMenuClose').onclick=closeSheet;
- $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
+ $('#menuHiddenWord').onclick=openMask;$('#menuAudio').onclick=openAudioSettings;$('#menuSettings').onclick=openSettings;
+ const root=$('#'+scr+' .wc');if(!root){closeSheet();return}
+ root.append($('#sheet'));$('#sheet').classList.add('card-popover');$('#sheet').scrollTop=0;$('#ovl').classList.remove('on');
+ $('#sheet').querySelectorAll('.srow').forEach(b=>b.setAttribute('role','menuitem'));root.querySelector('.card-edit').setAttribute('aria-expanded','true');$('#menuEditCard').focus({preventScroll:true});
 }
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
 function saveMask(){try{localStorage.setItem('wf_mask',MASK);localStorage.setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
@@ -873,7 +876,7 @@ function openCardEditor(scr){
  drawCardEditor();
 }
 function drawCardEditor(focusIndex){
- const ctx=CARD_EDITOR;if(!ctx)return;const sh=$('#sheet');stopCardRecording();WFSpeech.stop();sh.classList.add('card-editor-sheet');
+ const ctx=CARD_EDITOR;if(!ctx)return;restoreSheet();const sh=$('#sheet');stopCardRecording();WFSpeech.stop();sh.classList.add('card-editor-sheet');
  const trash='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
  sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">‹ ${tx('Menu','Меню')}</button></div>
  <form id="cardEditorForm" class="editor-card" novalidate>
@@ -946,7 +949,7 @@ async function saveCardEditor(){
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
 }
 $('#createBlockBtn').onclick=()=>openAddWord();
-document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-card]');if(!edit)return;stopCardRecording();WFSpeech.stop();openCardMenu(edit.dataset.editCard)});
+document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-card]');if(edit){if(document.querySelector('#sheet.card-popover')&&CARD_MENU===edit.dataset.editCard){closeSheet();return}stopCardRecording();WFSpeech.stop();openCardMenu(edit.dataset.editCard);return}if(document.querySelector('#sheet.card-popover')&&!e.composedPath().includes($('#sheet')))closeSheet()});
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();applyStudyControls()}});
 

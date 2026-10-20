@@ -16,6 +16,13 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
 }
 (async()=>{
  const a=app();a.click('[data-go="learn"]');a.click('#learn .card-edit');
+ assert(a.$('#sheet').classList.contains('card-popover'));assert.equal(a.$('#sheet').parentElement,a.$('#learn .wc'));assert(!a.$('#ovl').classList.contains('on'));
+ a.click('#learn .card-edit');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));assert.equal(a.$('#learn .card-edit').getAttribute('aria-expanded'),'false');
+ a.click('#learn .card-edit');a.w.document.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));assert.equal(a.$('#learn .learn-input').value,'');
+ a.w.document.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));
+ a.click('#learn .card-edit');a.click('#learn .definition-play');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));
+ a.click('#learn .card-edit');a.ev('NAV.learn.redraw()');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));a.click('#learn .card-edit');
+
  assert.deepEqual(a.$$('#sheet .srow').map(b=>b.id),['menuEditCard','menuHiddenWord','menuAudio','menuSettings']);
  assert.equal(a.$('#cardEditorForm'),null);a.click('#menuAudio');assert(a.$('#audioVoice'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
  a.click('#menuHiddenWord');assert(a.$('.mask-preview'));a.click('#settingsReturn');assert(a.$('#menuEditCard'));
