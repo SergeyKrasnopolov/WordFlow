@@ -28,7 +28,7 @@ let s=state(a);assert.equal(s.hidden,'attempt');assert.match(s.text,/attempting 
 assert.match(s.cls,/m-blur/);
 
 // Switch: hide the ending too.
-a.click('#lmore');a.click('#lmiMask');
+a.click('#learn .card-edit');a.click('#cardSettings');a.click('#settingsMask');
 assert.equal(a.w.document.querySelectorAll('.mopt').length,4);
 a.click('.swrow[data-k="suffix"]');
 s=state(a);assert.equal(s.hidden,'attempting');assert.equal(a.$('.swrow[data-k="suffix"]').getAttribute('aria-checked'),'true');
@@ -56,3 +56,4 @@ const counts=Object.fromEntries([...d.$('#writeUsed').innerHTML.matchAll(/([a-z]
 assert.deepEqual(counts,{attempt:'3',maintain:'1'});
 for(const x of [a,b,c,d])x.dom.window.close();
 console.log('PASS: occurrence counts, root-only masking, ending/first-letter switches, persistence and migration, writing counter');
+

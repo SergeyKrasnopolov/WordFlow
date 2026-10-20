@@ -24,9 +24,10 @@ exists. `tools/build_single.py` inlines scripts, illustrations and audio into a 
   for its info, or add the word if it is not found) and the word blocks with their real progress; the ▾ on a block lists its words (tap one for its info); tap to select one or
   several (at least one stays selected), Learn/Review/Drive mode use the
   words of the selected blocks
-- **Learn / Review** — the flashcard flow (see below). Both have a **⋯ menu**
-  to edit the current card's word/translation/definition, add another
-  example sentence to it, or set up the hidden word: a style (blur, solid bar, blanks,
+- **Learn / Review** — the flashcard flow (see below). The pencil beside the star
+  opens one card editor for the illustration, word, transcription, definition,
+  translation, block, synonyms and all examples. Its Settings button opens audio,
+  shortcuts and the hidden word: a style (blur, solid bar, blanks,
   dots) plus two switches — also hide the ending (-ed, -ing) and hide the first
   letter. By default only the root is hidden, the ending stays visible.
 - **Practice** — three modes:
@@ -139,10 +140,9 @@ No live microphone or production deployment is exercised by these tests.
 The starter set contains 10 words with bundled, original SVG illustrations (no image CDN).
 Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
-Opening the Learn/Review three-dot menu highlights RU/Theme and exposes a right-facing
-collapse arrow. The reverse arrow restores them while the menu is open; visibility is
-remembered locally. Changing visibility, language or theme keeps the menu open.
-Another press on the three dots or a click outside closes it and hides the arrow.
+The star and pencil occupy a separate row within the card, above the illustration.
+There is no three-dot menu. RU/Theme visibility is remembered locally and can be
+changed through the pencil → Settings or the Home gear.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
 
 ### Bundled neural audio
@@ -166,9 +166,9 @@ needs listening feedback on actual phones and desktop browsers.
 
 
 ### Study controls and voice preferences
-Learn presents the larger illustration, word, then definition. Learn/Review's ⋮ menu
-contains card actions and Settings. Its collapse arrow applies to both study screens;
-Home and Practice retain their controls.
+Learn presents the larger illustration, word, then definition. The card editor follows
+this reading order and exposes Settings without losing unsaved card edits. RU/Theme
+visibility applies to both study screens; Home and Practice retain their controls.
 Audio settings are also available on the Drive card. The existing voice stays the
 default; a bundled male voice, speed (0.5–2×) and silent lead-in (0–600 ms,
 default 300 ms) are available. A lead-in can help output devices wake up but cannot
@@ -260,10 +260,14 @@ and [getUserMedia privacy requirements](https://developer.mozilla.org/en-US/docs
 ### Settings and the line under sentences
 - The previous-card arrow sits at the right end of the progress row in Learn and Review.
   The pencil immediately to the right of the favorite star opens editing for the current
-  card. The card menu (⋯) is short: *Add example*, *Hidden word*, *Settings…*.
-  Settings also opens from the Home gear. Audio, Hidden word and Keyboard shortcuts have
-  a back arrow and a button returning to the main settings list. Interface hints and the
-  separate language/theme visibility switch have been removed.
+  card in one editor, with the same picture → word → definition → examples order.
+  Add example sits below the examples. Each existing example has a trash button with
+  inline Cancel/Delete confirmation. Changes apply only on Save; Cancel leaves the
+  original card intact. The illustration can be uploaded, removed or restored to its
+  built-in version. Uploaded images are resized to at most 960 px and saved locally.
+  Settings opens from the editor or the Home gear. Audio, Hidden word and Keyboard
+  shortcuts return to the settings list; the list returns to the editor with its draft.
+  Interface hints have been removed. RU/Theme visibility is available in Settings.
 - Audio shows all six speed presets in one row and all four pause presets in another.
   Preferences still apply immediately and remain local. The existing sentence line modes
   are available under Audio.
@@ -280,3 +284,13 @@ and [getUserMedia privacy requirements](https://developer.mozilla.org/en-US/docs
   *hold to record* · *My recording*), **Line only**, **Off**. Stored as `wf_line`.
 
 
+
+Example recordings keep their identity when an earlier example is deleted. Legacy
+index-based keys are retained for unchanged examples; added or rewritten sentences
+receive distinct keys. Removed/rewritten examples release their recordings after a
+successful card save. Progress and the active study session are preserved.
+
+After a correct typed/selected answer, Learn and Review show a green checked result
+and a Try again action. Help and the check arrow are hidden. Try again clears the
+answer, conceals the word and returns keyboard focus on the same card without grading
+or advancing it. The completed result is included in the saved local study session.

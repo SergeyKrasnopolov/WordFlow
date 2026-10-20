@@ -16,5 +16,10 @@ const WFAudio=(function(){
   req.onsuccess=()=>{const c=req.result;if(c){out.push([c.key,c.value]);c.continue()}};
   tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);
  })}
- return {put,all};
+ async function remove(keys){const db=await open();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');keys.forEach(key=>store.delete(key));
+  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ })}
+ return {put,all,remove};
 })();
+

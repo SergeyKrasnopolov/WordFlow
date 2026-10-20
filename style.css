@@ -109,10 +109,6 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .top{position:relative}
 .more{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--s2);padding:0}
 .more svg{width:18px;height:18px;fill:currentColor}
-.menu{position:absolute;right:0;top:100%;margin-top:6px;z-index:20;background:var(--s1);border:1px solid var(--ln);border-radius:14px;padding:6px;min-width:190px;box-shadow:0 8px 24px #0003;display:none}
-.menu.on{display:block}
-.menu button{display:block;width:100%;text-align:left;padding:11px 12px;border-radius:10px}
-.menu button:hover{background:var(--s2)}
 .ovl{position:fixed;inset:0;background:#0008;z-index:30;display:none;align-items:flex-end;justify-content:center}
 .ovl.on{display:flex}
 .sheet{background:var(--s1);width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px));max-height:90%;overflow-y:auto}
@@ -261,10 +257,9 @@ main{overflow-x:hidden}
 #learn .top h1,#review .top h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #learn .top,#review .top{justify-content:flex-end;margin-bottom:4px;min-height:36px}
 #learn .topbtns,#review .topbtns{width:100%;justify-content:flex-end}#lprev,#rprev{margin-right:0}
-.card.wc .card-tools{position:absolute;right:18px;top:18px;z-index:1;gap:4px}.card-tools .favorite{background:var(--s1);border-radius:50%;width:36px;height:36px}
+.card.wc .card-tools{position:static;justify-content:flex-end;gap:4px;min-height:32px;margin-bottom:4px}.card-tools .favorite{background:var(--s1);border-radius:50%;width:32px;height:32px}
 .card-edit{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border-radius:50%;background:var(--s1);color:var(--mu)}
 .card-edit svg{width:17px;height:17px}.card-edit:hover{color:var(--ac);background:var(--ac2)}
-.card.wc:not(:has(.art)) .card-tools{position:static;justify-content:flex-end;margin-bottom:4px}
 #pTabs{display:flex;flex-direction:column;gap:10px;margin-top:12px!important}
 #pTabs button{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;padding:18px;border:1px solid var(--ln);background:var(--s1);border-radius:18px;min-height:90px;color:var(--tx)}
 #pTabs b{display:block;font-size:17px;font-weight:600}#pTabs small{display:block;color:var(--mu);font-size:13px;margin-top:5px}#pTabs button>span:last-child{font-size:26px;color:var(--ac)}
@@ -374,18 +369,9 @@ input.swi:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 #home>.card:last-of-type{margin-bottom:20px}
 #continueBtn{margin-top:auto;padding:17px;font-size:17px}
 
-/* Open the three-dot menu to expose the first-design collapse arrow. */
+/* Compact language and theme controls; visibility lives in Settings. */
 .study-chrome,.study-chrome-buttons{display:flex;align-items:center;gap:4px}
 .study-chrome{border-radius:12px;padding:0}
-.study-chrome.is-editing,.study-chrome.is-collapsed{padding:4px;background:var(--ac2)}
-.study-chrome.is-editing{box-shadow:inset 0 0 0 1px var(--ac)}
-.study-chrome.is-editing .pill{color:var(--ac);background:none}
-.study-chrome.is-collapsed .study-chrome-buttons{display:none}
-.chrome-fold{display:grid;place-items:center;width:25px;height:28px;padding:0;color:var(--ac);border-radius:8px}
-.chrome-fold svg{width:16px;height:16px;transition:transform .2s}
-.study-chrome.is-collapsed .chrome-fold svg{transform:rotate(180deg)}
-.study-chrome-buttons:has(.pill:not([hidden])){animation:chrome-reveal .18s ease-out}
-@keyframes chrome-reveal{from{opacity:.35;transform:translateX(8px)}to{opacity:1;transform:none}}
 
 /* Settings sections share a visible route back to the main list. */
 .settings-heading{display:flex;align-items:center;gap:10px;margin-bottom:16px}
@@ -413,3 +399,34 @@ input.swi:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 @media(max-width:360px){.topbtns{gap:5px}.study-chrome .pill{padding-left:7px;padding-right:7px}.shortcut-row{font-size:12px;gap:8px}.shortcut-keys kbd{padding-left:5px;padding-right:5px}.srow{padding-left:10px;padding-right:10px}.answer-actions .pill{padding-left:7px;padding-right:7px}}
 @media(prefers-reduced-motion:reduce){.study-chrome-buttons:has(.pill:not([hidden])){animation:none}.chrome-fold svg{transition:none}}
 
+
+/* One card editor follows the reading order of the study card. */
+.editor-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.editor-heading h2{min-width:0;margin:0}.editor-heading .pill{flex:none;padding:6px 10px}
+.editor-card{min-width:0}.editor-card .art{margin:0 0 8px}
+.editor-image-empty{display:grid;place-items:center;min-height:150px;border:1px dashed var(--ln);border-radius:16px;background:var(--s2);color:var(--mu);font-size:14px}
+.editor-image-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.editor-image-actions .pill{padding:5px 9px}
+.sheet .editor-word-input{font-size:25px;font-weight:700;letter-spacing:-.02em}
+.editor-definition{margin:16px 0}.sheet .editor-definition-input{font-size:17px;line-height:1.45}
+.editor-extra{margin:12px 0 18px;color:var(--mu);font-size:13px}.editor-extra summary{cursor:pointer;padding:6px 0}
+.editor-example{margin:0 0 10px;padding:12px}
+.editor-example-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheet .editor-example-heading label{margin:0;font-weight:600}
+.editor-delete{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:var(--mu)}
+.editor-delete:hover{background:var(--s1);color:var(--bad)}.editor-delete svg{width:17px;height:17px}
+.sheet .editor-example textarea{min-height:54px;background:var(--s1);font-size:15px;line-height:1.45;padding:8px 10px;resize:vertical}
+.sheet .editor-example .editor-translation{font-size:14px;color:var(--mu)}
+.editor-delete-confirm{margin-top:10px;padding:10px;border:1px solid var(--bad);border-radius:10px;font-size:14px}
+.editor-delete-confirm[hidden]{display:none}.editor-delete-confirm .two{margin-top:8px}
+.editor-delete-confirm .pill{padding:7px 10px;background:var(--s1)}
+.editor-add{border:1px dashed var(--ln)}
+.editor-footer{position:sticky;bottom:-18px;padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px));background:var(--s1);z-index:2}
+.editor-footer .two{margin:0}.editor-card textarea{max-width:100%;overflow-y:hidden}
+
+/* A checked answer becomes a completed result, with a deliberate retry action. */
+.answered-correctly .learn-entry,.answered-correctly .entry{display:none!important}
+.recall-result{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:12px;border:1px solid var(--ok);border-radius:14px;background:color-mix(in srgb,var(--ok) 8%,var(--s1))}
+.recall-success{display:flex;align-items:center;gap:9px;min-width:0;color:var(--ok)}
+.recall-success>span{font-size:23px;font-weight:700}.recall-success strong{display:block;overflow-wrap:anywhere;font-size:18px;line-height:1.3}
+.recall-caption{display:block;font-size:12px;margin-top:2px}.recall-result .try-again{flex:none;max-width:48%;padding:7px 10px;text-align:center;color:var(--ok);background:var(--s1);border:1px solid color-mix(in srgb,var(--ok) 40%,var(--ln))}

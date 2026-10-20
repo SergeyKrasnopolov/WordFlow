@@ -26,10 +26,11 @@ function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id)
 function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
+let CARD_EDITOR=null;
 let USERW={};try{USERW=JSON.parse(localStorage.getItem(UKEY)||'{}')}catch(e){}
-function saveUser(w){USERW[w.id]=JSON.parse(JSON.stringify(w,(k,v)=>typeof v==='string'&&v.startsWith('data:')?undefined:v));return storeJSON(UKEY,USERW)}
+function saveUser(w){const copy=JSON.parse(JSON.stringify(w,(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v)),next={...USERW,[w.id]:copy};if(!storeJSON(UKEY,next))return false;USERW=next;return true}
 Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
-  if(i>=0){const o=W[i];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice(0,4);if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
+  if(i>=0){const o=W[i];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice();if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
   else W.push(u)});
 let FAV=new Set();try{const f=JSON.parse(localStorage.getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
@@ -44,7 +45,7 @@ try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=f
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){closeStudyMenus();const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){applyStudyControls();const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -79,6 +80,9 @@ function recorder(box,label,onSave){
 }
 
 const REC={};
+const exampleKey=(w,i)=>w.ex[i][5]||w.id+':ex'+i;
+const cardImage=w=>typeof w.image==='string'?w.image:WORD_ART[w.id]||'';
+function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img src="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" width="360" height="200"></div>`:''}
 function playFor(key,text,src,options={}){
  const mine=(WFSpeech.settings().myVoice||options.source==='mine')&&options.source!=='original'&&REC[key];
  const {source,...rest}=options;
@@ -208,7 +212,7 @@ function voiceRow(container,key,text,src){
  rec.onclick=e=>{if(rec.classList.contains('on')||e.detail===0)rec.toggleRecording()};
 }
 function cardAudio(root,w,mode){
- const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...w.ex.map((x,i)=>({key:w.id+':ex'+i,text:x.slice(0,3).join(''),src:x[4]}))];
+ const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...w.ex.map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
  let index=mode==='learn'?0:1;
  const valid=()=>root.isConnected&&root.closest('.scr').classList.contains('on')&&!root.classList.contains('leaving')&&!$('#ovl').classList.contains('on');
  const locked=()=>!root.classList.contains('open')||root.classList.contains('practicing');
@@ -240,7 +244,7 @@ function cardHTML(w,mode){
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><button type="button" class="big word-play">${w.en}</button><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
-  ${WORD_ART[w.id]?`<div class="art"><img src="${WORD_ART[w.id]}" alt="${LANG==='ru'?'Иллюстрация к значению слова':'Illustration of the word’s meaning'}" width="360" height="200"></div>`:''}
+  ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${w.def}</button><div class="defaudio"></div></div>
   <div class="trword-box">${w.ru}</div>
@@ -252,6 +256,7 @@ function cardHTML(w,mode){
     <p class="kbmsg"></p><p class="helphint"></p>
   </div>
   ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"><button type="button" class="answer-check learn-check" aria-label="${t('check')}">${CHECK}</button></div><div class="answer-actions"><div class="answer-tools"><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button></div><button class="pill learn-show" hidden>${t('showWord')}</button></div><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p></div>`:''}
+  <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${mode==='learn'?`<div class="two"><button class="btn nx">${t('rateKnow')}</button><button class="btn g nx">${t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
   <div class="stamp stampL">${t(mode==='learn'?'rateKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?'rateShowMore':'rateHard')}</div></div>`;
@@ -299,13 +304,13 @@ function deck(steps,box,mode,screenId){
      const slot=exEl.querySelector('.ex-audio');slot.classList.add('open');
      slot.innerHTML='<div class="vv"></div>';
      const x=w.ex[idx];
-     voiceRow(slot.querySelector('.vv'),w.id+':ex'+idx,x[0]+x[1]+x[2],x[4]);
-     const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),w.id+':ex'+idx);play.hidden=true;
+     voiceRow(slot.querySelector('.vv'),exampleKey(w,idx),x[0]+x[1]+x[2],x[4]);
+     const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),exampleKey(w,idx));play.hidden=true;
    });
  }
  function draw(){if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
-  const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false;
+  const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false,revealTimer=null,resetAnswerMode=()=>{};
   const isVerb=/^to\s/i.test(w.en);
   const forms=isVerb?[target,'to '+target]:[target];
   const synForms=(w.syn||[]).flatMap(s=>isVerb?[s.toLowerCase(),'to '+s.toLowerCase()]:[s.toLowerCase()]);   // near-synonyms: "close", not wrong
@@ -353,16 +358,17 @@ function deck(steps,box,mode,screenId){
 
   function lock(){root.querySelectorAll('[data-answer],.answer-choice').forEach(b=>b.disabled=true);kbinput.disabled=true;mic.disabled=true;kbcheck.disabled=true;helpbtn.disabled=true;showbtn.disabled=true}
 
+  function revealLater(delay){clearTimeout(revealTimer);revealTimer=setTimeout(()=>{if(root.isConnected&&done){reveal(root,w);WFSpeech.settings().autoplay&&root.studyAudio.playKey('w:'+w.id)}},delay)}
   function doCheck(){
     if(done)return;
     const g=norm();
     if(!g){shake();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty');return}
-    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);WFSpeech.settings().autoplay&&root.studyAudio.playKey('w:'+w.id)}},350);return}
+    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();showRecallSuccess(root,kbinput.value.trim());helphint.textContent='';stopCardRecording();WFSpeech.stop();revealLater(350);kbinput.blur();return}
     if(isSyn(g)){paint();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0]);return}   // a synonym costs no attempt
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
     if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong');}
-    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();setTimeout(()=>{if(root.isConnected){reveal(root,w);WFSpeech.settings().autoplay&&root.studyAudio.playKey('w:'+w.id)}},500)}
+    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();revealLater(500)}
   }
   kbcheck.onclick=doCheck;
   showbtn.onclick=()=>{done=true;lock();reveal(root,w);WFSpeech.settings().autoplay&&root.studyAudio.playKey('w:'+w.id)};
@@ -384,6 +390,7 @@ function deck(steps,box,mode,screenId){
     try{localStorage.setItem('wf_answer_mode',selected)}catch(e){}
     if(mode==='choice'&&!available)toast(tx('Six distinct options are not available. Use typing.','Недостаточно разных вариантов. Используйте ввод.'));
    };
+   resetAnswerMode=()=>switchAnswer('type');
    root.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{switchAnswer(root.dataset.answer==='choice'?'type':'choice');if(root.dataset.answer==='type')kbinput.focus({preventScroll:true})});
    let savedMode='type';try{savedMode=localStorage.getItem('wf_answer_mode')||'type'}catch(e){}switchAnswer(savedMode);
   }
@@ -399,14 +406,21 @@ function deck(steps,box,mode,screenId){
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(['forgot','hard','again'].includes(map[k])?1:-1,()=>advance(null,map[k]))});
   if(mode==='learn')learnMemory(root,w);
+  else root.querySelector('.try-again').onclick=()=>{
+   clearTimeout(revealTimer);stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;clearRecallSuccess(root);root.classList.remove('open');
+   kbinput.value='';kbinput.disabled=false;mic.disabled=false;kbcheck.disabled=false;helpbtn.disabled=false;showbtn.disabled=false;
+   root.querySelectorAll('[data-answer],.answer-choice').forEach(b=>{b.disabled=false;b.classList.remove('wrong','correct')});resetAnswerMode();
+   kbfield.classList.remove('ok','bad','near','short','empty');kbmsg.textContent='';helphint.textContent='';helphint.style.opacity=0;attemptsEl.textContent=t('attempts',attempts);kbinput.focus({preventScroll:true});save();
+  };
   const audio=cardAudio(root,w,mode);
-  const snapshot=()=>({attempts,done,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
+  const snapshot=()=>({attempts,done,success:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
   NAV[screenId].capture=snapshot;
   if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
    if(x.answer&&root.dataset.answer!==x.answer)root.querySelector('[data-answer="choice"]')?.click();
    root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
    if(x.open||done){reveal(root,w);if(mode==='review')lock()}
    const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing);root.querySelector('.learn-show').hidden=!root.classList.contains('practicing')}
+   if(x.success)showRecallSuccess(root,x.successValue||x.memory||x.input||w.stem);
   }
   root.addEventListener('input',()=>save());root.addEventListener('click',()=>queueMicrotask(save));
   setTimeout(()=>{if(root.isConnected)audio.start()},0);
@@ -420,14 +434,25 @@ window.addEventListener('beforeunload',()=>{NAV.learn?.save();NAV.review?.save()
 document.addEventListener('visibilitychange',()=>{if(document.hidden){NAV.learn?.save();NAV.review?.save();resetMicrophone()}});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
+function showRecallSuccess(root,value){
+ root.classList.add('answered-correctly');root.querySelector('.recall-answer').textContent=value;root.querySelector('.recall-result').hidden=false;
+ const input=root.querySelector('.learn-input');if(input)input.disabled=true;
+ root.querySelectorAll('.learn-check,.learn-help').forEach(b=>b.disabled=true);
+}
+function clearRecallSuccess(root){
+ root.classList.remove('answered-correctly');root.querySelector('.recall-result').hidden=true;
+ const input=root.querySelector('.learn-input');if(input)input.disabled=false;
+ root.querySelectorAll('.learn-check,.learn-help').forEach(b=>b.disabled=false);
+}
 function learnMemory(root,w){
  const input=root.querySelector('.learn-input'),feedback=root.querySelector('.learn-feedback'),field=input.closest('.kbfield');
  const show=root.querySelector('.learn-show'),practice=on=>{root.classList.toggle('practicing',on);show.hidden=!on},reveal=()=>practice(false);let shown=0;const hint=root.querySelector('.learn-hint');
  root.querySelector('.learn-help').onclick=()=>{const g=input.value.trim().toLowerCase(),forms=[w.stem.toLowerCase(),w.en.toLowerCase()],ref=forms.find(f=>f.startsWith(g))||forms[0];let prefix=0;while(prefix<g.length&&g[prefix]===ref[prefix])prefix++;shown=Math.min(ref.length,Math.max(shown+1,prefix+1));hint.textContent=ref.slice(0,shown)+'·'.repeat(ref.length-shown);hint.style.opacity=1;practice(true);WFSpeech.stop();stopCardRecording()};
  input.addEventListener('input',()=>{shown=0;hint.textContent='';hint.style.opacity=0;field.classList.remove('ok','bad');feedback.textContent='';const entering=!!input.value.length,wasPracticing=root.classList.contains('practicing');practice(entering);if(entering&&!wasPracticing){WFSpeech.stop();stopCardRecording()}});
  const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
- const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();input.blur()}};
+ const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hint.textContent='';showRecallSuccess(root,input.value.trim());stopCardRecording();WFSpeech.stop();input.blur();NAV.learn.save()}};
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();check()}});
+ root.querySelector('.try-again').onclick=()=>{clearRecallSuccess(root);input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));practice(true);input.focus({preventScroll:true});NAV.learn.save()};
  root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';input.blur()};
 }
 function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector(screen.id==='learn'?'.learn-input':'.kbinput');return input&&!input.disabled&&!input.closest('[hidden]')&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
@@ -492,28 +517,31 @@ function renderHome(){
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
 function confirmResetProgress(){const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=closeSheet;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};for(const key of ['wf_session_learn','wf_session_review','wf_last_study'])try{localStorage.removeItem(key)}catch(e){}closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
-function settingsHeading(title,back=false){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${tx('Back to settings','Назад к настройкам')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
+function settingsHeading(title,back=false,backLabel=tx('Back to settings','Назад к настройкам')){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${backLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
 function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${tx('Back to settings','Назад к настройкам')}</button>`}
 function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=()=>{WFSpeech.stop();openSettings()}}$('#sheet').scrollTop=0}
 function openSettings(){
- driveStop();closeStudyMenus();stopCardRecording();
+ leaveCardEditor();driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
- $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'))}<div class="sbox settings-list">
+ $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_EDITOR,tx('Back to card','Назад к карточке'))}<div class="sbox settings-list">
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
  <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
+ <div class="sbox"><label class="srow"><span>${tx('Show RU and Theme on cards','Показывать RU и Theme на карточках')}</span><input type="checkbox" class="swi" id="showStudyControls" ${!studyControlsHidden?'checked':''}></label></div>
  <div class="sgroup">${tx('Data','Данные')}</div><div class="sbox"><button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
- $('#settingsAudio').onclick=openAudioSettings;$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=closeSheet;
+ $('#settingsAudio').onclick=openAudioSettings;$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
+ if(CARD_EDITOR)$('#settingsBack').onclick=()=>drawCardEditor();
+ $('#showStudyControls').oninput=()=>{studyControlsHidden=!$('#showStudyControls').checked;storeJSON('wf_hide_study_controls',studyControlsHidden);applyStudyControls()};
  $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
  $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
 }
 function openAudioSettings(){
- driveStop();closeStudyMenus();stopCardRecording();const prefs=WFSpeech.settings();
+ leaveCardEditor();driveStop();applyStudyControls();stopCardRecording();const prefs=WFSpeech.settings();
  const sw=(id,label,on)=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" id="${id}" ${on?'checked':''}></label>`;
  const chips=(attr,items,selected,extra='')=>`<div class="chips ${extra}" role="group">${items.map(([value,label])=>`<button type="button" data-${attr}="${value}" class="${String(selected)===String(value)?'on':''}" aria-pressed="${String(selected)===String(value)}">${label}</button>`).join('')}</div>`;
  $('#sheet').innerHTML=`${settingsHeading(tx('Audio','Озвучка'),true)}<div class="sbox">
@@ -533,11 +561,11 @@ function openAudioSettings(){
   if(attr==='line'){LINE=b.dataset.line;try{localStorage.setItem('wf_line',LINE)}catch(e){}applyLine()}else WFSpeech.configure({[attr==='pause'?'pauseMs':'speed']:Number(b.dataset[attr])});
   $('#sheet').querySelectorAll('[data-'+attr+']').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',String(x===b))});
  });
- $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=()=>{WFSpeech.stop();closeSheet()};bindSettingsBack();$('#ovl').classList.add('on');
+ $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');
 }
 function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
 function openShortcuts(){
- closeStudyMenus();
+ leaveCardEditor();applyStudyControls();
  const section=(title,rows)=>`<section class="shortcut-section"><h3>${title}</h3>${rows.map(([label,keys])=>`<div class="shortcut-row"><span>${label}</span>${shortcutKeys(keys)}</div>`).join('')}</section>`;
  $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts','Горячие клавиши'),true)}${section(tx('Answer','Ответ'),[
  [tx('Check answer','Проверить ответ'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
@@ -546,32 +574,31 @@ function openShortcuts(){
  ])}${section(tx('Navigation','Навигация'),[
  [tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
- $('#shortcutDone').onclick=closeSheet;bindSettingsBack();$('#ovl').classList.add('on');$('#settingsBack').focus();
+ $('#shortcutDone').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');$('#settingsBack').focus();
 }
 let studyControlsHidden=false;
 try{studyControlsHidden=localStorage.getItem('wf_hide_study_controls')==='true'}catch(e){}
 function applyStudyControls(){
  document.documentElement.dataset.hints='all';applyLine();
  for(const p of ['l','r']){
-  $('#'+p+'miSettings').textContent=tx('Settings…','Настройки…');$('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
-  const group=$('#'+p+'chrome'),fold=$('#'+p+'chromeFold'),editing=$('#'+p+'menu').classList.contains('on');
-  group.hidden=studyControlsHidden&&!editing;group.classList.toggle('is-collapsed',studyControlsHidden);group.classList.toggle('is-editing',editing);
+  $('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
+  const group=$('#'+p+'chrome');group.hidden=studyControlsHidden;
   group.querySelectorAll('.langToggle,.themeToggle').forEach(el=>el.hidden=studyControlsHidden);
-  fold.hidden=!editing;fold.setAttribute('aria-expanded',String(!studyControlsHidden));fold.setAttribute('aria-label',studyControlsHidden?tx('Show RU and Theme','Показать RU и Theme'):tx('Collapse RU and Theme','Свернуть RU и Theme'));
  }
 }
-function closeStudyMenus(){for(const p of ['l','r']){$('#'+p+'menu').classList.remove('on');$('#'+p+'more').setAttribute('aria-expanded','false')}applyStudyControls()}
-function closeSheet(){WFSpeech.stop();$('#ovl').classList.remove('on')}
+function closeSheet(){WFSpeech.stop();CARD_EDITOR=null;$('#sheet').classList.remove('card-editor-sheet');$('#ovl').classList.remove('on')}
+function finishSettings(){WFSpeech.stop();if(CARD_EDITOR)drawCardEditor();else closeSheet()}
+function leaveCardEditor(){captureCardEditor();$('#sheet').classList.remove('card-editor-sheet')}
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
 function saveMask(){try{localStorage.setItem('wf_mask',MASK);localStorage.setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
 function openMask(){
- closeStudyMenus();const sh=$('#sheet'),active=document.querySelector('.scr.on')?.id,w=NAV[active]?.cur?.()||W[0],example=w.ex[0];
+ leaveCardEditor();applyStudyControls();const sh=$('#sheet'),active=document.querySelector('.scr.on')?.id,w=NAV[active]?.cur?.()||W[0],example=w.ex[0];
  const sw=(k,label)=>`<button class="swrow" data-k="${k}" role="switch" aria-checked="${HIDE[k]}"><span>${label}</span><i class="sw2${HIDE[k]?' on':''}"></i></button>`;
  const draw=()=>{
   sh.innerHTML=`${settingsHeading(t('maskTitle'),true)}<div class="mask-preview" aria-live="polite"><p class="mask-caption">${tx('Definition','Определение')}</p><p class="mask-definition">${esc(w.def)}</p>${example?`<p class="mask-caption">${tx('Example','Пример')}</p><div class="mask-example">${esc(example[0])}${hiddenHTML(esc(example[1]),esc(example[2]))}</div>`:''}</div><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}" aria-pressed="${m===MASK}"><span class="mline">${hiddenHTML('attempt','ing',m,' sample')}</span><small>${t('mask_'+m)}</small></button>`).join('')}</div>${sw('suffix',t('hideSuffix'))}${sw('first',t('hideFirst'))}<button class="btn" id="sCancel">${t('maskDone')}</button>${settingsReturn()}`;
   sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;saveMask();draw();redrawCards()});
   sh.querySelectorAll('.swrow').forEach(b=>b.onclick=()=>{HIDE[b.dataset.k]=!HIDE[b.dataset.k];saveMask();draw();redrawCards()});
-  $('#sCancel').onclick=closeSheet;bindSettingsBack();
+  $('#sCancel').onclick=finishSettings;bindSettingsBack();
  };
  draw();$('#ovl').classList.add('on');
 }
@@ -626,7 +653,7 @@ function driveCorrect(w){
  const example=w.ex[0]?.slice(0,3).join('');
  $('#dstat').textContent=tx('Correct!','Верно!');$('#ddef').textContent=w.en+(example?' — '+example:'');
  const queue=['Correct!',w.en,...(example?['For example.',example]:[])];
- const next=()=>{if(!drv.on)return;const line=queue.shift();if(line)say(line,next,line===w.en?'w:'+w.id:line===example?w.id+':ex0':null);else driveNext()};next();
+ const next=()=>{if(!drv.on)return;const line=queue.shift();if(line)say(line,next,line===w.en?'w:'+w.id:line===example?exampleKey(w,0):null);else driveNext()};next();
 }
 function driveListen(){
   if(!drv.on)return;
@@ -713,7 +740,7 @@ function renderFree(){
   renderStory();
 }
 
-/* ---------- card menu (3 dots) ---------- */
+/* ---------- card creation and editing ---------- */
 const clean=v=>v.replace(/[<>]/g,'').trim();
 $('#audioSettingsBtn').onclick=openAudioSettings;
 /* find the word (any form) in the sentence -> [before, hidden part, after]; *starred* text wins (irregular forms) */
@@ -773,51 +800,97 @@ function openAddWord(prefill){
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
-function openSheet(kind,scr){
-  if(kind==='mask'){openMask();return}
-  const w=NAV[scr]&&NAV[scr].cur?NAV[scr].cur():null;
-  if(!w){toast(t('toastNoCard'));return}
-  const sh=$('#sheet');
-  if(kind==='edit'){
-    sh.innerHTML=`<h2>${t('editTitle')}</h2><label>${t('fWord')}</label><input id="eEn"><label>${t('fTr')}</label><input id="eTr"><label>${t('fRu')}</label><input id="eRu"><label>${t('fDef')}</label><textarea id="eDef"></textarea>${sheetBtns()}`;
-    $('#eEn').value=w.en;$('#eTr').value=w.tr;$('#eRu').value=w.ru;$('#eDef').value=w.def;
-    $('#sSave').onclick=()=>{
-      const en=clean($('#eEn').value);if(!en){$('#eEn').focus();return}
-      w.en=en;w.stem=en.replace(/^to\s+/i,'').toLowerCase();w.tr=clean($('#eTr').value);w.ru=clean($('#eRu').value);w.def=clean($('#eDef').value);
-      if(!saveUser(w))return;closeSheet();redrawCards();toast(t('toastCardSaved'));
-    };
-  }else{
-    sh.innerHTML=`<h2>${t('addTitle')}</h2><p class="mu">${esc(w.en)}</p>${exFields()}${sheetBtns()}`;
-    wireEx(()=>w);
-    $('#sSave').onclick=()=>{
-      const sent=clean($('#aSent').value);if(!sent){$('#sErr').textContent=t('errFill');$('#aSent').focus();return}
-      const sp=splitSentence(sent,w.stem);if(!sp){$('#sErr').textContent=t('needWordIn',w.stem);return}
-      w.ex.push([sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),w)]);
-      if(!saveUser(w))return;closeSheet();redrawCards();toast(t('toastExAdded'));
-    };
-  }
-  $('#sCancel').onclick=closeSheet;
-  $('#ovl').classList.add('on');
+const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
+function captureCardEditor(){
+ const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def']])ctx.draft[key]=$('#'+id).value;
+ ctx.draft.syn=$('#eSyn').value.split(',').map(s=>s.trim()).filter(Boolean);ctx.draft.block=Number($('#eBlock').value);
+ ctx.examples.forEach((row,i)=>{row.sentence=$('#eSent'+i).value;row.translation=$('#eSentTr'+i).value});
+ ctx.scroll=$('#sheet').scrollTop;
+}
+function openCardEditor(scr){
+ const w=NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
+ stopCardRecording();WFSpeech.stop();
+ CARD_EDITOR={scr,word:w,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false};
+ drawCardEditor();
+}
+function drawCardEditor(focusIndex){
+ const ctx=CARD_EDITOR;if(!ctx)return;const sh=$('#sheet');WFSpeech.stop();sh.classList.add('card-editor-sheet');
+ const trash='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg>';
+ sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">⚙ ${tx('Settings','Настройки')}</button></div>
+ <form id="cardEditorForm" class="editor-card" novalidate>
+ <div id="editorImage">${cardImageHTML(ctx.draft)||`<div class="editor-image-empty">${tx('Add an illustration','Добавьте картинку')}</div>`}</div>
+ <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
+ <input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
+ <div class="editor-word"><label for="eEn">${t('fWord')}</label><input id="eEn" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="eTr">${t('fTr')}</label><input id="eTr"></div>
+ <div class="editor-definition"><label for="eDef">${t('fDef')}</label><textarea id="eDef" class="editor-definition-input"></textarea><label for="eRu">${t('translation')}</label><input id="eRu"></div>
+ <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><label for="eSyn">${t('fSyn')}</label><input id="eSyn" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
+ <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><label for="eSentTr${i}">${t('translation')}</label><textarea id="eSentTr${i}" class="editor-translation"></textarea><div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
+ <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
+ <p class="serr" id="sErr" role="status"></p><div class="editor-footer">${sheetBtns()}</div></form>`;
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def']])$('#'+id).value=ctx.draft[key]||'';
+ $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
+ ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
+ sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
+ $('#cardEditorForm').onsubmit=e=>{e.preventDefault();saveCardEditor()};$('#sSave').type='submit';$('#sSave').disabled=ctx.imagePending;$('#sCancel').type='button';$('#sCancel').onclick=closeSheet;
+ $('#cardSettings').onclick=openSettings;
+ $('#addCardExample').onclick=()=>{captureCardEditor();ctx.examples.push({key:newExampleKey(ctx.word.id),original:null,sentence:'',translation:''});drawCardEditor(ctx.examples.length-1)};
+ sh.querySelectorAll('[data-delete-example]').forEach(b=>b.onclick=()=>{sh.querySelectorAll('.editor-delete-confirm').forEach(el=>el.hidden=true);const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=false;row.querySelector('[data-confirm-delete]').focus({preventScroll:true})});
+ sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
+ sh.querySelectorAll('[data-confirm-delete]').forEach(b=>b.onclick=()=>{captureCardEditor();ctx.examples.splice(Number(b.dataset.confirmDelete),1);drawCardEditor()});
+ $('#changeCardImage').onclick=()=>$('#cardImageFile').click();
+ $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';drawCardEditor()};
+ if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;drawCardEditor()};
+ $('#cardImageFile').onchange=async()=>{
+  const file=$('#cardImageFile').files[0];if(!file)return;
+  const version=++ctx.imageVersion;ctx.imagePending=true;$('#sSave').disabled=true;$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');
+  try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
+  catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){$('#sSave').disabled=false;$('#imageError').textContent=e.message}}}
+ };
+ $('#ovl').classList.add('on');sh.scrollTop=ctx.scroll;
+ if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView({block:'nearest'})}
+}
+async function readCardImage(file){
+ if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))throw new Error(tx('Choose a JPG, PNG, WebP or GIF image','Выберите картинку JPG, PNG, WebP или GIF'));
+ if(file.size>12*1024*1024)throw new Error(tx('Choose an image smaller than 12 MB','Выберите картинку меньше 12 МБ'));
+ const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error(tx('Could not read the image','Не удалось прочитать картинку')));r.readAsDataURL(file)});
+ const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error(tx('Could not open the image','Не удалось открыть картинку')));image.src=data});
+ const scale=Math.min(1,960/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+ canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.82);
+}
+async function saveCardEditor(){
+ const ctx=CARD_EDITOR;if(!ctx||ctx.imagePending)return;captureCardEditor();
+ const error=(message,field)=>{$('#sErr').textContent=message;field?.focus();return false};
+ const w=ctx.word,en=clean(ctx.draft.en),stem=en.replace(/^to\s+/i,'').toLowerCase();
+ if(!stem)return error(t('errFill'),$('#eEn'));
+ if(W.some(x=>x.id!==w.id&&x.stem===stem))return error(t('errDup'),$('#eEn'));
+ const next={...ctx.draft,en,stem,tr:clean(ctx.draft.tr),ru:clean(ctx.draft.ru),def:clean(ctx.draft.def),syn:ctx.draft.syn.map(s=>clean(s).toLowerCase()).filter(Boolean),ex:[]};
+ for(const [i,row] of ctx.examples.entries()){
+  const sentence=clean(row.sentence),sp=splitSentence(sentence,stem);
+  if(!sentence)return error(t('errFill'),$('#eSent'+i));
+  if(!sp)return error(t('needWordIn',stem),$('#eSent'+i));
+  const same=row.original&&sentence===row.original.slice(0,3).join('');
+  const key=same?row.key:row.original?newExampleKey(w.id):row.key;
+  next.ex.push([...sp,autoBold(clean(row.translation),next),same?row.original[4]:null,key]);
+ }
+ if(!saveUser(next))return;
+ const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),discard=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key));
+ if(!Object.hasOwn(next,'image'))delete w.image;
+ Object.assign(w,next);closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(t('toastCardSaved'));
+ for(const key of discard){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
+ updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
 }
 $('#createBlockBtn').onclick=()=>openAddWord();
-[['l','learn'],['r','review']].forEach(([p,scr])=>{
-  $('#'+p+'more').onclick=e=>{e.stopPropagation();const menu=$('#'+p+'menu'),opening=!menu.classList.contains('on');closeStudyMenus();menu.classList.toggle('on',opening);e.currentTarget.setAttribute('aria-expanded',String(opening));applyStudyControls()};
-  $('#'+p+'chromeFold').onclick=e=>{e.stopPropagation();studyControlsHidden=!studyControlsHidden;try{localStorage.setItem('wf_hide_study_controls',JSON.stringify(studyControlsHidden))}catch(err){}applyStudyControls()};
-  $('#'+p+'miAdd').onclick=()=>openSheet('add',scr);
-  $('#'+p+'miMask').onclick=()=>openSheet('mask',scr);
-  $('#'+p+'miSettings').onclick=()=>openSettings();
-});
-document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-card]');if(!edit)return;closeStudyMenus();stopCardRecording();WFSpeech.stop();openSheet('edit',edit.dataset.editCard)});
-document.addEventListener('click',e=>{if(!e.target.closest('.menu,.study-chrome,.more'))closeStudyMenus()});
+document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-card]');if(!edit)return;stopCardRecording();WFSpeech.stop();openCardEditor(edit.dataset.editCard)});
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();closeStudyMenus()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet();applyStudyControls()}});
 
 function applyLang(){
   applyStudyControls();
   document.documentElement.lang=LANG;
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
-  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();['lmiAdd','rmiAdd'].forEach(id=>$('#'+id).textContent=t('menuAdd'));['lmiMask','rmiMask'].forEach(id=>$('#'+id).textContent=t('menuMask'));renderHome();renderBlocks();renderFree();
+  $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));buildNav();renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
 }
