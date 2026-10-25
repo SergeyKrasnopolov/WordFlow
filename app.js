@@ -82,9 +82,10 @@ function recorder(box,label,onSave){
 const REC={};
 const exampleKey=(w,i)=>w.ex[i][5]||w.id+':ex'+i;
 const cardImage=w=>typeof w.image==='string'?w.image:WORD_ART[w.id]||'';
-function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img src="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" width="360" height="200"></div>`:''}
+function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img ${typeof WFImports!=='undefined'&&WFImports.isMedia(src)?'data-import-image':'src'}="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" width="360" height="200"></div>`:''}
 function playFor(key,text,src,options={}){
  const mine=(WFSpeech.settings().myVoice||options.source==='mine')&&options.source!=='original'&&REC[key];
+ src=src||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined);
  const {source,...rest}=options;
  WFSpeech.play(text,{src:mine||src,recording:!!mine,key,onerror:()=>toast(t('toastNoTTS')),...rest});
 }
@@ -654,13 +655,13 @@ document.addEventListener('click',e=>{
 });
 
 const drv={on:false,k:0,tries:0,rec:null};
-function say(text,cb,key){const mine=key&&WFSpeech.settings().myVoice&&REC[key];WFSpeech.play(text,{src:mine||undefined,recording:!!mine,onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
+function say(text,cb,key){const mine=key&&WFSpeech.settings().myVoice&&REC[key];WFSpeech.play(text,{src:mine||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined),recording:!!mine,onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
 function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}WFSpeech.stop();
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
 function driveNext(){if(!drv.on)return;drv.k=(drv.k+1)%pool().length;drv.tries=0;driveAsk()}
-function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen)}
+function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen,'d:'+dw.id)}
 function isDrivePass(text){return /^(i dont know|i do not know|dont know|pass)$/.test(text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim())}
-function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;WFSpeech.settings().myVoice&&REC['w:'+w.id]?say(w.en,driveNext,'w:'+w.id):say('The word is '+w.en+'. Next one.',driveNext)}
+function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;(WFSpeech.settings().myVoice&&REC['w:'+w.id])||(typeof WFImports!=='undefined'&&WFImports.audioFor('w:'+w.id,w.stem))?say(w.stem,driveNext,'w:'+w.id):say('The word is '+w.en+'. Next one.',driveNext)}
 function driveCorrect(w){
  const example=w.ex[0]?.slice(0,3).join('');
  $('#dstat').textContent=tx('Correct!','Верно!');$('#ddef').textContent=w.en+(example?' — '+example:'');
@@ -1008,6 +1009,7 @@ function initWriting(){
 }
 
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}
+
 
 
 

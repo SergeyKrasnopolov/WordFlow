@@ -1,0 +1,80 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const { JSDOM } = require('jsdom'), { IDBFactory, IDBKeyRange } = require('fake-indexeddb');
+const JSZip = require('../vendor/jszip.min.js'), initSqlJs = require('../vendor/sql-asm.js');
+const root = path.join(__dirname, '..');
+function context(idb = new IDBFactory()) {
+  const dom = new JSDOM('<body></body>', { runScripts: 'outside-only', url: 'https://wordflow.test' }), w = dom.window;
+  Object.assign(w, { JSZip, initSqlJs, indexedDB: idb, IDBKeyRange, Blob, TextDecoder, TextEncoder, File, structuredClone });
+  w.URL.createObjectURL = () => 'blob:media-' + Math.random(); w.URL.revokeObjectURL = () => {};
+  for (const file of ['import-store.js', 'anki-import.js']) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), dom.getInternalVMContext());
+  return { dom, w, idb, api: w.eval('WFAnki'), store: w.eval('WFImports') };
+}
+async function fixture() {
+  const SQL = await initSqlJs(), db = new SQL.Database();
+  db.run('CREATE TABLE col (models text, decks text); CREATE TABLE notes (id integer, guid text, mid integer, flds text); CREATE TABLE cards (nid integer, did integer);');
+  const names = ['Word', 'Definition', 'Image', 'Example', 'Word Audio', 'Definition Audio', 'Example Audio'];
+  db.run('INSERT INTO col VALUES (?,?)', [JSON.stringify({ 1: { id: 1, name: 'Vocabulary', flds: names.map((name, ord) => ({ name, ord })) } }), JSON.stringify({ 1: { id: 1, name: 'My <b>deck</b>' } })]);
+  for (const [id, word] of [[1, 'blood'], [2, 'afraid']]) {
+    db.run('INSERT INTO notes VALUES (?,?,?,?)', [id, 'guid-' + id, 1, [word, '<b>' + word + '</b> definition <script>window.hacked=1</script>', '<img src="pic.png" onerror="window.hacked=2">', 'I know ' + word + '.', '[sound:word.mp3]', '[sound:def.mp3]', '[sound:ex.mp3]'].join('\x1f')]);
+    db.run('INSERT INTO cards VALUES (?,1),(?,1)', [id, id]);
+  }
+  const zip = new JSZip(); zip.file('collection.anki21', db.export()); zip.file('collection.anki2', 'dummy'); db.close();
+  zip.file('media', JSON.stringify({ 0: 'pic.png', 1: 'word.mp3', 2: 'def.mp3', 3: 'ex.mp3' }));
+  zip.file('0', Uint8Array.from([137,80,78,71])); for (let i = 1; i < 4; i++) zip.file(String(i), 'clip-' + i);
+  return new File([await zip.generateAsync({ type: 'uint8array' })], 'sample.apkg');
+}
+async function mediaCount(a) {
+  return new Promise((resolve, reject) => {
+    const req = a.idb.open('wordflow-imports', 1);
+    req.onsuccess = () => { const db = req.result, q = db.transaction('media').objectStore('media').count(); q.onsuccess = () => { resolve(q.result); db.close(); }; };
+    req.onerror = () => reject(req.error);
+  });
+}
+(async () => {
+  const a = context(), file = await fixture(), pkg = await a.api.inspect(file), mapping = a.api.guess(pkg.models[0].fields);
+  assert.equal(pkg.notes.length, 2); assert.equal(pkg.cardCount, 4); assert.equal(mapping.word, 0); assert.equal(mapping.definitionAudio, 5);
+  const opt = { model: '1', deck: '', mapping, limit: 1 };
+  assert.equal(a.api.preview(pkg.notes[0], mapping).definition, 'blood definition'); assert(!a.w.hacked);
+  assert(!a.api.plain('&lt;img src=x onerror=alert(1)&gt;').includes('<'));
+  let result = await a.api.importSelected(pkg, opt, { baseBlockCount: 6 });
+  assert.equal(result.cards.length, 1); assert.equal(result.cards[0].block, 6); assert.equal(result.blocks[0].name, 'Anki · My deck');
+  const card = result.cards[0]; assert.match(card.image, /^wfmedia:/); assert.match(card.importAudio.word.src, /^wfmedia:/);
+  assert.match(card.ex[0][4], /^wfmedia:/); assert.equal(card.ex[0].slice(0,3).join(''), 'I know blood.');
+  assert.equal(await mediaCount(a), 4); assert.match(await a.store.mediaURL(card.image), /^blob:/);
+  assert.equal(a.store.audioFor('d:' + card.id, card.def), card.importAudio.definition.src);
+  assert.equal(a.store.audioFor('d:' + card.id, 'changed definition'), undefined);
+  const reloaded = context(a.idb), restored = await reloaded.store.readAll();
+  assert.equal(restored.cards.length, 1); assert.equal(restored.cards[0].id, card.id); assert.match(await reloaded.store.mediaURL(card.image), /^blob:/);
+  result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
+  assert.equal(result.cards.length, 1); assert.equal(result.duplicates, 1); assert.equal(result.cards[0].block, 6);
+  result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
+  assert.equal(result.cards.length, 0); assert.equal(result.duplicates, 2);
+  assert.equal((await a.store.readAll()).cards.length, 2);
+  const cancel = context(), controller = new AbortController();
+  await assert.rejects(cancel.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6, signal: controller.signal, progress: () => controller.abort() }), /cancelled/);
+  assert.equal((await cancel.store.readAll()).cards.length, 0); assert.equal(await mediaCount(cancel), 0);
+  const quota = context(); quota.w.eval('WFImports.stage = async () => { throw new DOMException("Full", "QuotaExceededError"); }');
+  await assert.rejects(quota.api.importSelected(pkg, opt, { baseBlockCount: 6 }), /Full/);
+  assert.equal((await quota.store.readAll()).cards.length, 0);
+  const modern = new JSZip(); modern.file('collection.anki21b', 'compressed'); modern.file('collection.anki2', 'dummy');
+  await assert.rejects(a.api.inspect(new File([await modern.generateAsync({ type: 'uint8array' })], 'new.apkg')), /older Anki/);
+  await assert.rejects(a.api.inspect(new File(['bad'], 'broken.apkg')));
+  if (process.env.APKG_FIXTURES_DIR) {
+    for (const [filename, expected] of [['4000_Essential_English_Words_all_books_en-en_M4R4M.apkg', 3599], ['2000_Core_English_Words.apkg', 230]]) {
+      const f = new File([fs.readFileSync(path.join(process.env.APKG_FIXTURES_DIR, filename))], filename);
+      const c = context(), pack = await c.api.inspect(f), m = c.api.guess(pack.models[0].fields);
+      assert.equal(pack.notes.length, expected); assert(m.wordAudio >= 0 && m.definitionAudio >= 0 && m.exampleAudio >= 0);
+      const selected = c.api.selection(pack, { model: pack.models[0].id, mapping: m }); assert.equal(selected.fresh.length, expected);
+      for (const n of pack.notes) { const p = c.api.preview(n, m); assert(p.word && p.definition && p.example); }
+      const imported = await c.api.importSelected(pack, { model: pack.models[0].id, mapping: m, limit: 100 }, { baseBlockCount: 6 });
+      assert.equal(imported.cards.length, 100); assert.equal(imported.warnings.length, 0);
+      assert(imported.cards.every(w => w.image && w.importAudio.word && w.importAudio.definition && w.ex[0][4]));
+      assert.equal((await c.store.readAll()).cards.length, 100);
+      console.log('PASS real APKG:', filename, expected, 'notes; 100 cards with images and three audio tracks imported');
+      c.dom.window.close();
+    }
+  }
+  [a, reloaded, cancel, quota].forEach(c => c.dom.window.close());
+  console.log('PASS: APKG schemas, note deduplication, field mapping, media persistence, reload, cancellation, quota failure and unsupported format errors');
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -22,15 +22,18 @@ const WFSpeech=(()=>{
    }catch(e){finish(e)}
   };
   const clips=p.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
-  const url=recording?src:(clips[text]||src);
+  const imported=typeof WFImports!=='undefined'&&WFImports.isMedia(src);
+  let url=recording||imported?src:(clips[text]||src);
   const begin=()=>{if(!valid())return;if(!url){fallback();return}
    try{if(!active)active=new Audio();active.src=url;realClip=true;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
   };
-  if(p.pauseMs){try{active=new Audio(silence(p.pauseMs));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();
+  const start=()=>{if(!valid())return;if(p.pauseMs){try{active=new Audio(silence(p.pauseMs));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();};
+  if(imported){WFImports.mediaURL(src).then(resolved=>{if(valid()){url=resolved;start()}}).catch(fallback)}else start();
  }
  /* 0..1 while a real clip plays (not during the lead-in pause or speech synthesis), otherwise null */
  function progress(){try{return active&&realClip&&Number.isFinite(active.duration)&&active.duration>0?Math.min(1,active.currentTime/active.duration):null}catch(e){return null}}
  return {play,stop,progress,current:()=>current,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>({...prefs}),configure};
 })();
+
 
 

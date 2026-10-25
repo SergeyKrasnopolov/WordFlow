@@ -452,3 +452,13 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 :root[data-line="full"] .card.wc>.ex .exhead{margin-bottom:27px;gap:6px}
 .card.wc>.ex .ex-text{min-width:0;padding-top:3px}.card.wc>.ex .ex-tr{padding-left:32px;margin-top:5px;line-height:1.45}
 .card.wc>.ex .arrow{width:26px;height:26px}.card.wc>.ex .aline{margin-top:4px;height:3px}.card.wc>.ex .alh{top:calc(100% + 10px);font-size:10px;line-height:1.25}
+
+:root .import-dialog{box-sizing:border-box;width:min(480px,calc(100vw - 24px));max-height:88dvh;overflow:auto;padding:22px;border:1px solid var(--ln,#ddd);border-radius:22px;background:var(--bg,#fff);color:var(--tx,#222);font-family:inherit;margin:auto;overscroll-behavior:contain}
+.import-dialog::backdrop{background:rgba(0,0,0,.5)}
+.import-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.import-heading h2{margin:0}
+.import-dialog label{display:flex;flex-direction:column;gap:6px;font-size:13px;margin:14px 0}
+.import-dialog select,.import-dialog input[type=file]{max-width:100%;width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--ln,#ccc);border-radius:10px;background:var(--bg,#fff);color:inherit;font:inherit}
+.import-dialog summary{cursor:pointer;padding:12px 0}.import-preview-card{padding:14px;margin:10px 0;border:1px solid var(--ln,#ddd);border-radius:14px;overflow-wrap:anywhere}
+.import-preview-card strong,.import-preview-card small,.import-preview-card em{display:block}.import-preview-card p{margin:8px 0}.import-note{font-size:12px;margin-top:16px}
+.import-error{color:var(--wa,#b44830)}#ankiStatus{white-space:pre-wrap;overflow-wrap:anywhere}#ankiPackage{overflow-wrap:anywhere}
+.import-dialog [hidden]{display:none!important}#importAnkiBtn{margin-top:10px}

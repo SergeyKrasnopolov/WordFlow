@@ -1,0 +1,165 @@
+/* Local APKG reader. Anki templates/scripts are never executed. */
+const WFAnki = (() => {
+  const MB = 1024 * 1024;
+  const roles = ['word', 'definition', 'translation', 'transcription', 'example', 'example2', 'image', 'wordAudio', 'definitionAudio', 'exampleAudio', 'example2Audio'];
+  const aliases = {
+    word: ['word', 'expression', 'vocabulary', 'front', 'english', 'слово'],
+    definition: ['definition', 'meaning', 'englishdefinition', 'back', 'определение'],
+    translation: ['translation', 'russian', 'ru', 'перевод'],
+    transcription: ['transcription', 'phonetic', 'ipa', 'pronunciation', 'транскрипция'],
+    example: ['example', 'sentence', 'example1', 'examplesentence', 'пример'],
+    example2: ['example2', 'sentence2'], image: ['image', 'picture', 'photo', 'изображение'],
+    wordAudio: ['wordaudio', 'sound', 'audio', 'pronunciationaudio'],
+    definitionAudio: ['definitionaudio', 'soundmeaning', 'meaningaudio'],
+    exampleAudio: ['exampleaudio', 'soundexample', 'sentenceaudio'], example2Audio: ['example2audio', 'sentence2audio']
+  };
+  const normalize = text => String(text).toLowerCase().replace(/[\s_\-]/g, '');
+  const abort = signal => { if (signal?.aborted) throw new DOMException('Import cancelled', 'AbortError'); };
+  const pause = () => new Promise(resolve => setTimeout(resolve, 0));
+  function fragment(html) { const t = document.createElement('template'); t.innerHTML = String(html || ''); return t.content; }
+  function plain(html) {
+    const root = fragment(String(html || '').replace(/\[sound:[^\]]*\]/gi, '').replace(/{{c\d+::(.*?)(?:::[\s\S]*?)?}}/g, '$1'));
+    root.querySelectorAll('script,style,iframe,object,embed').forEach(n => n.remove());
+    root.querySelectorAll('br').forEach(n => n.replaceWith(document.createTextNode(' ')));
+    root.querySelectorAll('div,p,li').forEach(n => n.append(document.createTextNode(' ')));
+    // Existing WordFlow card rendering uses HTML; keep imported text strictly text-only.
+    return (root.textContent || '').replace(/[<>\u0000]/g, '').replace(/\s+/g, ' ').trim();
+  }
+  const identity = value => Array.from(String(value)).map(c => c.codePointAt(0).toString(16)).join('-');
+  function guess(fields) {
+    const names = fields.map(normalize), map = {};
+    for (const role of roles) map[role] = aliases[role].reduce((found, alias) => found >= 0 ? found : names.indexOf(alias), -1);
+    if (map.word < 0) map.word = 0;
+    return map;
+  }
+  function sound(html) { return String(html || '').match(/\[sound:([^\]]+)\]/i)?.[1] || fragment(html).querySelector('audio,source')?.getAttribute('src') || ''; }
+  function picture(html) { return fragment(html).querySelector('img')?.getAttribute('src') || ''; }
+  function splitExample(text, word) {
+    const needle = word.replace(/^to\s+/i, ''), pos = text.toLowerCase().indexOf(needle.toLowerCase());
+    return pos >= 0 ? [text.slice(0, pos), text.slice(pos, pos + needle.length), text.slice(pos + needle.length)] : [text, '', ''];
+  }
+  async function readEntry(entry, cap) {
+    if (!entry || entry.dir) throw new Error('Missing file in APKG.');
+    if (entry._data?.uncompressedSize > cap) throw new Error('An archive entry exceeds the supported size.');
+    const bytes = await entry.async('uint8array');
+    if (bytes.length > cap) throw new Error('An archive entry exceeds the supported size.');
+    return bytes;
+  }
+  async function dependencies() {
+    if (typeof JSZip === 'undefined') await WFLoadScript('vendor/jszip.min.js');
+    if (typeof initSqlJs === 'undefined') await WFLoadScript('vendor/sql-asm.js');
+    return initSqlJs();
+  }
+  async function inspect(file, { signal, progress = () => {} } = {}) {
+    if (!/\.apkg$/i.test(file.name)) throw new Error('Choose an Anki .apkg file.');
+    if (!file.size || file.size > 400 * MB) throw new Error('Choose an APKG smaller than 400 MB.');
+    progress('libraries'); const SQL = await dependencies(); abort(signal);
+    progress('archive'); const zip = await JSZip.loadAsync(await file.arrayBuffer()); abort(signal);
+    if (zip.file('collection.anki21b')) throw new Error('This is a newer compressed Anki format. Export again from Anki with “Support older Anki versions” enabled.');
+    const entry = zip.file('collection.anki21') || zip.file('collection.anki2');
+    if (!entry) throw new Error('This archive contains no Anki collection.');
+    progress('cards'); const bytes = await readEntry(entry, 64 * MB); abort(signal);
+    let db, notes, models, decks, cardCount;
+    try {
+      db = new SQL.Database(bytes);
+      const col = db.exec('SELECT models, decks FROM col LIMIT 1')[0]?.values[0];
+      if (!col) throw new Error('Anki collection metadata is missing.');
+      const rawModels = JSON.parse(col[0]), rawDecks = JSON.parse(col[1]);
+      models = Object.values(rawModels).map(m => ({ id: String(m.id), name: plain(m.name), fields: [...m.flds].sort((a, b) => a.ord - b.ord).map(f => String(f.name)), type: m.type }));
+      decks = Object.values(rawDecks).map(d => ({ id: String(d.id), name: plain(d.name) }));
+      const count = db.exec('SELECT count(*) FROM notes')[0]?.values[0][0];
+      if (count > 50000) throw new Error('This collection is too large. Export a smaller deck (up to 50,000 notes).');
+      const cards = db.exec('SELECT nid, did FROM cards ORDER BY nid, did')[0]?.values || [];
+      cardCount = cards.length;
+      const noteDecks = new Map();
+      for (const [nid, did] of cards) { const list = noteDecks.get(String(nid)) || new Set(); list.add(String(did)); noteDecks.set(String(nid), list); }
+      notes = (db.exec('SELECT id, guid, mid, flds FROM notes ORDER BY id')[0]?.values || []).map(([id, guid, mid, flds]) => ({
+        id: 'anki-' + identity(guid || mid + ':' + id), mid: String(mid), fields: String(flds).split('\u001f'), decks: [...(noteDecks.get(String(id)) || [])]
+      })).filter(n => n.decks.length);
+    } catch (error) {
+      throw new Error('Could not read the Anki collection: ' + error.message);
+    } finally { db?.close(); }
+    abort(signal);
+    const media = new Map();
+    if (zip.file('media')) {
+      let parsed;
+      try { parsed = JSON.parse(new TextDecoder().decode(await readEntry(zip.file('media'), 16 * MB))); }
+      catch (error) { throw new Error('The APKG media index could not be read. ' + error.message); }
+      for (const [entry, name] of Object.entries(parsed)) if (typeof name === 'string' && zip.file(entry)) media.set(name, entry);
+    }
+    return { zip, media, models, decks, notes, cardCount, filename: file.name };
+  }
+  function selection(pkg, { model, deck = '', mapping }, existing = new Set()) {
+    const candidates = pkg.notes.filter(n => n.mid === model && (!deck || n.decks.includes(deck)));
+    const valid = candidates.filter(n => plain(n.fields[mapping.word]).length > 0 && plain(n.fields[mapping.word]).length <= 120);
+    const fresh = valid.filter(n => !existing.has(n.id));
+    return { candidates, fresh, duplicates: valid.length - fresh.length, invalid: candidates.length - valid.length };
+  }
+  function preview(note, mapping) {
+    const get = key => mapping[key] >= 0 ? note.fields[mapping[key]] || '' : '';
+    return { word: plain(get('word')), definition: plain(get('definition')), transcription: plain(get('transcription')), translation: plain(get('translation')), example: plain(get('example')) };
+  }
+  const mediaTypes = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm', flac: 'audio/flac' };
+  async function importSelected(pkg, options, { signal, progress = () => {}, baseBlockCount = 0 } = {}) {
+    const current = await WFImports.readAll();
+    const picked = selection(pkg, options, new Set(current.cards.map(c => c.id)));
+    const count = options.limit === 'all' ? picked.fresh.length : Number(options.limit);
+    if (!Number.isInteger(count) || count < 0 || (count === 0 && options.limit !== 'all')) throw new Error('Choose how many words to import.');
+    const notes = picked.fresh.slice(0, count), saved = [], blockNames = new Map(), warnings = new Set();
+    if (!notes.length) return { cards: [], blocks: current.blocks, duplicates: picked.duplicates, warnings: [] };
+    const batch = 'wfmedia:' + (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)) + ':';
+    const refs = new Map(); let entries = [], totalBytes = 0, committed = false;
+    async function mediaRef(name, kind) {
+      if (!name) return undefined;
+      if (refs.has(name)) return refs.get(name);
+      let actual = name;
+      if (!pkg.media.has(actual)) { try { actual = decodeURIComponent(name); } catch (_) {} }
+      const entry = pkg.media.get(actual), type = mediaTypes[actual.split('.').pop().toLowerCase()];
+      if (!entry || !type?.startsWith(kind + '/')) { warnings.add(name); return undefined; }
+      abort(signal);
+      const bytes = await readEntry(pkg.zip.file(entry), 20 * MB);
+      totalBytes += bytes.length;
+      if (totalBytes > 350 * MB) throw new Error('Import fewer words at once (media exceeds 350 MB).');
+      const ref = batch + refs.size;
+      refs.set(name, ref); entries.push([ref, new Blob([bytes], { type })]);
+      if (entries.length >= 16) { await WFImports.stage(entries); entries = []; await pause(); }
+      return ref;
+    }
+    try {
+      for (const [i, note] of notes.entries()) {
+        abort(signal);
+        const get = key => options.mapping[key] >= 0 ? note.fields[options.mapping[key]] || '' : '';
+        const p = preview(note, options.mapping), stem = p.word.replace(/^to\s+/i, '').toLowerCase();
+        if (!stem) continue;
+        const deckId = options.deck || note.decks[0], deckName = pkg.decks.find(d => d.id === deckId)?.name || pkg.filename.replace(/\.apkg$/i, '');
+        const blockId = 'anki-deck-' + identity(deckName);
+        blockNames.set(blockId, 'Anki · ' + deckName);
+        const w = { id: note.id, en: p.word, stem, def: p.definition, tr: p.transcription, ru: p.translation, syn: [], ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename };
+        w.image = await mediaRef(picture(get('image') || get('word')), 'image') || '';
+        const wordAudio = await mediaRef(sound(get('wordAudio') || get('word')), 'audio');
+        const defAudio = await mediaRef(sound(get('definitionAudio') || get('definition')), 'audio');
+        if (wordAudio) w.importAudio.word = { src: wordAudio, text: stem };
+        if (defAudio) w.importAudio.definition = { src: defAudio, text: w.def };
+        for (const key of ['example', 'example2']) {
+          const sentence = plain(get(key)); if (!sentence) continue;
+          const src = await mediaRef(sound(get(key + 'Audio') || get(key)), 'audio');
+          w.ex.push([...splitExample(sentence, stem), '', src || null, w.id + ':anki:' + key]);
+        }
+        saved.push(w); progress(i + 1, notes.length);
+        if (i % 10 === 0) await pause();
+      }
+      abort(signal); if (entries.length) await WFImports.stage(entries);
+      abort(signal);
+      const result = await WFImports.commit(saved, blockNames, baseBlockCount); committed = true;
+      if (result.cards.length < saved.length) {
+        const used = new Set(result.cards.flatMap(w => [w.image, ...Object.values(w.importAudio).map(a => a.src), ...w.ex.map(x => x[4])]).filter(Boolean));
+        await WFImports.discard(batch, used).catch(() => {});
+      }
+      WFImports.register(result.cards);
+      return { ...result, duplicates: picked.duplicates + saved.length - result.cards.length, invalid: picked.invalid, warnings: [...warnings] };
+    } finally {
+      if (!committed) await WFImports.discard(batch).catch(() => {});
+    }
+  }
+  return { inspect, guess, roles, plain, selection, preview, importSelected };
+})();
