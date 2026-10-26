@@ -54,6 +54,13 @@ d.click('[data-go="free"]');d.click('#writeNew');
 const ta=d.$('#writeText');ta.value='I attempted to maintain it, then attempt again, attempting more.';ta.dispatchEvent(new d.w.Event('input'));
 const counts=Object.fromEntries([...d.$('#writeUsed').innerHTML.matchAll(/([a-z]+)<span class="cnt"[^>]*>(\d+)</g)].map(m=>[m[1],m[2]]));
 assert.deepEqual(counts,{attempt:'3',maintain:'1'});
+// Imported definitions hide every whole-word occurrence while preserving other words.
+const ctx=a.dom.getInternalVMContext();
+const html=vm.runInContext("HIDE.first=true;definitionHTML({stem:'cat',en:'cat',def:'Cat: a cat, not a category.'})",ctx);
+const node=a.w.document.createElement('div');node.innerHTML=html;
+assert.equal(node.querySelectorAll('.blur').length,2);assert.match(node.textContent,/category/);
+assert.equal(node.querySelector('.rt').textContent,'Cat');
 for(const x of [a,b,c,d])x.dom.window.close();
 console.log('PASS: occurrence counts, root-only masking, ending/first-letter switches, persistence and migration, writing counter');
+
 

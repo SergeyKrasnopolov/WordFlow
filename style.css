@@ -462,3 +462,18 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 .import-preview-card strong,.import-preview-card small,.import-preview-card em{display:block}.import-preview-card p{margin:8px 0}.import-note{font-size:12px;margin-top:16px}
 .import-error{color:var(--wa,#b44830)}#ankiStatus{white-space:pre-wrap;overflow-wrap:anywhere}#ankiPackage{overflow-wrap:anywhere}
 .import-dialog [hidden]{display:none!important}#importAnkiBtn{margin-top:10px}
+
+
+/* Block controls remain separate from opening a word. */
+.block-word{display:flex;align-items:center;gap:8px}
+.block-word .wrow{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
+.block-word .wrow b,.block-word .wrow .mu{grid-column:1;overflow-wrap:anywhere}
+.block-word .wrow .pill{grid-column:2;grid-row:1 / 3;font-size:11px;padding:5px 7px}
+.next-toggle{flex:none;min-height:40px;white-space:nowrap;padding:8px 10px}
+.next-toggle.sel{background:var(--ac2);color:var(--ac)}
+.brow{position:relative}.brow .row{min-width:0}.brow .t{min-width:0;overflow-wrap:anywhere}
+.block-art{background:transparent!important}.block-art img,.block-art svg{width:44px;height:44px;object-fit:contain}
+.block-image-edit{position:absolute;left:43px;top:48px;padding:0;width:24px;height:24px;min-width:24px;min-height:24px;background:var(--s1);border:1px solid var(--ln);border-radius:50%;display:grid;place-items:center}
+.block-image-edit:focus-visible,.next-toggle:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+.block-image-preview{display:flex;justify-content:center;margin:18px}.block-image-preview img,.block-image-preview svg{width:128px;height:128px;object-fit:contain}
+.card-status{display:inline-block;margin-bottom:10px}

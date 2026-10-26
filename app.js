@@ -15,14 +15,14 @@ if(Object.values(PROG).some(v=>!v||v.version!==2)){
   if(storeJSON(PKEY,migrated))PROG=migrated;
  }catch(e){toast(tx('Progress migration could not be saved','Не удалось сохранить перенос прогресса'))}
 }
-L.en.st_known='Learned';L.ru.st_known='Выучено';L.en.st_learning='Learn';L.ru.st_learning='Изучается';L.en.st_new='New';L.ru.st_new='Новое';L.en.st_next='Next';L.ru.st_next='Следующее';
+L.en.st_known='Learned';L.ru.st_known='Выучено';L.en.st_learning='Learn';L.ru.st_learning='Изучается';L.en.st_new='New';L.ru.st_new='Новое';L.en.st_next='Next';L.ru.st_next='Next';
 L.en.wordsLearned='Words learned';L.ru.wordsLearned='Выучено слов';
 L.en.progress='Learning progress';L.ru.progress='Прогресс обучения';
 const state=w=>WFStudy.read(PROG[w.id]);
 let NEXT=[];try{const a=JSON.parse(localStorage.getItem('wf_next')||'[]');if(Array.isArray(a))NEXT=[...new Set(a)].filter(id=>typeof id==='string')}catch(e){}
 const learned=w=>WFStudy.successCount(PROG[w.id])>=6;
 const status=w=>learned(w)?'known':NEXT.includes(w.id)?'next':state(w).seen?'learning':'new';
-function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id):[...NEXT,w.id];if(!storeJSON('wf_next',next))return;NEXT=next;if(NEXT.includes(w.id))NAV.learn.prioritize(w);renderBlocks();renderHome();openWordInfo(w)}
+function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id):[...NEXT,w.id];if(!storeJSON('wf_next',next))return;NEXT=next;if(NEXT.includes(w.id))NAV.learn.prioritize(w);renderBlocks();renderHome()}
 function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
@@ -83,11 +83,16 @@ const REC={};
 const exampleKey=(w,i)=>w.ex[i][5]||w.id+':ex'+i;
 const cardImage=w=>typeof w.image==='string'?w.image:WORD_ART[w.id]||'';
 function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img ${typeof WFImports!=='undefined'&&WFImports.isMedia(src)?'data-import-image':'src'}="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" width="360" height="200"></div>`:''}
-function playFor(key,text,src,options={}){
- const mine=(WFSpeech.settings().myVoice||options.source==='mine')&&options.source!=='original'&&REC[key];
+function playbackSource(key,text,src,source){
  src=src||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined);
+ const prefs=WFSpeech.settings();
+ const clips=prefs.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
+ const mine=source!=='original'&&(source==='mine'||prefs.myVoice||(!src&&!clips[text]))&&REC[key];
+ return {src:mine||src,recording:!!mine};
+}
+function playFor(key,text,src,options={}){
  const {source,...rest}=options;
- WFSpeech.play(text,{src:mine||src,recording:!!mine,key,onerror:()=>toast(t('toastNoTTS')),...rest});
+ WFSpeech.play(text,{...playbackSource(key,text,src,source),key,onerror:()=>toast(t('toastNoTTS')),...rest});
 }
 /* the underline: left = original, right = my recording (dashed until there is one); it doubles as the progress bar */
 const LINE_MODES=['full','line','off'];let LINE='full';try{const v=localStorage.getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
@@ -136,8 +141,8 @@ function bindAudioText(button,container,key,split=true){
  button.onclick=e=>{
   if(rec.classList.contains('on')){rec.toggleRecording();return}
   const rect=button.getBoundingClientRect();
-  const mine=split&&!WFSpeech.settings().myVoice&&e.detail!==0&&e.clientX>rect.left+rect.width/2;
-  const source=WFSpeech.settings().myVoice?'mine':mine?'mine':'original';
+  const pointer=split&&e.detail!==0;
+  const source=pointer?(e.clientX>rect.left+rect.width/2?'mine':'original'):undefined;
   container.closest('.wc')?.studyAudio?.playKey(key,source);
  };
  bindHold(button,()=>rec.toggleRecording());
@@ -218,7 +223,7 @@ function cardAudio(root,w,mode){
  const valid=()=>root.isConnected&&root.closest('.scr').classList.contains('on')&&!root.classList.contains('leaving')&&!$('#ovl').classList.contains('on');
  const locked=()=>!root.classList.contains('open')||root.classList.contains('practicing');
  function select(key){const n=parts.findIndex(p=>p.key===key);if(n>=0)index=n;root.querySelectorAll('[data-recording-key]').forEach(el=>el.classList.toggle('audio-current',el.dataset.recordingKey===parts[index].key))}
- function play(n=index,onend,source,toggle=false){if(!valid())return;if(locked()&&n!==1)n=1;const p=parts[n];if(toggle&&WFSpeech.current()?.key===p.key){WFSpeech.stop();return}stopCardRecording();index=n;select(p.key);playFor(p.key,p.text,p.src,{source,onend:()=>{if(valid())onend?.()}})}
+ function play(n=index,onend,source,toggle=false){if(!valid())return;if(locked()&&n!==1)n=1;const p=parts[n];if(toggle&&WFSpeech.current()?.key===p.key&&WFSpeech.current().recording===playbackSource(p.key,p.text,p.src,source).recording){WFSpeech.stop();return}stopCardRecording();index=n;select(p.key);playFor(p.key,p.text,p.src,{source,onend:()=>{if(valid())onend?.()}})}
  const api={select,playKey:(key,source)=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n,undefined,source,true)},next:()=>play(locked()?1:(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=1;const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').toggleRecording()},start:()=>WFSpeech.settings().autoplay&&play(mode==='learn'?0:1,mode==='learn'&&WFSpeech.settings().learnDefinition?()=>play(1):null)};
  root.studyAudio=api;return api;
 }
@@ -232,6 +237,15 @@ function hiddenHTML(root,after,mode=MASK,extra=''){
   if(HIDE.suffix){const m=/^[A-Za-z']+/.exec(after);if(m){hide+=m[0];rest=after.slice(m[0].length)}}
   if(!HIDE.first&&hide.length>1){pre=hide[0];hide=hide.slice(1)}
   return pre+maskSpan(hide,mode,extra)+rest;
+}
+function definitionHTML(w){
+ const word=(w.stem||w.en.replace(/^to\s+/i,'')).trim();
+ if(!word)return esc(w.def);
+ const pattern=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const re=new RegExp('(?<![A-Za-z])'+pattern+'(?![A-Za-z])','gi');
+ let out='',last=0;
+ for(const m of w.def.matchAll(re)){out+=esc(w.def.slice(last,m.index))+hiddenHTML(esc(m[0]),'');last=m.index+m[0].length}
+ return out+esc(w.def.slice(last));
 }
 function exampleHTML(x,idx){
  return `<div class="ex" data-idx="${idx}">
@@ -247,7 +261,7 @@ function cardHTML(w,mode){
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${w.def}</button><div class="defaudio"></div></div>
+  <span class="pill card-status">${t('st_'+status(w))}</span><div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>
   <div class="trword-box">${w.ru}</div>
   ${ex}
   <div class="entry closedonly">
@@ -619,10 +633,11 @@ function openMask(){
 $('#settingsBtn').onclick=openSettings;
 function openWordInfo(w){
   const sh=$('#sheet');
-  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Study next','Учить следующим')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
+  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Next','Next')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
   if($('#learnNext'))$('#learnNext').onclick=()=>toggleNext(w);
   $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
+function openStudyWord(w){closeSheet();NAV.learn.startWith(w);go('learn')}
 function renderSearch(){
   const q=$('#bSearch').value.trim().toLowerCase(),box=$('#bResults');
   $('#blist').style.display=q?'none':'';
@@ -634,18 +649,40 @@ function renderSearch(){
   const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q);
 }
 $('#bSearch').addEventListener('input',renderSearch);
-$('#bResults').addEventListener('click',e=>{const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openWordInfo(w)});
+$('#bResults').addEventListener('click',e=>{const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openStudyWord(w)});
+let BLOCK_IMAGES={};try{const saved=JSON.parse(localStorage.getItem('wf_block_images')||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))BLOCK_IMAGES=saved}catch(e){}
+// Small transparent vector illustrations use the same palette as the word artwork.
+function blockArt(i){
+ const src=BLOCK_IMAGES[i];if(typeof src==='string'&&src.startsWith('data:image/'))return `<img src="${esc(src).replace(/"/g,'&quot;')}" alt="">`;
+ const name=(L.en.blockNames[i]||'').toLowerCase(),hue=(i*47+168)%360;
+ let drawing;
+ if(i===2)drawing='<path d="m32 5 8 17 19 3-14 14 3 20-16-9-17 9 4-20L5 25l19-3Z" fill="#f4be57"/><path d="m32 15 5 11 12 2" fill="none" stroke="#fff1c7" stroke-width="3"/>';
+ else if(/verb|action/.test(name))drawing='<path d="m35 4-22 31h16l-3 25 25-35H35l5-21Z" fill="#62b6a4"/><path d="m33 15-11 16h13" fill="none" stroke="#d7f3e8" stroke-width="3"/>';
+ else if(/adject/.test(name))drawing='<path d="m5 24 12-15h30l12 15-27 34Z" fill="#9e93db"/><path d="M5 24h54M17 9l15 49L47 9M17 9l15 15L47 9" fill="none" stroke="#e9e4ff" stroke-width="2.5"/>';
+ else if(/travel|journey/.test(name))drawing='<circle cx="32" cy="32" r="25" fill="#8dc8e5"/><path d="M8 32h48M32 7c-17 14-17 36 0 50M32 7c17 14 17 36 0 50M12 18h40M12 46h40" fill="none" stroke="#e7f8ff" stroke-width="2.5"/>';
+ else drawing=`<path d="M7 12q13-6 25 2 12-8 25-2v42q-13-6-25 2-12-8-25-2Z" fill="hsl(${hue} 43% 61%)"/><path d="M32 14v42M14 23l11 2M14 31l11 2M39 25l11-2M39 33l11-2" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2.5"/><circle cx="51" cy="49" r="10" fill="hsl(${hue} 42% 36%)"/><text x="51" y="53" fill="white" text-anchor="middle" font-size="11" font-family="sans-serif">${i+1}</text>`;
+ return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">${drawing}</svg>`;
+}
+function editBlockImage(i){
+ const sh=$('#sheet');sh.innerHTML=`<h2>${tx('Block image','Картинка блока')}</h2><div class="block-image-preview">${blockArt(i)}</div><label>${tx('Upload an image (PNG with transparency works too)','Загрузить картинку (можно PNG без фона)')}<input type="file" id="blockImageFile" accept="image/*"></label><button class="btn g" id="blockImageReset">${tx('Use default','Вернуть стандартную')}</button><button class="btn g" id="sCancel">${t('cancel')}</button>`;
+ $('#ovl').classList.add('on');$('#sCancel').onclick=closeSheet;
+ const save=src=>{const next={...BLOCK_IMAGES};if(src)next[i]=src;else delete next[i];if(storeJSON('wf_block_images',next)){BLOCK_IMAGES=next;renderBlocks();closeSheet()}};
+ $('#blockImageReset').onclick=()=>save(null);
+ $('#blockImageFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(file.size>12*1024*1024){toast(tx('Choose an image under 12 MB','Выберите картинку до 12 МБ'));return;}const reader=new FileReader();reader.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));reader.onload=()=>{if(!e.target.isConnected)return;const img=new Image();img.onload=()=>{if(!e.target.isConnected)return;const canvas=document.createElement('canvas'),scale=Math.min(1,256/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);save(canvas.toDataURL('image/png'))};img.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));img.src=reader.result};reader.readAsDataURL(file)};
+}
 function renderBlocks(){
   $('#bSearch').placeholder=t('searchPh');
   $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('addWordBtn');
   $('#blist').innerHTML=t('blockNames').map((nm,i)=>{const ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i),open=OPEN.has(i);
-    const words=ws.length?ws.map(w=>`<button class="wrow" data-w="${w.id}"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)}</span><span class="pill">${t('st_'+status(w))}</span></button>`).join(''):`<p class="mu">${t('noWordsYet')}</p>`;
-    return `<div class="bblock"><div class="brow"><button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic">${nm[0]}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button><button class="arrow bexp${open?' open':''}" data-exp="${i}" aria-expanded="${open}" aria-label="${t('showWords')}">▾</button></div>${open?`<div class="bwords">${words}</div>`:''}</div>`}).join('');
+    const words=ws.length?ws.map(w=>`<div class="block-word"><button class="wrow" data-w="${w.id}"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)}</span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`).join(''):`<p class="mu">${t('noWordsYet')}</p>`;
+    return `<div class="bblock"><div class="brow"><button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic block-art">${blockArt(i)}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button><button class="pill block-image-edit" data-image="${i}" aria-label="${tx('Change block image','Изменить картинку блока')}">✎</button><button class="arrow bexp${open?' open':''}" data-exp="${i}" aria-expanded="${open}" aria-label="${t('showWords')}">▾</button></div>${open?`<div class="bwords">${words}</div>`:''}</div>`}).join('');
   renderSearch();
 }
 $('#blist').addEventListener('click',e=>{
+  const next=e.target.closest('[data-next]');if(next){const w=W.find(w=>w.id===next.dataset.next);if(w)toggleNext(w);return}
+  const image=e.target.closest('[data-image]');if(image){editBlockImage(+image.dataset.image);return}
   const x=e.target.closest('[data-exp]');if(x){const i=+x.dataset.exp;OPEN.has(i)?OPEN.delete(i):OPEN.add(i);renderBlocks();return}
-  const r=e.target.closest('[data-w]');if(r){const w=W.find(v=>v.id===r.dataset.w);if(w)openWordInfo(w)}
+  const r=e.target.closest('[data-w]');if(r){const w=W.find(v=>v.id===r.dataset.w);if(w)openStudyWord(w)}
 });
 document.addEventListener('click',e=>{
   const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
@@ -655,13 +692,13 @@ document.addEventListener('click',e=>{
 });
 
 const drv={on:false,k:0,tries:0,rec:null};
-function say(text,cb,key){const mine=key&&WFSpeech.settings().myVoice&&REC[key];WFSpeech.play(text,{src:mine||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined),recording:!!mine,onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
+function say(text,cb,key){playFor(key,text,undefined,{onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
 function driveStop(){if(!drv.on)return;drv.on=false;try{drv.rec&&drv.rec.abort()}catch(e){}WFSpeech.stop();
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
 function driveNext(){if(!drv.on)return;drv.k=(drv.k+1)%pool().length;drv.tries=0;driveAsk()}
 function driveAsk(){if(!drv.on)return;const dw=pool()[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen,'d:'+dw.id)}
 function isDrivePass(text){return /^(i dont know|i do not know|dont know|pass)$/.test(text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim())}
-function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;(WFSpeech.settings().myVoice&&REC['w:'+w.id])||(typeof WFImports!=='undefined'&&WFImports.audioFor('w:'+w.id,w.stem))?say(w.stem,driveNext,'w:'+w.id):say('The word is '+w.en+'. Next one.',driveNext)}
+function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;REC['w:'+w.id]||(typeof WFImports!=='undefined'&&WFImports.audioFor('w:'+w.id,w.stem))?say(w.stem,driveNext,'w:'+w.id):say('The word is '+w.en+'. Next one.',driveNext)}
 function driveCorrect(w){
  const example=w.ex[0]?.slice(0,3).join('');
  $('#dstat').textContent=tx('Correct!','Верно!');$('#ddef').textContent=w.en+(example?' — '+example:'');
@@ -1009,6 +1046,7 @@ function initWriting(){
 }
 
 for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}
+
 
 
 

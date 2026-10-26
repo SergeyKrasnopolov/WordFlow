@@ -21,19 +21,22 @@ function app(){
  const a=app();await wait(10);const definition=a.$('#learn .definition-play'),key=a.ev("'d:'+NAV.learn.cur().id");
  a.ev(`REC[${JSON.stringify(key)}]='blob:mine'`);
  a.tap(definition,25);assert(definition.classList.contains('playing-original'));assert(!a.players.at(-1).src.startsWith('blob:'));
- a.tap(definition,175);assert.equal(a.ev('WFSpeech.current()'),null);assert(!definition.classList.contains('playing-original'));
- a.tap(definition,175);assert(definition.classList.contains('playing-mine'));assert.equal(a.players.at(-1).src,'blob:mine');
+ a.tap(definition,175);assert(!definition.classList.contains('playing-original'));assert(definition.classList.contains('playing-mine'));assert.equal(a.players.at(-1).src,'blob:mine');
  a.players.at(-1).onended();assert(!definition.classList.contains('playing-mine'));
  a.ev(`delete REC[${JSON.stringify(key)}]`);a.tap(definition,175);assert(definition.classList.contains('playing-original'));a.tap(definition,25);
- a.ev(`REC[${JSON.stringify(key)}]='blob:mine';WFSpeech.configure({myVoice:true})`);a.tap(definition,25);assert.equal(a.players.at(-1).src,'blob:mine');a.tap(definition);
- const ex=a.$('#learn .example-play'),exKey=ex.dataset.playbackKey;a.ev(`REC[${JSON.stringify(exKey)}]='blob:example';WFSpeech.configure({myVoice:false})`);a.tap(ex,175);assert.equal(a.players.at(-1).src,'blob:example');assert(ex.classList.contains('playing-mine'));a.tap(ex);
+ a.ev(`REC[${JSON.stringify(key)}]='blob:mine';WFSpeech.configure({myVoice:true})`);a.tap(definition,25);assert(!a.players.at(-1).src.startsWith('blob:'));a.tap(definition);a.tap(definition,175);assert.equal(a.players.at(-1).src,'blob:mine');a.tap(definition,175);
+ const ex=a.$('#learn .example-play'),exKey=ex.dataset.playbackKey;a.ev(`REC[${JSON.stringify(exKey)}]='blob:example';WFSpeech.configure({myVoice:false})`);a.tap(ex,175);assert.equal(a.players.at(-1).src,'blob:example');assert(ex.classList.contains('playing-mine'));a.tap(ex,175);
  const rec=a.$('#learn .defaudio .vrec');a.pointer(rec,'pointerdown');await wait(100);a.pointer(rec,'pointerup');a.tap(rec);assert.equal(a.requests,0);
  a.pointer(rec,'pointerdown');await wait(480);assert(rec.classList.contains('on'));assert(definition.classList.contains('recording-text'));a.pointer(rec,'pointerup');a.tap(rec);assert(rec.classList.contains('on'));a.tap(rec);await wait(30);assert(!rec.classList.contains('on'));assert.equal(a.stopped,0);
  a.ev('openAudioSettings()');const setting=a.$('#showRecordButtons');setting.checked=false;setting.dispatchEvent(new a.w.Event('input'));assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');assert.equal(a.ev('WFSpeech.settings().showRecordButtons'),false);a.$('#audioClose').click();
  a.pointer(definition,'pointerdown');await wait(480);assert(definition.classList.contains('recording-text'));a.pointer(definition,'pointerup');a.tap(definition);a.tap(definition);await wait(30);assert(!definition.classList.contains('recording-text'));assert.equal(a.requests,1);
  a.pointer(rec,'pointerdown');a.pointer(rec,'pointermove',60);await wait(480);assert(!rec.classList.contains('on'));
  a.tap(definition);assert(a.ev('WFSpeech.current()'));a.$('[data-go="home"]').click();assert.equal(a.ev('WFSpeech.current()'),null);
+ // Defaults choose the only available recording, but explicit original stays original.
+ const fallback=a.ev(`(()=>{const play=WFSpeech.play;let last;WFSpeech.play=(text,opts)=>last=opts;REC['custom-only']='blob:only';WFSpeech.configure({myVoice:false});playFor('custom-only','Unbundled word');const first=last.src;playFor('custom-only','Unbundled word',undefined,{source:'original'});const original=last.src;WFSpeech.configure({myVoice:true});playFor('no-mine','Unbundled sentence','original.mp3');const missing=last.src;WFSpeech.play=play;return {first,original,missing}})()`);
+ assert.equal(fallback.first,'blob:only');assert.equal(fallback.original,undefined);assert.equal(fallback.missing,'original.mp3');
  a.w.dispatchEvent(new a.w.Event('pagehide'));assert(a.stopped>0);
  a.dom.window.close();console.log('PASS: split playback, priority, fallback, stop/highlights, hold recording, hidden buttons, scroll cancellation and navigation');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
 
