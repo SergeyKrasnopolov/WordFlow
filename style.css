@@ -477,3 +477,8 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 .block-image-edit:focus-visible,.next-toggle:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
 .block-image-preview{display:flex;justify-content:center;margin:18px}.block-image-preview img,.block-image-preview svg{width:128px;height:128px;object-fit:contain}
 .card-status{display:inline-block;margin-bottom:10px}
+
+/* Play all: definition + every example with a pause; hidden while the word is still hidden */
+.playall{display:inline-block;margin:0 0 10px 6px;font-size:12px;padding:5px 9px;min-height:28px}
+.playall[aria-pressed="true"]{background:var(--ac2);color:var(--ac)}
+.wc:not(.open) .playall,.wc.practicing .playall{display:none}

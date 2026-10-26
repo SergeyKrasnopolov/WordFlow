@@ -2,8 +2,8 @@
 const WFSpeech=(()=>{
  let serial=0,active=null,current=null;let realClip=false;const listeners=new Set();
  const announce=()=>{for(const fn of listeners)fn(current)};
- const defaults={voice:'original',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true};let prefs={...defaults};
- function normalize(p){return {showRecordButtons:p.showRecordButtons!==false,autoplay:p.autoplay!==false,voice:p.voice==='male'?'male':'original',learnDefinition:p.learnDefinition===true,myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300}}
+ const defaults={voice:'original',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true,skipDefinitionWithWord:false,playAllPauseMs:1000};let prefs={...defaults};
+ function normalize(p){return {showRecordButtons:p.showRecordButtons!==false,autoplay:p.autoplay!==false,voice:p.voice==='male'?'male':'original',learnDefinition:p.learnDefinition===true,myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300,skipDefinitionWithWord:p.skipDefinitionWithWord===true,playAllPauseMs:[0,500,1000,1500,2500].includes(+p.playAllPauseMs)?+p.playAllPauseMs:1000}}
  try{prefs=normalize({...defaults,...JSON.parse(localStorage.getItem('wf_audio_settings')||'{}')})}catch(e){}
  function configure(p){stop();prefs=normalize({...prefs,...p});try{localStorage.setItem('wf_audio_settings',JSON.stringify(prefs))}catch(e){}return {...prefs}}
  function stop(){serial++;current=null;announce();if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}}

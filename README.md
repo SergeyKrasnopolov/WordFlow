@@ -375,3 +375,20 @@ APKG_FIXTURES_DIR=/path/to/decks node tests/anki.cjs
   Левая половина предложения всегда выбирает оригинал, правая — свою запись
   с переходом к оригиналу при её отсутствии. Переключение половины меняет
   источник сразу; повторное нажатие на тот же источник останавливает звук.
+
+### Play all, definition skipping and Review dictation
+- **Play all** (`▶ Play all` under the card status) reads the definition and then every
+  example, with a pause between the parts (*Settings → Audio → Pause between parts in Play all*:
+  0.5 / 1 / 1.5 / 2.5 s, default 1 s). Press again to stop; tapping any text, changing the
+  card or opening a menu also stops it. The button is available in Learn and in Review after
+  the answer is revealed. Before the reveal it is hidden, because the examples would be read
+  with the hidden word.
+- **Review: don't read a definition that contains the word** (*Settings → Audio*, off by default)
+  skips the Review autoplay of the definition when it contains the studied word (same
+  whole-word matching as the definition mask). Tapping the definition still plays it.
+- **Voice answer in Review.** The microphone next to Help dictates the answer and checks it at
+  once. If *Choose* is active it switches back to typing first. Playback is stopped before listening
+  so the speaker is not picked up; of the recognised variants the one that matches the word (or a
+  listed synonym) is used. A second press while listening stops it. Learn keeps the old behaviour
+  (the text is only put into the field).
+- Stored as `skipDefinitionWithWord` and `playAllPauseMs` in `wf_audio_settings`.
