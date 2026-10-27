@@ -22,7 +22,7 @@ function app(seed={}){
  a.click('[data-pick="0"]');assert.equal(a.$('#nReview').textContent,'2'); // no duplicates
  a.click('#settingsBtn');a.click('#resetBtn');a.click('#sCancel');assert.equal(a.$('#nReview').textContent,'2');
  a.click('[data-go="review"]');
- a.click('#review .card-edit');a.click('#menuEditCard');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
+ a.click('#review .card-edit');a.$('#eDef').value='A locally edited definition';a.click('#sSave');
  assert.match(a.w.localStorage.getItem('wf_user_words'),/locally edited/);
  a.click('[data-go="free"]');a.click('#writeNew');
  const ta=a.$('#writeText');ta.value='I attempted to maintain a conversation.';ta.dispatchEvent(new a.w.Event('input'));
@@ -45,7 +45,7 @@ function app(seed={}){
  assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
  assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
  assert.equal(u.$('#learn .top'),null);assert.equal(u.$('#review .top'),null);assert(u.$('#home .langToggle'));
- u.click('#learn .card-edit');u.click('#menuEditCard');u.click('#cardSettings');u.click('#menuSettings');u.click('#settingsAudio');u.$('#audioVoice').value='male';u.$('#audioVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');u.click('#menuEditCard');u.click('#sCancel');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).voice,'male');
+ u.click('#learn .card-edit');u.click('#cardSettings');u.click('#menuSettings');u.click('#settingsAudio');u.$('#audioVoice').value='male';u.$('#audioVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');u.click('#menuEditCard');u.click('#sCancel');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).voice,'male');
  const key=(key,extra={})=>u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key,bubbles:true,...extra}));
  key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
  key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');
@@ -70,8 +70,8 @@ function app(seed={}){
  // Preferences, priority entry, keyboard continuation and personal voice fallback.
  const z=app();const ze=code=>require('node:vm').runInContext(code,z.dom.getInternalVMContext());
  z.click('[data-go="learn"]');assert(z.$('#learn .word-heading .rbox .vplay'));assert.match(z.$('#lprev').title,/Shift/);
- z.click('#learn .card-edit');z.click('#menuEditCard');z.click('#cardSettings');z.click('#menuSettings');assert.equal(z.$('#sheet [data-hints]'),null);z.click('#settingsDone');z.click('#menuEditCard');z.click('#sCancel');assert.equal(z.w.document.documentElement.dataset.hints,'all');
- z.click('#learn .card-edit');z.click('#menuEditCard');z.click('#cardSettings');z.click('#menuSettings');z.click('#settingsAudio');assert.equal(z.$('#audioSpeed'),null);assert.equal(z.w.document.querySelectorAll('[data-speed]').length,6);z.click('[data-speed="2"]');z.click('#audioMine');z.click('#audioClose');z.click('#menuEditCard');z.click('#sCancel');assert.equal(ze('WFSpeech.settings().speed'),2);assert.equal(ze('WFSpeech.settings().myVoice'),true);
+ z.click('#learn .card-edit');z.click('#cardSettings');z.click('#menuSettings');assert.equal(z.$('#sheet [data-hints]'),null);z.click('#settingsDone');z.click('#menuEditCard');z.click('#sCancel');assert.equal(z.w.document.documentElement.dataset.hints,'all');
+ z.click('#learn .card-edit');z.click('#cardSettings');z.click('#menuSettings');z.click('#settingsAudio');assert.equal(z.$('#audioSpeed'),null);assert.equal(z.w.document.querySelectorAll('[data-speed]').length,6);z.click('[data-speed="2"]');z.click('#audioMine');z.click('#audioClose');z.click('#menuEditCard');z.click('#sCancel');assert.equal(ze('WFSpeech.settings().speed'),2);assert.equal(ze('WFSpeech.settings().myVoice'),true);
  let chosen;z.w.capture=(text,options)=>chosen={text,...options};ze('WFSpeech.play=capture;REC["w:attempt"]="blob:own";REC["w:attempt:c"]="orig";playFor("w:attempt","attempt")');assert.equal(chosen.src,'blob:own');assert.equal(chosen.recording,true);ze('playFor("w:maintain","maintain")');assert.equal(chosen.recording,false);
  z.click('[data-go="blocks"]');z.click('[data-exp="0"]');const prog=z.w.localStorage.getItem('wf_progress');z.click('[data-next="maintain"]');assert.equal(z.$('.scr.on').id,'blocks');assert.equal(ze('status(W[1])'),'next');z.click('[data-w="maintain"]');assert.equal(z.$('.scr.on').id,'learn');assert.equal(ze('NAV.learn.cur().id'),'maintain');assert.equal(z.w.localStorage.getItem('wf_progress'),prog);
  const k=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})});k.w.matchMedia=()=>({matches:true});k.click('[data-go="review"]');await new Promise(r=>setTimeout(r,10));assert.equal(k.w.document.activeElement,k.$('#review .kbinput'));
@@ -83,7 +83,7 @@ function app(seed={}){
  const press=(key,code,extra={})=>aud.w.document.dispatchEvent(new aud.w.KeyboardEvent('keydown',{key,code,bubbles:true,cancelable:true,...extra}));
  aud.click('[data-go="learn"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),'attempt');
  press(' ','Space');assert.equal(lines.at(-1),ae('W[0].def'));press(' ','Space');assert.equal(lines.at(-1),ae("W[0].ex[0].slice(0,3).join('')"));press(' ','Space');assert.equal(lines.at(-1),ae("W[0].ex[1].slice(0,3).join('')"));press(' ','Space');assert.equal(lines.at(-1),'attempt');press(' ','Space',{ctrlKey:true});assert.equal(lines.at(-1),'attempt');
- ae('WFSpeech.configure({learnDefinition:true})');aud.click('[data-go="learn"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),'attempt');endAudio();assert.equal(lines.at(-1),ae('W[0].def'));
+ ae('WFSpeech.configure({learnDefinition:true,playAllPauseMs:0})');aud.click('[data-go="learn"]');await new Promise(r=>setTimeout(r,5));assert.equal(lines.at(-1),'attempt');endAudio();await new Promise(r=>setTimeout(r,20));assert.equal(lines.at(-1),ae('W[0].def'));   // the parts of a sequence are separated by the Play all pause (0.6 s by default)
  let trackStopped=0,micTrack;Object.defineProperty(aud.w.navigator,'mediaDevices',{value:{getUserMedia:async()=>{micTrack=new aud.w.EventTarget();Object.assign(micTrack,{kind:'audio',readyState:'live',enabled:true,stop(){this.readyState='ended';trackStopped++}});return {getTracks:()=>[micTrack]}}}});
  aud.w.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new aud.w.Blob(['voice'])});this.onstop?.()}};
  press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,5));assert(aud.$('#learn .defaudio .vrec').classList.contains('on'));press(' ','Space',{shiftKey:true});await new Promise(r=>setTimeout(r,20));assert.equal(ae('!!REC["d:attempt"]'),true);assert.equal(micTrack.enabled,false);assert.equal(trackStopped,0);

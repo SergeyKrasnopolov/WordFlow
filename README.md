@@ -25,8 +25,8 @@ exists. `tools/build_single.py` inlines scripts, illustrations and audio into a 
   several (at least one stays selected), Learn/Review/Drive mode use the
   words of the selected blocks
 - **Learn / Review** — the flashcard flow (see below). The pencil beside the star
-  opens a menu with Edit card, Hidden word, Audio and Settings. Edit card opens the
-  editor for the illustration, word, transcription, definition, translation, block,
+  opens the card editor directly (the ⋮ menu at the top right holds the settings, see
+  “The ⋮ menu” below). The editor covers the illustration, word, transcription, definition, translation, block,
   synonyms, examples and their recordings. Hidden word offers: a style (blur, solid bar, blanks,
   dots) plus two switches — also hide the ending (-ed, -ing) and hide the first
   letter. By default only the root is hidden, the ending stays visible.
@@ -141,8 +141,8 @@ The starter set contains 10 words with bundled, original SVG illustrations (no i
 Left/right arrows use the same animated card action as a swipe; Shift + Left returns to
 an earlier card without changing its progress. Text fields retain normal cursor navigation.
 The star and pencil occupy a separate row within the card, above the illustration.
-There is no three-dot menu or study header row. Progress starts at the top edge,
-with safe-area padding. Language and theme remain in Settings and the Home header.
+The progress row at the top edge (with safe-area padding) ends with the previous-card arrow
+and the ⋮ menu button. Language and theme live in the ⋮ tray, in Settings and in the Home header.
 Swipe labels are anchored within the visible reading area. Reduced-motion preferences are respected.
 
 ### Bundled neural audio
@@ -259,8 +259,8 @@ and [getUserMedia privacy requirements](https://developer.mozilla.org/en-US/docs
 
 ### Settings and the line under sentences
 - The previous-card arrow sits at the right end of the progress row in Learn and Review.
-  The pencil immediately to the right of the favorite star opens the card menu.
-  Its Edit card item opens one editor, with the same picture → word → definition → examples order.
+  The pencil immediately to the right of the favorite star opens the card editor, with the
+  picture → word → definition → examples order.
   Add example sits below the examples. Each existing example has a trash button with
   inline Cancel/Delete confirmation. Changes apply only on Save; Cancel leaves the
   original card intact. The illustration can be uploaded, removed or restored to its
@@ -305,9 +305,9 @@ permission/stream controller, including cancellation on backgrounding or closing
 
 The approved compact study card places its illustration edge to edge, with the favorite
 and pencil actions on a contrasting translucent surface over the image. Cards without
-an illustration retain a separate action row. The pencil opens a top-right popover;
-repeating the press, clicking outside, Escape, navigation or a card redraw closes it.
-Editor/settings sections still open in the normal sheet and return to the popover.
+an illustration retain a separate action row. The pencil opens the card editor; the
+editor's “‹ Menu” pill still leads to the older card menu (Edit card, Hidden word, Audio,
+Settings), which closes on a second press, an outside click, Escape, navigation or a redraw.
 Example containers fit the visible English text without reserving room for a hidden
 translation. Reduced caption spacing makes them shorter; opening the translation arrow
 expands its container naturally.
@@ -376,19 +376,38 @@ APKG_FIXTURES_DIR=/path/to/decks node tests/anki.cjs
   с переходом к оригиналу при её отсутствии. Переключение половины меняет
   источник сразу; повторное нажатие на тот же источник останавливает звук.
 
-### Play all, definition skipping and Review dictation
-- **Play all** (`▶ Play all` under the card status) reads the definition and then every
-  example, with a pause between the parts (*Settings → Audio → Pause between parts in Play all*:
-  0.5 / 1 / 1.5 / 2.5 s, default 1 s). Press again to stop; tapping any text, changing the
-  card or opening a menu also stops it. The button is available in Learn and in Review after
-  the answer is revealed. Before the reveal it is hidden, because the examples would be read
-  with the hidden word.
-- **Review: don't read a definition that contains the word** (*Settings → Audio*, off by default)
-  skips the Review autoplay of the definition when it contains the studied word (same
-  whole-word matching as the definition mask). Tapping the definition still plays it.
+### The ⋮ menu, autoplay levels, Play all and Review dictation
+- **The ⋮ menu** (top right of the Learn and Review progress row). Pressing it slides a quick
+  tray with **Theme** and the language switch (RU / EN) over the previous-card arrow and
+  opens a dropdown below with four blocks that expand one at a time: **Audio** (autoplay level,
+  skip definition containing the word, pause between parts, voice, speed, pause before playback,
+  prefer my recording, record buttons, line under sentences), **Hidden word** (live preview, style,
+  also hide the ending, hide the first letter), **Appearance** (theme, language) and
+  **Shortcuts**. Changes apply at once: the cards are redrawn without closing the menu and no
+  autoplay starts while it is open. A second press on ⋮, Escape, an outside click, navigation and
+  the pencil close it. The Settings screen (Home ⚙) and the Audio / Hidden word / Shortcuts
+  sheets keep working as before. The pencil opens the card editor only.
+- **Autoplay levels** (*Audio → Autoplay*): Off · Word · Word → definition · Word → definition →
+  1st example · Everything. The parts are read one after another with the pause set in *Pause
+  between parts* (300 / 600 / 1000 / 1500 ms, default 600 ms). In Learn the level starts with the
+  card; in Review the word is hidden, so before the answer only the definition is read (unless
+  “skip definition that contains the word” is on) and after the answer (typed, chosen or *Show
+  word*) the chosen level starts with the word. Older saved settings are mapped automatically:
+  `autoplay:false` → Off, `autoplay` + `learnDefinition` → Word → definition, `autoplay` → Word.
+- **Play all** (`▶ Play all` under the card status) reads the word, the definition and then every
+  example with the same pause. Press again to stop; tapping any text, changing the card or opening
+  a menu also stops it. It is available in Learn and in Review after the answer is revealed; before
+  the reveal it is hidden, because the examples would be read with the hidden word.
+- **Review: don't read a definition that contains the word** (*Audio*, off by default) skips the
+  Review autoplay of the definition when it contains the studied word (same whole-word matching as
+  the definition mask). Tapping the definition still plays it.
+- **Enter rates Good** in Review once the word is shown (like Shift+2); before that Enter still
+  checks the typed answer. It is ignored while a button or the ⋮ menu has the focus (so Enter keeps
+  activating that control) and for held-down keys.
 - **Voice answer in Review.** The microphone next to Help dictates the answer and checks it at
   once. If *Choose* is active it switches back to typing first. Playback is stopped before listening
   so the speaker is not picked up; of the recognised variants the one that matches the word (or a
   listed synonym) is used. A second press while listening stops it. Learn keeps the old behaviour
   (the text is only put into the field).
-- Stored as `skipDefinitionWithWord` and `playAllPauseMs` in `wf_audio_settings`.
+- Stored in `wf_audio_settings` as `autoplayLevel` (plus the derived `autoplay` / `learnDefinition`),
+  `skipDefinitionWithWord` and `playAllPauseMs`; the mask settings keep their `wf_mask` / `wf_hide` keys.

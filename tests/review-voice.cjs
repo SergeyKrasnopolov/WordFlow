@@ -60,9 +60,9 @@ const heard=(rec,...alts)=>rec.onresult({results:[alts.map(transcript=>({transcr
  a.$('[data-gap="1500"]').click();assert.equal(a.ev('WFSpeech.settings().playAllPauseMs'),1500);
  assert.equal(JSON.parse(a.w.localStorage.getItem('wf_audio_settings')).playAllPauseMs,1500);
 
- // 3. Play all: definition, then each example, in order; a second press stops it
+ // 3. Play all: the word, the definition, then each example, in order; a second press stops it
  a=app();a.click('[data-go="learn"]');await wait(10);
- const keys=a.ev("(()=>{const w=NAV.learn.cur();return ['d:'+w.id,...w.ex.map((_,i)=>exampleKey(w,i))]})()");
+ const keys=a.ev("(()=>{const w=NAV.learn.cur();return ['w:'+w.id,'d:'+w.id,...w.ex.map((_,i)=>exampleKey(w,i))]})()");
  const btn=a.$('#learn .playall');assert(btn);btn.click();assert(btn.getAttribute('aria-pressed')==='true');
  for(const key of keys){assert.equal(a.ev('WFSpeech.current()?.key'),key);a.players.at(-1).onended();await wait(15)}
  assert.equal(a.ev('WFSpeech.current()'),null);assert.equal(btn.getAttribute('aria-pressed'),'false');

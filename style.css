@@ -482,3 +482,44 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 .playall{display:inline-block;margin:0 0 10px 6px;font-size:12px;padding:5px 9px;min-height:28px}
 .playall[aria-pressed="true"]{background:var(--ac2);color:var(--ac)}
 .wc:not(.open) .playall,.wc.practicing .playall{display:none}
+
+/* autoplay level radios (Audio settings and the ⋮ menu) */
+.rlist{display:flex;flex-direction:column;width:100%;margin-top:6px}
+.rd{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:6px 2px;text-align:left;font-size:15px;color:var(--tx)}
+.rd+.rd{border-top:1px solid var(--ln)}
+.rdo{width:22px;height:22px;border-radius:50%;border:2px solid var(--mu);flex:none;display:grid;place-items:center}
+.rd[aria-checked="true"] .rdo{border-color:var(--ac)}.rd[aria-checked="true"] .rdo::after{content:'';width:10px;height:10px;border-radius:50%;background:var(--ac)}
+.rd[aria-checked="true"] b{font-weight:700}.rd b{font-weight:500;display:block}.rd small{display:block;color:var(--mu);font-size:12px;margin-top:1px}
+
+/* ⋮ menu: quick Theme / language tray over the back arrow + dropdown with every setting */
+:root{--on-ac:#fff;--pu:#7a3fe0;--am:#a86300}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--on-ac:#0e1230;--pu:#b99cff;--am:#f2b632}}
+:root[data-theme="dark"]{--on-ac:#0e1230;--pu:#b99cff;--am:#f2b632}
+.study-progress{position:relative}
+.moreBtn{width:24px;height:24px;border-radius:8px;background:none;color:var(--mu);display:grid;place-items:center;padding:0;flex:none;position:relative}
+.moreBtn svg{width:18px;height:18px}.moreBtn::after{content:'';position:absolute;inset:-10px}
+.moreBtn:hover,.moreBtn.on{background:var(--s2);color:var(--tx)}
+.more-tray{position:absolute;right:32px;top:-6px;bottom:-6px;display:flex;align-items:center;gap:2px;padding-left:22px;background:linear-gradient(to right,transparent,var(--bg) 20px);z-index:21;animation:moreIn .18s ease-out}
+@keyframes moreIn{from{opacity:0;transform:translateX(20px)}}
+.more-tray button{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:18px;background:var(--s2);color:var(--tx);font-size:13px;font-weight:600;white-space:nowrap}
+.more-tray svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.more-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;overflow-y:auto;overscroll-behavior:contain;background:var(--s1);border:1px solid var(--ln);border-radius:20px;box-shadow:0 16px 44px #0000004d;animation:moreDrop .18s ease-out}
+@keyframes moreDrop{from{opacity:0;transform:translateY(-8px)}}
+.mm-sec+.mm-sec{border-top:1px solid var(--ln)}
+.mm-head{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 14px;text-align:left;color:var(--tx)}
+.mm-gi{--c:var(--ac);width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.mm-gi.c2{--c:var(--am)}.mm-gi.c3{--c:var(--pu)}.mm-gi.c4{--c:var(--ok)}
+.mm-gi svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mm-t{flex:1;min-width:0}.mm-t b{display:block;font-weight:600;font-size:15px}.mm-t small{display:block;color:var(--mu);font-size:12px;margin-top:1px;line-height:1.35}
+.mm-chev{width:20px;height:20px;flex:none;stroke:var(--mu);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.mm-body{border-top:1px solid var(--ln)}.mm-body[hidden]{display:none}
+.mm-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px}
+.mm-row+.mm-row,.mm-row+.rlist{border-top:1px solid var(--ln)}
+.mm-row.col{flex-wrap:wrap;padding-bottom:12px}.mm-row.col .mm-seg{flex:1 0 100%}
+.mm-body .rlist{margin:0;padding:0 14px 4px 60px;width:auto}
+.mm-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:2px;background:var(--bg);border-radius:13px;padding:3px}
+.mm-seg button{min-height:44px;border-radius:10px;font-size:14px;font-weight:500;color:var(--tx)}
+.mm-seg button[aria-pressed="true"]{background:var(--ac);color:var(--on-ac);font-weight:700}
+.mm-pv{margin:12px 14px 4px;padding:14px 16px;background:var(--s2);border-radius:14px;font-size:18px;line-height:1.5}
+.mm-pv small{display:block;font-size:12px;color:var(--mu);margin-bottom:4px}
+.mm-keys{padding:4px 14px 12px}

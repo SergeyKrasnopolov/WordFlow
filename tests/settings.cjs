@@ -13,7 +13,8 @@ function app(seed={}){
 }
 (async()=>{
  const a=app({wf_hints:'none'});a.click('[data-go="learn"]');
- assert.equal(a.$('#lmore'),null);assert.equal(a.$('#rmore'),null);assert.equal(a.$('#lmenu'),null);assert.equal(a.$('.chrome-fold'),null);
+ assert(a.$('#lmore'));assert(a.$('#rmore'));assert.equal(a.$('#lmenu'),null);   // the ⋮ menu exists; the old folding chrome does not
+ assert.equal(a.$('.chrome-fold'),null);
  // The recall action follows the concealed word, including a hint with an empty input.
  const type=value=>{const input=a.$('#learn .learn-input');input.value=value;input.dispatchEvent(new a.w.Event('input'))};
  assert(a.$('#learn .learn-show').hidden);type('atte');assert(!a.$('#learn .learn-show').hidden);type('');assert(a.$('#learn .learn-show').hidden);
@@ -25,7 +26,7 @@ function app(seed={}){
  type('atte');a.click('#learn .learn-show');a.ev('NAV.learn.redraw()');assert(a.$('#learn .learn-show').hidden);assert(!a.$('#learn .wc').classList.contains('practicing'));type('attempt');a.click('#learn .learn-check');assert(a.$('#learn .learn-show').hidden);
  // The study header is absent, even with a legacy visibility setting.
  const collapsed=app({wf_hide_study_controls:'true'});collapsed.click('[data-go="learn"]');assert.equal(collapsed.$('#learn .top'),null);assert.equal(collapsed.$('#review .langToggle'),null);collapsed.dom.window.close();
- type('atte');a.click('#learn .card-edit');a.click('#menuEditCard');a.click('#cardSettings');a.click('#menuSettings');
+ type('atte');a.click('#learn .card-edit');a.click('#cardSettings');a.click('#menuSettings');
  for(const id of ['settingsAudio','settingsMask','settingsKeys','resetBtn','settingsDone'])assert(a.$('#'+id));
  assert.equal(a.$('#sheet [data-hints]'),null);assert.equal(a.w.document.documentElement.dataset.hints,'all');
  a.click('#settingsAudio');assert(a.$('#settingsBack'));assert.equal(a.$$('#sheet [data-speed]').length,6);assert.equal(a.$$('#sheet [data-pause]').length,4);

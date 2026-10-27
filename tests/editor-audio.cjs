@@ -15,13 +15,15 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  const input=a.$(`[data-editor-file="${slot}"]`);Object.defineProperty(input,'files',{configurable:true,value:[new a.w.File([data],name,{type})]});input.onchange();
 }
 (async()=>{
- const a=app();a.click('[data-go="learn"]');a.click('#learn .card-edit');
+ const a=app();a.click('[data-go="learn"]');const menu=()=>{a.click('#learn .card-edit');a.click('#cardSettings')};   // pencil -> editor, its Menu pill -> card menu
+ a.click('#learn .card-edit');
+ assert(a.$('#cardEditorForm'),'the pencil opens the card editor directly');assert(a.$('#ovl').classList.contains('on'));a.click('#cardSettings');   // the editor's Menu pill still leads to the card menu
  assert(a.$('#sheet').classList.contains('card-popover'));assert.equal(a.$('#sheet').parentElement,a.$('#learn .wc'));assert(!a.$('#ovl').classList.contains('on'));
  a.click('#learn .card-edit');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));assert.equal(a.$('#learn .card-edit').getAttribute('aria-expanded'),'false');
- a.click('#learn .card-edit');a.w.document.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));assert.equal(a.$('#learn .learn-input').value,'');
+ menu();a.w.document.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));assert.equal(a.$('#learn .learn-input').value,'');
  a.w.document.dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));
- a.click('#learn .card-edit');a.click('#learn .definition-play');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));
- a.click('#learn .card-edit');a.ev('NAV.learn.redraw()');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));a.click('#learn .card-edit');
+ menu();a.click('#learn .definition-play');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));
+ menu();a.ev('NAV.learn.redraw()');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));menu();
 
  assert.deepEqual(a.$$('#sheet .srow').map(b=>b.id),['menuEditCard','menuHiddenWord','menuAudio','menuSettings']);
  assert.equal(a.$('#cardEditorForm'),null);a.click('#menuAudio');assert(a.$('#audioVoice'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
@@ -29,7 +31,7 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  a.click('#menuSettings');a.click('#settingsAudio');a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
  a.click('#menuEditCard');assert.equal(a.$$('#sheet [data-editor-record]').length,4);
  file(a,'word');assert(a.ev('CARD_EDITOR.audio.has("word")'));assert.equal((await a.ev('WFAudio.all()')).length,0);a.click('#sCancel');assert.equal(a.ev('REC["w:attempt"]'),undefined);assert.equal((await a.ev('WFAudio.all()')).length,0);
- a.click('#learn .card-edit');a.click('#menuEditCard');file(a,'word','word');file(a,'attempt:ex0','sentence');
+ a.click('#learn .card-edit');file(a,'word','word');file(a,'attempt:ex0','sentence');
  // Record a definition inside the sheet, stop explicitly, and keep the microphone muted afterwards.
  let requests=0,track;Object.defineProperty(a.w.navigator,'mediaDevices',{value:{getUserMedia:async()=>{requests++;track=new a.w.EventTarget();Object.assign(track,{kind:'audio',readyState:'live',enabled:true,stop(){this.readyState='ended'}});return {getTracks:()=>[track]}}}});
  a.w.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['recorded'])});this.onstop?.()}};
@@ -42,7 +44,7 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  const stored=[...await a.ev('WFAudio.all()')];assert.equal(stored.length,4);assert.equal(await stored.find(x=>x[0]===key)[1].text(),'sentence');assert.equal(await stored.find(x=>x[0]==='d:attempt')[1].text(),'recorded');
  const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="learn"]');assert(b.ev('!!REC["w:attempt"]&&!!REC["d:attempt"]&&!!REC[exampleKey(W[0],0)]'));
  // Invalid upload is rejected; a failed audio transaction keeps the old card and recording.
- b.click('#learn .card-edit');b.click('#menuEditCard');file(b,'word','invalid','text/plain','bad.txt');assert.equal(b.ev('CARD_EDITOR.audio.size'),0);
+ b.click('#learn .card-edit');file(b,'word','invalid','text/plain','bad.txt');assert.equal(b.ev('CARD_EDITOR.audio.size'),0);
  file(b,'word','replacement');const original=b.ev('W[0].def'),saved=b.w.localStorage.getItem('wf_user_words');b.$('#eDef').value='A change that must roll back';b.ev('const saveAudioBatch=WFAudio.putMany;WFAudio.putMany=async()=>{throw new Error("disk") }');
  b.click('#sSave');await wait(20);assert(b.$('#ovl').classList.contains('on'));assert.equal(b.ev('W[0].def'),original);assert.equal(b.w.localStorage.getItem('wf_user_words'),saved);assert(!b.$('#sSave').disabled);assert(b.$('#sErr').textContent);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'word');
  b.ev('WFAudio.putMany=saveAudioBatch');b.click('#sSave');await wait(20);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'replacement');
