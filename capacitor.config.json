@@ -1,0 +1,8 @@
+{
+  "appId": "com.sergeykras.wordflow",
+  "appName": "WordFlow",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
