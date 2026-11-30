@@ -24,13 +24,20 @@
   }
   return {version:2,algorithm:'FSRS-6',seen,due,last:seen?last:0,card,history:[],...(seen?{migration:{from:'six-stage',stage,at:MIGRATION_TIME}}:{})};
  }
+ function deferKnown(value,now=Date.now()){
+  const s=read(value),due=new Date(now);due.setMonth(due.getMonth()+6);
+  const card=F.createEmptyCard(new Date(now));card.due=due;
+  return {...s,seen:true,deferredUntil:due.getTime(),card:serialize(card),due:due.getTime(),last:now};
+ }
  function rate(value,rating,now=Date.now(),options={}){
   const s=read(value),grades={learn:F.Rating.Good,again:F.Rating.Again,forgot:F.Rating.Again,hard:F.Rating.Hard,good:F.Rating.Good,easy:F.Rating.Easy};
   if(!grades[rating]||(rating==='learn'&&s.seen))return s;
   if(s.seen&&s.due>now&&!['story','manual'].includes(options.source))return s;
   if(!s.seen&&!['learn','again'].includes(rating)&&options.source!=='story')return s;
-  const result=scheduler.next(s.seen?s.card:F.createEmptyCard(new Date(now)),new Date(now),grades[rating]);
-  return {...s,seen:true,card:serialize(result.card),due:result.card.due.getTime(),last:now,
+  const baseCard=s.deferredUntil?F.createEmptyCard(new Date(now)):(s.seen?s.card:F.createEmptyCard(new Date(now)));
+  const result=scheduler.next(baseCard,new Date(now),grades[rating]);
+  const {deferredUntil,...rest}=s;
+  return {...rest,seen:true,card:serialize(result.card),due:result.card.due.getTime(),last:now,
    history:[...(s.history||[]),{...serialize(result.log),source:options.source||(rating==='learn'||rating==='again'?'learn':'review'),scheduler:'ts-fsrs@5.4.2'}]};
  }
  function dayLabel(timestamp,locale='en-US',now=Date.now()){
@@ -72,6 +79,6 @@
   return (String(text).match(new RegExp('(^|[^a-z])(?:'+alt+')(?=$|[^a-z])','gi'))||[]).length;
  }
  function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual'].includes(log.source)).length}
- const api={successCount,read,rate,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ const api={successCount,read,rate,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
