@@ -107,7 +107,7 @@
       <p id="ankiStatus" role="status" aria-live="polite"></p><p id="ankiPackage" class="mu"></p>
       <section id="ankiOptions" hidden><label>${tx('Note type', 'Тип записей')}<select id="ankiModel"></select></label>
       <label>${tx('Deck', 'Колода')}<select id="ankiDeck"></select></label>
-      <label>${tx('Words to add', 'Сколько слов добавить')}<select id="ankiLimit"><option value="50">50</option><option value="100" selected>100</option><option value="500">500</option><option value="all">${tx('All remaining', 'Все оставшиеся')}</option></select></label>
+      <label>${tx('Words to add', 'Сколько слов добавить')}<select id="ankiLimit"><option value="50">50</option><option value="100">100</option><option value="500">500</option><option value="all" selected>${tx('All remaining', 'Все оставшиеся')}</option></select></label>
       <p id="ankiCount" class="mu"></p><details><summary>${tx('Match Anki fields', 'Соответствие полей Anki')}</summary><div id="ankiFields"></div></details>
       <h3>${tx('Preview', 'Предпросмотр')}</h3><div id="ankiPreview"></div><button type="button" class="btn" id="ankiCommit"></button></section>
       <p class="mu import-note">${tx('Cards are stored in this browser on this device; they do not sync to other devices. Study scheduling starts fresh in WordFlow. Re-importing the same notes skips duplicates.', 'Карточки хранятся в этом браузере на этом устройстве; на другие устройства они не синхронизируются. Расписание повторений начинается заново в WordFlow. При повторном импорте те же записи пропускаются.')}</p>
