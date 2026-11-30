@@ -24,6 +24,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - name: Restore persistent Android debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: wordflow-debug-signing-v1
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -42,6 +47,10 @@ jobs:
       - name: Install Capacitor
         run: |
           npm install --no-save @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
+      - name: Install Capacitor App plugin and bundler
+        run: npm install --no-save @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7 @capacitor/app@7 esbuild
+      - name: Bundle Android back-button handler
+        run: npx esbuild back-handler.js --bundle --format=iife --outfile=www/back-handler.bundle.js
       - name: Add Android platform
         run: npx cap add android
       - name: Sync Android project
