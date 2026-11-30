@@ -117,6 +117,8 @@ textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radiu
 .sheet select,.sheet input,.sheet textarea{width:100%;background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;color:var(--tx);font:inherit;min-height:0}
 .sheet textarea{min-height:64px}
 .kbfield.bad{box-shadow:0 0 0 2px var(--bad) inset}
+.kbfield.bad input{color:var(--bad);caret-color:var(--bad)}
+.kbfield.bad{background:color-mix(in srgb,var(--bad) 8%,var(--s1));border-color:var(--bad)}
 .kbfield.ok{box-shadow:0 0 0 2px var(--ok) inset}
 .kbfield.empty{box-shadow:0 0 0 2px var(--wa) inset}
 .kbfield.shake{animation:shk .35s}
