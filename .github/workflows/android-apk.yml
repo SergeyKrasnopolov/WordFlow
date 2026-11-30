@@ -46,20 +46,20 @@ jobs:
         run: npx cap add android
       - name: Sync Android project
         run: npx cap sync android
-      - name: Enable Android microphone permission
+      - name: Declare Android microphone permissions
         run: |
           python3 - <<'PY'
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text()
-          permission = '    <uses-permission android:name="android.permission.RECORD_AUDIO" />' + chr(10)
-          if "android.permission.RECORD_AUDIO" not in content:
-              content = content.replace("    <application", permission + "    <application", 1)
+          permissions = [
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+          ]
+          for permission in permissions:
+              if permission not in content:
+                  content = content.replace("    <application", permission + chr(10) + "    <application", 1)
           manifest.write_text(content)
-          activity = Path("android/app/src/main/java/com/sergeykras/wordflow/MainActivity.java")
-          activity.parent.mkdir(parents=True, exist_ok=True)
-          activity.write_text("package com.sergeykras.wordflow;\n\nimport android.Manifest;\nimport android.content.pm.PackageManager;\nimport android.webkit.PermissionRequest;\nimport com.getcapacitor.BridgeActivity;\n\npublic class MainActivity extends BridgeActivity {\n    private static final int MICROPHONE_PERMISSION_CODE = 7412;\n    private PermissionRequest pendingMicrophoneRequest;\n\n    @Override\n    public void onPermissionRequest(PermissionRequest request) {\n        runOnUiThread(() -> {\n            boolean asksForAudio = false;\n            for (String resource : request.getResources()) {\n                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) asksForAudio = true;\n            }\n            if (!asksForAudio) { request.deny(); return; }\n            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {\n                request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});\n            } else {\n                if (pendingMicrophoneRequest != null) pendingMicrophoneRequest.deny();\n                pendingMicrophoneRequest = request;\n                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE_PERMISSION_CODE);\n            }\n        });\n    }\n\n    @Override\n    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {\n        super.onRequestPermissionsResult(requestCode, permissions, grantResults);\n        if (requestCode != MICROPHONE_PERMISSION_CODE) return;\n        PermissionRequest request = pendingMicrophoneRequest;\n        pendingMicrophoneRequest = null;\n        if (request == null) return;\n        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED)\n            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});\n        else request.deny();\n    }\n\n    @Override\n    public void onDestroy() {\n        if (pendingMicrophoneRequest != null) { pendingMicrophoneRequest.deny(); pendingMicrophoneRequest = null; }\n        super.onDestroy();\n    }\n}\n")
-          
           PY
       - name: Build debug APK
         run: |
