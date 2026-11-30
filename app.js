@@ -26,7 +26,7 @@ function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id)
 function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
-let CARD_EDITOR=null,CARD_MENU=null,CARD_SECTION_PARENT="settings";
+let CARD_EDITOR=null,CARD_MENU=null,CARD_SECTION_PARENT="settings",SETTINGS_PAGE="root";
 let USERW={};try{USERW=JSON.parse(localStorage.getItem(UKEY)||'{}')}catch(e){}
 function saveUser(w){const copy=JSON.parse(JSON.stringify(w,(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v)),next={...USERW,[w.id]:copy};if(!storeJSON(UKEY,next))return false;USERW=next;return true}
 Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
@@ -339,7 +339,7 @@ function deck(steps,box,mode,screenId){
    root.classList.add('open');
    voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.en.replace('to ',''));
    root.querySelector('.rbox .vplay').hidden=true;
-   bindAudioText(root.querySelector('.word-play'),root.querySelector('.rbox'),'w:'+w.id,false);
+   bindAudioText(root.querySelector('.word-play'),root.querySelector('.rbox'),'w:'+w.id,true);
    root.querySelectorAll('.ex').forEach((exEl,idx)=>{
      const slot=exEl.querySelector('.ex-audio');slot.classList.add('open');
      slot.innerHTML='<div class="vv"></div>';
@@ -575,7 +575,7 @@ function settingsHeading(title,back=false,backLabel=CARD_MENU&&CARD_SECTION_PARE
 function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')}</button>`}
 function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=()=>{WFSpeech.stop();if(CARD_MENU&&CARD_SECTION_PARENT==='menu')openCardMenu(CARD_MENU,true);else openSettings()}}$('#sheet').scrollTop=0}
 function openSettings(){
- leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
+ SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
@@ -593,7 +593,7 @@ function openSettings(){
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
 }
 function openAudioSettings(){
- leaveCardEditor();driveStop();applyStudyControls();stopCardRecording();const prefs=WFSpeech.settings();
+ SETTINGS_PAGE="audio";leaveCardEditor();driveStop();applyStudyControls();stopCardRecording();const prefs=WFSpeech.settings();
  const sw=(id,label,on)=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" id="${id}" ${on?'checked':''}></label>`;
  const chips=(attr,items,selected,extra='')=>`<div class="chips ${extra}" role="group">${items.map(([value,label])=>`<button type="button" data-${attr}="${value}" class="${String(selected)===String(value)?'on':''}" aria-pressed="${String(selected)===String(value)}">${label}</button>`).join('')}</div>`;
  $('#sheet').innerHTML=`${settingsHeading(tx('Audio','Озвучка'),true)}<div class="sbox">
@@ -631,7 +631,7 @@ function shortcutsBody(){
   [tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}`}
 function openShortcuts(){
- leaveCardEditor();applyStudyControls();
+ SETTINGS_PAGE="shortcuts";leaveCardEditor();applyStudyControls();
  $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts','Горячие клавиши'),true)}${shortcutsBody()}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
  $('#shortcutDone').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');$('#settingsBack').focus();
 }
@@ -645,7 +645,7 @@ function closeSheet(){
  stopCardRecording();WFSpeech.stop();restoreSheet();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
  CARD_EDITOR=null;CARD_MENU=null;CARD_SECTION_PARENT='settings';$('#sheet').classList.remove('card-editor-sheet');$('#ovl').classList.remove('on');
 }
-function finishSettings(){WFSpeech.stop();if(CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
+function finishSettings(){WFSpeech.stop();if(CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet();SETTINGS_PAGE='root'}
 function leaveCardEditor(){captureCardEditor();stopCardRecording();restoreSheet();$('#sheet').classList.remove('card-editor-sheet')}
 function openCardMenu(scr,preserve=false){
  if(CARD_EDITOR?.saving)return;
@@ -665,7 +665,7 @@ function openCardMenu(scr,preserve=false){
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
 function saveMask(){try{localStorage.setItem('wf_mask',MASK);localStorage.setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
 function openMask(){
- leaveCardEditor();applyStudyControls();const sh=$('#sheet'),active=document.querySelector('.scr.on')?.id,w=NAV[active]?.cur?.()||W[0],example=w.ex[0];
+ SETTINGS_PAGE="mask";leaveCardEditor();applyStudyControls();const sh=$('#sheet'),active=document.querySelector('.scr.on')?.id,w=NAV[active]?.cur?.()||W[0],example=w.ex[0];
  const sw=(k,label)=>`<button class="swrow" data-k="${k}" role="switch" aria-checked="${HIDE[k]}"><span>${label}</span><i class="sw2${HIDE[k]?' on':''}"></i></button>`;
  const draw=()=>{
   sh.innerHTML=`${settingsHeading(t('maskTitle'),true)}<div class="mask-preview" aria-live="polite"><p class="mask-caption">${tx('Definition','Определение')}</p><p class="mask-definition">${esc(w.def)}</p>${example?`<p class="mask-caption">${tx('Example','Пример')}</p><div class="mask-example">${esc(example[0])}${hiddenHTML(esc(example[1]),esc(example[2]))}</div>`:''}</div><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}" aria-pressed="${m===MASK}"><span class="mline">${hiddenHTML('attempt','ing',m,' sample')}</span><small>${t('mask_'+m)}</small></button>`).join('')}</div>${sw('suffix',t('hideSuffix'))}${sw('first',t('hideFirst'))}<button class="btn" id="sCancel">${t('maskDone')}</button>${settingsReturn()}`;
@@ -759,6 +759,18 @@ for(const scr of ['learn','review'])$('#'+scr[0]+'more').onclick=()=>MORE===scr?
 document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',()=>{if(MORE)drawMore()}));
 
 $('#settingsBtn').onclick=openSettings;
+// Native Android back navigation: return through settings pages before closing the sheet.
+window.WordFlowHandleBack=()=>{
+ if(MORE){closeMore();return true;}
+ if($('#ovl').classList.contains('on')){
+  if(CARD_EDITOR?.saving)return true;
+  if(['audio','mask','shortcuts'].includes(SETTINGS_PAGE)){if(CARD_MENU&&CARD_SECTION_PARENT==='menu')openCardMenu(CARD_MENU,true);else openSettings();return true;}
+  closeSheet();SETTINGS_PAGE='root';return true;
+ }
+ if(document.querySelector('#sheet.card-popover')){closeSheet();return true;}
+ if(document.querySelector('.scr.on')?.id!=='home'){go('home');return true;}
+ return false;
+};
 function openWordInfo(w){
   const sh=$('#sheet');
   sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Next','Next')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
