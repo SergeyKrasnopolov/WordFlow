@@ -48,7 +48,7 @@
   function decode(value) {
     if (Array.isArray(value)) return value.map(decode);
     if (value && typeof value === 'object') {
-      if (value.__wfType === 'Blob') return new window.Blob([base64ToBytes(value.data)], { type: value.type || 'application/octet-stream' });
+      if (value.__wfType === 'Blob') return new Blob([base64ToBytes(value.data)], { type: value.type || 'application/octet-stream' });
       if (value.__wfType === 'ArrayBuffer') return base64ToBytes(value.data).buffer;
       if (value.__wfType === 'TypedArray') {
         const bytes = base64ToBytes(value.data), C = globalThis[value.name];
