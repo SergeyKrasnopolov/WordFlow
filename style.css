@@ -525,3 +525,22 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 .mm-pv{margin:12px 14px 4px;padding:14px 16px;background:var(--s2);border-radius:14px;font-size:18px;line-height:1.5}
 .mm-pv small{display:block;font-size:12px;color:var(--mu);margin-bottom:4px}
 .mm-keys{padding:4px 14px 12px}
+
+/* Daily learning target and clearer card header */
+.daily-progress{margin:0 0 8px;padding:0 1px}
+.daily-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--mu);margin-bottom:4px}
+.daily-head b{font-size:13px;color:var(--tx);font-variant-numeric:tabular-nums}
+.daily-bar{height:5px;border-radius:8px;background:var(--s2);overflow:hidden}
+.daily-bar i{display:block;height:100%;border-radius:8px;background:var(--ok);transition:width .2s}
+.card-meta{display:flex;align-items:center;justify-content:flex-start;gap:8px;margin:0 0 4px;min-height:26px}
+.card-meta .card-status,.card-meta .playall{margin:0}
+.card-meta .playall{display:inline-block}
+.wc:not(.open) .playall,.wc.practicing .playall{display:none}
+.card.wc .art{margin:0 0 8px}
+.daily-done{padding:22px 18px;text-align:center}
+.daily-done h2{margin:0 0 8px}
+.daily-done p{margin:0 0 16px}
+.daily-done .btn{margin-top:8px}
+#learn .top,#review .top{min-height:24px;margin:0 0 2px}
+#learn .study-progress,#review .study-progress{margin-bottom:5px}
+#learn main,#review main{padding-top:0}
