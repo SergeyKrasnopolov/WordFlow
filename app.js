@@ -216,7 +216,7 @@ function recordingController({valid,onstart,onidle,onstop,onerror}){
 }
 function voiceRow(container,key,text,src){
  container.dataset.recordingKey=key;
- container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button></div>`;
+ container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button type="button" class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button></div>`;
  const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec');
  applyRecordingVisibility();rec.setAttribute('aria-pressed','false');rec.title=tx('Hold to record · Tap to stop · Shift + Space','Удерживайте для записи · Нажмите для остановки · Shift + Space');
  play.setAttribute('aria-keyshortcuts','Control+Space');rec.setAttribute('aria-keyshortcuts','Shift+Space');
@@ -380,8 +380,6 @@ function deck(steps,box,mode,screenId){
   root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
   root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
-  root.querySelector('.word-playall')?.addEventListener('click',()=>root.querySelector('.playall')?.click());
-
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
@@ -628,14 +626,15 @@ function openAudioSettings(){
  ${sw('skipDefinitionWithWord',tx('Review: don’t read a definition that contains the word','Review: не озвучивать определение, если в нём есть слово'),prefs.skipDefinitionWithWord)}
  ${sw('audioMine',tx('Prefer my recording','Предпочитать мою запись'),prefs.myVoice)}
  ${sw('showRecordButtons',tx('Show record buttons','Показывать кнопки записи'),prefs.showRecordButtons)}
+ ${sw('showTranscription',tx('Show phonetic transcription','Показывать транскрипцию'),showTranscription())}
  <div class="srow col"><div class="preset-label"><span>${tx('Speed','Скорость')}</span><span>×</span></div>${chips('speed',[.5,.75,1,1.25,1.5,2].map(n=>[n,String(n)]),prefs.speed,'speed-options')}</div>
  <div class="srow col"><div class="preset-label"><span>${tx('Pause before playback','Пауза перед воспроизведением')}</span><span>${tx('ms','мс')}</span></div>${chips('pause',[0,150,300,600].map(n=>[n,String(n)]),prefs.pauseMs,'pause-options')}</div>
  <div class="srow col"><div class="preset-label"><span>${tx('Pause between parts','Пауза между частями')}</span><span>${tx('ms','мс')}</span></div>${chips('gap',[300,600,1000,1500].map(n=>[n,String(n)]),prefs.playAllPauseMs,'pause-options')}</div>
  <div class="srow col"><span>${tx('Line under sentences','Линия под предложением')}</span>${chips('line',[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]],LINE)}</div>
  </div><div class="two"><button type="button" class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button type="button" class="btn" id="audioClose">${tx('Done','Готово')}</button></div>${settingsReturn()}`;
  $('#audioVoice').value=prefs.voice;
- const update=()=>{WFSpeech.configure({showRecordButtons:$('#showRecordButtons').checked,voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,skipDefinitionWithWord:$('#skipDefinitionWithWord').checked});applyRecordingVisibility()};
- for(const id of ['audioVoice','audioMine','skipDefinitionWithWord','showRecordButtons'])$('#'+id).oninput=update;bindAutoplayRadios($('#sheet'));
+ const update=()=>{WFSpeech.configure({showRecordButtons:$('#showRecordButtons').checked,voice:$('#audioVoice').value,myVoice:$('#audioMine').checked,skipDefinitionWithWord:$('#skipDefinitionWithWord').checked});try{localStorage.setItem('wf_show_transcription',$('#showTranscription').checked?'1':'0')}catch(e){}applyRecordingVisibility()};
+ for(const id of ['audioVoice','audioMine','skipDefinitionWithWord','showRecordButtons','showTranscription'])$('#'+id).oninput=update;bindAutoplayRadios($('#sheet'));
  for(const attr of ['speed','pause','gap','line'])$('#sheet').querySelectorAll('[data-'+attr+']').forEach(b=>b.onclick=()=>{
   if(attr==='line'){LINE=b.dataset.line;try{localStorage.setItem('wf_line',LINE)}catch(e){}applyLine()}else WFSpeech.configure({[attr==='pause'?'pauseMs':attr==='gap'?'playAllPauseMs':'speed']:Number(b.dataset[attr])});
   $('#sheet').querySelectorAll('[data-'+attr+']').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',String(x===b))});
