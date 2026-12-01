@@ -544,3 +544,7 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 #learn .top,#review .top{min-height:24px;margin:0 0 2px}
 #learn .study-progress,#review .study-progress{margin-bottom:5px}
 #learn main,#review main{padding-top:0}
+
+/* Make the two recording halves easier to distinguish when no personal clip exists. */
+[data-mine="0"] .aline{gap:14px}
+[data-mine="0"] .alh{gap:18px}
