@@ -49,7 +49,7 @@ const DAILY_GOAL_KEY='wf_daily_goal';let DAILY_GOAL=10;try{const n=Number(localS
 const dailyDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function dailyState(){let s;try{s=JSON.parse(localStorage.getItem('wf_daily_learn')||'null')}catch(e){}if(!s||s.date!==dailyDate()||!Array.isArray(s.ids)||!Number.isInteger(s.extra))s={date:dailyDate(),ids:[],extra:0};return s}
 let DAILY=dailyState();
-const dailyCount=()=>DAILY.ids.length, dailyLimit=()=>DAILY_GOAL+DAILY.extra;
+const dailyCount=()=>{DAILY=dailyState();return DAILY.ids.length}, dailyLimit=()=>{DAILY=dailyState();return DAILY_GOAL+DAILY.extra};
 function markDailyLearn(w){if(DAILY.date!==dailyDate())DAILY={date:dailyDate(),ids:[],extra:0};if(!DAILY.ids.includes(w.id)){DAILY.ids.push(w.id);storeJSON('wf_daily_learn',DAILY)}}
 function addDailyWords(){DAILY=dailyState();DAILY.extra+=5;storeJSON('wf_daily_learn',DAILY);NAV.learn.redraw()}
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
