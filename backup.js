@@ -17,7 +17,7 @@
     return bytes;
   };
   async function encode(value) {
-    if (typeof Blob !== 'undefined' && value instanceof window.Blob)
+    if (value && typeof value.arrayBuffer === 'function' && typeof value.type === 'string' && typeof value.size === 'number')
       return { __wfType: 'Blob', type: value.type, data: bytesToBase64(new Uint8Array(await value.arrayBuffer())) };
     if (value instanceof ArrayBuffer)
       return { __wfType: 'ArrayBuffer', data: bytesToBase64(new Uint8Array(value)) };
