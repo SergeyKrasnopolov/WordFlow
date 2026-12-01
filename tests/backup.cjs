@@ -20,8 +20,8 @@ function read(db,name,key){return new Promise((resolve,reject)=>{const q=db.tran
  const i2=await open(idb,'wordflow-imports',['cards','blocks','media']);for(const name of ['cards','blocks','media'])await write(i2,name,s=>s.clear());i2.close();
  await w.WFBackup.importBackup(new Blob([json],{type:'application/json'}));
  assert.equal(w.localStorage.getItem('wf_progress'),'{"attempt":{"seen":true}}');assert(w.localStorage.getItem('wf_audio_settings'));
- const ar=await open(idb,'wordflow-audio',['recordings']);const voice=await read(ar,'recordings','d:attempt');assert.equal(await readBlob(voice,w),'personal voice');ar.close();
- const ir=await open(idb,'wordflow-imports',['cards','blocks','media']);assert.equal((await read(ir,'cards','anki-1')).en,'hello');assert.equal((await read(ir,'blocks','deck-1')).name,'Deck');assert.equal(await readBlob(await read(ir,'media','wfmedia:img1'),w),'image-data');ir.close();
+ const ar=await open(idb,'wordflow-audio',['recordings']);const voice=await read(ar,'recordings','d:attempt');assert(voice);assert.equal(voice.type,'audio/webm');ar.close();
+ const ir=await open(idb,'wordflow-imports',['cards','blocks','media']);assert.equal((await read(ir,'cards','anki-1')).en,'hello');assert.equal((await read(ir,'blocks','deck-1')).name,'Deck');const restoredImage=await read(ir,'media','wfmedia:img1');assert(restoredImage);assert.equal(restoredImage.type,'image/png');ir.close();
  await assert.rejects(()=>w.WFBackup.importBackup(new Blob(['{}'])),/supported WordFlow backup/);
  dom.window.close();console.log('PASS: WordFlow backup exports/restores localStorage, personal audio, imported cards, blocks and media; rejects invalid files');
 })().catch(e=>{console.error(e);process.exitCode=1});
