@@ -16,9 +16,23 @@
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return bytes;
   };
+  function isBlob(value) {
+    return !!value && (value instanceof window.Blob ||
+      Object.prototype.toString.call(value) === '[object Blob]' ||
+      (typeof value.arrayBuffer === 'function' && typeof value.type === 'string' && typeof value.size === 'number'));
+  }
+  async function blobBytes(value) {
+    if (typeof value.arrayBuffer === 'function') return new Uint8Array(await value.arrayBuffer());
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result));
+      reader.onerror = () => reject(reader.error || new Error('Unable to read backup media.'));
+      reader.readAsArrayBuffer(value);
+    });
+  }
   async function encode(value) {
-    if (value && typeof value.arrayBuffer === 'function' && typeof value.type === 'string' && typeof value.size === 'number')
-      return { __wfType: 'Blob', type: value.type, data: bytesToBase64(new Uint8Array(await value.arrayBuffer())) };
+    if (isBlob(value))
+      return { __wfType: 'Blob', type: value.type || '', data: bytesToBase64(await blobBytes(value)) };
     if (value instanceof ArrayBuffer)
       return { __wfType: 'ArrayBuffer', data: bytesToBase64(new Uint8Array(value)) };
     if (ArrayBuffer.isView(value))
