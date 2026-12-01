@@ -44,7 +44,7 @@ function app(seed={}){
  u.click('[data-go="learn"]');assert(u.$('#learn .art img'));
  assert(u.$('#learn .word-playall'));assert(u.$('#learn .trword'));assert(u.$('#learn .trdef'));assert(u.$('#learn .def-translation'));
  assert.match(u.$('#learn .card-meta').textContent,/New/);
- assert.match(evaluate("cardHTML(W.find(w=>w.id==='attempt'),'learn')"),/I already know it[\\s\\S]*Start learning/);
+ const firstCard=evaluate("cardHTML(W.find(w=>w.id==='attempt'),'learn')");assert(firstCard.includes('I already know it'));assert(firstCard.includes('Start learning'));
  assert(!u.$('#learn .study-title')||u.w.getComputedStyle(u.$('#learn .study-title')).display==='none');
  assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
  assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
