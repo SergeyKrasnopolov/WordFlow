@@ -533,9 +533,9 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 .daily-bar{height:5px;border-radius:8px;background:var(--s2);overflow:hidden}
 .daily-bar i{display:block;height:100%;border-radius:8px;background:var(--ok);transition:width .2s}
 .card-meta{display:flex;align-items:center;justify-content:flex-start;gap:8px;margin:0 0 4px;min-height:26px}
-.card-meta .card-status,.card-meta .playall{margin:0}
-.card-meta .playall{display:inline-block}
-.wc:not(.open) .playall,.wc.practicing .playall{display:none}
+.card-meta .card-status{margin:0}
+.wc .word-playall{font-size:12px;padding:5px 8px;white-space:nowrap;line-height:1.2}
+.wc:not(.open) .word-playall,.wc.practicing .word-playall{display:none}
 .card.wc .art{margin:0 0 8px}
 .daily-done{padding:22px 18px;text-align:center}
 .daily-done h2{margin:0 0 8px}
@@ -559,3 +559,17 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 [data-mine="0"] .aline .am::after{display:none}
 .art{height:auto;min-height:130px;max-height:250px;overflow:hidden}
 .art img{width:100%;height:auto;max-height:240px;object-fit:contain;image-rendering:auto}
+
+/* Compact study header and translation controls */
+.study-title{display:none!important}
+#learn .daily-progress{margin:0 0 4px;padding:0;min-height:0}
+#learn .study-progress{margin-top:0}
+.word-title{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.word-title .word-play{min-width:0}
+.word-title .word-playall{flex:0 0 auto}
+.defrow{align-items:flex-start}
+.defrow .trdef{flex:0 0 32px;margin-top:0}
+.def-translation{display:none;color:var(--mu);font-size:15px;line-height:1.4;margin:3px 0 8px 0}
+.def-translation.show{display:block}
+.transcription[hidden]{display:none!important}
+.vrec{touch-action:manipulation;cursor:pointer;pointer-events:auto;position:relative;z-index:2}
