@@ -45,6 +45,13 @@ try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=f
   if(MASKS.includes(m))MASK=m;const h=JSON.parse(localStorage.getItem('wf_hide')||'null');if(h&&typeof h==='object')HIDE={suffix:!!h.suffix,first:h.first!==false}}catch(e){}
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 let HIDE_LEARNED=false;try{HIDE_LEARNED=localStorage.getItem('wf_hide_learned')==='1'}catch(e){}
+const DAILY_GOAL_KEY='wf_daily_goal';let DAILY_GOAL=10;try{const n=Number(localStorage.getItem(DAILY_GOAL_KEY));if(Number.isInteger(n)&&n>=1&&n<=100)DAILY_GOAL=n}catch(e){}
+const dailyDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function dailyState(){let s;try{s=JSON.parse(localStorage.getItem('wf_daily_learn')||'null')}catch(e){}if(!s||s.date!==dailyDate()||!Array.isArray(s.ids)||!Number.isInteger(s.extra))s={date:dailyDate(),ids:[],extra:0};return s}
+let DAILY=dailyState();
+const dailyCount=()=>DAILY.ids.length, dailyLimit=()=>DAILY_GOAL+DAILY.extra;
+function markDailyLearn(w){if(DAILY.date!==dailyDate())DAILY={date:dailyDate(),ids:[],extra:0};if(!DAILY.ids.includes(w.id)){DAILY.ids.push(w.id);storeJSON('wf_daily_learn',DAILY)}}
+function addDailyWords(){DAILY=dailyState();DAILY.extra+=5;storeJSON('wf_daily_learn',DAILY);NAV.learn.redraw()}
 const queueFor=mode=>{if(mode==='review')return pool().filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
@@ -287,8 +294,9 @@ function cardHTML(w,mode){
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><button type="button" class="big word-play">${w.en}</button><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
+  <div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span><button type="button" class="pill playall" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button></div>
   ${mode==='learn'?wordBlock:''}
-  <span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span><button type="button" class="pill playall" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button><div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>
+  <div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>
   <div class="trword-box">${w.ru}</div>
   ${ex}
   <div class="entry closedonly">
@@ -335,7 +343,7 @@ function deck(steps,box,mode,screenId){
 
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw();save();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;pending=null;draw();save();return}if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st&&!(mode==='learn'&&state(cur).seen)&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=i;pending=null;draw();save();renderHome()}
+ function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;pending=null;draw();save();return}const wasNew=mode==='learn'&&!state(cur).seen;if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st&&!(mode==='learn'&&state(cur).seen)&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=i;pending=null;draw();save();renderHome()}
  function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw();save()}
  function reveal(root,w){
    root.classList.add('open');
@@ -351,6 +359,9 @@ function deck(steps,box,mode,screenId){
    });
  }
  function draw(){if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+  if(mode==='learn'){const count=dailyCount(),limit=dailyLimit(),pct=Math.min(100,Math.round(count/limit*100));$('#ldaily').innerHTML=`<div class="daily-head"><span>${tx('Today','Сегодня')}</span><b>${count} / ${limit}</b></div><div class="daily-bar" role="progressbar" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${pct}%"></i></div>`;$('#ldaily').hidden=false}
+  else $('#ldaily').hidden=true;
+  if(mode==='learn'&&i<queue.length&&!state(queue[i]).seen&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;$('#dailyMore').onclick=addDailyWords;$('#dailyReview').onclick=()=>go('review');return}
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false,revealTimer=null,resetAnswerMode=()=>{};
   const isVerb=/^to\s/i.test(w.en);
@@ -584,7 +595,7 @@ function openSettings(){
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
  <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button></div>
- <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
+ <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
@@ -598,6 +609,7 @@ function openSettings(){
  $('#exportBackupBtn').onclick=async()=>{const b=$('#exportBackupBtn');b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
  $('#importBackupBtn').onclick=()=>$('#backupFileInput').click();
  $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Current WordFlow data will be replaced.','Восстановить эту копию? Текущие данные WordFlow будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();const result=await WFBackup.importBackup(file);toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
+ $('#dailyGoalInput').onchange=e=>{const n=Math.max(1,Math.min(100,Math.round(Number(e.target.value)||10)));DAILY_GOAL=n;try{localStorage.setItem(DAILY_GOAL_KEY,String(n))}catch(err){}e.target.value=n;NAV.learn.redraw()};
  $('#hideLearnedToggle').onchange=e=>{HIDE_LEARNED=e.target.checked;try{localStorage.setItem('wf_hide_learned',HIDE_LEARNED?'1':'0')}catch(err){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart()};
  if(CARD_MENU)$('#settingsBack').onclick=()=>openCardMenu(CARD_MENU,true);
  $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
