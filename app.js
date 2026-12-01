@@ -291,13 +291,12 @@ function exampleHTML(x,idx){
 function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><button type="button" class="big word-play">${w.en}</button><div class="rbox"></div></div><p class="mu">${w.tr}</p></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><button type="button" class="big word-play">${w.en}</button><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button></div><div class="rbox"></div></div><p class="mu">${w.tr}</p><div class="word-translation">${w.ru}</div></div>`;
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   <div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span><button type="button" class="pill playall" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button></div>
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button class="arrow trword" aria-label="${t('translation')}">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>
-  <div class="trword-box">${w.ru}</div>
+  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>
   ${ex}
   <div class="entry closedonly">
     <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="answer-check kbcheck" aria-label="${t('check')}">${CHECK}</button></div>
@@ -376,7 +375,7 @@ function deck(steps,box,mode,screenId){
   const definitionPlay=root.querySelector('.defaudio .vplay');definitionPlay.hidden=true;
   const definitionText=root.querySelector('.definition-play');definitionText.classList.add('defplay');
   bindAudioText(definitionText,root.querySelector('.defaudio'),'d:'+w.id);
-  root.querySelector('.trword').onclick=function(){this.classList.toggle('open');root.querySelector('.trword-box').classList.toggle('show')};
+  root.querySelector('.trword').onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation').classList.toggle('show',open)};
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
 
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
