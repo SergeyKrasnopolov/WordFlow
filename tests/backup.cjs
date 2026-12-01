@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {JSDOM}=require('jsdom'),{IDBFactory}=require('fake-indexeddb');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const readBlob=(blob,w)=>new Promise((resolve,reject)=>{const reader=new w.FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsText(blob)});
+const readBlob=(blob,w)=>typeof blob.text==='function'?blob.text():new Promise((resolve,reject)=>{const reader=new w.FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsText(blob)});
 function open(factory,name,stores){return new Promise((resolve,reject)=>{const q=factory.open(name,1);q.onupgradeneeded=()=>stores.forEach(s=>q.result.createObjectStore(s,s==='cards'||s==='blocks'?{keyPath:'id'}:undefined));q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
 function write(db,name,fn){return new Promise((resolve,reject)=>{const tx=db.transaction(name,'readwrite');fn(tx.objectStore(name));tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error)})}
 function read(db,name,key){return new Promise((resolve,reject)=>{const q=db.transaction(name).objectStore(name).get(key);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
