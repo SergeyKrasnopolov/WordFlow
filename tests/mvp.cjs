@@ -42,6 +42,10 @@ function app(seed={}){
  assert.equal(evaluate('W.length'),10);assert.equal(evaluate('Object.keys(WORD_ART).length'),10);
  for(const src of evaluate('Object.values(WORD_ART)'))assert(fs.existsSync(path.join(root,src)));
  u.click('[data-go="learn"]');assert(u.$('#learn .art img'));
+ assert(u.$('#learn .word-playall'));assert(u.$('#learn .trword'));assert(u.$('#learn .trdef'));assert(u.$('#learn .def-translation'));
+ assert.match(u.$('#learn .card-meta').textContent,/New/);
+ assert.match(evaluate("cardHTML(W.find(w=>w.id==='attempt'),'learn')"),/Already know[\s\S]*Start learning/);
+ assert(!u.$('#learn .study-title')||u.w.getComputedStyle(u.$('#learn .study-title')).display==='none');
  assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
  assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
  assert.equal(u.$('#learn .top'),null);assert.equal(u.$('#review .top'),null);assert(u.$('#home .langToggle'));
