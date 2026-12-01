@@ -17,7 +17,7 @@
     return bytes;
   };
   async function encode(value) {
-    if (typeof Blob !== 'undefined' && value instanceof Blob)
+    if (typeof Blob !== 'undefined' && value instanceof window.Blob)
       return { __wfType: 'Blob', type: value.type, data: bytesToBase64(new Uint8Array(await value.arrayBuffer())) };
     if (value instanceof ArrayBuffer)
       return { __wfType: 'ArrayBuffer', data: bytesToBase64(new Uint8Array(value)) };
@@ -34,7 +34,7 @@
   function decode(value) {
     if (Array.isArray(value)) return value.map(decode);
     if (value && typeof value === 'object') {
-      if (value.__wfType === 'Blob') return new Blob([base64ToBytes(value.data)], { type: value.type || 'application/octet-stream' });
+      if (value.__wfType === 'Blob') return new window.Blob([base64ToBytes(value.data)], { type: value.type || 'application/octet-stream' });
       if (value.__wfType === 'ArrayBuffer') return base64ToBytes(value.data).buffer;
       if (value.__wfType === 'TypedArray') {
         const bytes = base64ToBytes(value.data), C = globalThis[value.name];
