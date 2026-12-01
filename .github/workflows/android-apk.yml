@@ -24,6 +24,29 @@ jobs:
       - name: Run regression tests
         run: npm test
 
+  web-preview:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Assemble static web preview
+        run: |
+          mkdir -p preview
+          cp index.html style.css *.js preview/
+          for dir in audio images vendor; do
+            if [ -d "$dir" ]; then cp -R "$dir" preview/; fi
+          done
+          cd preview
+          zip -qr ../WordFlow-web-preview.zip .
+      - name: Upload web preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WordFlow-web-preview
+          path: WordFlow-web-preview.zip
+          if-no-files-found: error
+          retention-days: 14
+
   build:
     if: github.event_name == 'workflow_dispatch'
     needs: test
