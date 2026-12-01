@@ -143,7 +143,7 @@ function bindAudioText(button,container,key,split=true){
  refreshLines();
  const rec=container.querySelector('.vrec');
  rec.audioText=button;
- button.title=split?tx('Left: original · Right: my recording · Hold: record · Tap again: stop','Слева: оригинал · Справа: моя запись · Удерживать: запись · Повторное нажатие: стоп'):tx('Tap: listen / stop · Hold: record','Нажмите: слушать / стоп · Удерживайте: запись');
+ button.title=split?tx('Left: original · Right: my recording · Hold right side: start recording · Tap again: stop','Слева: оригинал · Справа: моя запись · Удерживайте справа: начать запись · Нажмите ещё раз: стоп'):tx('Tap: listen / stop · Hold: record','Нажмите: слушать / стоп · Удерживайте: запись');
  button.onclick=e=>{
   if(rec.classList.contains('on')){rec.toggleRecording();return}
   const rect=button.getBoundingClientRect();
@@ -221,7 +221,7 @@ function voiceRow(container,key,text,src){
  });
  rec.toggleRecording=()=>recording.toggle();
  bindHold(rec,()=>rec.toggleRecording());
- rec.onclick=e=>{if(rec.classList.contains('on')||e.detail===0)rec.toggleRecording()};
+ rec.onclick=()=>rec.toggleRecording();
 }
 function cardAudio(root,w,mode){
  const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...w.ex.map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
@@ -588,9 +588,16 @@ function openSettings(){
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
- <div class="sgroup">${tx('Data','Данные')}</div><div class="sbox"><button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
+ <div class="sgroup">${tx('Data','Данные')}</div><div class="sbox">
+ <button type="button" class="srow link" id="exportBackupBtn"><span>${tx('Export backup','Экспорт резервной копии')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Save progress, settings, personal recordings, cards and imported media','Сохранить прогресс, настройки, личные записи, карточки и импортированные медиа')}</small></span><span class="v">↓</span></button>
+ <button type="button" class="srow link" id="importBackupBtn"><span>${tx('Restore backup','Восстановить из копии')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Replace current data with a backup file','Заменить текущие данные содержимым резервной копии')}</small></span><span class="v">↑</span></button>
+ <input id="backupFileInput" type="file" accept="application/json,.json" hidden>
+ <button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
  $('#settingsAudio').onclick=openAudioSettings;$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
+ $('#exportBackupBtn').onclick=async()=>{const b=$('#exportBackupBtn');b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
+ $('#importBackupBtn').onclick=()=>$('#backupFileInput').click();
+ $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Current WordFlow data will be replaced.','Восстановить эту копию? Текущие данные WordFlow будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();const result=await WFBackup.importBackup(file);toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
  $('#hideLearnedToggle').onchange=e=>{HIDE_LEARNED=e.target.checked;try{localStorage.setItem('wf_hide_learned',HIDE_LEARNED?'1':'0')}catch(err){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart()};
  if(CARD_MENU)$('#settingsBack').onclick=()=>openCardMenu(CARD_MENU,true);
  $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
