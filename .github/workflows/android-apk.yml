@@ -49,6 +49,8 @@ jobs:
           npm install --no-save @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
       - name: Install Capacitor App plugin and bundler
         run: npm install --no-save @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/share@7 esbuild
+      - name: Run regression tests
+        run: npm test
       - name: Bundle Android back-button handler
         run: npx esbuild back-handler.js --bundle --format=iife --outfile=www/back-handler.bundle.js
       - name: Add Android platform
