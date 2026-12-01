@@ -45,6 +45,7 @@ try{let m=localStorage.getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=f
   if(MASKS.includes(m))MASK=m;const h=JSON.parse(localStorage.getItem('wf_hide')||'null');if(h&&typeof h==='object')HIDE={suffix:!!h.suffix,first:h.first!==false}}catch(e){}
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 let HIDE_LEARNED=false;try{HIDE_LEARNED=localStorage.getItem('wf_hide_learned')==='1'}catch(e){}
+function showTranscription(){try{return localStorage.getItem('wf_show_transcription')!=='0'}catch(e){return true}}
 const DAILY_GOAL_KEY='wf_daily_goal';let DAILY_GOAL=10;try{const n=Number(localStorage.getItem(DAILY_GOAL_KEY));if(Number.isInteger(n)&&n>=1&&n<=100)DAILY_GOAL=n}catch(e){}
 const dailyDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function dailyState(){let s;try{s=JSON.parse(localStorage.getItem('wf_daily_learn')||'null')}catch(e){}if(!s||s.date!==dailyDate()||!Array.isArray(s.ids)||!Number.isInteger(s.extra))s={date:dailyDate(),ids:[],extra:0};return s}
@@ -288,15 +289,16 @@ function exampleHTML(x,idx){
  </div>`;
 }
 
+function definitionTranslation(w){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};return m[w.id]||''}
 function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><button type="button" class="big word-play">${w.en}</button><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button></div><div class="rbox"></div></div><p class="mu">${w.tr}</p><div class="word-translation">${w.ru}</div></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><button type="button" class="big word-play">${w.en}</button><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button></div><div class="rbox"></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${w.tr}</p><div class="word-translation">${w.ru}</div></div>`;
  return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
+  <div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div>
   ${cardImageHTML(w)}
-  <div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span><button type="button" class="pill playall" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button></div>
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>
+  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><div class="defaudio"></div></div><div class="def-translation">${definitionTranslation(w)}</div>
   ${ex}
   <div class="entry closedonly">
     <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="answer-check kbcheck" aria-label="${t('check')}">${CHECK}</button></div>
@@ -307,7 +309,7 @@ function cardHTML(w,mode){
   ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"><button type="button" class="answer-check learn-check" aria-label="${t('check')}">${CHECK}</button></div><div class="answer-actions"><div class="answer-tools"><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button></div><button class="pill learn-show" hidden>${t('showWord')}</button></div><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p></div>`:''}
   <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
-  ${mode==='learn'?`<div class="two"><button class="btn nx">${!state(w).seen?t('alreadyKnow'):t('rateKnow')}</button><button class="btn g nx">${!state(w).seen?t('startLearningWord'):t('rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
+  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('alreadyKnow')}</button><button class="btn g nx">${t('startLearningWord')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
   <div class="stamp stampL">${t(mode==='learn'?'rateKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?'rateShowMore':'rateHard')}</div></div>`;
 }
 
@@ -375,8 +377,10 @@ function deck(steps,box,mode,screenId){
   const definitionPlay=root.querySelector('.defaudio .vplay');definitionPlay.hidden=true;
   const definitionText=root.querySelector('.definition-play');definitionText.classList.add('defplay');
   bindAudioText(definitionText,root.querySelector('.defaudio'),'d:'+w.id);
-  root.querySelector('.trword').onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation').classList.toggle('show',open)};
+  root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
+  root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
+  root.querySelector('.word-playall')?.addEventListener('click',()=>root.querySelector('.playall')?.click());
 
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
