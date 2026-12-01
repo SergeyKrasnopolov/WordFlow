@@ -9,9 +9,9 @@ function read(db,name,key){return new Promise((resolve,reject)=>{const q=db.tran
  w.Capacitor={isNativePlatform:()=>true,Plugins:{Filesystem:{writeFile:async({data})=>{w.__backup=data;return{uri:'file:///backup.json'}}},Share:{share:async()=>{w.__shared=true}}}};
  vm.runInContext(fs.readFileSync(path.join(__dirname,'..','backup.js'),'utf8'),dom.getInternalVMContext());
  w.localStorage.setItem('wf_progress','{"attempt":{"seen":true}}');w.localStorage.setItem('wf_audio_settings','{"speed":1.25}');
- const audio=await open(idb,'wordflow-audio',['recordings']);await write(audio,'recordings',s=>s.put(new w.Blob(['personal voice'],{type:'audio/webm'}),'d:attempt'));audio.close();
+ const audio=await open(idb,'wordflow-audio',['recordings']);await write(audio,'recordings',s=>s.put(new Blob(['personal voice'],{type:'audio/webm'}),'d:attempt'));audio.close();
  const imports=await open(idb,'wordflow-imports',['cards','blocks','media']);
- await write(imports,'cards',s=>s.put({id:'anki-1',en:'hello',block:0}));await write(imports,'blocks',s=>s.put({id:'deck-1',name:'Deck',index:0}));await write(imports,'media',s=>s.put(new w.Blob(['image-data'],{type:'image/png'}),'wfmedia:img1'));imports.close();
+ await write(imports,'cards',s=>s.put({id:'anki-1',en:'hello',block:0}));await write(imports,'blocks',s=>s.put({id:'deck-1',name:'Deck',index:0}));await write(imports,'media',s=>s.put(new Blob(['image-data'],{type:'image/png'}),'wfmedia:img1'));imports.close();
  await w.WFBackup.exportBackup();assert(w.__shared);const json=Buffer.from(w.__backup,'base64').toString('utf8'),data=JSON.parse(json);
  assert.equal(data.format,'WordFlowBackup');assert(data.localStorage.wf_progress);assert.equal(data.databases[0].stores.recordings[0][1].__wfType,'Blob');
  w.localStorage.clear();w.localStorage.setItem('wf_progress','{}');
