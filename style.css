@@ -44,10 +44,10 @@ nav button.on{color:var(--ac);font-weight:600}
 .trword-box.show{display:block}
 .arrow{width:32px;height:32px;border-radius:9px;background:var(--s2);color:var(--mu);flex:none;display:grid;place-items:center;font-size:14px;transition:transform .2s,color .2s}
 .arrow.open{transform:rotate(180deg);color:var(--ac)}
-.ex{background:var(--s2);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.ex{background:transparent;border-radius:0;padding:10px 0;margin:0;border-bottom:1px solid var(--ln)}
 .exhead{display:flex;gap:10px;align-items:flex-start}
-.ex-text{flex:1;padding-top:4px}
-.ex-tr{display:none;color:var(--mu);font-size:13px;margin-top:6px;padding-left:41px}
+.ex-text{flex:1;padding-top:4px;text-align:left;font-size:17px}
+.ex-tr{display:none;color:var(--mu);font-size:14px;line-height:1.45;margin:6px 0 0 42px}
 .ex-tr.show{display:block}
 .ex-tr b{color:var(--tx);font-weight:700}
 .ex-audio{margin-top:8px;padding-left:41px}
@@ -548,3 +548,14 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 /* Make the two recording halves easier to distinguish when no personal clip exists. */
 [data-mine="0"] .aline{gap:14px}
 [data-mine="0"] .alh{gap:18px}
+
+/* Word translation is revealed beside the headword, not beside its definition. */
+.word-title{display:flex;align-items:center;gap:8px;min-width:0}
+.word-translation{display:none;font-size:21px;font-weight:650;letter-spacing:-.02em;margin:4px 0 0 2px}
+.word-translation.show{display:block}
+.wc.practicing .word-translation{visibility:hidden}
+/* Wider-spaced violet dots make an absent personal recording obvious on a phone. */
+[data-mine="0"] .aline .am{background-image:radial-gradient(circle,color-mix(in srgb,#8050c6 75%,transparent) 1.2px,transparent 1.5px);background-size:9px 3px;background-repeat:repeat-x;border:0;height:3px;align-self:center;overflow:hidden}
+[data-mine="0"] .aline .am::after{display:none}
+.art{height:auto;min-height:130px;max-height:250px;overflow:hidden}
+.art img{width:100%;height:auto;max-height:240px;object-fit:contain;image-rendering:auto}
