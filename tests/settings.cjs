@@ -36,7 +36,7 @@ function app(seed={}){
  a.click('#showRecordButtons');assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');
  a.click('[data-line="line"]');assert.equal(a.w.document.documentElement.dataset.line,'line');a.click('[data-line="off"]');assert.equal(a.w.document.documentElement.dataset.line,'off');a.click('[data-line="full"]');assert.equal(a.w.document.documentElement.dataset.line,'full');
  a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsDone');assert(a.$('#menuEditCard'));a.click('#menuEditCard');assert(a.$('#cardEditorForm'));a.click('#sCancel');assert.equal(a.$('#learn .learn-input').value,'atte');assert(a.$('#learn .wc').classList.contains('practicing'));
- assert.equal(a.$('#learn .aline').length,a.$('#learn .example-play').length+2);assert(a.$('#learn .word-play .aline'));
+ assert.equal(a.w.document.querySelectorAll('#learn .aline').length,a.w.document.querySelectorAll('#learn .example-play').length+2);assert(a.$('#learn .word-play .aline'));
  const key=a.$('#learn .example-play').dataset.playbackKey;a.ev(`REC['${key}']='blob:mine';updateRecordingCount()`);assert.equal(a.$('#learn .example-play').dataset.mine,'1');assert.match(a.$('#learn .example-play .ahm').textContent,/My recording/);
 
  a.click('[data-go="home"]');a.click('#settingsBtn');a.click('#settingsKeys');assert.equal(a.$$('.shortcut-grades>div').length,4);assert(a.$('#settingsReturn'));a.click('#settingsReturn');assert(a.$('#settingsMask'));
