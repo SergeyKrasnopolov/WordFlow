@@ -5,7 +5,7 @@ const WFImports = (() => {
   const isMedia = value => typeof value === 'string' && value.startsWith('wfmedia:');
   function open() {
     if (!opening) opening = new Promise((resolve, reject) => {
-      const req = indexedDB.open('wordflow-imports', 1);
+      const req = indexedDB.open(globalThis.WFProfiles?.dbName('wordflow-imports') ?? 'wordflow-imports', 1);
       req.onupgradeneeded = () => {
         req.result.createObjectStore('cards', { keyPath: 'id' });
         req.result.createObjectStore('blocks', { keyPath: 'id' });

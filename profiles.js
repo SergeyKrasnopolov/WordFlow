@@ -1,0 +1,64 @@
+/* Local profile namespaces. The original profile keeps its original database names and keys. */
+(function(root){
+ 'use strict';
+ const REGISTRY='wordflow.profiles.v1',DEFAULT='default',PREFIX='wordflow.profile.data.';
+ const validId=id=>typeof id==='string'&&(id===DEFAULT||/^p-[a-z0-9-]{8,80}$/.test(id));
+ const validKey=key=>typeof key==='string'&&key.startsWith('wf_');
+ const nameValue=value=>typeof value==='string'?value.trim().slice(0,40):'';
+ function createRegistry(raw,makeId=()=> 'p-'+(root.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2))){
+  function read(){
+   let state;try{state=JSON.parse(raw.getItem(REGISTRY)||'null')}catch(_){}
+   const list=[{id:DEFAULT,name:''}],seen=new Set([DEFAULT]);
+   for(const p of Array.isArray(state?.profiles)?state.profiles:[]){
+    if(!p||!validId(p.id))continue;
+    if(p.id===DEFAULT){list[0].name=nameValue(p.name);continue}
+    const name=nameValue(p.name);if(!name||seen.has(p.id))continue;
+    seen.add(p.id);list.push({id:p.id,name});
+   }
+   return {profiles:list,active:seen.has(state?.active)?state.active:DEFAULT};
+  }
+  function write(state){raw.setItem(REGISTRY,JSON.stringify(state))}
+  function select(id){const state=read();if(!state.profiles.some(p=>p.id===id))throw new Error('Unknown profile');state.active=id;write(state);return id}
+  function create(name){name=nameValue(name);if(!name)throw new Error('Profile name required');const state=read();if(state.profiles.length>=20)throw new Error('Profile limit reached');
+   if(state.profiles.some(p=>p.name.toLowerCase()===name.toLowerCase()))throw new Error('Name already exists');
+   const id=makeId();if(id===DEFAULT||!validId(id)||state.profiles.some(p=>p.id===id))throw new Error('Could not generate profile ID');
+   state.profiles.push({id,name});state.active=id;write(state);return id;
+  }
+  function rename(id,name){name=nameValue(name);if(!name)throw new Error('Profile name required');const state=read(),profile=state.profiles.find(p=>p.id===id);if(!profile)throw new Error('Unknown profile');if(state.profiles.some(p=>p.id!==id&&p.name.toLowerCase()===name.toLowerCase()))throw new Error('Name already exists');profile.name=name;write(state)}
+  return {read,select,create,rename};
+ }
+ function scopeStorage(raw,id){
+  if(!validId(id))throw new Error('Invalid profile');
+  const prefix=id===DEFAULT?'':PREFIX+id+':';
+  const real=key=>prefix+key;
+  function keys(){const result=[];for(let i=0;i<raw.length;i++){const k=raw.key(i);if(typeof k!=='string')continue;if(prefix&&!k.startsWith(prefix))continue;const logical=k.slice(prefix.length);if(validKey(logical))result.push(logical)}return result}
+  return {get length(){return keys().length},key:i=>keys()[i]??null,getItem:key=>validKey(key)?raw.getItem(real(key)):null,setItem:(key,value)=>{if(!validKey(key))throw new Error('Invalid WordFlow data key');raw.setItem(real(key),String(value))},removeItem:key=>{if(validKey(key))raw.removeItem(real(key))},clear:()=>{for(const key of keys())raw.removeItem(real(key))}};
+ }
+ function databaseName(id,base){if(!validId(id))throw new Error('Invalid profile');return id===DEFAULT?base:base+'--'+id}
+ function init(raw){
+  const registry=createRegistry(raw),id=registry.read().active;
+  // Freeze scope for the lifetime of the page, including any late recording or pagehide write.
+  return {id,storage:scopeStorage(raw,id),dbName:base=>databaseName(id,base),registry};
+ }
+ if(typeof module!=='undefined')module.exports={createRegistry,scopeStorage,databaseName,init};
+ if(typeof document==='undefined')return;
+ let raw;try{raw=root.localStorage}catch(_){return}
+ const api=init(raw);root.WFProfiles=api;
+ const el=document.getElementById('wfProfiles');if(!el)return;
+ const label=el.querySelector('label'),select=el.querySelector('select'),create=el.querySelector('.wf-profile-create'),rename=el.querySelector('.wf-profile-rename'),status=el.querySelector('[role=status]');
+ const tr=(en,ru)=>document.documentElement.lang==='ru'?ru:en;
+ function report(en,ru){status.textContent=tr(en,ru)}
+ function render(){
+  label.textContent=tr('Profile','Профиль');create.textContent=tr('+ New','+ Новый');rename.textContent=tr('Rename','Имя');
+  select.replaceChildren();
+  for(const p of api.registry.read().profiles){const option=document.createElement('option');option.value=p.id;option.textContent=p.name||tr('Main profile','Основной профиль');select.append(option)}
+  select.value=api.id;
+ }
+ function reload(){select.disabled=create.disabled=rename.disabled=true;report('Switching profile…','Переключение профиля…');root.WFGrammar?.cancel();root.location.reload()}
+ select.onchange=()=>{try{api.registry.select(select.value);reload()}catch(_){render();report('Unable to switch profile','Не удалось переключить профиль')}};
+ create.onclick=()=>{const name=root.prompt(tr('Name for the new local profile','Имя нового локального профиля'));if(name===null||!name.trim())return;
+  try{api.registry.create(name);reload()}catch(_){report('Could not create profile. Use a unique name and check storage.','Не удалось создать профиль. Проверьте имя и доступное место.')}};
+ rename.onclick=()=>{const p=api.registry.read().profiles.find(p=>p.id===api.id);const name=root.prompt(tr('Profile name','Имя профиля'),p?.name||tr('Main profile','Основной профиль'));if(name===null||!name.trim())return;
+  try{api.registry.rename(api.id,name);render();report('Name saved','Имя сохранено')}catch(_){report('Could not save name','Не удалось сохранить имя')}};
+ api.render=render;render();
+})(typeof globalThis!=='undefined'?globalThis:this);

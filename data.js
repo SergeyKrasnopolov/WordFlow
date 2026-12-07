@@ -67,7 +67,7 @@ const L={
   fWord:'Слово',fTr:'Транскрипция',fRu:'Перевод',fDef:'Определение',fSent:'Предложение со словом',fSentTr:'Перевод (необязательно)',
   save:'Сохранить',cancel:'Отмена',needWordIn:w=>'Нужно слово «'+w+'» в предложении (в любой форме). Неправильная форма? Выделите её *звёздочками*.',toastCardSaved:'Карточка обновлена',toastExAdded:'Пример добавлен',toastNoCard:'Нет карточки для редактирования'}
 };
-let LANG='en';try{LANG=localStorage.getItem('wf_lang')||'en'}catch(e){}
+let LANG='en';try{LANG=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_lang')||'en'}catch(e){}
 function t(k,...a){const v=L[LANG][k];return typeof v==='function'?v(...a):v}
 
 const W=[

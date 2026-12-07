@@ -2,7 +2,7 @@
 const WFAudio=(function(){
  let dbPromise;
  function open(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
-  const req=indexedDB.open('wordflow-audio',1);
+  const req=indexedDB.open(globalThis.WFProfiles?.dbName('wordflow-audio') ?? 'wordflow-audio',1);
   req.onupgradeneeded=()=>req.result.createObjectStore('recordings');
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
   req.onblocked=()=>reject(new Error('Storage blocked'));

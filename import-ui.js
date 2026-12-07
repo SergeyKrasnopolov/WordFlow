@@ -123,10 +123,10 @@
     dialog.addEventListener('keydown', e => e.stopPropagation());
     dialog.querySelector('#ankiFile').onchange = e => { dialog.querySelector('#ankiDone').hidden = true; inspect(ctx, e.target.files[0]); };
     dialog.querySelector('#ankiModel').onchange = () => fields(ctx);
-    let splitSize = '100'; try { splitSize = localStorage.getItem('wf_anki_split_size') || '100'; } catch (_) {}
+    let splitSize = '100'; try { splitSize = (globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_anki_split_size') || '100'; } catch (_) {}
     dialog.querySelector('#ankiSplitSize').value = ['100','500','all'].includes(splitSize) ? splitSize : '100';
     for (const id of ['ankiDeck', 'ankiLimit']) dialog.querySelector('#' + id).onchange = () => updatePreview(ctx);
-    dialog.querySelector('#ankiSplitSize').onchange = () => { try { localStorage.setItem('wf_anki_split_size', dialog.querySelector('#ankiSplitSize').value); } catch (_) {} updatePreview(ctx); };
+    dialog.querySelector('#ankiSplitSize').onchange = () => { try { (globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_anki_split_size', dialog.querySelector('#ankiSplitSize').value); } catch (_) {} updatePreview(ctx); };
     dialog.querySelector('#ankiCommit').onclick = () => commit(ctx);
   }
   button.onclick = open;

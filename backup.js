@@ -1,6 +1,7 @@
 /* Full local backup: app settings/progress plus personal and imported media. */
 (() => {
   const VERSION = 1;
+  const profileStorage = globalThis.WFProfiles?.storage ?? localStorage;
   const DATABASES = [
     { name: 'wordflow-audio', version: 1, stores: ['recordings'] },
     { name: 'wordflow-imports', version: 1, stores: ['cards', 'blocks', 'media'] }
@@ -62,7 +63,7 @@
   }
   function openDatabase(spec) {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(spec.name, spec.version);
+      const request = indexedDB.open(globalThis.WFProfiles?.dbName(spec.name) ?? spec.name, spec.version);
       request.onupgradeneeded = () => {
         const db = request.result;
         for (const store of spec.stores) if (!db.objectStoreNames.contains(store))
@@ -83,9 +84,9 @@
   }
   async function collect() {
     const localStorageData = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      localStorageData[key] = localStorage.getItem(key);
+    for (let i = 0; i < profileStorage.length; i++) {
+      const key = profileStorage.key(i);
+      if (key?.startsWith('wf_')) localStorageData[key] = profileStorage.getItem(key);
     }
     const databases = [];
     for (const spec of DATABASES) {
@@ -104,7 +105,7 @@
   async function exportBackup() {
     const payload = await collect();
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-    const filename = 'WordFlow-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+    const filename = 'WordFlow-backup-' + (globalThis.WFProfiles?.id === 'default' || !globalThis.WFProfiles ? '' : 'profile-') + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const cap = window.Capacitor, plugins = cap?.Plugins;
     if (cap?.isNativePlatform?.() && plugins?.Filesystem && plugins?.Share) {
@@ -155,8 +156,8 @@
         for (const name of spec.stores) await writeStore(db, name, source.stores[name]);
       } finally { db.close(); }
     }
-    localStorage.clear();
-    for (const [key, value] of Object.entries(data.localStorage)) localStorage.setItem(key, value);
+    profileStorage.clear();
+    for (const [key, value] of Object.entries(data.localStorage)) if (key.startsWith('wf_')) profileStorage.setItem(key, value);
     return { createdAt: data.createdAt, keys: Object.keys(data.localStorage).length };
   }
   window.WFBackup = { exportBackup, importBackup };

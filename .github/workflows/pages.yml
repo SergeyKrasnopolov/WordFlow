@@ -28,6 +28,7 @@ jobs:
           done
           node tests/fsrs.cjs
           node tests/grammar.cjs
+          node tests/profiles.cjs
       - name: Prepare installable web release
         env:
           WF_RELEASE: ${{ github.sha }}
