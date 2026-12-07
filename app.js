@@ -287,19 +287,21 @@ function definitionHTML(w){
  return out+esc(w.def.slice(last));
 }
 function exampleHTML(x,idx){
+ const dialogue=/^\s*A\s*:/i.test(x.slice(0,3).join(''))&&/\s+B\s*:/i.test(x.slice(0,3).join(''));
+ const dialogueText=v=>dialogue?esc(v).replace(/\s+(?=B\s*:)/i,'<br>'):esc(v);
  return `<div class="ex" data-idx="${idx}">
-   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${esc(x[0])}${hiddenHTML(esc(x[1]),esc(x[2]))}</button><div class="ex-audio hid"></div></div>
+   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${dialogueText(x[0])}${hiddenHTML(esc(x[1]),dialogueText(x[2]))}</button><div class="ex-audio hid"></div></div>
    <div class="ex-tr">${md(esc(x[3]||''))}</div>
  </div>`;
 }
 
 function definitionTranslation(w){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};return w.defRu||m[w.id]||''}
-function ownExampleHTML(w){return `<details class="own-example" data-own-example="${esc(w.id)}"><summary>${tx('My example sentence','Мой пример предложения')}</summary><textarea class="own-example-text" maxlength="300" placeholder="${tx('Write a sentence using this word…','Напишите предложение с этим словом…')}"></textarea><div class="own-example-diff" hidden aria-live="polite"></div><input class="own-example-translation" type="text" maxlength="500" placeholder="${tx('Translation (optional)','Перевод (необязательно)')}"><div class="own-example-actions"><button type="button" class="pill own-example-check">${tx('Check','Проверить')}</button><button type="button" class="pill own-example-record">● ${tx('Record audio','Записать аудио')}</button><button type="button" class="pill own-example-play" disabled>${tx('Play recording','Прослушать запись')}</button><button type="button" class="pill own-example-save">${tx('Save example','Сохранить пример')}</button><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В примеры карточки')}</button><button type="button" class="pill own-example-clear">${tx('Clear all','Очистить всё')}</button></div><p class="mu own-example-status" role="status"></p></details>`}
+function ownExampleHTML(w){return `<details class="own-example" data-own-example="${esc(w.id)}"><summary>${tx('My example sentence','Мой пример предложения')}</summary><textarea class="own-example-text" maxlength="300" placeholder="${tx('Write a sentence using this word…','Напишите предложение с этим словом…')}"></textarea><div class="own-example-diff" hidden aria-live="polite"></div><details class="own-example-translation-toggle"><summary>${tx('Translation (optional)','Перевод (необязательно)')}</summary><input class="own-example-translation" type="text" maxlength="500" aria-label="${tx('Translation (optional)','Перевод (необязательно)')}" placeholder="${tx('Translation (optional)','Перевод (необязательно)')}"></details><div class="own-example-actions"><button type="button" class="pill own-example-check">${tx('Check','Проверить')}</button><button type="button" class="pill own-example-record">● ${tx('Record audio','Записать аудио')}</button><button type="button" class="pill own-example-play" disabled>${tx('Play recording','Прослушать запись')}</button><button type="button" class="pill own-example-save">${tx('Save example','Сохранить пример')}</button><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В примеры карточки')}</button><button type="button" class="pill own-example-clear">${tx('Clear all','Очистить всё')}</button></div><p class="mu own-example-status" role="status"></p></details>`}
 function bindOwnExample(root,w){
  const box=root.querySelector('.own-example');if(!box)return;
  const q=s=>box.querySelector(s),input=q('.own-example-text'),translation=q('.own-example-translation'),record=q('.own-example-record'),play=q('.own-example-play'),save=q('.own-example-save'),check=q('.own-example-check'),add=q('.own-example-add'),clear=q('.own-example-clear'),diff=q('.own-example-diff'),statusEl=q('.own-example-status'),key='own-example:'+w.id;
  let suggested=null,checking=false,sequence=0,recording=false,writing=false,recordedText=OWN_EX[w.id]?.recordedText??null,captureText='';
- input.value=OWN_EX[w.id]?.text||'';translation.value=OWN_EX[w.id]?.translation||'';
+ input.value=OWN_EX[w.id]?.text||'';translation.value=OWN_EX[w.id]?.translation||'';if(translation.value)q('.own-example-translation-toggle').open=true;
  const report=(en,ru)=>{if(box.isConnected)statusEl.textContent=tx(en,ru)};
  const text=()=>input.value.trim();
  function persist(){const next={...OWN_EX,[w.id]:{text:text(),translation:translation.value.trim(),recordedText}};if(!storeJSON(OWN_EX_KEY,next))return false;OWN_EX=next;return true}
@@ -341,7 +343,7 @@ function bindOwnExample(root,w){
  clear.onclick=async()=>{
   if(!confirm(tx('Clear this draft text, translation and recording? Existing card examples will stay.','Удалить текст, перевод и запись черновика? Примеры карточки останутся.')))return;
   cancelCheck();capture.cancel();writing=true;buttons();WFSpeech.stop();
-  try{await WFAudio.remove([key]);if(REC[key])URL.revokeObjectURL(REC[key]);delete REC[key];recordedText=null;input.value='';translation.value='';const next={...OWN_EX};delete next[w.id];if(storeJSON(OWN_EX_KEY,next))OWN_EX=next;else throw new Error('Storage unavailable');updateRecordingCount();report('Draft cleared','Черновик очищен')}
+  try{await WFAudio.remove([key]);if(REC[key])URL.revokeObjectURL(REC[key]);delete REC[key];recordedText=null;input.value='';translation.value='';q('.own-example-translation-toggle').open=false;const next={...OWN_EX};delete next[w.id];if(storeJSON(OWN_EX_KEY,next))OWN_EX=next;else throw new Error('Storage unavailable');updateRecordingCount();report('Draft cleared','Черновик очищен')}
   catch(e){report('Could not clear the complete draft','Не удалось полностью очистить черновик')}finally{writing=false;buttons()}
  };
  add.onclick=async()=>{
@@ -366,11 +368,11 @@ function cardHTML(w,mode){
  const firstLearn=!state(w).seen||!!state(w).deferredUntil;
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button type="button" class="big word-play">${esc(w.en)}</button><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation">${esc(w.ru||'')}</div></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation">${esc(w.ru||'')}</div></div>`;
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><div class="defaudio"></div></div><div class="def-translation">${esc(definitionTranslation(w))}</div>
+  <div class="defrow"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div><div class="def-translation">${esc(definitionTranslation(w))}</div>
   ${ex}
   ${ownExampleHTML(w)}
   <div class="entry closedonly">
@@ -672,7 +674,7 @@ function openSettings(){
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
- <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button></div>
+ <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
@@ -726,7 +728,7 @@ function bindAutoplayRadios(root,after){root.querySelectorAll('[data-level]').fo
 function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
 function shortcutsBody(){
  const section=(title,rows)=>`<section class="shortcut-section"><h3>${title}</h3>${rows.map(([label,keys])=>`<div class="shortcut-row"><span>${label}</span>${shortcutKeys(keys)}</div>`).join('')}</section>`;
- return `${section(tx('Answer','Ответ'),[
+ return `<p class="mu shortcut-device-note">${tx('For a computer with a physical keyboard.','Для компьютера с физической клавиатурой.')}</p>${section(tx('Answer','Ответ'),[
   [tx('Check answer','Проверить ответ'),['Enter']],[tx('Rate Good when the word is shown','Оценка «Хорошо», когда слово открыто'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
  ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
   [tx('Next fragment outside the answer field','Следующий фрагмент вне поля ввода'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
@@ -735,7 +737,7 @@ function shortcutsBody(){
  ])}`}
 function openShortcuts(){
  SETTINGS_PARENT=settingsSource();SETTINGS_PAGE="shortcuts";leaveCardEditor();applyStudyControls();
- $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts','Горячие клавиши'),true)}${shortcutsBody()}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
+ $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)'),true)}${shortcutsBody()}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
  $('#shortcutDone').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');$('#settingsBack').focus();
 }
 function applyStudyControls(){
@@ -809,7 +811,7 @@ function moreHTML(){
  return acc('audio','speaker','c1',tx('Audio','Озвучка'),tx('Autoplay: ','Автоозвучка: ')+autoplayLabel(prefs.autoplayLevel),audio)
   +acc('word','eye','c2',tx('Hidden word','Скрытое слово'),t('mask_'+MASK)+(HIDE.suffix?' · '+tx('with ending','с окончанием'):''),word)
   +acc('look','sun','c3',tx('Appearance','Вид'),(curTheme()==='dark'?tx('Dark','Тёмная'):tx('Light','Светлая'))+' · '+(LANG==='ru'?'Русский':'English'),look)
-  +acc('keys','kbd','c4',tx('Shortcuts','Горячие клавиши'),'Enter, 1–6, Shift+1–4, Esc',`<div class="mm-keys">${shortcutsBody()}</div>`);
+  +acc('keys','kbd','c4',tx('Shortcuts (computer)','Горячие клавиши (для компьютера)'),'Enter, 1–6, Shift+1–4, Esc',`<div class="mm-keys">${shortcutsBody()}</div>`);
 }
 function keepMore(fn){KEEP_MORE=true;try{fn()}finally{KEEP_MORE=false}}
 function drawMore(){
@@ -1139,7 +1141,7 @@ function openAddWord(prefill){
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
-function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
+function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><select class="editor-kokoro-voice" aria-label="Kokoro voice"><option value="af_bella">Bella</option><option value="am_michael">Michael</option>${slot!=='word'&&slot!=='definition'?'<option value="dialogue">A: Bella / B: Michael</option>':''}</select><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate Kokoro','Озвучить Kokoro')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
 function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?'d:'+ctx.word.id:slot}
 function editorAudioURL(ctx,slot){return ctx.audio.get(slot)?.url||REC[editorAudioKey(ctx,slot)]}
 function syncEditorAudio(){
@@ -1148,10 +1150,11 @@ function syncEditorAudio(){
  $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
   const slot=row.dataset.editorAudio,active=ctx.audioBusy&&ctx.audioSlot===slot,playing=current?.key==='editor:'+slot;
   const rec=row.querySelector('[data-editor-record]'),upload=row.querySelector('[data-editor-upload]'),listen=row.querySelector('[data-editor-listen]');
-  rec.disabled=ctx.saving||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
-  upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!editorAudioURL(ctx,slot);listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
-  row.querySelector('.editor-audio-state').textContent=active?tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить'):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
+  rec.disabled=ctx.saving||!!ctx.audioGenerating||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active&&!ctx.audioGenerating?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
+  row.querySelector('[data-editor-kokoro]').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;row.querySelector('.editor-kokoro-voice').disabled=ctx.audioBusy||ctx.saving;upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!editorAudioURL(ctx,slot);listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
+  row.querySelector('.editor-audio-state').textContent=active?(ctx.audioGenerating?tx('Generating Kokoro…','Озвучивание Kokoro…'):tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить')):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
  });
+ $('#sheet').querySelectorAll('#cardSettings,#addCardExample,#changeCardImage,#searchCardImage,#removeCardImage,#resetCardImage,[data-delete-example],[data-confirm-delete],#editorImageGo,#editorImageResults button').forEach(button=>button.disabled=!!ctx.audioGenerating||ctx.imagePending||ctx.saving);
  $('#sSave').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;$('#sSave').textContent=ctx.saving?tx('Saving…','Сохраняем…'):t('save');
 }
 function stageEditorAudio(ctx,slot,blob){
@@ -1166,6 +1169,40 @@ function readEditorAudio(file){
  if(file.size>20*1024*1024)throw new Error(tx('Choose an audio file smaller than 20 MB','Выберите аудиофайл меньше 20 МБ'));
  return new Blob([file],{type:file.type||'application/octet-stream'});
 }
+
+let editorKokoroPromise=null;
+function editorKokoro(){
+ if(!editorKokoroPromise)editorKokoroPromise=import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm').then(({KokoroTTS})=>KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm'})).catch(e=>{editorKokoroPromise=null;throw e});
+ return editorKokoroPromise;
+}
+const editorDialogueParts=text=>text.match(/^\s*A\s*:\s*([\s\S]+?)\s+B\s*:\s*([\s\S]+)$/i);
+async function editorKokoroBlob(tts,text,voice){
+ if(voice!=='dialogue')return (await tts.generate(text,{voice})).toBlob();
+ const parts=editorDialogueParts(text);if(!parts)throw new Error('Use A: … B: … for dialogue');
+ const a=await tts.generate(parts[1],{voice:'af_bella'}),b=await tts.generate(parts[2],{voice:'am_michael'});
+ if(!(a.audio instanceof Float32Array)||!(b.audio instanceof Float32Array)||a.sampling_rate!==b.sampling_rate)throw new Error('Unsupported dialogue audio');
+ const gap=Math.round(a.sampling_rate*.25),samples=new Float32Array(a.audio.length+gap+b.audio.length);
+ samples.set(a.audio);samples.set(b.audio,a.audio.length+gap);
+ return new a.constructor(samples,a.sampling_rate).toBlob();
+}
+async function generateEditorKokoro(ctx,row,slot){
+ if(CARD_EDITOR!==ctx||ctx.audioBusy||ctx.imagePending||ctx.saving)return;
+ captureCardEditor();
+ const text=(slot==='word'?ctx.draft.en:slot==='definition'?ctx.draft.def:ctx.examples.find(ex=>ex.key===slot)?.sentence||'').trim();
+ if(!text){toast(tx('Enter text first','Сначала введите текст'));return}
+ const voice=row.querySelector('.editor-kokoro-voice').value;
+ if(voice==='dialogue'&&!editorDialogueParts(text)){toast(tx('Use A: … B: … for dialogue','Для диалога используйте A: … B: …'));return}
+ if(!editorKokoroPromise&&!confirm(tx('Download Kokoro speech model on first use? Text is processed on your device.','Загрузить модель озвучки Kokoro при первом использовании? Текст обрабатывается на устройстве.')))return;
+ stopCardRecording();WFSpeech.stop();ctx.audioBusy=true;ctx.audioGenerating=true;ctx.audioSlot=slot;syncEditorAudio();
+ try{
+  const tts=await editorKokoro();if(CARD_EDITOR!==ctx)return;
+  const blob=await editorKokoroBlob(tts,text,voice);if(CARD_EDITOR!==ctx)return;
+  if(!blob.size||blob.size>20*1024*1024)throw new Error('Invalid audio size');
+  stageEditorAudio(ctx,slot,blob);
+ }catch(e){if(CARD_EDITOR===ctx)toast(tx('Kokoro could not generate audio. Check internet or upload a file.','Kokoro не смог озвучить текст. Проверьте интернет или загрузите файл.'))}
+ finally{if(CARD_EDITOR===ctx){ctx.audioGenerating=false;ctx.audioBusy=false;ctx.audioSlot=null;syncEditorAudio()}}
+}
+
 function bindEditorAudio(ctx){
  $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
   const slot=row.dataset.editorAudio,rec=row.querySelector('[data-editor-record]'),file=row.querySelector('[data-editor-file]');
@@ -1177,6 +1214,9 @@ function bindEditorAudio(ctx){
   });
   rec.onclick=()=>{if(!ctx.audioBusy){WFSpeech.stop();ctx.audioBusy=true;ctx.audioSlot=slot;syncEditorAudio()}capture.toggle()};
   row.querySelector('[data-editor-upload]').onclick=()=>file.click();
+  const voice=row.querySelector('.editor-kokoro-voice');
+  if(editorDialogueParts(ctx.examples.find(ex=>ex.key===slot)?.sentence||''))voice.value='dialogue';
+  row.querySelector('[data-editor-kokoro]').onclick=()=>generateEditorKokoro(ctx,row,slot);
   file.onchange=()=>{const selected=file.files[0];if(!selected)return;try{WFSpeech.stop();stageEditorAudio(ctx,slot,readEditorAudio(selected))}catch(e){toast(e.message)}file.value=''};
   row.querySelector('[data-editor-listen]').onclick=()=>{
    if(WFSpeech.current()?.key==='editor:'+slot){WFSpeech.stop();return}
@@ -1191,7 +1231,7 @@ WFSpeech.subscribe(()=>syncEditorAudio());
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 function captureCardEditor(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
  ctx.draft.syn=$('#eSyn').value.split(',').map(s=>s.trim()).filter(Boolean);ctx.draft.block=Number($('#eBlock').value);
  ctx.examples.forEach((row,i)=>{row.sentence=$('#eSent'+i).value;row.translation=$('#eSentTr'+i).value});
  ctx.scroll=$('#sheet').scrollTop;
@@ -1208,15 +1248,15 @@ function drawCardEditor(focusIndex){
  sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">‹ ${tx('Menu','Меню')}</button></div>
  <form id="cardEditorForm" class="editor-card" novalidate>
  <div id="editorImage">${cardImageHTML(ctx.draft)||`<div class="editor-image-empty">${tx('Add an illustration','Добавьте картинку')}</div>`}</div>
- <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
- <input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
- <div class="editor-word"><label for="eEn">${t('fWord')}</label><input id="eEn" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="eTr">${t('fTr')}</label><input id="eTr">${editorAudioHTML("word")}</div>
- <div class="editor-definition"><label for="eDef">${t('fDef')}</label><textarea id="eDef" class="editor-definition-input"></textarea><label for="eDefRu">${tx('Definition translation','Перевод определения')}</label><textarea id="eDefRu" class="editor-translation"></textarea><label for="eRu">${tx('Word translation','Перевод слова')}</label><input id="eRu">${editorAudioHTML("definition")}</div>
- <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><label for="eSyn">${t('fSyn')}</label><input id="eSyn" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
- <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><label for="eSentTr${i}">${t('translation')}</label><textarea id="eSentTr${i}" class="editor-translation"></textarea>${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
+ <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="searchCardImage">${tx('Find online','Найти в интернете')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
+ <div id="editorImageSearch" hidden><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
+ <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
+ <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorAudioHTML("definition")}</div>
+ <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
+ <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><textarea id="eSentTr${i}" aria-label="${t('translation')}" placeholder="${t('translation')}" class="editor-translation"></textarea>${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
  <p class="serr" id="sErr" role="status"></p><div class="editor-footer">${sheetBtns()}</div></form>`;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
  $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
@@ -1226,18 +1266,59 @@ function drawCardEditor(focusIndex){
  sh.querySelectorAll('[data-delete-example]').forEach(b=>b.onclick=()=>{sh.querySelectorAll('.editor-delete-confirm').forEach(el=>el.hidden=true);const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=false;row.querySelector('[data-confirm-delete]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-confirm-delete]').forEach(b=>b.onclick=()=>{captureCardEditor();ctx.examples.splice(Number(b.dataset.confirmDelete),1);drawCardEditor()});
+ bindEditorImageSearch(ctx);
  $('#changeCardImage').onclick=()=>$('#cardImageFile').click();
- $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';drawCardEditor()};
- if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;drawCardEditor()};
+ $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';delete ctx.draft.imageCredit;drawCardEditor()};
+ if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
  $('#cardImageFile').onchange=async()=>{
   const file=$('#cardImageFile').files[0];if(!file)return;
-  const version=++ctx.imageVersion;ctx.imagePending=true;$('#sSave').disabled=true;$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');
-  try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
-  catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){$('#sSave').disabled=false;$('#imageError').textContent=e.message}}}
+  const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');
+  try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;delete ctx.draft.imageCredit;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
+  catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){syncEditorAudio();$('#imageError').textContent=e.message}}}
  };
  $('#ovl').classList.add('on');sh.scrollTop=ctx.scroll;
  if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView({block:'nearest'})}
 }
+
+function bindEditorImageSearch(ctx){
+ const panel=$('#editorImageSearch'),query=$('#editorImageQuery'),go=$('#editorImageGo'),results=$('#editorImageResults'),status=$('#editorImageSearchStatus'),toggle=$('#searchCardImage');
+ $('#editorImageCredit').textContent=ctx.draft.imageCredit?.title?ctx.draft.imageCredit.title+' · '+ctx.draft.imageCredit.license:'';
+ let searchRun=0;
+ const valid=()=>CARD_EDITOR===ctx&&panel.isConnected;
+ const allowedImage=url=>{try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'}catch(e){return false}};
+ async function search(){
+  if(!valid()||ctx.imagePending||ctx.audioBusy||ctx.saving)return;
+  const term=query.value.trim();if(!term)return;
+  const run=++searchRun;go.disabled=true;results.replaceChildren();status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
+  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term,gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'800',format:'json',origin:'*'});
+  try{
+   const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params);if(!response.ok)throw new Error('Search failed');
+   const data=await response.json();if(!valid()||run!==searchRun)return;
+   const pages=Object.values(data.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0));
+   for(const page of pages){
+    const info=page.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'';
+    if(!info||!/^image\/(jpeg|png|webp|gif)$/.test(info.mime)||!(/^(public domain|cc0|pdm)/i.test(license))||!allowedImage(info.thumburl||info.url))continue;
+    const url=info.thumburl||info.url,button=document.createElement('button'),img=document.createElement('img'),label=document.createElement('small');
+    button.type='button';img.src=url;img.loading='lazy';img.alt=page.title.replace(/^File:/,'');label.textContent=img.alt+' · '+license;button.append(img,label);
+    button.onclick=async()=>{
+     if(!valid()||ctx.imagePending||ctx.audioBusy||ctx.saving)return;
+     captureCardEditor();const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();status.textContent=tx('Downloading image…','Загрузка картинки…');
+     try{
+      const response=await fetch(url);if(!response.ok)throw new Error('Download failed');
+      const blob=await response.blob();const image=await readCardImage(blob);
+      if(!valid()||version!==ctx.imageVersion)return;
+      captureCardEditor();ctx.draft.image=image;ctx.draft.imageCredit={title:img.alt,license,source:info.descriptionurl||''};ctx.imagePending=false;drawCardEditor();
+     }catch(e){if(valid()&&version===ctx.imageVersion){ctx.imagePending=false;syncEditorAudio();status.textContent=tx('Could not download image. Try another result or upload a file.','Не удалось загрузить картинку. Выберите другую или загрузите файл.')}}};
+    results.append(button);if(results.childElementCount>=12)break;
+   }
+   status.textContent=results.childElementCount?tx('Choose a public-domain or CC0 image','Выберите картинку Public Domain или CC0'):tx('No public-domain or CC0 results. Try a different query.','Нет результатов Public Domain или CC0. Попробуйте другой запрос.');
+  }catch(e){if(valid()&&run===searchRun)status.textContent=tx('Search unavailable. Check your internet connection.','Поиск недоступен. Проверьте подключение к интернету.')}
+  finally{if(valid()&&run===searchRun)go.disabled=false}
+ }
+ toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){query.value=$('#eEn').value.trim();search()}};
+ go.onclick=search;query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
+}
+
 async function readCardImage(file){
  if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))throw new Error(tx('Choose a JPG, PNG, WebP or GIF image','Выберите картинку JPG, PNG, WebP или GIF'));
  if(file.size>12*1024*1024)throw new Error(tx('Choose an image smaller than 12 MB','Выберите картинку меньше 12 МБ'));
@@ -1271,6 +1352,7 @@ async function saveCardEditor(){
  }
  const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),discard=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key));
  if(!Object.hasOwn(next,'image'))delete w.image;
+ if(!Object.hasOwn(next,'imageCredit'))delete w.imageCredit;
  Object.assign(w,next);closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(t('toastCardSaved'));
  for(const key of discard){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
