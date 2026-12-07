@@ -10,3 +10,96 @@ for(const [a,b] of [
  if(a!==b)assert(parts.some(p=>p.kind!=='same'));
 }
 console.log('Grammar diff reconstruction tests passed.');
+
+const {fastCheck,check}=require('../grammar.js');
+const cases=[
+  [
+    "i am considering to move to Norway because I can get better salary.",
+    "I am considering moving to Norway because I can get a better salary."
+  ],
+  [
+    "She go to school.",
+    "She goes to school."
+  ],
+  [
+    "He have a car.",
+    "He has a car."
+  ],
+  [
+    "They is ready.",
+    "They are ready."
+  ],
+  [
+    "I have finish the drawing.",
+    "I have finished the drawing."
+  ],
+  [
+    "I should to learn English.",
+    "I should learn English."
+  ],
+  [
+    "She can speaks English.",
+    "She can speak English."
+  ],
+  [
+    "I did went home.",
+    "I did go home."
+  ],
+  [
+    "I am agree with you.",
+    "I agree with you."
+  ],
+  [
+    "I enjoy to read books.",
+    "I enjoy reading books."
+  ],
+  [
+    "I need a umbrella.",
+    "I need an umbrella."
+  ],
+  [
+    "I have many information.",
+    "I have much information."
+  ],
+  [
+    "I listen music.",
+    "I listen to music."
+  ],
+  [
+    "I have a university degree.",
+    "I have a university degree."
+  ],
+  [
+    "I suggest he go home.",
+    "I suggest he go home."
+  ],
+  [
+    "He works in Germany.",
+    "He works in Germany."
+  ],
+  [
+    "I have to work.",
+    "I have to work."
+  ],
+  [
+    "I have work to do.",
+    "I have work to do."
+  ],
+  [
+    "I said \"he go\".",
+    "I said \"he go\"."
+  ],
+  [
+    "A: I go. B: He go.",
+    "A: I go. B: He go."
+  ],
+  [
+    "I like it.",
+    "I like it."
+  ],
+  [
+    "If I were you, I would stay.",
+    "If I were you, I would stay."
+  ]
+];
+(async()=>{for(const [input,expected] of cases){assert.equal(fastCheck(input),expected,input);assert.equal(await check(input),expected,input);assert.equal(fastCheck(expected),expected,'idempotence: '+expected)}assert.throws(()=>fastCheck('x'.repeat(301)));console.log('PASS: offline grammar rules, async interface, conservative no-op cases and idempotence')})().catch(error=>{console.error(error);process.exitCode=1});

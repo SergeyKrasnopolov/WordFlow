@@ -441,9 +441,9 @@ One-time setup: in repository Settings → Pages → Build and deployment, choos
 
 APK and web storage are separate. Export a full WordFlow backup on the old device and import it in the new browser before studying. There is no automatic cloud sync; restoring a backup replaces the destination's local data. Browser data can be cleared or evicted, so keep periodic backups. Speech synthesis and microphone support depend on the browser and installed voices; external font loading may fall back to the system font offline.
 
-## Local grammar suggestions in My example (experimental)
+## Fast offline grammar suggestions in My example
 
-Check lazily loads the pinned Transformers.js runtime and quantized Xenova/grammar-synthesis-small (T5) on the device. Initial downloads need internet and approximately 100–160 MB; browser caches are best effort and may be evicted. No inference API or API key is used. WASM runs in a separate worker; closing/hiding the page cancels work, and the worker is released after 45 seconds of inactivity. Suggestions are not guaranteed correct, may change meaning, and do not provide a reliable grammar explanation or semantic grade. Review changes before applying. Draft translations can be entered manually. Add to card copies a matching recording to its own example key; Clear all removes the draft only. Browser compatibility, real model latency, and offline inference require device testing. The original model card describes Apache-2.0 weights and a CC BY-NC-SA 4.0 dataset; review licensing if commercial use is planned.
+Check now uses a small built-in JavaScript rule engine instead of the downloadable T5 model. It runs locally, needs no network, API key, model download or worker. It detects a limited set of frequent errors: pronoun/verb agreement, forms after modals, some perfect tense forms, verb patterns, articles, common prepositions and quantifiers, capitalization and spacing. It does not understand meaning, cover all grammar, or reliably check arbitrary spelling. Review suggestions before accepting. No changes does not mean the sentence is correct. Check/Correct, highlighted differences, optional translation, personal audio and Add to card are unchanged. Existing study data is not migrated or cleared. Kokoro speech generation is separate and unchanged.
 
 ## Local profiles
 

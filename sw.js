@@ -21,11 +21,6 @@ self.addEventListener('message',event=>{if(event.data?.type==='WF_ACTIVATE')self
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET')return;
-  const target=new URL(request.url);
-  // Cache only pinned public inference-runtime files, never user requests or personal data.
-  if(target.origin==='https://cdn.jsdelivr.net'&&(target.pathname.startsWith('/npm/@huggingface/transformers@3.8.1')||target.pathname.startsWith('/npm/onnxruntime-web@'))){
-    event.respondWith((async()=>{const cache=await caches.open('wf-grammar-runtime-v1');const hit=await cache.match(request);if(hit)return hit;const response=await fetch(request);if(response.ok)try{await cache.put(request,response.clone())}catch(_){}return response})());return;
-  }
   if(!request.url.startsWith(ROOT))return;
   if(request.mode==='navigate'){
     event.respondWith((async()=>{const cache=await caches.open(CACHE);return await cache.match(new URL('index.html',ROOT).href)||fetch(request)})());

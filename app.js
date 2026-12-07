@@ -331,19 +331,16 @@ function bindOwnExample(root,w){
   const before=text();if(!before){input.focus();report('Write a sentence first','Сначала напишите предложение');return}
   if(!globalThis.WFGrammar){report('Local grammar checker is unavailable in this build','Локальная проверка недоступна в этой сборке');return}
   if(!persist())return;
-  try{if((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_grammar_download_consent')!=='1'){if(!confirm(tx('Download the local grammar model (about 100–160 MB) on first use? Your sentence is processed on this device.','Загрузить локальную модель (около 100–160 МБ) при первом использовании? Текст обрабатывается на устройстве.')))return;(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_grammar_download_consent','1')}}catch(e){report('Local storage unavailable','Локальное хранилище недоступно');return}
-  checking=true;const run=++sequence;buttons();report('Loading local model…','Загрузка локальной модели…');
-  const observer=new MutationObserver(()=>{if(!root.isConnected||!root.closest('.scr')?.classList.contains('on'))cancelCheck()});
-  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+  checking=true;const run=++sequence;buttons();report('Quick grammar check…','Быстрая проверка грамматики…');
   try{
-   const result=await WFGrammar.check(before,p=>{if(run!==sequence||!box.isConnected)return;if(p.stage==='checking')report('Checking on device…','Проверка на устройстве…');else if(p.stage==='download')report('Downloading model file: '+p.percent+'%','Загрузка файла модели: '+p.percent+'%')});
+   const result=await WFGrammar.check(before);
    if(run!==sequence||!box.isConnected||text()!==before)return;
-   if(result===before){report('No changes suggested. This is not a guarantee of correctness.','Модель не предложила правок. Это не гарантия правильности.');return}
+   if(result===before){const uses=WFStudy.containsWord(before,w);report(uses?'No common errors found. Limited offline check, not a full grammar review.':'No common errors found, but the study word was not detected.',uses?'Типичных ошибок не найдено. Это ограниченная проверка, не полная оценка грамматики.':'Типичных ошибок не найдено, но изучаемое слово не обнаружено.');return}
    suggested=result;drawDiff(before,result);
-   const keeps=WFStudy.containsWord(result,w)||!!splitSentence(result.replace(/\*/g,''),w.stem);
-   report(keeps?'Suggested changes — check meaning before accepting.':'Suggestion may omit the study word. Review before accepting.',keeps?'Предлагаемые правки — проверьте смысл перед принятием.':'Вариант может не содержать изучаемого слова. Проверьте его.');
-  }catch(e){if(run===sequence&&e.name!=='AbortError')report('Local check failed. Try online or retry later.','Локальная проверка не удалась. Проверьте интернет или повторите позже.')}
-  finally{observer.disconnect();if(run===sequence){checking=false;buttons()}}
+   const keeps=WFStudy.containsWord(result,w);
+   report(keeps?'Quick check: suggested changes. Review before accepting.':'Suggested changes; study word not detected. Review before accepting.',keeps?'Быстрая проверка: предлагаемые правки. Проверьте их перед принятием.':'Предлагаемые правки; изучаемое слово не обнаружено. Проверьте их.');
+  }catch(e){if(run===sequence&&e.name!=='AbortError')report('Quick check failed. Try a shorter sentence.','Не удалось проверить. Попробуйте более короткое предложение.')}
+  finally{if(run===sequence){checking=false;buttons()}}
  };
  clear.onclick=async()=>{
   if(!confirm(tx('Clear this draft text, translation and recording? Existing card examples will stay.','Удалить текст, перевод и запись черновика? Примеры карточки останутся.')))return;
