@@ -48,7 +48,6 @@ jobs:
           retention-days: 14
 
   build:
-    if: github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -63,6 +62,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - name: Restore persistent Android debug signing key
         uses: actions/cache@v4
         with:
@@ -83,10 +83,7 @@ jobs:
           for dir in audio images vendor; do
             if [ -d "$dir" ]; then cp -R "$dir" www/; fi
           done
-      - name: Install Capacitor
-        run: |
-          npm install --no-save @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
-      - name: Install Capacitor App plugin and bundler
+      - name: Install Capacitor plugins and bundler
         run: npm install --no-save @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7 @capacitor/app@7 @capacitor/filesystem@7 @capacitor/share@7 esbuild
       - name: Bundle Android back-button handler
         run: npx esbuild back-handler.js --bundle --format=iife --outfile=www/back-handler.bundle.js
@@ -94,6 +91,22 @@ jobs:
         run: npx cap add android
       - name: Sync Android project
         run: npx cap sync android
+      - name: Set an increasing Android version for in-place APK updates
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          path = Path('android/app/build.gradle')
+          text = path.read_text()
+          number = int(os.environ['BUILD_NUMBER'])
+          text, code_count = re.subn(r'(?m)(versionCode\s+)\d+', rf'\g<1>{number}', text, count=1)
+          text, name_count = re.subn(r'(?m)(versionName\s+)["\'][^"\']+["\']', rf'\g<1>"0.1.{number}"', text, count=1)
+          if code_count != 1 or name_count != 1:
+              raise SystemExit('Could not set Android versionCode/versionName in generated Gradle file')
+          path.write_text(text)
+          PY
       - name: Declare Android microphone permissions
         run: |
           python3 - <<'PY'
@@ -113,11 +126,12 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew --build-cache --parallel assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../WordFlow-update.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: WordFlow-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: WordFlow-update-apk
+          path: WordFlow-update.apk
           if-no-files-found: error
           retention-days: 14

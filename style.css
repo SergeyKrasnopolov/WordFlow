@@ -573,3 +573,29 @@ main:has(>.scr.on:is(#learn,#review)){padding-top:max(2px,env(safe-area-inset-to
 .def-translation.show{display:block}
 .transcription[hidden]{display:none!important}
 .vrec{touch-action:manipulation;cursor:pointer;pointer-events:auto;position:relative;z-index:2}
+
+/* WordFlow refinement: compact study viewport, visible status badge and uncropped Anki art. */
+:root:has(#learn.on),:root:has(#review.on){padding-top:0}
+main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
+#learn .daily-progress{margin:0 0 2px}
+#learn .study-progress,#review .study-progress{margin:0 0 3px}
+.card.wc .card-meta{position:absolute;top:9px;left:9px;z-index:5;margin:0;min-height:0;pointer-events:none}
+.card.wc .card-status{margin:0;padding:5px 9px;background:color-mix(in srgb,var(--s1) 92%,transparent);color:var(--mu);border:1px solid var(--ln);font-weight:600;backdrop-filter:blur(7px)}
+.card.wc .art{width:calc(100% + 28px);height:auto;min-height:0;max-height:360px;margin:-12px -14px 12px;border-radius:19px 19px 0 0;overflow:hidden}
+.card.wc .art img{display:block;width:100%;height:auto;max-height:360px;object-fit:contain;object-position:center;background:transparent;image-rendering:auto}
+.card.wc:not(:has(>.art)){padding-top:48px}
+.card.wc:not(:has(>.art)) .card-meta{top:12px;left:14px}
+.card.wc:not(:has(>.art)) .card-tools{position:absolute;top:9px;right:9px;margin:0}
+.search-hit{display:flex;align-items:center;gap:7px;margin-bottom:8px}
+.search-hit>.row{flex:1;min-width:0;margin:0}
+.search-hit>.next-toggle{flex:none}
+.block-word .word-delete,.block-delete{color:var(--bad);font-size:18px;min-width:32px;padding:5px 9px}
+.own-example{margin:12px 0;padding:10px 12px;border:1px solid var(--ln);border-radius:14px;background:var(--s1)}
+.own-example summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--mu);padding:2px 0}
+.own-example[open] summary{color:var(--tx);margin-bottom:8px}
+.own-example-text{min-height:66px;margin:4px 0 8px}
+.own-example-actions{display:flex;flex-wrap:wrap;gap:6px}
+.own-example-actions .pill{min-height:34px;padding:6px 9px}
+.own-example-record.on{background:var(--bad);color:white}
+.own-example-status{font-size:12px;margin-top:6px;min-height:0}
+.own-example-status:empty{display:none}

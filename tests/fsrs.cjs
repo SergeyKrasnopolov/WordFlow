@@ -25,3 +25,6 @@ for(const [delta,label] of [[60000,'Через 1 минуту'],[6*60000,'Чер
 assert.equal(S.intervalLabel(base-1,'en-US',base),'Now');
 
 assert.equal(S.successCount(s),8);assert.equal(S.successCount(S.rate(null,'learn',now)),0);
+
+// An already-familiar card can enter FSRS immediately when the user changes their mind.
+const familiar=S.deferKnown(null,now);const restarted=S.rate(familiar,'learn',now,{source:'manual'});assert.equal(restarted.deferredUntil,undefined);assert.equal(restarted.history.length,1);assert(restarted.due<familiar.due);

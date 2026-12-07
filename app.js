@@ -22,22 +22,25 @@ const state=w=>WFStudy.read(PROG[w.id]);
 let NEXT=[];try{const a=JSON.parse(localStorage.getItem('wf_next')||'[]');if(Array.isArray(a))NEXT=[...new Set(a)].filter(id=>typeof id==='string')}catch(e){}
 const learned=w=>WFStudy.successCount(PROG[w.id])>=6;
 const status=w=>learned(w)?'known':NEXT.includes(w.id)?'next':state(w).seen?'learning':'new';
-function toggleNext(w){const next=NEXT.includes(w.id)?NEXT.filter(id=>id!==w.id):[...NEXT,w.id];if(!storeJSON('wf_next',next))return;NEXT=next;if(NEXT.includes(w.id))NAV.learn.prioritize(w);renderBlocks();renderHome()}
-function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome()}}
+function toggleNext(w){const adding=!NEXT.includes(w.id),next=adding?[...NEXT,w.id]:NEXT.filter(id=>id!==w.id);if(!storeJSON('wf_next',next))return;NEXT=next;if(adding){if(![...SEL].some(i=>inBlock(w,i))){SEL.add(w.block);storeJSON('wf_blocks',[...SEL])}NAV.learn.prioritize(w)}renderBlocks();renderHome();if(typeof renderSearch==='function')renderSearch()}
+function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome();if(typeof renderSearch==='function')renderSearch()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
 let CARD_EDITOR=null,CARD_MENU=null,CARD_SECTION_PARENT="settings",SETTINGS_PAGE="root";
 let USERW={};try{USERW=JSON.parse(localStorage.getItem(UKEY)||'{}')}catch(e){}
+const OWN_EX_KEY='wf_own_examples';let OWN_EX={};try{OWN_EX=JSON.parse(localStorage.getItem(OWN_EX_KEY)||'{}')}catch(e){}
 function saveUser(w){const copy=JSON.parse(JSON.stringify(w,(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v)),next={...USERW,[w.id]:copy};if(!storeJSON(UKEY,next))return false;USERW=next;return true}
 Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
   if(i>=0){const o=W[i];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice();if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
   else W.push(u)});
+let DELETED_WORDS=new Set();try{const d=JSON.parse(localStorage.getItem('wf_deleted_words')||'[]');if(Array.isArray(d))DELETED_WORDS=new Set(d.filter(x=>typeof x==='string'))}catch(e){}
+for(let i=W.length-1;i>=0;i--)if(DELETED_WORDS.has(W[i].id))W.splice(i,1);
 let FAV=new Set();try{const f=JSON.parse(localStorage.getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
 let PTAB=null;
 let OPEN=new Set();   // expanded blocks on the Blocks screen
-let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>i>=0&&i<t('blockNames').length))}catch(e){}
-if(!SEL.size)SEL=new Set(t('blockNames').map((_,i)=>i));
+let SEL=new Set();try{const a=JSON.parse(localStorage.getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]))}catch(e){}
+if(!SEL.size)SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));
 const MASKS=['blur','bar','blank','dots'];
 let MORE=null,MORE_OPEN='audio',KEEP_MORE=false;   // the ⋮ menu of the study screens (declared early: cards are drawn before the menu code is reached)
 let MASK='blur',HIDE={suffix:false,first:true};   // HIDE.suffix: also hide the ending (-ed, -ing); HIDE.first: hide the first letter too
@@ -53,7 +56,7 @@ let DAILY=dailyState();
 const dailyCount=()=>{DAILY=dailyState();return DAILY.ids.length}, dailyLimit=()=>{DAILY=dailyState();return DAILY_GOAL+DAILY.extra};
 function markDailyLearn(w){if(DAILY.date!==dailyDate())DAILY={date:dailyDate(),ids:[],extra:0};if(!DAILY.ids.includes(w.id)){DAILY.ids.push(w.id);storeJSON('wf_daily_learn',DAILY)}}
 function addDailyWords(){DAILY=dailyState();DAILY.extra+=5;storeJSON('wf_daily_learn',DAILY);NAV.learn.redraw()}
-const queueFor=mode=>{if(mode==='review')return pool().filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w));return [...priority,...pool().filter(w=>!state(w).seen&&!priority.includes(w))]};
+const queueFor=mode=>{const selected=pool();if(mode==='review')return selected.filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const allowed=new Set(selected.map(w=>w.id)),priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w)&&allowed.has(w.id));return [...priority,...selected.filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function go(id){closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
@@ -289,17 +292,33 @@ function exampleHTML(x,idx){
  </div>`;
 }
 
-function definitionTranslation(w){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};return m[w.id]||''}
+function definitionTranslation(w){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};return w.defRu||m[w.id]||''}
+function ownExampleHTML(w){return `<details class="own-example" data-own-example="${esc(w.id)}"><summary>${tx('My example sentence','Мой пример предложения')}</summary><textarea class="own-example-text" placeholder="${tx('Write a sentence using this word…','Напишите предложение с этим словом…')}"></textarea><div class="own-example-actions"><button type="button" class="pill own-example-record">● ${tx('Record audio','Записать аудио')}</button><button type="button" class="pill own-example-play" disabled>${tx('Play recording','Прослушать запись')}</button><button type="button" class="pill own-example-save">${tx('Save example','Сохранить пример')}</button></div><p class="mu own-example-status" role="status"></p></details>`}
+function bindOwnExample(root,w){
+ const box=root.querySelector('.own-example');if(!box)return;
+ const input=box.querySelector('.own-example-text'),record=box.querySelector('.own-example-record'),play=box.querySelector('.own-example-play'),save=box.querySelector('.own-example-save'),statusEl=box.querySelector('.own-example-status'),key='own-example:'+w.id;
+ input.value=OWN_EX[w.id]?.text||'';play.disabled=!REC[key];
+ const capture=recordingController({valid:()=>root.isConnected&&box.isConnected,
+  onstart:()=>{record.classList.add('on');record.textContent='■ '+tx('Stop','Стоп');statusEl.textContent=tx('Recording your example…','Записываем пример…')},
+  onidle:()=>{record.classList.remove('on');record.textContent='● '+tx('Record audio','Записать аудио')},
+  onstop:blob=>{WFAudio.put(key,blob).then(()=>{if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);play.disabled=false;statusEl.textContent=tx('Audio recording saved','Аудиозапись сохранена');updateRecordingCount()}).catch(()=>{statusEl.textContent=tx('Could not save audio','Не удалось сохранить аудио')})},
+  onerror:()=>{statusEl.textContent=t('toastNoMic')}});
+ record.onclick=()=>{WFSpeech.stop();capture.toggle()};
+ play.onclick=()=>{if(!REC[key])return;WFSpeech.play(input.value.trim()||w.en,{src:REC[key],recording:true,key,onerror:()=>toast(t('toastNoTTS'))})};
+ save.onclick=()=>{const text=input.value.trim();if(text&&!WFStudy.containsWord(text,w)&&!splitSentence(text,w.stem)){statusEl.textContent=t('needWordIn',w.stem);input.focus();return}
+  const next={...OWN_EX,[w.id]:{text}};if(!storeJSON(OWN_EX_KEY,next))return;OWN_EX=next;statusEl.textContent=tx('Example saved on this device','Пример сохранён на устройстве');toast(t('toastSaved'))};
+}
 function cardHTML(w,mode){
+ const firstLearn=!state(w).seen||!!state(w).deferredUntil;
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><button type="button" class="big word-play">${w.en}</button><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button></div><div class="rbox"></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${w.tr}</p><div class="word-translation">${w.ru}</div></div>`;
- return `<div class="card wc"><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
-  <div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div>
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><button type="button" class="big word-play">${esc(w.en)}</button><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button></div><div class="rbox"></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation">${esc(w.ru||'')}</div></div>`;
+ return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><div class="defaudio"></div></div><div class="def-translation">${definitionTranslation(w)}</div>
+  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><div class="defaudio"></div></div><div class="def-translation">${esc(definitionTranslation(w))}</div>
   ${ex}
+  ${ownExampleHTML(w)}
   <div class="entry closedonly">
     <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="answer-check kbcheck" aria-label="${t('check')}">${CHECK}</button></div>
     <div class="entryrow answer-actions"><div class="answer-tools"><button class="pill helpbtn">${t('helpBtn')}</button>${mode==='review'?`<button class="pill choosebtn" data-answer="choice" aria-pressed="false">${tx('Choose','Выбрать')}</button>`:''}<button class="mic" aria-label="${tx('Dictate an answer','Ввести ответ голосом')}">${MIC}</button></div><button class="pill showbtn">${t('showWord')}</button></div>
@@ -309,8 +328,8 @@ function cardHTML(w,mode){
   ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"><button type="button" class="answer-check learn-check" aria-label="${t('check')}">${CHECK}</button></div><div class="answer-actions"><div class="answer-tools"><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button></div><button class="pill learn-show" hidden>${t('showWord')}</button></div><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p></div>`:''}
   <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
-  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('alreadyKnow')}</button><button class="btn g nx">${t('startLearningWord')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
-  <div class="stamp stampL">${t(mode==='learn'?'rateKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?'rateShowMore':'rateHard')}</div></div>`;
+  ${mode==='learn'?`<div class="two"><button class="btn nx">${t(firstLearn?'alreadyKnow':'rateKnow')}</button><button class="btn g nx">${t(firstLearn?'startLearningWord':'rateShowMore')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
+  <div class="stamp stampL">${t(mode==='learn'?(firstLearn?'alreadyKnow':'rateKnow'):'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?(firstLearn?'startLearningWord':'rateShowMore'):'rateHard')}</div></div>`;
 }
 
 function attachSwipe(el,onLeft,onRight){
@@ -338,13 +357,13 @@ const NAV={};
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=queueFor(mode),reviewSource='review',started=false,pending=null;
  const sessionKey='wf_session_'+mode;
- try{const x=JSON.parse(localStorage.getItem(sessionKey)||'null');if(x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&x.ids.every(id=>W.some(w=>w.id===id))){queue=x.ids.map(id=>W.find(w=>w.id===id));i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;pending=x.ui||null}}catch(e){}
+ try{const x=JSON.parse(localStorage.getItem(sessionKey)||'null');if(x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&x.ids.every(id=>pool().some(w=>w.id===id))){queue=x.ids.map(id=>W.find(w=>w.id===id));i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;pending=x.ui||null}}catch(e){}
  function save(){if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui});}
  function resume(){if(!started||i>=queue.length)restart();else {$(box).querySelector('.wc')?.studyAudio?.start();}started=true;save()}
 
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw();save();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater){i++;pending=null;draw();save();return}const wasNew=mode==='learn'&&!state(cur).seen;if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st&&!(mode==='learn'&&state(cur).seen)&&!setStatus(cur,st,mode==='review'?reviewSource:undefined))return;if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=i;pending=null;draw();save();renderHome()}
+ function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater&&!(mode==='learn'&&state(cur).deferredUntil&&st==='learn')){i++;pending=null;draw();save();return}const wasNew=mode==='learn'&&(!state(cur).seen||!!state(cur).deferredUntil);if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){const source=mode==='review'?reviewSource:(mode==='learn'&&state(cur).seen?'manual':undefined);if(!setStatus(cur,st,source))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw();save();renderHome()}
  function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw();save()}
  function reveal(root,w){
    root.classList.add('open');
@@ -361,7 +380,7 @@ function deck(steps,box,mode,screenId){
  }
  function draw(){if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();WFSpeech.stop()}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   const dailyEl=$('#ldaily');if(dailyEl){if(mode==='learn'){const count=dailyCount(),limit=dailyLimit(),pct=Math.min(100,Math.round(count/limit*100));dailyEl.innerHTML=`<div class="daily-head"><span>${tx('Today','Сегодня')}</span><b>${count} / ${limit}</b></div><div class="daily-bar" role="progressbar" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${pct}%"></i></div>`;dailyEl.hidden=false}else dailyEl.hidden=true}
-  if(mode==='learn'&&i<queue.length&&!state(queue[i]).seen&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;$('#dailyMore').onclick=addDailyWords;$('#dailyReview').onclick=()=>go('review');return}
+  if(mode==='learn'&&i<queue.length&&(!state(queue[i]).seen||state(queue[i]).deferredUntil)&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;$('#dailyMore').onclick=addDailyWords;$('#dailyReview').onclick=()=>go('review');return}
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false,revealTimer=null,resetAnswerMode=()=>{};
   const isVerb=/^to\s/i.test(w.en);
@@ -459,7 +478,8 @@ function deck(steps,box,mode,screenId){
   }
 
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
-  const firstLearn=mode==='learn'&&!state(w).seen;
+  // A deferred card reopened from history keeps the same first-look actions as a new card.
+  const firstLearn=mode==='learn'&&(!state(w).seen||!!state(w).deferredUntil);
   const map=mode==='learn'?(firstLearn?['familiar','learn']:['learn','again']):['easy','good','hard','forgot'];
   root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const next=WFStudy.rate(PROG[w.id],map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=formatDue(next);b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(firstLearn?null:t('learnGotToast'),firstLearn?'familiar':'learn');NAV[screenId].right=()=>advance(firstLearn?t('startLearningToast'):t('learnAgainToast'),firstLearn?'learn':'again')}
@@ -476,6 +496,7 @@ function deck(steps,box,mode,screenId){
    root.querySelectorAll('[data-answer],.answer-choice').forEach(b=>{b.disabled=false;b.classList.remove('wrong','correct')});resetAnswerMode();
    kbfield.classList.remove('ok','bad','near','short','empty');kbmsg.textContent='';helphint.textContent='';helphint.style.opacity=0;attemptsEl.textContent=t('attempts',attempts);kbinput.focus({preventScroll:true});save();
   };
+  bindOwnExample(root,w);
   const audio=cardAudio(root,w,mode);root.querySelector('.playall').onclick=()=>audio.playAll();
   const snapshot=()=>({attempts,done,success:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
   NAV[screenId].capture=snapshot;
@@ -802,19 +823,19 @@ function openWordInfo(w){
   if($('#learnNext'))$('#learnNext').onclick=()=>toggleNext(w);
   $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
-function openStudyWord(w){closeSheet();NAV.learn.startWith(w);go('learn')}
+function openStudyWord(w){closeSheet();if(!pool().includes(w)){SEL.add(w.block);storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome()}NAV.learn.startWith(w);go('learn')}
 function renderSearch(){
   const q=$('#bSearch').value.trim().toLowerCase(),box=$('#bResults');
   $('#blist').style.display=q?'none':'';
   if(!q){box.innerHTML='';return}
   const names=t('blockNames');
   const hits=W.filter(w=>[w.en,w.stem,w.ru,(w.syn||[]).join(' ')].join(' ').toLowerCase().includes(q));
-  box.innerHTML=hits.length?hits.map(w=>`<button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]}</span></span><span class="pill">${t('st_'+status(w))}</span></button>`).join('')
+  box.innerHTML=hits.length?hits.map(w=>`<div class="search-hit"><button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]||''}</span></span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`).join('')
     :`<p class="mu" style="margin:8px 0 12px">${t('noResults')}</p><button class="btn" id="bAddQ">${t('addQ',esc(q))}</button>`;
   const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q);
 }
 $('#bSearch').addEventListener('input',renderSearch);
-$('#bResults').addEventListener('click',e=>{const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openStudyWord(w)});
+$('#bResults').addEventListener('click',e=>{const next=e.target.closest('[data-next]');if(next){const w=W.find(x=>x.id===next.dataset.next);if(w)toggleNext(w);return}const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openWordInfo(w)});
 let BLOCK_IMAGES={};try{const saved=JSON.parse(localStorage.getItem('wf_block_images')||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))BLOCK_IMAGES=saved}catch(e){}
 // Small transparent vector illustrations use the same palette as the word artwork.
 function blockArt(i){
@@ -835,15 +856,46 @@ function editBlockImage(i){
  $('#blockImageReset').onclick=()=>save(null);
  $('#blockImageFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(file.size>12*1024*1024){toast(tx('Choose an image under 12 MB','Выберите картинку до 12 МБ'));return;}const reader=new FileReader();reader.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));reader.onload=()=>{if(!e.target.isConnected)return;const img=new Image();img.onload=()=>{if(!e.target.isConnected)return;const canvas=document.createElement('canvas'),scale=Math.min(1,256/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);save(canvas.toDataURL('image/png'))};img.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));img.src=reader.result};reader.readAsDataURL(file)};
 }
+function purgeWordState(w){
+ const id=w.id,recordKeys=['w:'+id,'d:'+id,'own-example:'+id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))];
+ recordKeys.forEach(key=>{if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}});WFAudio.remove(recordKeys).catch(()=>{});
+ const progress={...PROG};delete progress[id];if(storeJSON(PKEY,progress))PROG=progress;
+ NEXT=NEXT.filter(x=>x!==id);storeJSON('wf_next',NEXT);
+ FAV.delete(id);storeJSON('wf_favorites',[...FAV]);
+ const users={...USERW};delete users[id];if(storeJSON(UKEY,users))USERW=users;
+ const examples={...OWN_EX};delete examples[id];if(storeJSON(OWN_EX_KEY,examples))OWN_EX=examples;
+ const daily=dailyState();daily.ids=daily.ids.filter(x=>x!==id);storeJSON('wf_daily_learn',daily);
+ for(const key of ['wf_session_learn','wf_session_review']){try{const session=JSON.parse(localStorage.getItem(key)||'null');if(session?.ids?.includes(id)){const ids=session.ids.filter(x=>x!==id);session.ids=ids;session.i=Math.min(session.i,Math.max(0,ids.length-1));if(!ids.length)localStorage.removeItem(key);else storeJSON(key,session)}}catch(_){}}
+}
+function refreshAfterDelete(){if(!SEL.size){const available=t('blockNames').map((name,i)=>name?i:-1).filter(i=>i>=0);if(available.length)SEL.add(available[0])}storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();updateRecordingCount()}
+async function deleteWordFromApp(w){
+ if(!confirm(tx(`Delete “${w.en}” and its progress, examples and recordings?`,`Удалить «${w.en}» вместе с прогрессом, примерами и записями?`)))return;
+ try{
+  const result=await WFImports.deleteWord(w.id);if(result.blocks?.length)for(const b of result.blocks){L.en.blockNames[b.index]='';L.ru.blockNames[b.index]='';SEL.delete(b.index)}
+  purgeWordState(w);const at=W.findIndex(x=>x.id===w.id);if(at>=0)W.splice(at,1);
+  if(!w.ankiSource&&!w.importBlock){DELETED_WORDS.add(w.id);storeJSON('wf_deleted_words',[...DELETED_WORDS])}
+  refreshAfterDelete();toast(tx('Word deleted','Слово удалено'));
+ }catch(error){toast(tx('Could not delete this word','Не удалось удалить слово')+': '+error.message)}
+}
+async function deleteImportedBlock(index){
+ const name=t('blockNames')[index];if(!name||!confirm(tx(`Delete the imported block “${name}” and all its words?`,`Удалить импортированный блок «${name}» и все слова в нём?`)))return;
+ try{
+  const result=await WFImports.deleteBlock(index);const removed=W.filter(w=>w.block===index);removed.forEach(purgeWordState);
+  for(let i=W.length-1;i>=0;i--)if(W[i].block===index)W.splice(i,1);
+  L.en.blockNames[index]='';L.ru.blockNames[index]='';SEL.delete(index);refreshAfterDelete();toast(tx('Block deleted','Блок удалён'));
+ }catch(error){toast(tx('Could not delete this block','Не удалось удалить блок')+': '+error.message)}
+}
 function renderBlocks(){
   $('#bSearch').placeholder=t('searchPh');
   $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('addWordBtn');
-  $('#blist').innerHTML=t('blockNames').map((nm,i)=>{const ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i),open=OPEN.has(i);
-    const words=ws.length?ws.map(w=>`<div class="block-word"><button class="wrow" data-w="${w.id}"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)}</span><span class="pill">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`).join(''):`<p class="mu">${t('noWordsYet')}</p>`;
-    return `<div class="bblock"><div class="brow"><button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic block-art">${blockArt(i)}</span><span class="t"><b>${nm}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button><button class="pill block-image-edit" data-image="${i}" aria-label="${tx('Change block image','Изменить картинку блока')}">✎</button><button class="arrow bexp${open?' open':''}" data-exp="${i}" aria-expanded="${open}" aria-label="${t('showWords')}">▾</button></div>${open?`<div class="bwords">${words}</div>`:''}</div>`}).join('');
+  $('#blist').innerHTML=t('blockNames').map((nm,i)=>{if(!nm)return '';const ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i),open=OPEN.has(i);
+    const words=ws.length?ws.map(w=>`<div class="block-word"><button class="wrow" data-w="${w.id}"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)}</span><span class="pill">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}<button class="pill word-delete" data-delete-word="${w.id}" aria-label="${tx('Delete word','Удалить слово')} ${esc(w.en)}">×</button></div>`).join(''):`<p class="mu">${t('noWordsYet')}</p>`;
+    return `<div class="bblock"><div class="brow"><button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic block-art">${blockArt(i)}</span><span class="t"><b>${esc(nm)}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button><button class="pill block-image-edit" data-image="${i}" aria-label="${tx('Change block image','Изменить картинку блока')}">✎</button>${i>=3?`<button class="pill block-delete" data-delete-block="${i}" aria-label="${tx('Delete imported block','Удалить импортированный блок')}">×</button>`:''}<button class="arrow bexp${open?' open':''}" data-exp="${i}" aria-expanded="${open}" aria-label="${t('showWords')}">▾</button></div>${open?`<div class="bwords">${words}</div>`:''}</div>`}).join('');
   renderSearch();
 }
 $('#blist').addEventListener('click',e=>{
+  const delWord=e.target.closest('[data-delete-word]');if(delWord){const w=W.find(v=>v.id===delWord.dataset.deleteWord);if(w)deleteWordFromApp(w);return}
+  const delBlock=e.target.closest('[data-delete-block]');if(delBlock){deleteImportedBlock(Number(delBlock.dataset.deleteBlock));return}
   const next=e.target.closest('[data-next]');if(next){const w=W.find(w=>w.id===next.dataset.next);if(w)toggleNext(w);return}
   const image=e.target.closest('[data-image]');if(image){editBlockImage(+image.dataset.image);return}
   const x=e.target.closest('[data-exp]');if(x){const i=+x.dataset.exp;OPEN.has(i)?OPEN.delete(i):OPEN.add(i);renderBlocks();return}
@@ -853,7 +905,7 @@ document.addEventListener('click',e=>{
   const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
   if(SEL.has(i)){if(SEL.size===1){toast(t('toastKeepOne'));return}SEL.delete(i)}else SEL.add(i);
   try{localStorage.setItem('wf_blocks',JSON.stringify([...SEL]))}catch(e){}
-  renderBlocks();renderHome();
+  renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();
 });
 
 const drv={on:false,k:0,tries:0,rec:null};
@@ -995,8 +1047,8 @@ function wireEx(getW){
 }
 const sheetBtns=()=>`<div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
 function openAddWord(prefill){
-  const sh=$('#sheet'),last=t('blockNames').length-1;
-  sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>`<option value="${i}"${i===last?' selected':''}>${n}</option>`).join('')}</select>${exFields()}${sheetBtns()}`;
+  const sh=$('#sheet'),last=Math.max(0,t('blockNames').map((n,i)=>n?i:-1).filter(i=>i>=0).at(-1)??0);
+  sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${tx('Definition translation','Перевод определения')}</label><textarea id="nDefRu"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>n?`<option value="${i}"${i===last?' selected':''}>${n}</option>`:'').join('')}</select>${exFields()}${sheetBtns()}`;
   const getW=()=>({stem:clean($('#nEn').value).replace(/^to\s+/i,'').toLowerCase(),ru:$('#nRu').value});
   const upd=wireEx(getW);['#nEn','#nRu'].forEach(s=>$(s).addEventListener('input',upd));
   if(prefill){$(/[а-яё]/i.test(prefill)?'#nRu':'#nEn').value=prefill;upd()}
@@ -1006,7 +1058,7 @@ function openAddWord(prefill){
     if(W.some(x=>x.stem===g.stem)){err(t('errDup'));return}
     const sp=splitSentence(sent,g.stem);if(!sp){err(t('needWordIn',g.stem));return}
     const w={id:'u'+Date.now().toString(36),block:+$('#nBlock').value,syn:clean($('#nSyn').value).toLowerCase().split(/\s*,\s*/).filter(Boolean),
-      en,tr:clean($('#nTr').value),ru,def:clean($('#nDef').value),stem:g.stem,ex:[[sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),{ru})]]};
+      en,tr:clean($('#nTr').value),ru,def:clean($('#nDef').value),defRu:clean($('#nDefRu').value),stem:g.stem,ex:[[sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),{ru})]]};
     if(!saveUser(w))return;W.push(w);if(w.block===2){FAV.add(w.id);storeJSON('wf_favorites',[...FAV])}
     if(!SEL.has(w.block)){SEL.add(w.block);try{localStorage.setItem('wf_blocks',JSON.stringify([...SEL]))}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
     else toast(t('toastWordAdded'));
@@ -1067,7 +1119,7 @@ WFSpeech.subscribe(()=>syncEditorAudio());
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 function captureCardEditor(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def']])ctx.draft[key]=$('#'+id).value;
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
  ctx.draft.syn=$('#eSyn').value.split(',').map(s=>s.trim()).filter(Boolean);ctx.draft.block=Number($('#eBlock').value);
  ctx.examples.forEach((row,i)=>{row.sentence=$('#eSent'+i).value;row.translation=$('#eSentTr'+i).value});
  ctx.scroll=$('#sheet').scrollTop;
@@ -1087,12 +1139,12 @@ function drawCardEditor(focusIndex){
  <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
  <input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><label for="eEn">${t('fWord')}</label><input id="eEn" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="eTr">${t('fTr')}</label><input id="eTr">${editorAudioHTML("word")}</div>
- <div class="editor-definition"><label for="eDef">${t('fDef')}</label><textarea id="eDef" class="editor-definition-input"></textarea><label for="eRu">${t('translation')}</label><input id="eRu">${editorAudioHTML("definition")}</div>
+ <div class="editor-definition"><label for="eDef">${t('fDef')}</label><textarea id="eDef" class="editor-definition-input"></textarea><label for="eDefRu">${tx('Definition translation','Перевод определения')}</label><textarea id="eDefRu" class="editor-translation"></textarea><label for="eRu">${tx('Word translation','Перевод слова')}</label><input id="eRu">${editorAudioHTML("definition")}</div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><label for="eSyn">${t('fSyn')}</label><input id="eSyn" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
  <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><label for="eSentTr${i}">${t('translation')}</label><textarea id="eSentTr${i}" class="editor-translation"></textarea>${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
  <p class="serr" id="sErr" role="status"></p><div class="editor-footer">${sheetBtns()}</div></form>`;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def']])$('#'+id).value=ctx.draft[key]||'';
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
  $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
@@ -1128,7 +1180,7 @@ async function saveCardEditor(){
  const w=ctx.word,en=clean(ctx.draft.en),stem=en.replace(/^to\s+/i,'').toLowerCase();
  if(!stem)return error(t('errFill'),$('#eEn'));
  if(W.some(x=>x.id!==w.id&&x.stem===stem))return error(t('errDup'),$('#eEn'));
- const next={...ctx.draft,en,stem,tr:clean(ctx.draft.tr),ru:clean(ctx.draft.ru),def:clean(ctx.draft.def),syn:ctx.draft.syn.map(s=>clean(s).toLowerCase()).filter(Boolean),ex:[]};
+ const next={...ctx.draft,en,stem,tr:clean(ctx.draft.tr),ru:clean(ctx.draft.ru),def:clean(ctx.draft.def),defRu:clean(ctx.draft.defRu||''),syn:ctx.draft.syn.map(s=>clean(s).toLowerCase()).filter(Boolean),ex:[]};
  for(const [i,row] of ctx.examples.entries()){
   const sentence=clean(row.sentence),sp=splitSentence(sentence,stem);
   if(!sentence)return error(t('errFill'),$('#eSent'+i));
@@ -1179,7 +1231,7 @@ function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=
 function initLocalFeatures(){
  try{const theme=JSON.parse(localStorage.getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
  L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
- WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{REC[key]=URL.createObjectURL(blob)});updateRecordingCount();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
+ WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{REC[key]=URL.createObjectURL(blob)});document.querySelectorAll('[data-own-example]').forEach(box=>{const key='own-example:'+box.dataset.ownExample,button=box.querySelector('.own-example-play');if(button)button.disabled=!REC[key]});updateRecordingCount();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
  initWriting();showTab(PTAB);
 }
 

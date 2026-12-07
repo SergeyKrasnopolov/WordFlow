@@ -92,6 +92,46 @@ const WFImports = (() => {
       w.ex.forEach((x, i) => { if (isMedia(x[4])) audio.set(x[5] || w.id + ':ex' + i, { text: x.slice(0, 3).join(''), src: x[4] }); });
     }
   }
+  function mediaRefs(card) {
+    return [card?.image, ...Object.values(card?.importAudio || {}).map(a => a?.src), ...(card?.ex || []).map(x => x?.[4])]
+      .filter(isMedia);
+  }
+  function unregister(cards) {
+    for (const w of cards || []) {
+      audio.delete('w:' + w.id); audio.delete('d:' + w.id);
+      (w.ex || []).forEach((x, i) => audio.delete(x[5] || w.id + ':ex' + i));
+    }
+  }
+  async function deleteCards(predicate) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(['cards', 'blocks', 'media'], 'readwrite');
+      const cardsStore = tx.objectStore('cards'), blocksStore = tx.objectStore('blocks'), mediaStore = tx.objectStore('media');
+      const cardsReq = cardsStore.getAll(), blocksReq = blocksStore.getAll();
+      let removed = [], removedBlocks = [], mediaToCheck = [], ready = 0;
+      const finish = () => {
+        if (++ready !== 2) return;
+        const all = cardsReq.result, ids = new Set();
+        removed = all.filter(predicate);
+        for (const card of removed) { ids.add(card.id); mediaToCheck.push(...mediaRefs(card)); cardsStore.delete(card.id); }
+        const remaining = all.filter(card => !ids.has(card.id));
+        const usedBlocks = new Set(remaining.map(card => card.block));
+        removedBlocks = blocksReq.result.filter(block => !usedBlocks.has(block.index) && removed.some(card => card.block === block.index));
+        removedBlocks.forEach(block => blocksStore.delete(block.id));
+        const usedMedia = new Set(remaining.flatMap(mediaRefs));
+        for (const ref of new Set(mediaToCheck)) if (!usedMedia.has(ref)) {
+          mediaStore.delete(ref);
+          const cached = urls.get(ref); urls.delete(ref);
+          cached?.then?.(url => URL.revokeObjectURL(url)).catch?.(() => {});
+        }
+      };
+      cardsReq.onsuccess = blocksReq.onsuccess = finish;
+      tx.oncomplete = () => { unregister(removed); resolve({ cards: removed, blocks: removedBlocks }); };
+      tx.onerror = tx.onabort = () => reject(tx.error);
+    });
+  }
+  function deleteWord(id) { return deleteCards(card => card.id === id); }
+  function deleteBlock(index) { return deleteCards(card => card.block === index); }
   function audioFor(key, text) { const a = audio.get(key); return a && a.text === text ? a.src : undefined; }
   function observeImages() {
     const load = root => {
@@ -105,5 +145,5 @@ const WFImports = (() => {
     load(document);
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
-  return { readAll, stage, discard, commit, isMedia, mediaURL, register, audioFor, observeImages };
+  return { readAll, stage, discard, commit, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, audioFor, observeImages };
 })();

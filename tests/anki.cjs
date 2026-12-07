@@ -51,6 +51,16 @@ async function mediaCount(a) {
   result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
   assert.equal(result.cards.length, 0); assert.equal(result.duplicates, 2);
   assert.equal((await a.store.readAll()).cards.length, 2);
+  const split = context(), splitPkg = await split.api.inspect(file), splitMapping = split.api.guess(splitPkg.models[0].fields);
+  const splitResult = await split.api.importSelected(splitPkg, { model: '1', deck: '', mapping: splitMapping, limit: 'all', splitSize: '1' }, { baseBlockCount: 6 });
+  assert.equal(splitResult.blocks.length, 2); assert.equal(splitResult.cards[0].block, 6); assert.equal(splitResult.cards[1].block, 7);
+  assert.deepEqual(Array.from(splitResult.blocks, b => b.name), ['Anki · My deck · 1–1', 'Anki · My deck · 2–2']);
+  const removedWord = await split.store.deleteWord(splitResult.cards[0].id);
+  assert.equal(removedWord.cards.length, 1); assert.equal(removedWord.blocks.length, 1);
+  assert.equal((await split.store.readAll()).cards.length, 1);
+  const remainingBlock = (await split.store.readAll()).cards[0].block;
+  const removedBlock = await split.store.deleteBlock(remainingBlock);
+  assert.equal(removedBlock.cards.length, 1); assert.equal((await split.store.readAll()).cards.length, 0);
   const cancel = context(), controller = new AbortController();
   await assert.rejects(cancel.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6, signal: controller.signal, progress: () => controller.abort() }), /cancelled/);
   assert.equal((await cancel.store.readAll()).cards.length, 0); assert.equal(await mediaCount(cancel), 0);
@@ -75,6 +85,6 @@ async function mediaCount(a) {
       c.dom.window.close();
     }
   }
-  [a, reloaded, cancel, quota].forEach(c => c.dom.window.close());
-  console.log('PASS: APKG schemas, note deduplication, field mapping, media persistence, reload, cancellation, quota failure and unsupported format errors');
+  [a, reloaded, cancel, quota, split].forEach(c => c.dom.window.close());
+  console.log('PASS: APKG schemas, note deduplication, field mapping, media persistence, splitting, deletion, reload, cancellation, quota failure and unsupported format errors');
 })().catch(error => { console.error(error); process.exitCode = 1; });

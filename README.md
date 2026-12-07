@@ -49,9 +49,10 @@ exists. `tools/build_single.py` inlines scripts, illustrations and audio into a 
 
 ## Card flow
 - **Learn** is the first look: the new word is shown at once (word, examples,
-  audio). "Got it" (swipe left) moves it to Review as *learning*, "Show again"
-  (swipe right) schedules a short FSRS retry. **Review** is the recall
-  exercise below; successful learning graduates a card into ongoing review
+  audio). "I already know it" (swipe left) defers the next review for six months;
+  "Start learning" (swipe right) sends it to Review as *learning*. These same two
+  actions remain available when returning to a card marked as familiar. **Review**
+  is the recall exercise below; successful learning graduates a card into ongoing review
 - Definition is shown with a listen button; the Russian translation and
   each example's translation are hidden behind a toggle arrow
 - Type the English word (3 attempts) or dictate it via the mic. For verbs both
@@ -61,8 +62,8 @@ exists. `tools/build_single.py` inlines scripts, illustrations and audio into a 
   Drive mode does the same Press
   "Help" to turn on live letter-by-letter feedback (green/red per
   letter) until you check or give up
-- Swipe (or arrow keys on desktop) left = know it, right = don't know /
-  repeat soon; Enter checks the typed guess. The U-turn arrow in the
+- In **Learn**, swipe (or arrow keys on desktop) left = already know it, right =
+  start learning; in **Review**, left = know it, right = repeat sooner. Enter checks the typed guess. The U-turn arrow in the
   top bar (left of the RU toggle) goes back to the previous card
 - Once revealed: listen to the word/each example (bundled audio, with browser TTS fallback) or record
   your own voice and switch playback between "original" and "my
@@ -317,12 +318,14 @@ expands its container naturally.
 
 Откройте **Блоки → Импорт из Anki (.apkg)** и выберите файл на устройстве.
 Проверьте предпросмотр, выберите колоду и количество слов (50, 100, 500 или
-«Все оставшиеся»), затем нажмите **Импортировать**. По умолчанию добавляются
-100 новых слов. Если поля определились неверно, раскройте «Соответствие полей
-Anki» и укажите слово, определение, перевод, примеры, картинку и аудио вручную.
+«Все оставшиеся»), затем нажмите **Импортировать**. Отдельная настройка задаёт
+размер подблоков: 100 слов, 500 слов или без разделения. Если поля определились
+неверно, раскройте «Соответствие полей Anki» и укажите слово, определение,
+перевод слова, перевод определения, примеры, картинку и аудио вручную.
 Для пакетов с несколькими типами записей импортируйте каждый тип отдельно.
 
-Слова появляются в блоках `Anki · название колоды`. Переносятся встроенные
+Слова появляются в блоках `Anki · название колоды · 1–100` (границы зависят от
+настройки разделения). Переносятся встроенные
 картинки и озвучка слова, определения и примеров. Для импортированных карточек
 используется оригинальная озвучка из колоды; если её нет, работает обычный TTS.
 Одна запись Anki становится одним словом WordFlow, даже если в Anki у неё две
@@ -330,6 +333,9 @@ Anki» и укажите слово, определение, перевод, п�
 добавленные записи: можно постепенно добавлять остальные слова из того же файла.
 Существующие карточки, правки и прогресс не перезаписываются. История повторений
 Anki не переносится — обучение новых слов начинается в WordFlow.
+
+У импортированных блоков и отдельных слов есть удаление из списка «Блоки»;
+при удалении последнего слова пустой импортированный блок также удаляется.
 
 Данные сохраняются в IndexedDB **только в этом браузере на этом устройстве**,
 без отправки колоды на сервер и без синхронизации. Очистка данных сайта удалит
@@ -354,6 +360,21 @@ Anki не переносится — обучение новых слов нач
 ```sh
 APKG_FIXTURES_DIR=/path/to/decks node tests/anki.cjs
 ```
+
+## Обновление Android APK
+
+Сборка запускается автоматически при push в `feature/menu-autoplay-review` после успешных тестов, либо вручную: **Android APK → Run workflow**.
+Скачайте артефакт `WordFlow-update-apk` и установите `WordFlow-update.apk`
+поверх установленного приложения — удалять WordFlow перед обновлением не нужно.
+В сборке сохраняются `applicationId` (`com.sergeykras.wordflow`), HTTPS-origin
+Capacitor и один и тот же debug-keystore из GitHub Actions cache; `versionCode`
+увеличивается с номером запуска workflow. Это позволяет Android распознать APK
+как обновление и оставить локальные данные приложения на месте при сохранении ключа подписи. Кэш GitHub может быть очищен; для долгосрочного стабильного ключа рекомендуется защищённое хранилище signing key.
+
+Важно: APK обновляется поверх установленного только при совпадении подписи.
+Если на телефоне осталась версия, подписанная другим временным ключом из старой
+сборки, Android отклонит обновление. Не удаляйте приложение ради проверки —
+сначала сохраните резервную копию WordFlow.
 
 
 ## Карточки из списка блоков

@@ -31,7 +31,7 @@
  }
  function rate(value,rating,now=Date.now(),options={}){
   const s=read(value),grades={learn:F.Rating.Good,again:F.Rating.Again,forgot:F.Rating.Again,hard:F.Rating.Hard,good:F.Rating.Good,easy:F.Rating.Easy};
-  if(!grades[rating]||(rating==='learn'&&s.seen))return s;
+  if(!grades[rating]||(rating==='learn'&&s.seen&&!s.deferredUntil))return s;
   if(s.seen&&s.due>now&&!['story','manual'].includes(options.source))return s;
   if(!s.seen&&!['learn','again'].includes(rating)&&options.source!=='story')return s;
   const baseCard=s.deferredUntil?F.createEmptyCard(new Date(now)):(s.seen?s.card:F.createEmptyCard(new Date(now)));

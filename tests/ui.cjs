@@ -31,8 +31,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const right=app(seed);right.click('[data-go="review"]');
  const id=right.ev('NAV.review.cur().id');right.ev('NAV.review.right()');await wait(450);
  assert.equal(right.ev(`PROG['${id}'].history.at(-1).rating`),2);
- // Learn keeps Got it (left) / Show again (right).
- const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'Got it');assert.equal(l.$('#learn .stampR').textContent,'Show again');
+ // Learn keeps the same first-look actions even after a card was marked familiar.
+ const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Start learning');
 
  // Practice: one mode at a time, the choice is remembered.
  const p=app();p.click('[data-go="free"]');
