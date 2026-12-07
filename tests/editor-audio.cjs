@@ -40,7 +40,7 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  a.$('#eDef').value='A definition with uploaded and recorded audio';a.$('#eSent0').value='I will attempt the task tomorrow.';
  a.click('#cardSettings');a.click('#menuAudio');a.click('#settingsBack');a.click('#menuEditCard');assert.equal(a.$('#eDef').value,'A definition with uploaded and recorded audio');assert.equal(a.ev('CARD_EDITOR.audio.size'),3);
  a.click('#addCardExample');a.$('#eSent2').value='We attempt it together.';const slot=a.ev('CARD_EDITOR.examples[2].key');file(a,slot,'new example');
- a.click('#sSave');await wait(30);assert.equal(a.$('#ovl').classList.contains('on'),false);const key=a.ev('exampleKey(W[0],0)');assert.notEqual(key,'attempt:ex0');
+ a.click('#sSave');await wait(30);assert.equal(a.$('#ovl').classList.contains('on'),false);const key=a.ev('exampleKey(W[0],0)');assert.equal(key,'attempt:ex0');
  const stored=[...await a.ev('WFAudio.all()')];assert.equal(stored.length,4);assert.equal(await stored.find(x=>x[0]===key)[1].text(),'sentence');assert.equal(await stored.find(x=>x[0]==='d:attempt')[1].text(),'recorded');
  const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="learn"]');assert(b.ev('!!REC["w:attempt"]&&!!REC["d:attempt"]&&!!REC[exampleKey(W[0],0)]'));
  // Invalid upload is rejected; a failed audio transaction keeps the old card and recording.
@@ -48,6 +48,24 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  file(b,'word','replacement');const original=b.ev('W[0].def'),saved=b.w.localStorage.getItem('wf_user_words');b.$('#eDef').value='A change that must roll back';b.ev('const saveAudioBatch=WFAudio.putMany;WFAudio.putMany=async()=>{throw new Error("disk") }');
  b.click('#sSave');await wait(20);assert(b.$('#ovl').classList.contains('on'));assert.equal(b.ev('W[0].def'),original);assert.equal(b.w.localStorage.getItem('wf_user_words'),saved);assert(!b.$('#sSave').disabled);assert(b.$('#sErr').textContent);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'word');
  b.ev('WFAudio.putMany=saveAudioBatch');b.click('#sSave');await wait(20);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'replacement');
+ // Generated A/B original and personal recording must survive edits and reload independently.
+ b.click('#learn .card-edit');
+ const dialogSlot=b.ev('CARD_EDITOR.examples[0].key');
+ b.$('#eSent0').value='A: I will attempt it.\nB: I will help.';
+ const wav=await b.ev("editorKokoroBlob({generate:async(text,{voice})=>({audio:new Float32Array(voice==='af_bella'?[.5,.25]:[-.5,-.25]),sampling_rate:8000})},'A: I will attempt it. B: I will help.','dialogue')");
+ const view=new DataView(await wav.arrayBuffer());assert.equal(wav.type,'audio/wav');assert.equal(view.getUint32(40,true),4008);assert(view.getInt16(44,true)>0);assert(view.getInt16(44+2*2002,true)<0);
+ b.w.__generated=wav;b.ev("stageEditorAudio(CARD_EDITOR,CARD_EDITOR.examples[0].key,__generated,true)");
+ b.click('#sSave');await wait(30);
+ assert.equal(b.ev('exampleKey(W[0],0)'),dialogSlot);
+ assert(await b.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));
+ assert.equal(await (await b.ev('WFAudio.get(exampleKey(W[0],0))')).text(),'sentence');
+ const c=app(b.snapshot(),b.db);await wait(30);c.click('[data-go="learn"]');
+ assert(c.ev("!!REC[generatedKey(exampleKey(W[0],0))]"));
+ assert(c.ev("playbackSource(exampleKey(W[0],0),W[0].ex[0].slice(0,3).join(''),null,'original').preferSrc"));
+ assert(c.ev("playbackSource(exampleKey(W[0],0),W[0].ex[0].slice(0,3).join(''),null,'mine').recording"));
+ c.click('#learn .card-edit');c.$('#eSent0').value='A: I will attempt it tomorrow.\nB: I will help.';c.click('#sSave');await wait(30);
+ assert.equal(c.ev('exampleKey(W[0],0)'),dialogSlot);assert(await c.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));assert(await c.ev('WFAudio.get(exampleKey(W[0],0))'));
+ c.w.dispatchEvent(new c.w.Event('pagehide'));c.w.close();
  for(const x of [a,b]){x.w.dispatchEvent(new x.w.Event('pagehide'));x.w.close()}
  console.log('PASS: four-item card menu/back routes, staged audio cancel, in-editor recording, uploads, edited/new example identity, audio reload, invalid upload and failed save rollback');
 })().catch(e=>{console.error(e);process.exitCode=1});

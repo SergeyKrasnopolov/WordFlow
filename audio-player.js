@@ -11,7 +11,7 @@ const WFSpeech=(()=>{
  function stop(){serial++;current=null;announce();if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}}
  // Actual silent audio opens the output route before the spoken clip starts.
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
- function play(text,{src,onend,onerror,recording=false,key=null,lead}={}){
+ function play(text,{src,onend,onerror,recording=false,preferSrc=false,key=null,lead}={}){
   stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false;
   const valid=()=>ticket===serial&&!finished;
   const finish=err=>{if(!valid())return;finished=true;active=null;current=null;announce();if(err)onerror?.(err);else onend?.()};
@@ -25,7 +25,7 @@ const WFSpeech=(()=>{
   };
   const clips=p.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
   const imported=typeof WFImports!=='undefined'&&WFImports.isMedia(src);
-  let url=recording||imported?src:(clips[text]||src);
+  let url=recording||imported||preferSrc?src:(clips[text]||src);
   const begin=()=>{if(!valid())return;if(!url){fallback();return}
    try{if(!active)active=new Audio();active.src=url;realClip=true;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
   };

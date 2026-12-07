@@ -452,3 +452,7 @@ Use the profile selector on Home to create, rename or switch between up to 20 lo
 ## Back navigation
 
 Native Android and browser/PWA use the same internal back policy. Close import dialogs, nested settings and card menus first, then practice subpages, block searches, expanded sections and previous screens. Only the Home screen with no overlay allows Android to exit. Browser history guards are active only inside the app; the browser controls leaving/closing the root. Home also includes a clearly labeled profile selector and web update check. Do not clear site data to update: that removes local study progress.
+
+## Durable dialogue audio
+
+An example retains its stable recording key when its text, punctuation, formatting or translation changes. Existing sound is retained until explicit deletion or replacement; check whether it still matches edited text. Kokoro original audio is stored under a separate IndexedDB key from personal recordings and preferred on the original side. The A/B generator writes one WAV containing both turns and a short pause. Save the card to commit staged audio; closing the editor with unsaved generated audio asks for confirmation. Backups include the generated clips. Already deleted audio may require a previous backup.
