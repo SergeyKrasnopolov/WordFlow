@@ -368,11 +368,11 @@ function cardHTML(w,mode){
  const firstLearn=!state(w).seen||!!state(w).deferredUntil;
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button type="button" class="big word-play">${esc(w.en)}</button><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation">${esc(w.ru||'')}</div></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Play all','▶ Озвучить всё')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation">${esc(w.ru||'')}</div></div>`;
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><div class="defaudio"></div></div><div class="def-translation">${esc(definitionTranslation(w))}</div>
+  <div class="defrow"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div><div class="def-translation">${esc(definitionTranslation(w))}</div>
   ${ex}
   ${ownExampleHTML(w)}
   <div class="entry closedonly">
@@ -674,7 +674,7 @@ function openSettings(){
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
- <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts','Горячие клавиши')}</span><span class="v">›</span></button></div>
+ <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
@@ -728,7 +728,7 @@ function bindAutoplayRadios(root,after){root.querySelectorAll('[data-level]').fo
 function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
 function shortcutsBody(){
  const section=(title,rows)=>`<section class="shortcut-section"><h3>${title}</h3>${rows.map(([label,keys])=>`<div class="shortcut-row"><span>${label}</span>${shortcutKeys(keys)}</div>`).join('')}</section>`;
- return `${section(tx('Answer','Ответ'),[
+ return `<p class="mu shortcut-device-note">${tx('For a computer with a physical keyboard.','Для компьютера с физической клавиатурой.')}</p>${section(tx('Answer','Ответ'),[
   [tx('Check answer','Проверить ответ'),['Enter']],[tx('Rate Good when the word is shown','Оценка «Хорошо», когда слово открыто'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
  ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
   [tx('Next fragment outside the answer field','Следующий фрагмент вне поля ввода'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
@@ -737,7 +737,7 @@ function shortcutsBody(){
  ])}`}
 function openShortcuts(){
  SETTINGS_PARENT=settingsSource();SETTINGS_PAGE="shortcuts";leaveCardEditor();applyStudyControls();
- $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts','Горячие клавиши'),true)}${shortcutsBody()}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
+ $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)'),true)}${shortcutsBody()}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
  $('#shortcutDone').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');$('#settingsBack').focus();
 }
 function applyStudyControls(){
@@ -811,7 +811,7 @@ function moreHTML(){
  return acc('audio','speaker','c1',tx('Audio','Озвучка'),tx('Autoplay: ','Автоозвучка: ')+autoplayLabel(prefs.autoplayLevel),audio)
   +acc('word','eye','c2',tx('Hidden word','Скрытое слово'),t('mask_'+MASK)+(HIDE.suffix?' · '+tx('with ending','с окончанием'):''),word)
   +acc('look','sun','c3',tx('Appearance','Вид'),(curTheme()==='dark'?tx('Dark','Тёмная'):tx('Light','Светлая'))+' · '+(LANG==='ru'?'Русский':'English'),look)
-  +acc('keys','kbd','c4',tx('Shortcuts','Горячие клавиши'),'Enter, 1–6, Shift+1–4, Esc',`<div class="mm-keys">${shortcutsBody()}</div>`);
+  +acc('keys','kbd','c4',tx('Shortcuts (computer)','Горячие клавиши (для компьютера)'),'Enter, 1–6, Shift+1–4, Esc',`<div class="mm-keys">${shortcutsBody()}</div>`);
 }
 function keepMore(fn){KEEP_MORE=true;try{fn()}finally{KEEP_MORE=false}}
 function drawMore(){
@@ -1231,7 +1231,7 @@ WFSpeech.subscribe(()=>syncEditorAudio());
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 function captureCardEditor(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
  ctx.draft.syn=$('#eSyn').value.split(',').map(s=>s.trim()).filter(Boolean);ctx.draft.block=Number($('#eBlock').value);
  ctx.examples.forEach((row,i)=>{row.sentence=$('#eSent'+i).value;row.translation=$('#eSentTr'+i).value});
  ctx.scroll=$('#sheet').scrollTop;
@@ -1251,12 +1251,12 @@ function drawCardEditor(focusIndex){
  <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="searchCardImage">${tx('Find online','Найти в интернете')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
  <div id="editorImageSearch" hidden><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
- <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea><input id="eRu" aria-label="${tx('Word translation','Перевод слова')}" placeholder="${tx('Word translation','Перевод слова')}">${editorAudioHTML("definition")}</div>
+ <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorAudioHTML("definition")}</div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
  <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><textarea id="eSentTr${i}" aria-label="${t('translation')}" placeholder="${t('translation')}" class="editor-translation"></textarea>${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
  <p class="serr" id="sErr" role="status"></p><div class="editor-footer">${sheetBtns()}</div></form>`;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
  $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
