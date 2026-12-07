@@ -599,3 +599,15 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 .own-example-record.on{background:var(--bad);color:white}
 .own-example-status{font-size:12px;margin-top:6px;min-height:0}
 .own-example-status:empty{display:none}
+
+/* Keep Play all at the right edge, allowing the entire action group to wrap below long headwords. */
+.word-heading{display:block;width:100%;min-width:0}
+.word-title{display:flex;width:100%;min-width:0;align-items:center;flex-wrap:wrap;column-gap:8px;row-gap:6px}
+.word-title .word-label{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:100%}
+.word-title .word-label .word-play{flex:0 1 auto;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal;text-align:left}
+.word-title .word-label .trword{flex:0 0 32px}
+.word-title .word-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 1 auto;flex-wrap:wrap;gap:6px;margin-inline-start:auto;min-width:0;max-width:100%}
+.word-title .word-actions:empty{display:none}
+.word-title .word-actions .rbox{flex:0 1 auto;min-width:0;max-width:100%}
+.word-title .word-actions .exvoice{flex-wrap:wrap;justify-content:flex-end}
+.wc .word-actions .word-playall{margin:0;flex:0 1 auto;max-width:100%;white-space:normal;text-align:center}
