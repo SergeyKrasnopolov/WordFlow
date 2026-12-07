@@ -620,3 +620,6 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 
 /* Compact home profile selector, shared by mobile, desktop and APK. */
 .wf-profiles{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px}.wf-profiles label{color:var(--mu);font-size:13px}.wf-profiles select{flex:1;min-width:80px;max-width:100%;border:1px solid var(--ln);border-radius:12px;padding:7px 10px;background:var(--s1);color:var(--tx);font:inherit}.wf-profiles button{min-height:34px;padding:6px 9px}.wf-profiles p{flex-basis:100%;margin:0}.wf-profiles p:empty{display:none}
+
+/* Make profile management easy to find, even with one local user. */
+.wf-profiles{background:var(--s1);border:1px solid var(--ln);border-radius:16px;padding:10px 12px;gap:7px}.wf-profiles label{flex-basis:100%;font-weight:600;color:var(--tx)}.wf-profiles select{min-width:100px;font-size:14px}.wf-profile-create{color:var(--ac);font-weight:600}.wf-profiles .wf-profile-rename{font-size:12px}.wf-pwa-actions .wf-update-check{color:var(--ac)}

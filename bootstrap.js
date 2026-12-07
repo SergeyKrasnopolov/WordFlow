@@ -25,6 +25,7 @@ window.WF_IMPORT_BASE_BLOCKS = L.en.blockNames.length;
     await WFLoadScript('app.js');
     await WFLoadScript('anki-import.js');
     await WFLoadScript('import-ui.js');
+    window.WFNavigation?.install(window,document);
     if (error) document.dispatchEvent(new CustomEvent('wf:import-storage-error'));
   } catch (e) {
     const message = document.createElement('p'); message.textContent = 'WordFlow could not finish loading. Please reload. ' + e.message; document.body.append(message);

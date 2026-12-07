@@ -49,7 +49,7 @@
  const tr=(en,ru)=>document.documentElement.lang==='ru'?ru:en;
  function report(en,ru){status.textContent=tr(en,ru)}
  function render(){
-  label.textContent=tr('Profile','Профиль');create.textContent=tr('+ New','+ Новый');rename.textContent=tr('Rename','Имя');
+  label.textContent=tr('Active profile','Активный профиль');create.textContent=tr('+ New profile','+ Новый профиль');rename.textContent=tr('Rename','Имя');select.setAttribute('aria-label',tr('Switch profile','Переключить профиль'));
   select.replaceChildren();
   for(const p of api.registry.read().profiles){const option=document.createElement('option');option.value=p.id;option.textContent=p.name||tr('Main profile','Основной профиль');select.append(option)}
   select.value=api.id;

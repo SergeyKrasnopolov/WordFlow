@@ -448,3 +448,7 @@ Check lazily loads the pinned Transformers.js runtime and quantized Xenova/gramm
 ## Local profiles
 
 Use the profile selector on Home to create, rename or switch between up to 20 local profiles. Existing installations keep their current data in Main profile without copying or migration. New profiles start with the built-in words and separate progress, imported decks, personal audio, drafts and settings. Model downloads are shared by the browser cache; profiles are not authenticated accounts or security boundaries. Backups export and restore only the active profile in the existing portable backup format. To transfer data to another device, create/select the destination profile and restore its backup. Profile switching reloads the app. No cloud synchronization or profile deletion is provided yet.
+
+## Back navigation
+
+Native Android and browser/PWA use the same internal back policy. Close import dialogs, nested settings and card menus first, then practice subpages, block searches, expanded sections and previous screens. Only the Home screen with no overlay allows Android to exit. Browser history guards are active only inside the app; the browser controls leaving/closing the root. Home also includes a clearly labeled profile selector and web update check. Do not clear site data to update: that removes local study progress.

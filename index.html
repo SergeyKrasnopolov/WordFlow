@@ -11,7 +11,7 @@
 
 <section class="scr on" id="home">
   <div class="top"><div><h1 id="hiText">Hi!</h1><p class="mu" id="dateText"></p></div><div class="topbtns"><button class="pill langToggle">RU</button><button class="pill themeToggle">Theme</button><button class="more" id="settingsBtn" aria-label="Settings">⚙</button></div></div>
-  <div id="wfProfiles" class="wf-profiles"><label for="wfProfileSelect">Profile</label><select id="wfProfileSelect"></select><button type="button" class="pill wf-profile-create">+ New</button><button type="button" class="pill wf-profile-rename">Rename</button><p role="status" class="mu"></p></div>
+  <div id="wfProfiles" class="wf-profiles"><label for="wfProfileSelect"><span aria-hidden="true">♙</span> Profile</label><select id="wfProfileSelect"></select><button type="button" class="pill wf-profile-create">+ New profile</button><button type="button" class="pill wf-profile-rename">Rename</button><p role="status" class="mu"></p></div>
   <div class="hero"><p class="mu" id="dueLabel"></p><h1 style="font-size:44px" id="dueCount"></h1><p class="mu" id="estimateLabel"></p><button data-go="review" id="startReviewBtn"></button></div>
   <h2 id="modesHeading"></h2>
   <div class="grid">
@@ -75,6 +75,7 @@
 <script src="import-store.js"></script>
 <script src="backup.js"></script>
 <script src="grammar.js"></script>
+<script src="navigation.js"></script>
 <script src="bootstrap.js"></script>
 <script src="back-handler.bundle.js"></script>
 <script src="pwa.js"></script>

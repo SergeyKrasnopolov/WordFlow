@@ -51,6 +51,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  restored.click('#review .showbtn');restored.ev('NAV.review.save()');const ratingBefore=restored.ev('PROG.attempt.history.length');restored.click('[data-go="home"]');restored.click('#continueBtn');assert(restored.$('#review .wc').classList.contains('open'));assert.equal(restored.ev('PROG.attempt.history.length'),ratingBefore);
  // Stories count unique learning words and enforce the threshold before exposing text/audio.
  const stories=app();assert(stories.$('#stListen').disabled);assert(!stories.$('#stText .sw'));stories.ev("PROG.attempt=WFStudy.read('learning');PROG.maintain=WFStudy.read('learning');renderStory()");assert(stories.$('#stListen').disabled);stories.ev("PROG.persuade=WFStudy.read('learning');renderStory()");assert(!stories.$('#stListen').disabled);assert(stories.$('#stText .sw'));
+ // Back through nested settings, practice modes, and screen navigation; only Home permits exit.
+ const backApp=app({wf_audio_settings:JSON.stringify({autoplay:false})});
+ const back=()=>backApp.w.WordFlowHandleBack();
+ assert.equal(backApp.w.WordFlowCanExit(),true);
+ backApp.click('#settingsBtn');backApp.click('#settingsAudio');assert.equal(back(),true);assert(backApp.$('#settingsDone'));assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),false);
+ backApp.click('#settingsBtn');backApp.click('#resetBtn');assert.equal(back(),true);assert(backApp.$('#settingsDone'));back();
+ backApp.click('[data-go="free"]');backApp.click('#pTabs [data-tab="drive"]');backApp.click('#audioSettingsBtn');assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),true);assert(!backApp.$('#pTabs').hidden);assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'home');
+ backApp.click('[data-go="blocks"]');backApp.click('#nav [data-go="learn"]');backApp.click('#learn .card-edit');assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'blocks');assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'home');assert.equal(back(),false);
+ backApp.dom.window.close();
  for(const x of [quiet,sess,restored,stories])x.dom.window.close();
  for(const x of [a,left,right,l,p,q])x.dom.window.close();
  console.log('PASS: compact header, swipe Good/Hard, Practice entry cards');
