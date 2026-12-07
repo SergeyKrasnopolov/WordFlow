@@ -1141,7 +1141,7 @@ function openAddWord(prefill){
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
-function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
+function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><select class="editor-kokoro-voice" aria-label="Kokoro voice"><option value="af_bella">Bella</option><option value="am_michael">Michael</option>${slot!=='word'&&slot!=='definition'?'<option value="dialogue">A: Bella / B: Michael</option>':''}</select><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate Kokoro','Озвучить Kokoro')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
 function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?'d:'+ctx.word.id:slot}
 function editorAudioURL(ctx,slot){return ctx.audio.get(slot)?.url||REC[editorAudioKey(ctx,slot)]}
 function syncEditorAudio(){
@@ -1150,9 +1150,9 @@ function syncEditorAudio(){
  $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
   const slot=row.dataset.editorAudio,active=ctx.audioBusy&&ctx.audioSlot===slot,playing=current?.key==='editor:'+slot;
   const rec=row.querySelector('[data-editor-record]'),upload=row.querySelector('[data-editor-upload]'),listen=row.querySelector('[data-editor-listen]');
-  rec.disabled=ctx.saving||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
-  upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!editorAudioURL(ctx,slot);listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
-  row.querySelector('.editor-audio-state').textContent=active?tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить'):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
+  rec.disabled=ctx.saving||!!ctx.audioGenerating||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active&&!ctx.audioGenerating?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
+  row.querySelector('[data-editor-kokoro]').disabled=ctx.audioBusy||ctx.saving;row.querySelector('.editor-kokoro-voice').disabled=ctx.audioBusy||ctx.saving;upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!editorAudioURL(ctx,slot);listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
+  row.querySelector('.editor-audio-state').textContent=active?(ctx.audioGenerating?tx('Generating Kokoro…','Озвучивание Kokoro…'):tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить')):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
  });
  $('#sSave').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;$('#sSave').textContent=ctx.saving?tx('Saving…','Сохраняем…'):t('save');
 }
@@ -1168,6 +1168,40 @@ function readEditorAudio(file){
  if(file.size>20*1024*1024)throw new Error(tx('Choose an audio file smaller than 20 MB','Выберите аудиофайл меньше 20 МБ'));
  return new Blob([file],{type:file.type||'application/octet-stream'});
 }
+
+let editorKokoroPromise=null;
+function editorKokoro(){
+ if(!editorKokoroPromise)editorKokoroPromise=import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm').then(({KokoroTTS})=>KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX',{dtype:'q8',device:'wasm'})).catch(e=>{editorKokoroPromise=null;throw e});
+ return editorKokoroPromise;
+}
+const editorDialogueParts=text=>text.match(/^\s*A\s*:\s*([\s\S]+?)\s+B\s*:\s*([\s\S]+)$/i);
+async function editorKokoroBlob(tts,text,voice){
+ if(voice!=='dialogue')return (await tts.generate(text,{voice})).toBlob();
+ const parts=editorDialogueParts(text);if(!parts)throw new Error('Use A: … B: … for dialogue');
+ const a=await tts.generate(parts[1],{voice:'af_bella'}),b=await tts.generate(parts[2],{voice:'am_michael'});
+ if(!(a.audio instanceof Float32Array)||!(b.audio instanceof Float32Array)||a.sampling_rate!==b.sampling_rate)throw new Error('Unsupported dialogue audio');
+ const gap=Math.round(a.sampling_rate*.25),samples=new Float32Array(a.audio.length+gap+b.audio.length);
+ samples.set(a.audio);samples.set(b.audio,a.audio.length+gap);
+ return new a.constructor(samples,a.sampling_rate).toBlob();
+}
+async function generateEditorKokoro(ctx,row,slot){
+ if(CARD_EDITOR!==ctx||ctx.audioBusy||ctx.saving)return;
+ captureCardEditor();
+ const text=(slot==='word'?ctx.draft.en:slot==='definition'?ctx.draft.def:ctx.examples.find(ex=>ex.key===slot)?.sentence||'').trim();
+ if(!text){toast(tx('Enter text first','Сначала введите текст'));return}
+ const voice=row.querySelector('.editor-kokoro-voice').value;
+ if(voice==='dialogue'&&!editorDialogueParts(text)){toast(tx('Use A: … B: … for dialogue','Для диалога используйте A: … B: …'));return}
+ if(!editorKokoroPromise&&!confirm(tx('Download Kokoro speech model on first use? Text is processed on your device.','Загрузить модель озвучки Kokoro при первом использовании? Текст обрабатывается на устройстве.')))return;
+ stopCardRecording();WFSpeech.stop();ctx.audioBusy=true;ctx.audioGenerating=true;ctx.audioSlot=slot;syncEditorAudio();
+ try{
+  const tts=await editorKokoro();if(CARD_EDITOR!==ctx)return;
+  const blob=await editorKokoroBlob(tts,text,voice);if(CARD_EDITOR!==ctx)return;
+  if(!blob.size||blob.size>20*1024*1024)throw new Error('Invalid audio size');
+  stageEditorAudio(ctx,slot,blob);
+ }catch(e){if(CARD_EDITOR===ctx)toast(tx('Kokoro could not generate audio. Check internet or upload a file.','Kokoro не смог озвучить текст. Проверьте интернет или загрузите файл.'))}
+ finally{if(CARD_EDITOR===ctx){ctx.audioGenerating=false;ctx.audioBusy=false;ctx.audioSlot=null;syncEditorAudio()}}
+}
+
 function bindEditorAudio(ctx){
  $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
   const slot=row.dataset.editorAudio,rec=row.querySelector('[data-editor-record]'),file=row.querySelector('[data-editor-file]');
@@ -1179,6 +1213,9 @@ function bindEditorAudio(ctx){
   });
   rec.onclick=()=>{if(!ctx.audioBusy){WFSpeech.stop();ctx.audioBusy=true;ctx.audioSlot=slot;syncEditorAudio()}capture.toggle()};
   row.querySelector('[data-editor-upload]').onclick=()=>file.click();
+  const voice=row.querySelector('.editor-kokoro-voice');
+  if(editorDialogueParts(ctx.examples.find(ex=>ex.key===slot)?.sentence||''))voice.value='dialogue';
+  row.querySelector('[data-editor-kokoro]').onclick=()=>generateEditorKokoro(ctx,row,slot);
   file.onchange=()=>{const selected=file.files[0];if(!selected)return;try{WFSpeech.stop();stageEditorAudio(ctx,slot,readEditorAudio(selected))}catch(e){toast(e.message)}file.value=''};
   row.querySelector('[data-editor-listen]').onclick=()=>{
    if(WFSpeech.current()?.key==='editor:'+slot){WFSpeech.stop();return}
@@ -1210,8 +1247,8 @@ function drawCardEditor(focusIndex){
  sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">‹ ${tx('Menu','Меню')}</button></div>
  <form id="cardEditorForm" class="editor-card" novalidate>
  <div id="editorImage">${cardImageHTML(ctx.draft)||`<div class="editor-image-empty">${tx('Add an illustration','Добавьте картинку')}</div>`}</div>
- <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
- <input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
+ <div class="editor-image-actions"><button type="button" class="pill" id="changeCardImage">${tx('Choose image','Выбрать картинку')}</button><button type="button" class="pill" id="searchCardImage">${tx('Find online','Найти в интернете')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
+ <div id="editorImageSearch" hidden><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
  <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea><input id="eRu" aria-label="${tx('Word translation','Перевод слова')}" placeholder="${tx('Word translation','Перевод слова')}">${editorAudioHTML("definition")}</div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
@@ -1228,18 +1265,59 @@ function drawCardEditor(focusIndex){
  sh.querySelectorAll('[data-delete-example]').forEach(b=>b.onclick=()=>{sh.querySelectorAll('.editor-delete-confirm').forEach(el=>el.hidden=true);const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=false;row.querySelector('[data-confirm-delete]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-confirm-delete]').forEach(b=>b.onclick=()=>{captureCardEditor();ctx.examples.splice(Number(b.dataset.confirmDelete),1);drawCardEditor()});
+ bindEditorImageSearch(ctx);
  $('#changeCardImage').onclick=()=>$('#cardImageFile').click();
- $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';drawCardEditor()};
- if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;drawCardEditor()};
+ $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';delete ctx.draft.imageCredit;drawCardEditor()};
+ if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
  $('#cardImageFile').onchange=async()=>{
   const file=$('#cardImageFile').files[0];if(!file)return;
   const version=++ctx.imageVersion;ctx.imagePending=true;$('#sSave').disabled=true;$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');
-  try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
+  try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;delete ctx.draft.imageCredit;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
   catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){$('#sSave').disabled=false;$('#imageError').textContent=e.message}}}
  };
  $('#ovl').classList.add('on');sh.scrollTop=ctx.scroll;
  if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView({block:'nearest'})}
 }
+
+function bindEditorImageSearch(ctx){
+ const panel=$('#editorImageSearch'),query=$('#editorImageQuery'),go=$('#editorImageGo'),results=$('#editorImageResults'),status=$('#editorImageSearchStatus'),toggle=$('#searchCardImage');
+ $('#editorImageCredit').textContent=ctx.draft.imageCredit?.title?ctx.draft.imageCredit.title+' · '+ctx.draft.imageCredit.license:'';
+ let searchRun=0;
+ const valid=()=>CARD_EDITOR===ctx&&panel.isConnected;
+ const allowedImage=url=>{try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'}catch(e){return false}};
+ async function search(){
+  if(!valid()||ctx.imagePending)return;
+  const term=query.value.trim();if(!term)return;
+  const run=++searchRun;go.disabled=true;results.replaceChildren();status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
+  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term,gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'800',format:'json',origin:'*'});
+  try{
+   const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params);if(!response.ok)throw new Error('Search failed');
+   const data=await response.json();if(!valid()||run!==searchRun)return;
+   const pages=Object.values(data.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0));
+   for(const page of pages){
+    const info=page.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'';
+    if(!info||!/^image\/(jpeg|png|webp|gif)$/.test(info.mime)||!(/^(public domain|cc0|pdm)/i.test(license))||!allowedImage(info.thumburl||info.url))continue;
+    const url=info.thumburl||info.url,button=document.createElement('button'),img=document.createElement('img'),label=document.createElement('small');
+    button.type='button';img.src=url;img.loading='lazy';img.alt=page.title.replace(/^File:/,'');label.textContent=img.alt+' · '+license;button.append(img,label);
+    button.onclick=async()=>{
+     if(!valid()||ctx.imagePending)return;
+     captureCardEditor();const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();status.textContent=tx('Downloading image…','Загрузка картинки…');
+     try{
+      const response=await fetch(url);if(!response.ok)throw new Error('Download failed');
+      const blob=await response.blob();const image=await readCardImage(blob);
+      if(!valid()||version!==ctx.imageVersion)return;
+      captureCardEditor();ctx.draft.image=image;ctx.draft.imageCredit={title:img.alt,license,source:info.descriptionurl||''};ctx.imagePending=false;drawCardEditor();
+     }catch(e){if(valid()&&version===ctx.imageVersion){ctx.imagePending=false;syncEditorAudio();status.textContent=tx('Could not download image. Try another result or upload a file.','Не удалось загрузить картинку. Выберите другую или загрузите файл.')}}};
+    results.append(button);if(results.childElementCount>=12)break;
+   }
+   status.textContent=results.childElementCount?tx('Choose a public-domain or CC0 image','Выберите картинку Public Domain или CC0'):tx('No public-domain or CC0 results. Try a different query.','Нет результатов Public Domain или CC0. Попробуйте другой запрос.');
+  }catch(e){if(valid()&&run===searchRun)status.textContent=tx('Search unavailable. Check your internet connection.','Поиск недоступен. Проверьте подключение к интернету.')}
+  finally{if(valid()&&run===searchRun)go.disabled=false}
+ }
+ toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){query.value=$('#eEn').value.trim();search()}};
+ go.onclick=search;query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
+}
+
 async function readCardImage(file){
  if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))throw new Error(tx('Choose a JPG, PNG, WebP or GIF image','Выберите картинку JPG, PNG, WebP или GIF'));
  if(file.size>12*1024*1024)throw new Error(tx('Choose an image smaller than 12 MB','Выберите картинку меньше 12 МБ'));
