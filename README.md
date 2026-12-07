@@ -432,3 +432,11 @@ Capacitor и один и тот же debug-keystore из GitHub Actions cache; `
   (the text is only put into the field).
 - Stored in `wf_audio_settings` as `autoplayLevel` (plus the derived `autoplay` / `learnDefinition`),
   `skipDefinitionWithWord` and `playAllPauseMs`; the mask settings keep their `wf_mask` / `wf_hide` keys.
+
+## WordFlow Web (PWA)
+
+Website: https://sergeykrasnopolov.github.io/WordFlow/
+
+One-time setup: in repository Settings → Pages → Build and deployment, choose **GitHub Actions**. The WordFlow Web workflow publishes main automatically, independent of the Android APK workflow. The site uses HTTPS, an install manifest, and a versioned offline cache. Open the page once online to cache the bundled media and app; imported Anki files and personal recordings remain in the browser's local IndexedDB. New releases show an Update now control rather than interrupting a study session. On iOS use Safari → Share → Add to Home Screen. On desktop use the browser's install option.
+
+APK and web storage are separate. Export a full WordFlow backup on the old device and import it in the new browser before studying. There is no automatic cloud sync; restoring a backup replaces the destination's local data. Browser data can be cleared or evicted, so keep periodic backups. Speech synthesis and microphone support depend on the browser and installed voices; external font loading may fall back to the system font offline.

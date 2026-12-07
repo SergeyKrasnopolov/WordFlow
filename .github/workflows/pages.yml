@@ -1,0 +1,62 @@
+name: WordFlow Web
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: wordflow-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate web source
+        run: |
+          for f in *.js; do
+            if [ "$f" != "back-handler.js" ] && [ "$f" != "sw.js" ]; then node --check "$f"; fi
+          done
+          node tests/fsrs.cjs
+      - name: Prepare installable web release
+        env:
+          WF_RELEASE: ${{ github.sha }}
+        run: |
+          mkdir -p site
+          cp index.html style.css *.js manifest.webmanifest site/
+          rm -f site/back-handler.js
+          cp -R audio images vendor pwa-icons site/
+          printf '// Android-only back handler is not required in the browser.\n' > site/back-handler.bundle.js
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          site = Path('site')
+          index = site / 'index.html'
+          html = index.read_text()
+          html = html.replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="pwa-icons/icon-192.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n</head>', 1)
+          index.write_text(html)
+          (site / '.nojekyll').touch()
+          files = sorted(p.relative_to(site).as_posix() for p in site.rglob('*') if p.is_file() and p.name not in ('sw.js', '.nojekyll'))
+          worker = site / 'sw.js'
+          worker.write_text(worker.read_text().replace('__WF_RELEASE__', os.environ['WF_RELEASE']).replace('__WF_ASSETS__', json.dumps(files)))
+          print(f'Prepared {len(files)} offline assets')
+          PY
+          node --check site/sw.js
+      - name: Upload web release
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Publish WordFlow
+        id: deployment
+        uses: actions/deploy-pages@v4
