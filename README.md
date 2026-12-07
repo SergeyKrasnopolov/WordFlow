@@ -363,7 +363,7 @@ APKG_FIXTURES_DIR=/path/to/decks node tests/anki.cjs
 
 ## Обновление Android APK
 
-Сборка запускается автоматически при push в `feature/menu-autoplay-review` после успешных тестов, либо вручную: **Android APK → Run workflow**.
+Сборка запускается автоматически при push в `main` после успешных тестов, либо вручную: **Android APK → Run workflow**.
 Скачайте артефакт `WordFlow-update-apk` и установите `WordFlow-update.apk`
 поверх установленного приложения — удалять WordFlow перед обновлением не нужно.
 В сборке сохраняются `applicationId` (`com.sergeykras.wordflow`), HTTPS-origin

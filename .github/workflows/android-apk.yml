@@ -3,7 +3,7 @@ name: Android APK
 on:
   push:
     branches:
-      - feature/menu-autoplay-review
+      - main
   workflow_dispatch:
 
 permissions:
