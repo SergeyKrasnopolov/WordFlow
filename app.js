@@ -1151,9 +1151,10 @@ function syncEditorAudio(){
   const slot=row.dataset.editorAudio,active=ctx.audioBusy&&ctx.audioSlot===slot,playing=current?.key==='editor:'+slot;
   const rec=row.querySelector('[data-editor-record]'),upload=row.querySelector('[data-editor-upload]'),listen=row.querySelector('[data-editor-listen]');
   rec.disabled=ctx.saving||!!ctx.audioGenerating||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active&&!ctx.audioGenerating?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
-  row.querySelector('[data-editor-kokoro]').disabled=ctx.audioBusy||ctx.saving;row.querySelector('.editor-kokoro-voice').disabled=ctx.audioBusy||ctx.saving;upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!editorAudioURL(ctx,slot);listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
+  row.querySelector('[data-editor-kokoro]').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;row.querySelector('.editor-kokoro-voice').disabled=ctx.audioBusy||ctx.saving;upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!editorAudioURL(ctx,slot);listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
   row.querySelector('.editor-audio-state').textContent=active?(ctx.audioGenerating?tx('Generating Kokoro…','Озвучивание Kokoro…'):tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить')):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
  });
+ $('#sheet').querySelectorAll('#cardSettings,#addCardExample,#changeCardImage,#searchCardImage,#removeCardImage,#resetCardImage,[data-delete-example],[data-confirm-delete],#editorImageGo,#editorImageResults button').forEach(button=>button.disabled=!!ctx.audioGenerating||ctx.imagePending||ctx.saving);
  $('#sSave').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;$('#sSave').textContent=ctx.saving?tx('Saving…','Сохраняем…'):t('save');
 }
 function stageEditorAudio(ctx,slot,blob){
@@ -1185,7 +1186,7 @@ async function editorKokoroBlob(tts,text,voice){
  return new a.constructor(samples,a.sampling_rate).toBlob();
 }
 async function generateEditorKokoro(ctx,row,slot){
- if(CARD_EDITOR!==ctx||ctx.audioBusy||ctx.saving)return;
+ if(CARD_EDITOR!==ctx||ctx.audioBusy||ctx.imagePending||ctx.saving)return;
  captureCardEditor();
  const text=(slot==='word'?ctx.draft.en:slot==='definition'?ctx.draft.def:ctx.examples.find(ex=>ex.key===slot)?.sentence||'').trim();
  if(!text){toast(tx('Enter text first','Сначала введите текст'));return}
@@ -1271,9 +1272,9 @@ function drawCardEditor(focusIndex){
  if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
  $('#cardImageFile').onchange=async()=>{
   const file=$('#cardImageFile').files[0];if(!file)return;
-  const version=++ctx.imageVersion;ctx.imagePending=true;$('#sSave').disabled=true;$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');
+  const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');
   try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;delete ctx.draft.imageCredit;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
-  catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){$('#sSave').disabled=false;$('#imageError').textContent=e.message}}}
+  catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){syncEditorAudio();$('#imageError').textContent=e.message}}}
  };
  $('#ovl').classList.add('on');sh.scrollTop=ctx.scroll;
  if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView({block:'nearest'})}
@@ -1286,7 +1287,7 @@ function bindEditorImageSearch(ctx){
  const valid=()=>CARD_EDITOR===ctx&&panel.isConnected;
  const allowedImage=url=>{try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'}catch(e){return false}};
  async function search(){
-  if(!valid()||ctx.imagePending)return;
+  if(!valid()||ctx.imagePending||ctx.audioBusy||ctx.saving)return;
   const term=query.value.trim();if(!term)return;
   const run=++searchRun;go.disabled=true;results.replaceChildren();status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
   const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term,gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'800',format:'json',origin:'*'});
@@ -1300,7 +1301,7 @@ function bindEditorImageSearch(ctx){
     const url=info.thumburl||info.url,button=document.createElement('button'),img=document.createElement('img'),label=document.createElement('small');
     button.type='button';img.src=url;img.loading='lazy';img.alt=page.title.replace(/^File:/,'');label.textContent=img.alt+' · '+license;button.append(img,label);
     button.onclick=async()=>{
-     if(!valid()||ctx.imagePending)return;
+     if(!valid()||ctx.imagePending||ctx.audioBusy||ctx.saving)return;
      captureCardEditor();const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();status.textContent=tx('Downloading image…','Загрузка картинки…');
      try{
       const response=await fetch(url);if(!response.ok)throw new Error('Download failed');
@@ -1351,6 +1352,7 @@ async function saveCardEditor(){
  }
  const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),discard=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key));
  if(!Object.hasOwn(next,'image'))delete w.image;
+ if(!Object.hasOwn(next,'imageCredit'))delete w.imageCredit;
  Object.assign(w,next);closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(t('toastCardSaved'));
  for(const key of discard){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
