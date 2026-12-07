@@ -11,6 +11,7 @@ const WFAudio=(function(){
   const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').put(blob,key);
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
+ async function get(key){const db=await open();return new Promise((resolve,reject)=>{const r=db.transaction('recordings','readonly').objectStore('recordings').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
  async function all(){const db=await open();return new Promise((resolve,reject)=>{
   const out=[],tx=db.transaction('recordings','readonly'),req=tx.objectStore('recordings').openCursor();
   req.onsuccess=()=>{const c=req.result;if(c){out.push([c.key,c.value]);c.continue()}};
@@ -24,6 +25,6 @@ const WFAudio=(function(){
   const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');entries.forEach(([key,blob])=>store.put(blob,key));
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
- return {put,all,remove,putMany};
+ return {put,get,all,remove,putMany};
 })();
 

@@ -27,6 +27,7 @@ jobs:
             if [ "$f" != "back-handler.js" ] && [ "$f" != "sw.js" ]; then node --check "$f"; fi
           done
           node tests/fsrs.cjs
+          node tests/grammar.cjs
       - name: Prepare installable web release
         env:
           WF_RELEASE: ${{ github.sha }}
