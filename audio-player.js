@@ -20,18 +20,36 @@ const WFSpeech=(()=>{
    if(recording){finish(new Error('Recording unavailable'));return}
    try{const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));const male=/\b(david|mark|daniel|alex|aaron|guy|george|james|thomas|ryan)\b/i;
     const score=v=>(/^en[-_]US$/i.test(v.lang)?10:0)+(/natural|neural|online/i.test(v.name)?5:0)+(p.voice==='male'&&male.test(v.name)?100:0);
-    const u=new SpeechSynthesisUtterance(text);u.lang='en-US';u.rate=p.speed;u.pitch=1;u.voice=voices.sort((a,b)=>score(b)-score(a))[0]||null;u.onend=()=>finish();u.onerror=e=>finish(e);speechSynthesis.speak(u)
+    const ordered=voices.sort((a,b)=>score(b)-score(a)),dialogue=String(text).match(/^\s*A\s*:\s*([\s\S]+?)\s+B\s*:\s*([\s\S]+)$/i);
+    const turns=dialogue?[dialogue[1],dialogue[2]]:[text];
+    const maleVoice=ordered.find(v=>male.test(v.name)),otherVoice=ordered.find(v=>v!==maleVoice);
+    const speakTurn=i=>{if(!valid())return;try{
+      const u=new SpeechSynthesisUtterance(turns[i]);u.lang='en-US';u.rate=p.speed;u.pitch=1;
+      u.voice=(dialogue?(i===0?otherVoice:maleVoice):null)||ordered[0]||null;
+      u.onend=()=>{if(!valid())return;if(i+1<turns.length)speakTurn(i+1);else finish()};u.onerror=e=>finish(e);speechSynthesis.speak(u)
+    }catch(e){finish(e)}};speakTurn(0)
    }catch(e){finish(e)}
   };
   const clips=p.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
   const imported=typeof WFImports!=='undefined'&&WFImports.isMedia(src);
-  let url=recording||imported||preferSrc?src:(clips[text]||src);
+  const dialogue=/^\s*A\s*:[\s\S]+?\s+B\s*:/i.test(text);
+  // A legacy Anki dialogue may only have its first sound. Preserve its file in storage,
+  // but use complete text speech rather than pretending that the single file has both turns.
+  const legacyPartial=dialogue&&imported&&!recording&&!preferSrc;
+  const sequence=Array.isArray(src)?src:null;
+  let url=legacyPartial?null:recording||imported||preferSrc?src:(clips[text]||src);
+  let position=0;
+  const nextClip=()=>{if(!valid())return;if(!sequence||++position>=sequence.length){finish();return}resolveClip(sequence[position],begin)};
+  function resolveClip(ref,callback){
+   if(typeof WFImports!=='undefined'&&WFImports.isMedia(ref)){WFImports.mediaURL(ref).then(resolved=>{if(valid()){url=resolved;callback()}}).catch(fallback)}
+   else{url=ref;callback()}
+  }
   const begin=()=>{if(!valid())return;if(!url){fallback();return}
-   try{if(!active)active=new Audio();active.src=url;realClip=true;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
+   try{if(!active)active=new Audio();active.src=url;realClip=true;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>sequence?nextClip():finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
   };
   const pause=lead===undefined?p.pauseMs:lead;   // parts after the first one of a sequence use lead:0, the pause between them comes from playAllPauseMs
   const start=()=>{if(!valid())return;if(pause){try{active=new Audio(silence(pause));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();};
-  if(imported){WFImports.mediaURL(src).then(resolved=>{if(valid()){url=resolved;start()}}).catch(fallback)}else start();
+  if(sequence?.length)resolveClip(sequence[0],start);else if(imported&&!legacyPartial)resolveClip(src,start);else start();
  }
  /* 0..1 while a real clip plays (not during the lead-in pause or speech synthesis), otherwise null */
  function progress(){try{return active&&realClip&&Number.isFinite(active.duration)&&active.duration>0?Math.min(1,active.currentTime/active.duration):null}catch(e){return null}}

@@ -89,11 +89,11 @@ const WFImports = (() => {
     for (const w of cards) {
       if (w.importAudio?.word) audio.set('w:' + w.id, w.importAudio.word);
       if (w.importAudio?.definition) audio.set('d:' + w.id, w.importAudio.definition);
-      w.ex.forEach((x, i) => { if (isMedia(x[4])) audio.set(x[5] || w.id + ':ex' + i, { text: x.slice(0, 3).join(''), src: x[4] }); });
+      w.ex.forEach((x, i) => { if (isMedia(x[4]) || (Array.isArray(x[4])&&x[4].every(isMedia))) audio.set(x[5] || w.id + ':ex' + i, { text: x.slice(0, 3).join(''), src: x[4] }); });
     }
   }
   function mediaRefs(card) {
-    return [card?.image, ...Object.values(card?.importAudio || {}).map(a => a?.src), ...(card?.ex || []).map(x => x?.[4])]
+    return [card?.image, ...Object.values(card?.importAudio || {}).map(a => a?.src), ...(card?.ex || []).flatMap(x => x?.[4]||[])]
       .filter(isMedia);
   }
   function unregister(cards) {

@@ -33,7 +33,12 @@ const WFAnki = (() => {
     if (map.word < 0) map.word = 0;
     return map;
   }
-  function sound(html) { return String(html || '').match(/\[sound:([^\]]+)\]/i)?.[1] || fragment(html).querySelector('audio,source')?.getAttribute('src') || ''; }
+  function sounds(html) {
+    const raw=String(html||''),names=Array.from(raw.matchAll(/\[sound:([^\]]+)\]/gi),m=>m[1]);
+    if(names.length)return names;
+    return Array.from(fragment(raw).querySelectorAll('audio[src],audio:not([src]) > source[src]'),n=>n.getAttribute('src')).filter(Boolean);
+  }
+  function sound(html){return sounds(html)[0]||'';}
   function picture(html) { return fragment(html).querySelector('img')?.getAttribute('src') || ''; }
   function splitExample(text, word) {
     const needle = word.replace(/^to\s+/i, ''), pos = text.toLowerCase().indexOf(needle.toLowerCase());
@@ -148,8 +153,11 @@ const WFAnki = (() => {
         if (defAudio) w.importAudio.definition = { src: defAudio, text: w.def };
         for (const key of ['example', 'example2']) {
           const sentence = plain(get(key)); if (!sentence) continue;
-          const src = await mediaRef(sound(get(key + 'Audio') || get(key)), 'audio');
-          w.ex.push([...splitExample(sentence, stem), '', src || null, w.id + ':anki:' + key]);
+          const names=sounds(get(key+'Audio'));if(!names.length)names.push(...sounds(get(key)));
+          const refs=[];for(const name of names){const ref=await mediaRef(name,'audio');if(ref)refs.push(ref)}
+          // Keep the entire sequence, including both dialogue turns.
+          const src=refs.length>1?refs:refs[0]||null;
+          w.ex.push([...splitExample(sentence, stem), '', src, w.id + ':anki:' + key]);
         }
         saved.push(w); progress(i + 1, notes.length);
         if (i % 10 === 0) await pause();
@@ -158,7 +166,7 @@ const WFAnki = (() => {
       abort(signal);
       const result = await WFImports.commit(saved, blockNames, baseBlockCount); committed = true;
       if (result.cards.length < saved.length) {
-        const used = new Set(result.cards.flatMap(w => [w.image, ...Object.values(w.importAudio).map(a => a.src), ...w.ex.map(x => x[4])]).filter(Boolean));
+        const used = new Set(result.cards.flatMap(w => [w.image, ...Object.values(w.importAudio).map(a => a.src), ...w.ex.flatMap(x => x[4]||[])]).filter(Boolean));
         await WFImports.discard(batch, used).catch(() => {});
       }
       WFImports.register(result.cards);

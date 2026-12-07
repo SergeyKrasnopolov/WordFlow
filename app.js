@@ -102,7 +102,7 @@ const REC={};
 const generatedKey=key=>'kokoro:'+key;
 const exampleKey=(w,i)=>w.ex[i][5]||w.id+':ex'+i;
 const cardImage=w=>typeof w.image==='string'?w.image:WORD_ART[w.id]||'';
-function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img ${typeof WFImports!=='undefined'&&WFImports.isMedia(src)?'data-import-image':'src'}="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" width="360" height="200"></div>`:''}
+function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img ${typeof WFImports!=='undefined'&&WFImports.isMedia(src)?'data-import-image':'src'}="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" decoding="async">${w.imageCredit?.title?`<small class="image-attribution">${esc(w.imageCredit.title)} · ${esc(w.imageCredit.author||'Wikimedia Commons')} · ${esc(w.imageCredit.license||'')}${/^https:\/\/commons\.wikimedia\.org\//.test(w.imageCredit.source||'')?` · <a href="${esc(w.imageCredit.source).replace(/"/g,'&quot;')}" target="_blank" rel="noopener noreferrer">${tx('Source','Источник')}</a>`:''}</small>`:''}</div>`:''}
 function playbackSource(key,text,src,source){
  src=src||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined);
  const prefs=WFSpeech.settings();
@@ -1293,50 +1293,61 @@ function drawCardEditor(focusIndex){
 
 function bindEditorImageSearch(ctx){
  const panel=$('#editorImageSearch'),query=$('#editorImageQuery'),go=$('#editorImageGo'),results=$('#editorImageResults'),status=$('#editorImageSearchStatus'),toggle=$('#searchCardImage');
- $('#editorImageCredit').textContent=ctx.draft.imageCredit?.title?ctx.draft.imageCredit.title+' · '+ctx.draft.imageCredit.license:'';
- let searchRun=0;
+ $('#editorImageCredit').textContent=ctx.draft.imageCredit?.title?[ctx.draft.imageCredit.title,ctx.draft.imageCredit.author,ctx.draft.imageCredit.license].filter(Boolean).join(' · '):'';
+ const more=document.createElement('button');more.type='button';more.className='btn g editor-image-more';more.textContent=tx('More images','Ещё картинки');more.hidden=true;results.after(more);
+ let searchRun=0,continuation=null,activeTerm='',seen=new Set(),busy=false;
  const valid=()=>CARD_EDITOR===ctx&&panel.isConnected;
  const allowedImage=url=>{try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'}catch(e){return false}};
- async function search(){
+ const plainMeta=value=>{const el=document.createElement('template');el.innerHTML=String(value||'');return (el.content.textContent||'').trim().slice(0,180)};
+ const licenseOK=license=>/^(public domain|cc0|pdm|cc by(?:-sa)? [1-4](?:\.\d)?(?:\s|$))/i.test(license);
+ async function search(append=false){
   if(!valid()||ctx.imagePending||ctx.audioBusy||ctx.saving)return;
   const term=query.value.trim();if(!term)return;
-  const run=++searchRun;go.disabled=true;results.replaceChildren();status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
-  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term,gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:'url|mime|extmetadata',iiurlwidth:'800',format:'json',origin:'*'});
+  if(append&&(!continuation||busy||term!==activeTerm))return;
+  if(!append){activeTerm=term;continuation=null;seen=new Set();results.replaceChildren()}
+  const run=++searchRun;busy=true;go.disabled=true;more.disabled=true;more.hidden=true;
+  status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
+  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'50',prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiextmetadatafilter:'LicenseShortName|Artist',iiurlwidth:'1280',format:'json',origin:'*',...(append?continuation:{})});
   try{
    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params);if(!response.ok)throw new Error('Search failed');
-   const data=await response.json();if(!valid()||run!==searchRun)return;
+   const data=await response.json();if(data.error)throw new Error('Search failed');if(!valid()||run!==searchRun)return;
+   continuation=data.continue||null;
    const pages=Object.values(data.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0));
    for(const page of pages){
     const info=page.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'';
-    if(!info||!/^image\/(jpeg|png|webp|gif)$/.test(info.mime)||!(/^(public domain|cc0|pdm)/i.test(license))||!allowedImage(info.thumburl||info.url))continue;
+    const author=plainMeta(info?.extmetadata?.Artist?.value);
+    if(!info||!/^image\/(jpeg|png|webp|gif)$/.test(info.mime)||!licenseOK(license)||(!author&&/^cc by/i.test(license))||!allowedImage(info.thumburl||info.url)||seen.has(page.pageid))continue;
+    if(info.width&&info.height&&Math.max(info.width,info.height)<400)continue;
+    seen.add(page.pageid);
     const url=info.thumburl||info.url,button=document.createElement('button'),img=document.createElement('img'),label=document.createElement('small');
-    button.type='button';img.src=url;img.loading='lazy';img.alt=page.title.replace(/^File:/,'');label.textContent=img.alt+' · '+license;button.append(img,label);
+    button.type='button';img.src=url;img.loading='lazy';img.decoding='async';img.alt=page.title.replace(/^File:/,'');label.textContent=img.alt+' · '+license+(info.width?' · '+info.width+'×'+info.height:'');button.append(img,label);
     button.onclick=async()=>{
      if(!valid()||ctx.imagePending||ctx.audioBusy||ctx.saving)return;
-     captureCardEditor();const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();status.textContent=tx('Downloading image…','Загрузка картинки…');
+     captureCardEditor();const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();status.textContent=tx('Downloading high-quality image…','Загрузка качественной картинки…');
      try{
-      const response=await fetch(url);if(!response.ok)throw new Error('Download failed');
+      // Prefer a small-enough original; otherwise keep the 1280px rendition.
+      const source=allowedImage(info.url)&&info.size>0&&info.size<=12*1024*1024&&Math.max(info.width||0,info.height||0)<=2200?info.url:url;
+      const response=await fetch(source);if(!response.ok)throw new Error('Download failed');
       const blob=await response.blob();const image=await readCardImage(blob);
       if(!valid()||version!==ctx.imageVersion)return;
-      captureCardEditor();ctx.draft.image=image;ctx.draft.imageCredit={title:img.alt,license,source:info.descriptionurl||''};ctx.imagePending=false;drawCardEditor();
+      captureCardEditor();ctx.draft.image=image;ctx.draft.imageCredit={title:img.alt,author,license,source:info.descriptionurl||''};ctx.imagePending=false;drawCardEditor();
      }catch(e){if(valid()&&version===ctx.imageVersion){ctx.imagePending=false;syncEditorAudio();status.textContent=tx('Could not download image. Try another result or upload a file.','Не удалось загрузить картинку. Выберите другую или загрузите файл.')}}};
-    results.append(button);if(results.childElementCount>=12)break;
+    results.append(button);
    }
-   status.textContent=results.childElementCount?tx('Choose a public-domain or CC0 image','Выберите картинку Public Domain или CC0'):tx('No public-domain or CC0 results. Try a different query.','Нет результатов Public Domain или CC0. Попробуйте другой запрос.');
+   status.textContent=results.childElementCount?tx(results.childElementCount+' images · choose one',results.childElementCount+' картинок · выберите одну'):tx('No suitable images on this page. Try More images or another query.','Нет подходящих картинок на этой странице. Нажмите «Ещё картинки» или измените запрос.');
   }catch(e){if(valid()&&run===searchRun)status.textContent=tx('Search unavailable. Check your internet connection.','Поиск недоступен. Проверьте подключение к интернету.')}
-  finally{if(valid()&&run===searchRun)go.disabled=false}
+  finally{if(valid()&&run===searchRun){busy=false;go.disabled=false;more.disabled=false;more.hidden=!continuation}}
  }
- toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){query.value=$('#eEn').value.trim();search()}};
- go.onclick=search;query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
+ toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){const term=($('#eEn').value.trim()||ctx.word.stem||'').replace(/^to\s+/i,'');if(query.value!==term||!results.childElementCount){query.value=term;search()}else query.focus()}};
+ more.onclick=()=>search(true);go.onclick=()=>search();query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
 }
-
 async function readCardImage(file){
  if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))throw new Error(tx('Choose a JPG, PNG, WebP or GIF image','Выберите картинку JPG, PNG, WebP или GIF'));
  if(file.size>12*1024*1024)throw new Error(tx('Choose an image smaller than 12 MB','Выберите картинку меньше 12 МБ'));
  const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error(tx('Could not read the image','Не удалось прочитать картинку')));r.readAsDataURL(file)});
  const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error(tx('Could not open the image','Не удалось открыть картинку')));image.src=data});
- const scale=Math.min(1,960/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
- canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.82);
+ const scale=Math.min(1,1440/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+ canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',.92);
 }
 async function saveCardEditor(){
  const ctx=CARD_EDITOR;if(!ctx||ctx.imagePending||ctx.audioBusy||ctx.saving)return;captureCardEditor();

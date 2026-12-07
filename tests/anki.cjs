@@ -16,12 +16,12 @@ async function fixture() {
   const names = ['Word', 'Definition', 'Image', 'Example', 'Word Audio', 'Definition Audio', 'Example Audio'];
   db.run('INSERT INTO col VALUES (?,?)', [JSON.stringify({ 1: { id: 1, name: 'Vocabulary', flds: names.map((name, ord) => ({ name, ord })) } }), JSON.stringify({ 1: { id: 1, name: 'My <b>deck</b>' } })]);
   for (const [id, word] of [[1, 'blood'], [2, 'afraid']]) {
-    db.run('INSERT INTO notes VALUES (?,?,?,?)', [id, 'guid-' + id, 1, [word, '<b>' + word + '</b> definition <script>window.hacked=1</script>', '<img src="pic.png" onerror="window.hacked=2">', 'I know ' + word + '.', '[sound:word.mp3]', '[sound:def.mp3]', '[sound:ex.mp3]'].join('\x1f')]);
+    db.run('INSERT INTO notes VALUES (?,?,?,?)', [id, 'guid-' + id, 1, [word, '<b>' + word + '</b> definition <script>window.hacked=1</script>', '<img src="pic.png" onerror="window.hacked=2">', 'I know ' + word + '.', '[sound:word.mp3]', '[sound:def.mp3]', '[sound:ex.mp3][sound:reply.mp3]'].join('\x1f')]);
     db.run('INSERT INTO cards VALUES (?,1),(?,1)', [id, id]);
   }
   const zip = new JSZip(); zip.file('collection.anki21', db.export()); zip.file('collection.anki2', 'dummy'); db.close();
-  zip.file('media', JSON.stringify({ 0: 'pic.png', 1: 'word.mp3', 2: 'def.mp3', 3: 'ex.mp3' }));
-  zip.file('0', Uint8Array.from([137,80,78,71])); for (let i = 1; i < 4; i++) zip.file(String(i), 'clip-' + i);
+  zip.file('media', JSON.stringify({ 0: 'pic.png', 1: 'word.mp3', 2: 'def.mp3', 3: 'ex.mp3', 4:'reply.mp3' }));
+  zip.file('0', Uint8Array.from([137,80,78,71])); for (let i = 1; i < 5; i++) zip.file(String(i), 'clip-' + i);
   return new File([await zip.generateAsync({ type: 'uint8array' })], 'sample.apkg');
 }
 async function mediaCount(a) {
@@ -40,12 +40,12 @@ async function mediaCount(a) {
   let result = await a.api.importSelected(pkg, opt, { baseBlockCount: 6 });
   assert.equal(result.cards.length, 1); assert.equal(result.cards[0].block, 6); assert.equal(result.blocks[0].name, 'Anki · My deck');
   const card = result.cards[0]; assert.match(card.image, /^wfmedia:/); assert.match(card.importAudio.word.src, /^wfmedia:/);
-  assert.match(card.ex[0][4], /^wfmedia:/); assert.equal(card.ex[0].slice(0,3).join(''), 'I know blood.');
-  assert.equal(await mediaCount(a), 4); assert.match(await a.store.mediaURL(card.image), /^blob:/);
+  assert.equal(card.ex[0][4].length,2);assert(card.ex[0][4].every(ref=>ref.startsWith('wfmedia:'))); assert.equal(card.ex[0].slice(0,3).join(''), 'I know blood.');
+  assert.equal(await mediaCount(a), 5); assert.match(await a.store.mediaURL(card.image), /^blob:/);
   assert.equal(a.store.audioFor('d:' + card.id, card.def), card.importAudio.definition.src);
   assert.equal(a.store.audioFor('d:' + card.id, 'changed definition'), undefined);
   const reloaded = context(a.idb), restored = await reloaded.store.readAll();
-  assert.equal(restored.cards.length, 1); assert.equal(restored.cards[0].id, card.id); assert.match(await reloaded.store.mediaURL(card.image), /^blob:/);
+  assert.equal(restored.cards.length, 1); assert.equal(restored.cards[0].id, card.id);assert.equal(restored.cards[0].ex[0][4].length,2); assert.match(await reloaded.store.mediaURL(card.image), /^blob:/);
   result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
   assert.equal(result.cards.length, 1); assert.equal(result.duplicates, 1); assert.equal(result.cards[0].block, 6);
   result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });

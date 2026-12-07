@@ -456,3 +456,7 @@ Native Android and browser/PWA use the same internal back policy. Close import d
 ## Durable dialogue audio
 
 An example retains its stable recording key when its text, punctuation, formatting or translation changes. Existing sound is retained until explicit deletion or replacement; check whether it still matches edited text. Kokoro original audio is stored under a separate IndexedDB key from personal recordings and preferred on the original side. The A/B generator writes one WAV containing both turns and a short pause. Save the card to commit staged audio; closing the editor with unsaved generated audio asks for confirmation. Backups include the generated clips. Already deleted audio may require a previous backup.
+
+## Complete dialogues and clearer image search
+
+New Anki imports keep every example sound in order, not just the first sound tag. Older imported A/B examples with a single audio reference are read turn by turn with system TTS unless replaced by a saved original or personal recording; their old imported file is retained. Browser voices depend on the device. Image search opens with the current word, requests up to 50 Commons results per page, supports continuation, includes CC BY and CC BY-SA with attribution, and prefers high-resolution images. New replacements are encoded at up to 1440 px, WebP quality .92. Existing low-resolution imported images keep their native size rather than being enlarged; their source resolution cannot be recovered from the thumbnail alone.

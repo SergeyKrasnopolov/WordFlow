@@ -17,4 +17,9 @@ run('WFSpeech.configure({voice:"male",speed:.85,pauseMs:300});WFSpeech.play(W[0]
 const warm=players.at(-1);assert.match(warm.src,/^data:audio\/wav/);warm.onended();assert.equal(warm.src,male[words[0].def]);assert.equal(warm.playbackRate,.85);assert.equal(warm.preservesPitch,true);
 run('WFSpeech.play(W[1].def)');const canceled=players.at(-1),delayed=canceled.onended;run('WFSpeech.stop()');delayed();assert.match(canceled.src,/^data:audio\/wav/);assert(canceled.paused);
 run('WFSpeech.configure({speed:2,myVoice:true,pauseMs:0});WFSpeech.play(W[0].def)');assert.equal(players.at(-1).playbackRate,2);run('WFSpeech.configure({speed:.5});WFSpeech.play(W[0].def)');assert.equal(players.at(-1).playbackRate,.5);
+run('WFSpeech.configure({pauseMs:0});WFSpeech.play("A: The food is good. B: I agree.",{src:["blob:a","blob:b"],onend:done})');
+const beforeSequence=ended;assert.equal(players.at(-1).src,'blob:a');players.at(-1).onended();assert.equal(players.at(-1).src,'blob:b');assert.equal(ended,beforeSequence);players.at(-1).onended();assert.equal(ended,beforeSequence+1);
+run('WFSpeech.play("A: The food is good. B: I agree.",{onend:done})');assert.equal(spoken.at(-1).text,'The food is good.');spoken.at(-1).onend();assert.equal(spoken.at(-1).text,'I agree.');spoken.at(-1).onend();
+c.WFImports={isMedia:v=>typeof v==='string'&&v.startsWith('wfmedia:'),mediaURL:async()=> 'blob:only-first'};
+run('WFSpeech.play("A: The food is good. B: I agree.",{src:"wfmedia:legacy",onend:done})');assert.equal(spoken.at(-1).text,'The food is good.');spoken.at(-1).onend();assert.equal(spoken.at(-1).text,'I agree.');spoken.at(-1).onend();
 run('WFSpeech.stop()');console.log('PASS: all starter clips present, exact-text fallback, one playback channel, cancellation and personal recordings');
