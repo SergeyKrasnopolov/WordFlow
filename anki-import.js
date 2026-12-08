@@ -145,7 +145,7 @@ const WFAnki = (() => {
         const start = Number.isFinite(splitSize) ? chunk * splitSize + 1 : 1;
         const end = Number.isFinite(splitSize) ? Math.min((chunk + 1) * splitSize, picked.candidates.length) : picked.candidates.length;
         blockNames.set(blockId, Number.isFinite(splitSize) ? `Anki · ${deckName} · ${start}–${end}` : 'Anki · ' + deckName);
-        const w = { id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: [], ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename };
+        const w = { id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: [], ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename, ankiDeckName: deckName, ankiPart: Number.isFinite(splitSize) ? {start,end} : null };
         w.image = await mediaRef(picture(get('image') || get('word')), 'image') || '';
         const wordAudio = await mediaRef(sound(get('wordAudio') || get('word')), 'audio');
         const defAudio = await mediaRef(sound(get('definitionAudio') || get('definition')), 'audio');
