@@ -383,7 +383,7 @@ function bindOwnExample(root,w){
   record.classList.toggle('on',recording);record.setAttribute('aria-pressed',String(recording));
   const recLabel=recording?tx('Stop recording','Остановить запись'):draftAudio?tx('Dictate / re-record','Продиктовать / перезаписать'):tx('Dictate and record','Продиктовать и записать');
   record.title=recLabel+' · Shift + Space';record.setAttribute('aria-label',recLabel);record.innerHTML=(recording?'■':MIC)+'<span>'+ (recording?tx('Stop','Стоп'):tx('Record','Запись'))+'</span>';
-  play.disabled=busy||!draftAudio;read.disabled=busy||!text();add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
+  play.disabled=busy||!draftAudio||editorAudioTextKey(recordedText)!==editorAudioTextKey(text());read.disabled=busy||!text();add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
   check.title=action+' · Enter';check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;check.dataset.checkState=checked;
   row.dataset.checkState=checked;
@@ -437,17 +437,17 @@ function bindOwnExample(root,w){
   if(button){e.preventDefault();e.stopPropagation();if(!e.repeat&&!button.disabled)button.click()}
  });
  buttons();
- input.addEventListener('input',()=>{resetSuggestion();report('','')});
+ input.addEventListener('input',()=>{stopPreview();resetSuggestion();if(draftAudio&&editorAudioTextKey(recordedText)!==editorAudioTextKey(text()))report('Text changed. Old audio is detached.','Текст изменился. Прежняя запись отвязана.');else report('','')});
  record.onclick=()=>{
   stopPreview();WFSpeech.stop();
   if(recording){stopping=true;stopRecognition();capture.toggle();return}
   starting=true;buttons();capture.toggle();
  };
  read.onclick=()=>{if(!text()||read.disabled)return;stopPreview();const key='own-text:'+w.id;if(WFSpeech.current()?.key===key){WFSpeech.stop();return}WFSpeech.play(text(),{key,onerror:()=>toast(t('toastNoTTS'))})};
- play.onclick=()=>{if(!draftAudio)return;if(playURL&&WFSpeech.current()?.key==='own-draft:'+w.id){stopPreview();return}stopPreview();playURL=URL.createObjectURL(draftAudio);const done=()=>{if(playURL){URL.revokeObjectURL(playURL);playURL=null}};WFSpeech.play(text()||w.en,{src:playURL,recording:true,key:'own-draft:'+w.id,onend:done,onerror:()=>{done();toast(t('toastNoTTS'))}})};
+ play.onclick=()=>{if(!draftAudio||editorAudioTextKey(recordedText)!==editorAudioTextKey(text()))return;if(playURL&&WFSpeech.current()?.key==='own-draft:'+w.id){stopPreview();return}stopPreview();playURL=URL.createObjectURL(draftAudio);const done=()=>{if(playURL){URL.revokeObjectURL(playURL);playURL=null}};WFSpeech.play(text()||w.en,{src:playURL,recording:true,key:'own-draft:'+w.id,onend:done,onerror:()=>{done();toast(t('toastNoTTS'))}})};
  check.onclick=async()=>{
   if(!text()||checking)return;
-  if(suggested!==null){input.value=suggested;resetSuggestion()}
+  if(suggested!==null){stopPreview();input.value=suggested;resetSuggestion()}
   if(!globalThis.WFGrammar){report('Local grammar checker unavailable','Локальная проверка недоступна');return}
   const before=text(),run=++sequence;checking=true;checked='checking';buttons();
   try{
@@ -464,8 +464,7 @@ function bindOwnExample(root,w){
   if(!sentence||!sp||!WFStudy.containsWord(sentence,w)){report(t('needWordIn',w.stem),t('needWordIn',w.stem));input.focus();return}
   if(suggested!==null){report('Accept the correction or edit the draft first.','Сначала примите исправление или отредактируйте черновик.');return}
   if(w.ex.some(x=>x.slice(0,3).join('').trim()===sentence)){report('This example is already in the card.','Этот пример уже есть в карточке.');return}
-  if(draftAudio&&recordedText!==text()&&!confirm(tx('The recording may not match the edited sentence. Add it with the existing audio anyway?','Запись может не совпадать с изменённым текстом. Всё равно добавить вместе с аудио?')))return;
-  const dest=newExampleKey(w.id),next={...w,ex:[...w.ex,[...sp,autoBold(clean(translation.value),w),null,dest]]},blob=draftAudio;
+  const dest=newExampleKey(w.id),next={...w,ex:[...w.ex,[...sp,autoBold(clean(translation.value),w),null,dest]]},blob=editorAudioTextKey(recordedText)===editorAudioTextKey(text())?draftAudio:null;
   writing=true;buttons();
   try{
    // Commit audio first, then the card. Never clear a failed save.
