@@ -30,7 +30,7 @@ function app(seed={}){
  for(const id of ['settingsAudio','settingsMask','settingsKeys','resetBtn','settingsDone'])assert(a.$('#'+id));
  assert.equal(a.$('#sheet [data-hints]'),null);assert.equal(a.w.document.documentElement.dataset.hints,'all');
  a.click('#settingsAudio');assert(a.$('#settingsBack'));assert.equal(a.$$('#sheet [data-speed]').length,6);assert.equal(a.$$('#sheet [data-pause]').length,4);
- assert.equal(a.$('[data-pause="600"]').textContent,'0.6');assert.equal(a.$('[data-gap="1500"]').textContent,'1.5');assert(a.$('#kokoroVoice option[value="alternate"]'));assert(a.$('#kokoroGenerateMissing'));assert(a.$('#kokoroExportPack'));assert(a.$('#kokoroImportPack'));a.click('[data-speed="2"]');a.click('[data-pause="600"]');a.click('#audioMine');
+ assert.equal(a.$('[data-pause="600"]').textContent,'0.6');assert.equal(a.$('[data-gap="1500"]').textContent,'1.5');assert(a.$('#kokoroVoice option[value="alternate"]'));assert(!a.$('#audioVoice'));assert(a.$('[data-autoplay-select]'));assert(a.$('#kokoroGenerateMissing'));assert(a.$('#kokoroExportPack'));assert(a.$('#kokoroImportPack'));a.click('[data-speed="2"]');a.click('[data-pause="600"]');a.click('#audioMine');
  assert.equal(a.ev('WFSpeech.settings().speed'),2);assert.equal(a.ev('WFSpeech.settings().pauseMs'),600);assert.equal(a.ev('WFSpeech.settings().myVoice'),true);
  const saved=JSON.parse(a.w.localStorage.getItem('wf_audio_settings'));assert.equal(saved.speed,2);assert.equal(saved.pauseMs,600);
  a.click('#showRecordButtons');assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');

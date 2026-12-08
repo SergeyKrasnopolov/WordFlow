@@ -26,7 +26,7 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  menu();a.ev('NAV.learn.redraw()');assert.equal(a.$('#sheet').parentElement,a.$('#ovl'));menu();
 
  assert.deepEqual(a.$$('#sheet .srow').map(b=>b.id),['menuEditCard','menuHiddenWord','menuAudio','menuSettings']);
- assert.equal(a.$('#cardEditorForm'),null);a.click('#menuAudio');assert(a.$('#audioVoice'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
+ assert.equal(a.$('#cardEditorForm'),null);a.click('#menuAudio');assert(a.$('#kokoroVoice'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
  a.click('#menuHiddenWord');assert(a.$('.mask-preview'));a.click('#settingsReturn');assert(a.$('#menuEditCard'));
  a.click('#menuSettings');a.click('#settingsAudio');a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
  a.click('#menuEditCard');assert.equal(a.$$('#sheet [data-editor-record]').length,4);

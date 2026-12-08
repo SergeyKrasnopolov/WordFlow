@@ -49,7 +49,7 @@ function app(seed={}){
  assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
  assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
  assert.equal(u.$('#learn .top'),null);assert.equal(u.$('#review .top'),null);assert(u.$('#home .langToggle'));
- u.click('#learn .card-edit');u.click('#cardSettings');u.click('#menuSettings');u.click('#settingsAudio');u.$('#audioVoice').value='male';u.$('#audioVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');u.click('#menuEditCard');u.click('#sCancel');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).voice,'male');
+ u.click('#learn .card-edit');u.click('#cardSettings');u.click('#menuSettings');u.click('#settingsAudio');u.$('#kokoroVoice').value='af_heart';u.$('#kokoroVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');u.click('#menuEditCard');u.click('#sCancel');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).kokoroVoice,'af_heart');
  const key=(key,extra={})=>u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key,bubbles:true,...extra}));
  key('ArrowLeft');assert(u.$('#learn .wc').classList.contains('leaving'));
  key('ArrowLeft');await new Promise(r=>setTimeout(r,430));assert.equal(evaluate('NAV.learn.cur().id'),'maintain');

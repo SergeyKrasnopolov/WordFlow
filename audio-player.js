@@ -1,11 +1,11 @@
 /* One cancellable channel for bundled voices, browser speech and personal recordings. */
 const WFSpeech=(()=>{
- let serial=0,active=null,current=null,generatedURL=null;let realClip=false;const listeners=new Set();
+ let serial=0,active=null,current=null,generatedURL=null;let realClip=false,nextSystemFemale=true;const listeners=new Set();
  const announce=()=>{for(const fn of listeners)fn(current)};
  const LEVELS=['off','word','def','ex1','all'];   // autoplay: nothing · word · word+definition · +1st example · everything
- const defaults={engine:'system',kokoroVoice:'am_michael',voice:'original',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true,skipDefinitionWithWord:false,playAllPauseMs:600};let prefs={...defaults};
+ const defaults={engine:'system',kokoroVoice:'am_michael',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true,skipDefinitionWithWord:false,playAllPauseMs:600};let prefs={...defaults};
  function normalize(p){const level=LEVELS.includes(p.autoplayLevel)?p.autoplayLevel:(p.autoplay===false?'off':(p.learnDefinition===true?'def':'word'));   // older saved settings only had autoplay + learnDefinition
-  return {engine:p.engine==='kokoro'?'kokoro':'system',kokoroVoice:['af_heart','alternate'].includes(p.kokoroVoice)?p.kokoroVoice:'am_michael',showRecordButtons:p.showRecordButtons!==false,autoplayLevel:level,autoplay:level!=='off',voice:p.voice==='male'?'male':'original',learnDefinition:level==='def'||level==='ex1'||level==='all',myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300,skipDefinitionWithWord:p.skipDefinitionWithWord===true,playAllPauseMs:[0,300,500,600,1000,1500,2500].includes(+p.playAllPauseMs)?+p.playAllPauseMs:600}}
+  return {engine:p.engine==='kokoro'?'kokoro':'system',kokoroVoice:['af_heart','alternate'].includes(p.kokoroVoice)?p.kokoroVoice:'am_michael',showRecordButtons:p.showRecordButtons!==false,autoplayLevel:level,autoplay:level!=='off',learnDefinition:level==='def'||level==='ex1'||level==='all',myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300,skipDefinitionWithWord:p.skipDefinitionWithWord===true,playAllPauseMs:[0,300,500,600,1000,1500,2500].includes(+p.playAllPauseMs)?+p.playAllPauseMs:600}}
  try{prefs=normalize({...defaults,...JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_audio_settings')||'{}')})}catch(e){}
  function configure(p){stop();const merged={...prefs,...p};if(!('autoplayLevel' in p)&&('autoplay' in p||'learnDefinition' in p))delete merged.autoplayLevel;prefs=normalize(merged);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_audio_settings',JSON.stringify(prefs))}catch(e){}return {...prefs}}
  function stop(){serial++;current=null;announce();if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}}
@@ -19,25 +19,28 @@ const WFSpeech=(()=>{
    if(active){active.onended=active.onerror=null;active.pause();active=null}
    if(recording){finish(new Error('Recording unavailable'));return}
    try{const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));const male=/\b(david|mark|daniel|alex|aaron|guy|george|james|thomas|ryan)\b/i;
-    const score=v=>(/^en[-_]US$/i.test(v.lang)?10:0)+(/natural|neural|online/i.test(v.name)?5:0)+(p.voice==='male'&&male.test(v.name)?100:0);
+    const female=/\b(female|zira|samantha|karen|moira|tessa|susan|jenny|aria|jane|emma|olivia|sara|amy|joanna)\b/i;
+    const score=v=>(/^en[-_]US$/i.test(v.lang)?10:0)+(/natural|neural|online/i.test(v.name)?5:0);
     const ordered=voices.sort((a,b)=>score(b)-score(a)),dialogue=String(text).match(/^\s*A\s*:\s*([\s\S]+?)\s+B\s*:\s*([\s\S]+)$/i);
     const turns=dialogue?[dialogue[1],dialogue[2]]:[text];
-    const maleVoice=ordered.find(v=>male.test(v.name)),otherVoice=ordered.find(v=>v!==maleVoice);
+    const maleVoice=ordered.find(v=>/\bmale\b/i.test(v.name)||male.test(v.name)),otherVoice=ordered.find(v=>female.test(v.name))||ordered.find(v=>v!==maleVoice);
+    const wantFemale=p.kokoroVoice==='af_heart'||(p.kokoroVoice==='alternate'&&nextSystemFemale);
+    if(!dialogue&&p.kokoroVoice==='alternate')nextSystemFemale=!nextSystemFemale;
     const speakTurn=i=>{if(!valid())return;try{
       const u=new SpeechSynthesisUtterance(turns[i]);u.lang='en-US';u.rate=p.speed;u.pitch=1;
-      u.voice=(dialogue?(i===0?otherVoice:maleVoice):null)||ordered[0]||null;
+      u.voice=(dialogue?(i===0?otherVoice:maleVoice):(wantFemale?otherVoice:maleVoice))||ordered[0]||null;
       u.onend=()=>{if(!valid())return;if(i+1<turns.length)speakTurn(i+1);else finish()};u.onerror=e=>finish(e);speechSynthesis.speak(u)
     }catch(e){finish(e)}};speakTurn(0)
    }catch(e){finish(e)}
   };
-  const clips=p.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
+  const originalClip=(typeof AUDIO_CLIPS!=='undefined'&&AUDIO_CLIPS[text])||(typeof AUDIO_MALE_CLIPS!=='undefined'&&AUDIO_MALE_CLIPS[text])||null;
   const imported=typeof WFImports!=='undefined'&&WFImports.isMedia(src);
   const dialogue=/^\s*A\s*:[\s\S]+?\s+B\s*:/i.test(text);
   // A legacy Anki dialogue may only have its first sound. Preserve its file in storage,
   // but use complete text speech rather than pretending that the single file has both turns.
   const legacyPartial=dialogue&&imported&&!recording&&!preferSrc;
   const sequence=Array.isArray(src)?src:null;
-  let url=legacyPartial?null:recording||imported||preferSrc?src:(clips[text]||src);
+  let url=legacyPartial?null:recording||imported||preferSrc?src:(src||originalClip);
   let position=0;
   const nextClip=()=>{if(!valid())return;if(!sequence||++position>=sequence.length){finish();return}resolveClip(sequence[position],begin)};
   function resolveClip(ref,callback){
@@ -52,7 +55,7 @@ const WFSpeech=(()=>{
   const ordinary=()=>{if(!valid())return;if(sequence?.length)resolveClip(sequence[0],start);else if(imported&&!legacyPartial)resolveClip(src,start);else start()};
   const kokoro=globalThis.WFKokoro;
   // Existing imported, bundled, uploaded, generated or personal audio takes priority.
-  const hasSavedAudio=!!clips[text]||(Array.isArray(src)?src.some(Boolean):!!src);
+  const hasSavedAudio=!!originalClip||(Array.isArray(src)?src.some(Boolean):!!src);
   if(p.engine==='kokoro'&&!recording&&allowGenerate&&!hasSavedAudio&&kokoro?.eligible(text)){
    let waiting=true;
    const useOrdinary=()=>{if(!waiting)return;waiting=false;clearTimeout(kokoroTimeout);ordinary()};
