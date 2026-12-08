@@ -7,11 +7,16 @@ const voices=['am_michael','af_heart'];
 async function load(progress){
  if(engine)return engine;
  if(!loading)loading=(async()=>{
-  progress('loading');
-  const {KokoroTTS,env}=await import(RUNTIME);
-  if(env?.backends?.onnx?.wasm)env.backends.onnx.wasm.numThreads=1;
-  if(env){env.useBrowserCache=true;env.allowLocalModels=false}
-  engine=await KokoroTTS.from_pretrained(MODEL,{dtype:'q8',device:'wasm',progress_callback:e=>{if(e.status==='progress')progress('loading',Math.round(e.progress||0)+'%')}});
+  progress('loading','',null,'runtime');
+  const {KokoroTTS}=await import(RUNTIME);
+  progress('loading','',null,'model');
+  engine=await KokoroTTS.from_pretrained(MODEL,{dtype:'q8',device:'wasm',progress_callback:e=>{
+   if(/model_quantized\.onnx$/.test(e.file||'')){
+    if(e.status==='progress')progress('loading',e.file,Number.isFinite(e.progress)?e.progress:null,'model');
+    else if(e.status==='done')progress('loading',e.file,100,'initializing');
+   }
+  }});
+  progress('loading','',100,'initializing');
   return engine
  })().catch(e=>{loading=null;throw e});
  return loading
@@ -48,12 +53,12 @@ async function generate(tts,text,voice){
 let active=false;
 self.onmessage=async({data})=>{
  const {id,type,text,voice,opusAllowed}=data;
- const progress=(stage,detail='')=>self.postMessage({id,type:'progress',stage,detail});
+ const progress=(stage,detail='',percent=null,phase='')=>self.postMessage({id,type:'progress',stage,detail,percent,phase});
  if(active){self.postMessage({id,type:'error',message:'Kokoro busy'});return}active=true;
  try{
   const tts=await load(progress);
   if(type==='prepare'){
-   for(const v of voices){progress('loading',v==='am_michael'?'Michael':'Heart');await tts.generate('Hello.',{voice:v})}
+   for(const v of voices){progress('loading',v==='am_michael'?'Michael':'Heart',100,'voice');const sample=await tts.generate('Hello.',{voice:v});if(!sample.audio?.length)throw Error('Voice test failed: '+v)}
    if(typeof AudioEncoder!=='undefined')try{await import(MUXER)}catch(_){}
    self.postMessage({id,type:'result',blob:null});return
   }

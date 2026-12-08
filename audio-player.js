@@ -12,7 +12,7 @@ const WFSpeech=(()=>{
  // Actual silent audio opens the output route before the spoken clip starts.
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
  function play(text,{src,onend,onerror,recording=false,preferSrc=false,key=null,lead}={}){
-  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false,useGenerated=false;
+  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false,useGenerated=false,kokoroTimeout=null;
   const valid=()=>ticket===serial&&!finished;
   const finish=err=>{if(!valid())return;finished=true;active=null;if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}current=null;announce();if(err)onerror?.(err);else onend?.()};
   const fallback=()=>{if(!valid()||fallingBack)return;fallingBack=true;
@@ -52,7 +52,10 @@ const WFSpeech=(()=>{
   const ordinary=()=>{if(!valid())return;if(sequence?.length)resolveClip(sequence[0],start);else if(imported&&!legacyPartial)resolveClip(src,start);else start()};
   const kokoro=globalThis.WFKokoro;
   if(p.engine==='kokoro'&&!recording&&kokoro?.ready()&&kokoro.eligible(text)){
-   kokoro.get(text,p.kokoroVoice,valid).then(blob=>{if(!valid())return;generatedURL=URL.createObjectURL(blob);url=generatedURL;useGenerated=true;start()}).catch(ordinary);
+   let waiting=true;
+   const useOrdinary=()=>{if(!waiting)return;waiting=false;clearTimeout(kokoroTimeout);ordinary()};
+   kokoroTimeout=setTimeout(useOrdinary,10000);
+   kokoro.get(text,p.kokoroVoice,valid).then(blob=>{if(!waiting||!valid())return;waiting=false;clearTimeout(kokoroTimeout);generatedURL=URL.createObjectURL(blob);url=generatedURL;useGenerated=true;start()}).catch(useOrdinary);
   }else ordinary();
  }
  /* 0..1 while a real clip plays (not during the lead-in pause or speech synthesis), otherwise null */

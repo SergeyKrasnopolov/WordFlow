@@ -26,7 +26,7 @@
   const buttons=document.createElement('div');buttons.className='wf-cloud-buttons';buttons.append(install,update,refresh);
   box.append(setting,status,buttons);
   let promptEvent=null,reg=null,reloading=false,requested=false,message='',checking=false,externalChange=false;
-  function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!document.hidden)}
+  function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!document.hidden)}
   function draw(){
     section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');
     autoLabel.textContent=tr('Auto-update on Home','Автообновление на главной');
