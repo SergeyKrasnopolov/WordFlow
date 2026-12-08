@@ -698,3 +698,21 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 [data-original="0"] .aline .ao{background:radial-gradient(circle,color-mix(in srgb,var(--ac) 75%,transparent) 1.2px,transparent 1.5px) repeat-x;background-size:9px 3px;border:0;height:3px;align-self:center;overflow:hidden}
 [data-original="0"]:not(.playing-original) .aline .ao::after{display:none}
 [data-original="0"][data-mine="1"] .aline{gap:14px}
+
+/* Vocabulary selection is independent of study inclusion. */
+.vocab-bulk-header{display:flex;align-items:center;gap:8px;min-height:44px}
+.vocab-bulk-header h1{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.vocab-bulk-header #vocabBack{margin:0;flex:none}
+.vocab-bulk-actions{display:flex;gap:6px;align-items:center;flex:none}
+#vocabBulkDelete{color:var(--bad);width:38px;min-height:38px;display:grid;place-items:center;padding:6px}
+#vocabBulkDelete svg{width:21px;height:21px}
+#vocabBulkDelete[hidden]{display:none!important}
+#blocks.bulk-mode .vocab-bulk-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:5px 0}
+#blocks.bulk-mode .vocab-tools,#blocks.bulk-mode .vocab-top-actions,#blocks.bulk-mode #createBlockBtn,#blocks.bulk-mode #importAnkiBtn,#blocks.bulk-busy .vocab-top-actions,#blocks.bulk-busy .vocab-tools,#blocks.bulk-busy #createBlockBtn,#blocks.bulk-busy #importAnkiBtn{display:none!important}
+.vocab-bulk-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px;text-align:left;min-height:54px}
+.vocab-bulk-row+.vocab-bulk-row{border-top:1px solid var(--ln)}
+.vocab-bulk-row[aria-pressed=true]{background:color-mix(in srgb,var(--ac) 12%,transparent)}
+.vocab-bulk-row:disabled{opacity:.5;cursor:default}
+.vocab-bulk-check{display:grid;place-items:center;flex:none;width:21px;height:21px;border:1.5px solid var(--mu);border-radius:6px;color:var(--bg);font-size:14px;font-weight:700}
+.vocab-bulk-row[aria-pressed=true] .vocab-bulk-check{background:var(--ac);border-color:var(--ac)}
+.vocab-bulk-row:focus-visible,#vocabBulkToggle:focus-visible,#vocabBulkDelete:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
