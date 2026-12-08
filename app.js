@@ -39,7 +39,8 @@ for(let i=W.length-1;i>=0;i--)if(DELETED_WORDS.has(W[i].id))W.splice(i,1);
 let FAV=new Set();try{const f=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
 let PTAB=null;
-let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0; // category navigation
+let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0;
+let VOCAB_BULK=null,VOCAB_SELECTED=new Set(),VOCAB_DELETING=false; // category navigation
 let SEL=new Set();try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));
 const MASKS=['blur','bar','blank','dots'];
@@ -60,7 +61,7 @@ function addDailyWords(){DAILY=dailyState();DAILY.extra+=5;storeJSON('wf_daily_l
 const queueFor=mode=>{const selected=pool();if(mode==='review')return selected.filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const allowed=new Set(selected.map(w=>w.id)),priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w)&&allowed.has(w.id));return [...priority,...selected.filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id,back=false){if(!document.getElementById(id)?.classList.contains('scr'))return;const from=document.querySelector('.scr.on')?.id;if(!back&&from!==id){if(id==='home')screenTrail.length=0;else if(from){const previous=screenTrail.lastIndexOf(id);if(previous>=0)screenTrail.splice(previous);else{screenTrail.push(from);if(screenTrail.length>20)screenTrail.shift()}}}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id,back=false){if(!document.getElementById(id)?.classList.contains('scr'))return;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(!back&&from!==id){if(id==='home')screenTrail.length=0;else if(from){const previous=screenTrail.lastIndexOf(id);if(previous>=0)screenTrail.splice(previous);else{screenTrail.push(from);if(screenTrail.length>20)screenTrail.shift()}}}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -1008,7 +1009,7 @@ window.WordFlowHandleBack=()=>{
  if(MORE){closeMore();return true}
  const screen=document.querySelector('.scr.on')?.id;
  if(screen==='free'){if($('#wpanel').classList.contains('on')){closeWord();return true}if(PTAB){showTab(null);return true}}
- if(screen==='blocks'){const search=$('#bSearch');if(search.value){search.value='';renderSearch();return true}if(VOCAB_BLOCK!==null){closeVocabularyBlock();return true}if(VOCAB_ARCHIVE){VOCAB_ARCHIVE=false;renderBlocks();return true}}
+ if(screen==='blocks'){if(VOCAB_DELETING)return true;if(VOCAB_BULK){clearVocabBulk();renderBlocks();return true}const search=$('#bSearch');if(search.value){search.value='';renderSearch();return true}if(VOCAB_BLOCK!==null){closeVocabularyBlock();return true}if(VOCAB_ARCHIVE){VOCAB_ARCHIVE=false;renderBlocks();return true}}
  if(screen==='learn'||screen==='review'){const own=$('.scr.on .own-example[open]');if(own){own.open=false;stopCardRecording();globalThis.WFGrammar?.cancel();return true}}
  if(screen&&screen!=='home'){const prev=screenTrail.pop()||'home';go(prev,true);return true}
  return !window.WordFlowCanExit();
@@ -1029,15 +1030,16 @@ function openStudyWord(w){closeSheet();if(!pool().includes(w)){SEL.add(w.block);
 function renderSearch(){
   const q=$('#bSearch').value.trim().toLowerCase(),box=$('#bResults');
   $('#blist').style.display=q?'none':'';
-  if(!q){box.innerHTML='';return}
+  if(!q){box.innerHTML='';paintVocabBulk();return}
   const names=t('blockNames');
   const hits=W.filter(w=>(VOCAB_BLOCK===null||inBlock(w,VOCAB_BLOCK))&&[w.en,w.stem,w.ru,(w.syn||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  if(VOCAB_BULK==='words'){box.innerHTML=hits.length?`<div class="vocab-word-list">${hits.map(vocabularyWordRow).join('')}</div>`:`<p class="mu">${t('noResults')}</p>`;paintVocabBulk();return}
   box.innerHTML=hits.length?hits.map(w=>`<div class="search-hit"><button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]||''}</span></span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`).join('')
     :`<p class="mu" style="margin:8px 0 12px">${t('noResults')}</p><button class="btn" id="bAddQ">${t('addQ',esc(q))}</button>`;
   const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q,VOCAB_BLOCK??2);
 }
-$('#bSearch').addEventListener('input',renderSearch);
-$('#bResults').addEventListener('click',e=>{const next=e.target.closest('[data-next]');if(next){const w=W.find(x=>x.id===next.dataset.next);if(w)toggleNext(w);return}const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openWordInfo(w)});
+$('#bSearch').addEventListener('input',()=>{if(VOCAB_BULK&&VOCAB_BLOCK===null&&!$('#bSearch').value.trim()){clearVocabBulk();renderBlocks()}else renderSearch()});
+$('#bResults').addEventListener('click',e=>{if(handleVocabBulkClick(e))return;const next=e.target.closest('[data-next]');if(next){const w=W.find(x=>x.id===next.dataset.next);if(w)toggleNext(w);return}const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openWordInfo(w)});
 let BLOCK_IMAGES={};try{const saved=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_block_images')||'{}');if(saved&&typeof saved==='object'&&!Array.isArray(saved))BLOCK_IMAGES=saved}catch(e){}
 // Small transparent vector illustrations use the same palette as the word artwork.
 function blockArt(i){
@@ -1087,13 +1089,70 @@ async function deleteImportedBlock(index){
   L.en.blockNames[index]='';L.ru.blockNames[index]='';SEL.delete(index);refreshAfterDelete();toast(tx('Block deleted','Блок удалён'));
  }catch(error){toast(tx('Could not delete this block','Не удалось удалить блок')+': '+error.message)}
 }
-function closeVocabularyBlock(){VOCAB_BLOCK=null;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=VOCAB_SCROLL}
-function openVocabularyBlock(i){if(!t('blockNames')[i])return;VOCAB_SCROLL=$('main').scrollTop;VOCAB_BLOCK=i;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=0}
+function closeVocabularyBlock(){if(VOCAB_DELETING)return;clearVocabBulk();VOCAB_BLOCK=null;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=VOCAB_SCROLL}
+function openVocabularyBlock(i){if(VOCAB_DELETING||!t('blockNames')[i])return;clearVocabBulk();VOCAB_SCROLL=$('main').scrollTop;VOCAB_BLOCK=i;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=0}
+function clearVocabBulk(){VOCAB_BULK=null;VOCAB_SELECTED.clear()}
+function bulkRow(key,name,description,protectedBlock=false,art=''){
+ const selected=VOCAB_SELECTED.has(key),disabled=protectedBlock||VOCAB_DELETING;
+ return `<button type="button" class="vocab-bulk-row" data-bulk-key="${esc(key)}" aria-pressed="${selected}" ${disabled?'disabled':''}><span class="vocab-bulk-check" aria-hidden="true">${selected?'✓':''}</span>${art?`<span class="vocab-book">${art}</span>`:''}<span class="vocab-category-text"><b>${esc(name)}</b><small class="mu">${esc(description)}${protectedBlock?' · '+tx('Built-in','Встроенная'):''}</small></span></button>`
+}
+function paintVocabBulk(){
+ const active=!!VOCAB_BULK,toggle=$('#vocabBulkToggle'),del=$('#vocabBulkDelete'),section=$('#blocks');
+ if(!toggle||!del)return;
+ section.classList.toggle('bulk-mode',active);section.classList.toggle('bulk-busy',VOCAB_DELETING);
+ toggle.textContent=VOCAB_DELETING?tx('Deleting…','Удаление…'):active?tx('Cancel','Отмена'):tx('Select','Выбрать');toggle.disabled=VOCAB_DELETING;toggle.setAttribute('aria-pressed',String(active));
+ del.hidden=!active||!VOCAB_SELECTED.size;del.disabled=VOCAB_DELETING;del.title=tx('Delete selected','Удалить выбранное');del.setAttribute('aria-label',del.title);
+ const title=$('#blocksTitle');title.textContent=active?tx('Selected: ','Выбрано: ')+VOCAB_SELECTED.size:VOCAB_BLOCK===null?tx('Vocabulary','Словарь'):t('blockNames')[VOCAB_BLOCK]||'';
+ $('#bSearch').disabled=VOCAB_DELETING||VOCAB_BULK==='blocks';$('#vocabBack').disabled=VOCAB_DELETING;
+}
+function handleVocabBulkClick(e){
+ if(!VOCAB_BULK)return false;
+ const row=e.target.closest('[data-bulk-key]');if(!row||row.disabled||VOCAB_DELETING)return true;
+ const key=row.dataset.bulkKey;if(VOCAB_SELECTED.has(key))VOCAB_SELECTED.delete(key);else VOCAB_SELECTED.add(key);
+ const selected=VOCAB_SELECTED.has(key);row.setAttribute('aria-pressed',String(selected));row.querySelector('.vocab-bulk-check').textContent=selected?'✓':'';paintVocabBulk();return true
+}
+function purgeBulkWordState(words){
+ const ids=new Set(words.map(w=>w.id)),keys=words.flatMap(w=>['w:'+w.id,'d:'+w.id,'own-example:'+w.id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))]),recordKeys=[...keys,...keys.map(generatedKey)];
+ for(const key of recordKeys){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
+ const progress={...PROG},users={...USERW},examples={...OWN_EX};for(const id of ids){delete progress[id];delete users[id];delete examples[id];FAV.delete(id)}
+ if(storeJSON(PKEY,progress))PROG=progress;if(storeJSON(UKEY,users))USERW=users;if(storeJSON(OWN_EX_KEY,examples))OWN_EX=examples;
+ NEXT=NEXT.filter(id=>!ids.has(id));storeJSON('wf_next',NEXT);storeJSON('wf_favorites',[...FAV]);
+ const daily=dailyState();daily.ids=daily.ids.filter(id=>!ids.has(id));storeJSON('wf_daily_learn',daily);
+ return WFAudio.remove(recordKeys);
+}
+async function deleteVocabSelection(){
+ if(!VOCAB_BULK||!VOCAB_SELECTED.size||VOCAB_DELETING)return;
+ const blocks=VOCAB_BULK==='blocks'?[...VOCAB_SELECTED].map(Number).filter(i=>i>=3&&t('blockNames')[i]):[];
+ const words=W.filter(w=>VOCAB_BULK==='blocks'?blocks.includes(w.block):VOCAB_SELECTED.has(w.id));
+ if(!blocks.length&&!words.length)return;
+ const count=words.length,bc=blocks.length;
+ const question=bc?tx('Delete '+bc+' categories and '+count+' words? Their progress, examples, recordings and My words entries will also be removed.','Удалить подборки ('+bc+') и все их слова ('+count+')? Прогресс, примеры, записи и эти слова в «Моих словах» тоже удалятся.'):tx('Delete '+count+' words from the entire vocabulary, including their progress, examples and recordings?','Удалить слова ('+count+') из всего словаря вместе с прогрессом, примерами и записями?');
+ if(!confirm(question))return;
+ VOCAB_DELETING=true;WFSpeech.stop();renderBlocks();
+ let deleted=false,audioError=false;
+ try{
+  const result=await WFImports.deleteSelection(words.map(w=>w.id),blocks);deleted=true;
+  const ids=new Set(words.map(w=>w.id)),removedBlocks=new Set([...blocks,...(result.blocks||[]).map(b=>b.index)]);
+  for(const w of words)if(!w.ankiSource&&!w.importBlock)DELETED_WORDS.add(w.id);
+  storeJSON('wf_deleted_words',[...DELETED_WORDS]);
+  const audio=purgeBulkWordState(words).catch(()=>{audioError=true});
+  for(let i=W.length-1;i>=0;i--)if(ids.has(W[i].id))W.splice(i,1);
+  const images={...BLOCK_IMAGES};for(const i of removedBlocks){if(i<3)continue;L.en.blockNames[i]='';L.ru.blockNames[i]='';SEL.delete(i);delete images[i]}
+  if(storeJSON('wf_block_images',images))BLOCK_IMAGES=images;
+  clearVocabBulk();if(VOCAB_BLOCK!==null&&!t('blockNames')[VOCAB_BLOCK]){VOCAB_BLOCK=null;VOCAB_SORT='default';$('#bSearch').value=''}
+  refreshAfterDelete();await audio;
+  toast(audioError?tx('Deleted, but some audio could not be removed','Удалено, но часть аудио не удалось очистить'):tx('Deleted: ','Удалено: ')+(bc?bc+' · ':'')+count);
+ }catch(e){if(deleted){clearVocabBulk();refreshAfterDelete()}toast(tx('Could not complete deletion: ','Не удалось завершить удаление: ')+e.message)}
+ finally{VOCAB_DELETING=false;renderBlocks()}
+}
+$('#vocabBulkToggle').onclick=()=>{if(VOCAB_DELETING)return;if(VOCAB_BULK)clearVocabBulk();else {VOCAB_BULK=VOCAB_BLOCK!==null||$('#bSearch').value.trim()?'words':'blocks';VOCAB_SELECTED.clear();WFSpeech.stop()}renderBlocks()};
+$('#vocabBulkDelete').onclick=deleteVocabSelection;
 function blockSelection(i){const on=SEL.has(i);return `<button type="button" class="pill vocab-select${on?' sel':''}" data-pick="${i}" aria-pressed="${on}" aria-label="${tx('Include in study','Включить в обучение')}">${on?'✓ '+tx('Study','Учить'):tx('Study','Учить')}</button>`}
 function vocabularyCategory(i){const nm=t('blockNames')[i],ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>learned(w)).length;
+ if(VOCAB_BULK==='blocks')return bulkRow(String(i),nm,t('words',ws.length),i<3,blockArt(i));
  return `<div class="vocab-category"><button type="button" class="vocab-category-main" data-exp="${i}"><span class="vocab-book">${blockArt(i)}</span><span class="vocab-category-text"><b>${esc(nm)}</b><small class="mu">${t('words',ws.length)}</small></span><span class="mu vocab-percent">${ws.length?Math.round(kn/ws.length*100):0}%</span><span class="vocab-chevron">›</span></button>${blockSelection(i)}</div>`
 }
-function vocabularyWordRow(w){return `<div class="vocab-word-row" data-state="${status(w)}"><button class="vocab-word-main" data-vocab-word="${esc(w.id)}"><small class="mu">${t('st_'+status(w))}</small><b>${esc(w.en)}</b><span>${esc(w.ru)}</span></button><button type="button" class="round o vocab-play" data-vocab-play="${esc(w.id)}" aria-label="${tx('Play word','Озвучить слово')}">${PLAY}</button><div class="vocab-word-quick">${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${esc(w.id)}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}<button class="pill" data-w="${esc(w.id)}">${tx('Learn','Учить')}</button></div></div>`}
+function vocabularyWordRow(w){if(VOCAB_BULK==='words')return bulkRow(w.id,w.en,w.ru);return `<div class="vocab-word-row" data-state="${status(w)}"><button class="vocab-word-main" data-vocab-word="${esc(w.id)}"><small class="mu">${t('st_'+status(w))}</small><b>${esc(w.en)}</b><span>${esc(w.ru)}</span></button><button type="button" class="round o vocab-play" data-vocab-play="${esc(w.id)}" aria-label="${tx('Play word','Озвучить слово')}">${PLAY}</button><div class="vocab-word-quick">${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${esc(w.id)}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}<button class="pill" data-w="${esc(w.id)}">${tx('Learn','Учить')}</button></div></div>`}
 function renderBlocks(){
  const names=t('blockNames');if(VOCAB_BLOCK!==null&&!names[VOCAB_BLOCK])VOCAB_BLOCK=null;
  const detail=VOCAB_BLOCK!==null,header=$('#vocabBack'),list=$('#blist');
@@ -1109,7 +1168,7 @@ function renderBlocks(){
   list.innerHTML=`<div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3><div class="vocab-group">${custom.map(vocabularyCategory).join('')}</div>`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(vocabularyCategory).join('')}</div></details>`;
   list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
  }
- renderSearch();
+ renderSearch();paintVocabBulk();
 }
 async function createVocabularyCategory(){
  const sh=$('#sheet');sh.innerHTML=`<h2>${tx('Add category','Создать подборку')}</h2><input id="vocabName" maxlength="80" placeholder="${tx('Category name','Название подборки')}"><p class="serr" id="vocabNameError"></p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="vocabSave">${t('save')}</button></div>`;$('#ovl').classList.add('on');$('#sCancel').onclick=closeSheet;$('#vocabName').focus();
@@ -1118,6 +1177,7 @@ async function createVocabularyCategory(){
 function resetVocabularyBlock(i){const words=W.filter(w=>inBlock(w,i));if(!confirm(tx('Reset learning progress for this category? Words shared with other categories will also be reset. Audio and cards stay.','Сбросить прогресс этой подборки? Общие с другими подборками слова тоже будут сброшены. Карточки и аудио останутся.')))return;const next={...PROG};for(const w of words)delete next[w.id];if(!storeJSON(PKEY,next))return;PROG=next;NAV.learn.restart();NAV.review.restart();renderHome();renderBlocks();toast(t('toastReset'))}
 $('#vocabBack').onclick=closeVocabularyBlock;$('#vocabAddCategory').onclick=createVocabularyCategory;
 $('#blist').addEventListener('click',e=>{
+ if(handleVocabBulkClick(e))return;
  const hit=sel=>e.target.closest(sel),word=id=>W.find(w=>w.id===id);
  let b=hit('[data-exp]');if(b){openVocabularyBlock(+b.dataset.exp);return}
  b=hit('[data-vocab-word]');if(b){const w=word(b.dataset.vocabWord);if(w)openWordInfo(w);return}
