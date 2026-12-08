@@ -25,3 +25,28 @@ assert.equal(shortState({...synced,message:'waiting'}),'waiting');
 assert.equal(shortState({...synced,message:'error'}),'error');
 assert.equal(shortState({...synced,signedIn:false}),'local');
 console.log('PASS: collapsed progress sync status');
+
+assert.equal(shortState({...synced,conflict:true,message:'first'}),'first');
+assert.equal(shortState({...synced,conflict:true,message:'error'}),'error');
+
+// Run the real UI code against a simulated Data API. First upload must not
+// depend on confirm(), nor expose a download button when no cloud row exists.
+(async()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),{webcrypto}=require('node:crypto');
+ const nodes=new Map();
+ function node(k){if(!nodes.has(k))nodes.set(k,{hidden:false,disabled:false,textContent:'',value:'',dataset:{},classList:{toggle(){}},setAttribute(){},focus(){},querySelector:node});return nodes.get(k)}
+ const el=node('wfCloud'),panel=node('wfSyncPanel'),storage=new Map();
+ const raw={get length(){return storage.size},key:i=>[...storage.keys()][i],getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
+ raw.setItem('wf_progress','{"example":1}');
+ raw.setItem('wordflow.cloud.v1.default.session',JSON.stringify({access_token:'test',refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'test',email:'test@example.invalid'}}));
+ let row=null,posts=0,reloads=0;
+ const ctx={document:{getElementById:node,documentElement:{lang:'en'},hidden:false,querySelector:k=>k==='.scr.on'?{id:'home'}:null,addEventListener(){}},localStorage:raw,navigator:{onLine:true},crypto:webcrypto,TextEncoder,AbortController,setTimeout,clearTimeout,setInterval(){},addEventListener(){},dispatchEvent(){},Event:class{},location:{reload(){reloads++}},WordFlowPrepareCloudReload(){},confirm(){throw Error('Native confirm must not be used')},fetch:async(url,options)=>{
+  if(options.method==='POST'){posts++;const p=JSON.parse(options.body);row={revision:p.revision,payload:p.payload}}
+  return {ok:true,json:async()=>row?[row]:[]}
+ }};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8'),ctx);
+ const wait=async()=>{for(let i=0;i<100&&ctx.WFCloud.isBusy();i++)await new Promise(r=>setTimeout(r,5));assert(!ctx.WFCloud.isBusy(),'sync finished')};
+ await wait();assert.equal(node('.wf-sync-state').dataset.syncState,'first');assert.equal(node('[data-cloud-download]').hidden,true);assert.equal(node('[data-cloud-upload]').disabled,false);assert.equal(posts,0);
+ node('[data-cloud-sync]').onclick();await wait();assert.equal(posts,1);assert.equal(row.payload.wf_progress,'{"example":1}');assert.equal(raw.getItem('wf_progress'),'{"example":1}');assert.equal(node('.wf-sync-state').dataset.syncState,'ok');assert.equal(reloads,0);
+ console.log('PASS: first-upload UI and mocked cloud round-trip');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -476,3 +476,7 @@ A successful submitted word answer plays the word in Learn and Review, even when
 ## Compact Sync panel
 
 Home has one collapsible Sync panel for profile selection, cloud account and app updates. The collapsed row shows progress sync status (not media sync) and a manual Sync button. New local learning changes show pending until the server confirms the exact snapshot. Auto-update for the web app is enabled by default and can be disabled per browser/device. A downloaded update activates at Home with no modal and no active cloud sync, then reloads the app. It does not intentionally interrupt Learn/Review. Manual update is also available. Android APK installation remains separate. Current profile storage keys, cloud schema and backup formats are unchanged.
+
+### First cloud upload
+
+When the account has no remote progress, Sync displays First upload and offers Upload, not a cloud download. A single explicit upload click saves local progress without replacing it. Existing divergent cloud copies use inline two-step confirmation instead of browser confirm dialogs; the remote revision/hash is checked again before applying the choice. Automatic background checks pause while a choice is required. No cloud data or storage schema changes are needed.

@@ -10,8 +10,9 @@
   if(!signedIn)return message==='error'?'error':'local';
   if(!online)return 'offline';
   if(busy)return 'busy';
-  if(conflict||message==='first'||message==='choice')return 'choice';
   if(message==='error')return 'error';
+  if(message==='first')return 'first';
+  if(conflict||message==='choice')return 'choice';
   if(message==='waiting')return 'waiting';
   if(dirty||message!=='ok')return 'pending';
   return 'ok';
@@ -43,22 +44,29 @@
  const tr=(en,ru)=>document.documentElement.lang==='ru'?ru:en;
  function read(k){try{return JSON.parse(raw.getItem(prefix+k)||'null')}catch(_){return null}}
  function write(k,v){if(v===null)raw.removeItem(prefix+k);else raw.setItem(prefix+k,JSON.stringify(v))}
- let session=read('session'),binding=read('binding'),busy=false,conflict=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null;
+ let session=read('session'),binding=read('binding'),busy=false,conflict=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null,remoteVersion=undefined,decision=null;
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
  const hash=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))),b=>b.toString(16).padStart(2,'0')).join('');
  function draw(){
   q('.wf-sync-title').textContent=tr('Sync','Синхронизация');
   email.placeholder=tr('Email','Электронная почта');password.placeholder=tr('Password (8+ characters)','Пароль (от 8 символов)');
   login.textContent=tr('Sign in','Войти');signup.textContent=tr('Create account','Создать аккаунт');logout.textContent=tr('Sign out','Выйти');
-  now.textContent=tr('↻ Sync','↻ Sync');now.title=tr('Sync now','Синхронизировать сейчас');now.setAttribute('aria-label',now.title);up.textContent=tr('Use this device','Использовать данные этого устройства');down.textContent=tr('Use cloud version','Использовать данные облака');
-  authForm.hidden=!!session;controls.hidden=!session;up.hidden=down.hidden=!conflict;
+  const first=conflict&&remoteVersion===null;
+  now.textContent=busy?tr('↻ Wait','↻ Ждём'):first?tr('↑ Upload','↑ Загрузить'):tr('↻ Sync','↻ Sync');
+  now.title=first?tr('Upload this device’s progress','Загрузить прогресс этого устройства'):tr('Sync now','Синхронизировать сейчас');now.setAttribute('aria-label',now.title);
+  up.textContent=first?tr('↑ Upload progress from this device','↑ Загрузить прогресс этого устройства'):decision==='local'?tr('Confirm upload','Подтвердить загрузку'):tr('Use this device','Использовать данные этого устройства');
+  down.textContent=decision==='cloud'?tr('Confirm download','Подтвердить загрузку из облака'):tr('Use cloud version','Использовать данные облака');
+  authForm.hidden=!!session;controls.hidden=!session;up.hidden=!conflict;down.hidden=!conflict||first;
+  up.classList.toggle('wf-sync-primary',first||decision==='local');down.classList.toggle('wf-sync-primary',decision==='cloud');
   account.textContent=session?.user?.email||binding?.email||'';
   for(const b of [login,signup,logout,now,up,down])b.disabled=busy||reloading;
-  const lines={offline:tr('Offline · changes stay on this device','Офлайн · изменения остаются на устройстве'),busy:tr('Synchronizing…','Синхронизация…'),ok:tr('Synced','Синхронизировано')+(lastSynced?' · '+new Date(lastSynced).toLocaleTimeString():''),choice:tr('Choose which version to use. No data has been replaced.','Выберите, какую версию использовать. Данные не заменены.'),first:tr('First sync: upload this device’s learning progress.','Первая синхронизация: загрузите прогресс этого устройства.'),waiting:tr('Cloud has newer progress. Return to Home to apply it.','В облаке новый прогресс. Вернитесь на главный экран.'),confirm:tr('Confirm your email, then sign in here.','Подтвердите почту, затем войдите здесь.'),signedout:tr('Local progress is kept on this device.','Локальный прогресс остаётся на устройстве.'),error:lastError};
+  const lines={offline:tr('Offline · changes stay on this device','Офлайн · изменения остаются на устройстве'),busy:tr('Synchronizing…','Синхронизация…'),ok:tr('Synced','Синхронизировано')+(lastSynced?' · '+new Date(lastSynced).toLocaleTimeString():''),choice:tr('Choose which version to use. No data has been replaced.','Выберите, какую версию использовать. Данные не заменены.'),first:tr('Cloud is empty. Tap Upload to save your current progress. Nothing on this device will be erased.','Облако пустое. Нажмите «Загрузить», чтобы сохранить текущий прогресс. Данные устройства не удаляются.'),waiting:tr('Cloud has newer progress. Return to Home to apply it.','В облаке новый прогресс. Вернитесь на главный экран.'),confirm:tr('Confirm your email, then sign in here.','Подтвердите почту, затем войдите здесь.'),signedout:tr('Local progress is kept on this device.','Локальный прогресс остаётся на устройстве.'),error:lastError};
   status.textContent=lines[message]||tr('Sign in on both devices to sync learning progress.','Войдите на обоих устройствах для синхронизации прогресса.');
+  if(decision==='local')status.textContent=tr('Tap Confirm upload to replace the cloud copy. The local progress stays unchanged.','Нажмите «Подтвердить загрузку», чтобы заменить облачную копию. Локальный прогресс останется.');
+  if(decision==='cloud')status.textContent=tr('Tap Confirm download to use the cloud copy. A recovery snapshot is kept before replacing local progress.','Нажмите «Подтвердить загрузку из облака». Перед заменой локального прогресса сохраняется резервный снимок.');
   status.dataset.state=message;
   const state=shortState({signedIn:!!session,online:navigator.onLine,busy,conflict,message,dirty:verifiedSnapshot!==JSON.stringify(snapshot(local))});
-  const labels={local:tr('○ Local','○ Локально'),offline:tr('○ Offline','○ Офлайн'),busy:tr('↻ Syncing','↻ Синхр.'),choice:tr('! Choose version','! Выбор версии'),error:tr('! Sync error','! Ошибка'),waiting:tr('↓ Cloud update','↓ Из облака'),pending:tr('● Sync needed','● Нужна синхр.'),ok:tr('✓ Progress synced','✓ Прогресс сохранён')};
+  const labels={local:tr('○ Local','○ Локально'),offline:tr('○ Offline','○ Офлайн'),busy:tr('↻ Syncing','↻ Синхр.'),first:tr('↑ First upload','↑ Первая загрузка'),choice:tr('! Choose version','! Выбор версии'),error:tr('! Sync error','! Ошибка'),waiting:tr('↓ Cloud update','↓ Из облака'),pending:tr('● Sync needed','● Нужна синхр.'),ok:tr('✓ Progress synced','✓ Прогресс сохранён')};
   summaryState.dataset.syncState=state;summaryState.textContent=labels[state];
   if(message==='ok'&&state==='pending'){status.textContent=tr('Local progress has changed. Sync pending.','Локальный прогресс изменился. Ожидается синхронизация.');status.dataset.state='pending'}
  }
@@ -113,7 +121,7 @@
   if(!Array.isArray(rows)||rows.length!==1)throw Error(tr('Cloud changed during sync. Retry to compare versions.','Облако изменилось во время синхронизации. Повторите сравнение.'));
   return rows[0].revision;
  }
- function mark(revision,digest,payload){verifiedSnapshot=JSON.stringify(payload);write('base',{revision,hash:digest});lastSynced=new Date().toISOString();write('lastSync',lastSynced);conflict=false;report('ok')}
+ function mark(revision,digest,payload){verifiedSnapshot=JSON.stringify(payload);write('base',{revision,hash:digest});lastSynced=new Date().toISOString();write('lastSync',lastSynced);conflict=false;decision=null;report('ok')}
  async function pull(row,before,digest){
   if(!home()){report('waiting');return}
   if(await hash(snapshot(local))!==before){conflict=true;report('choice');return}
@@ -128,36 +136,42 @@
  async function sync(choice){
   if(busy||reloading||!session)return;
   if(!navigator.onLine){report('offline');return}
-  if(choice&&!home())return;
+  if(choice&&!home()){report('error',tr('Close settings and return to Home before choosing a version.','Закройте настройки и вернитесь на главную для выбора версии.'));return}
+  const expected=remoteVersion;
   busy=true;report('busy');
   try{
    const access=await token(),row=await remote(access),payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
    const action=plan(localHash,remoteHash,base,row?.revision??null);
+   remoteVersion=row?row.revision+':'+remoteHash:null;
+   if(choice&&expected!==remoteVersion){decision=null;conflict=true;report(row?'choice':'first');return}
    if(choice==='local'){
-    if(!confirm(tr('Replace cloud progress with this device’s progress? Other devices will see this version.','Заменить прогресс в облаке данными этого устройства? Другие устройства получат эту версию.')))return;
+    // First upload is an explicit click, never an overwrite. Existing cloud copies require inline confirmation.
+    if(row&&decision!=='local'){conflict=true;decision='local';report('choice');return}
     if(await hash(snapshot(local))!==localHash)throw Error(tr('Local progress changed. Retry.','Локальный прогресс изменился. Повторите.'));
     if(row)write('previousCloud',{savedAt:new Date().toISOString(),payload:row.payload});
     mark(await push(access,payload,row?.revision??null),localHash,payload);return;
    }
    if(choice==='cloud'){
-    if(!row){report('first');return}
-    if(!confirm(tr('Use cloud progress here? Current local progress will be kept as a recovery snapshot.','Использовать прогресс облака? Текущий локальный прогресс будет сохранён как копия для восстановления.')))return;
+    if(!row){decision=null;conflict=true;report('first');return}
+    if(decision!=='cloud'){conflict=true;decision='cloud';report('choice');return}
     await pull(row,localHash,remoteHash);return;
    }
    if(action==='equal'){mark(row.revision,localHash,payload);return}
    if(action==='upload'){mark(await push(access,payload,row.revision),localHash,payload);return}
    if(action==='download'){await pull(row,localHash,remoteHash);return}
-   conflict=true;report(action==='first-upload'?'first':'choice');
-  }catch(e){report('error',tr('Sync failed: ','Синхронизация не выполнена: ')+String(e.message).slice(0,180))}
+   conflict=true;decision=null;report(row?'choice':'first');
+  }catch(e){decision=null;report('error',tr('Sync failed: ','Синхронизация не выполнена: ')+String(e.message).slice(0,180))}
   finally{busy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'))}
  }
  login.onclick=()=>authenticate(false);signup.onclick=()=>authenticate(true);authForm.onsubmit=e=>{e.preventDefault();authenticate(false)};
- logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;busy=false;report('signedout')}};
- now.onclick=()=>{if(!session||conflict||message==='error'){el.open=true;if(!session)email.focus()}if(session)sync()};up.onclick=()=>sync('local');down.onclick=()=>sync('cloud');
+ logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;decision=null;remoteVersion=undefined;busy=false;report('signedout')}};
+ now.onclick=()=>{if(!session||conflict||message==='error'){el.open=true;if(!session)email.focus()}if(session){if(conflict&&remoteVersion===null)sync('local');else if(!conflict||message==='error')sync()}};
+ up.onclick=()=>sync('local');down.onclick=()=>sync('cloud');
  root.WFCloud={sync,render:draw,isBusy:()=>busy||reloading};
- root.addEventListener('online',()=>sync());root.addEventListener('offline',()=>{if(session)report('offline')});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
- root.addEventListener('focus',()=>sync());
+ const autoSync=()=>{if(session&&!conflict)sync()};
+ root.addEventListener('online',()=>{draw();autoSync()});root.addEventListener('offline',()=>{if(session)report('offline')});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
+ root.addEventListener('focus',autoSync);
  root.addEventListener('wf:home',()=>{draw();if(session&&!conflict)sync()});
  setInterval(()=>{if(!document.hidden){draw();if(session&&!conflict)sync()}},12000);
  // Save after a completed local action, without blocking studying or sending every keystroke.
