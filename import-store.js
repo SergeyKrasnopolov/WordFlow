@@ -148,6 +148,26 @@ const WFImports = (() => {
       tx.oncomplete=()=>resolve(saved);tx.onerror=tx.onabort=()=>reject(tx.error);
     });
   }
+  async function updateTranslation(id, {kind,index,source,value}) {
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('cards','readwrite'),store=tx.objectStore('cards'),req=store.get(id);
+      let saved=false;
+      req.onsuccess=()=>{
+        const card=req.result;if(!card||typeof value!=='string'||!value.trim())return;
+        if(kind==='definition'){
+          if(String(card.def||'').trim()!==source||String(card.defRu||'').trim())return;
+          card.defRu=value;
+        }else if(kind==='example'){
+          const row=card.ex?.[index];
+          if(!row||row.slice(0,3).join('').trim()!==source||String(row[3]||'').trim())return;
+          row[3]=value;
+        }else return;
+        store.put(card);saved=true;
+      };
+      tx.oncomplete=()=>resolve(saved);tx.onerror=tx.onabort=()=>reject(tx.error);
+    });
+  }
   function audioFor(key, text) { const a = audio.get(key); return a && a.text === text ? a.src : undefined; }
   function observeImages() {
     const load = root => {
@@ -161,5 +181,5 @@ const WFImports = (() => {
     load(document);
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
-  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, updateSynonyms, audioFor, observeImages };
+  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, updateSynonyms, updateTranslation, audioFor, observeImages };
 })();
