@@ -12,12 +12,13 @@ const WFSpeech=(()=>{
  // Actual silent audio opens the output route before the spoken clip starts.
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
  function play(text,{src,onend,onerror,recording=false,preferSrc=false,allowGenerate=true,skipOriginal=false,key=null,lead}={}){
-  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false,useGenerated=false,kokoroTimeout=null;
+  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false,useGenerated=false,kokoroRequested=false;
   const valid=()=>ticket===serial&&!finished;
   const finish=err=>{if(!valid())return;finished=true;active=null;if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}current=null;announce();if(err)onerror?.(err);else onend?.()};
   const fallback=()=>{if(!valid()||fallingBack)return;fallingBack=true;
    if(active){active.onended=active.onerror=null;active.pause();active=null}
    if(recording){finish(new Error('Recording unavailable'));return}
+   if(kokoroRequested){finish(new Error('Kokoro audio could not be played'));return}
    try{const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));const male=/\b(david|mark|daniel|alex|aaron|guy|george|james|thomas|ryan)\b/i;
     const female=/\b(female|zira|samantha|karen|moira|tessa|susan|jenny|aria|jane|emma|olivia|sara|amy|joanna)\b/i;
     const score=v=>(/^en[-_]US$/i.test(v.lang)?10:0)+(/natural|neural|online/i.test(v.name)?5:0);
@@ -56,11 +57,14 @@ const WFSpeech=(()=>{
   const kokoro=globalThis.WFKokoro;
   // Existing imported, bundled, uploaded, generated or personal audio takes priority.
   const hasSavedAudio=!!originalClip||(Array.isArray(src)?src.some(Boolean):!!src);
-  if(p.engine==='kokoro'&&!recording&&allowGenerate&&!hasSavedAudio&&kokoro?.eligible(text)){
-   let waiting=true;
-   const useOrdinary=()=>{if(!waiting)return;waiting=false;clearTimeout(kokoroTimeout);ordinary()};
-   kokoroTimeout=setTimeout(useOrdinary,10000);
-   kokoro.get(text,p.kokoroVoice,valid).then(blob=>{if(!waiting||!valid())return;waiting=false;clearTimeout(kokoroTimeout);generatedURL=URL.createObjectURL(blob);url=generatedURL;useGenerated=true;start()}).catch(useOrdinary);
+  const missing=!hasSavedAudio||legacyPartial;
+  const playGenerated=blob=>{if(!valid())return;current.phase='playing';announce();generatedURL=URL.createObjectURL(blob);url=generatedURL;useGenerated=true;start()};
+  if(!recording&&allowGenerate&&missing&&p.engine==='kokoro'&&kokoro?.eligible(text)){
+   kokoroRequested=true;current.phase='generating';announce();
+   // Wait for the worker rather than silently switching voice after ten seconds.
+   kokoro.get(text,p.kokoroVoice,valid).then(playGenerated).catch(e=>finish(new Error('Kokoro: '+(e.message||e))));
+  }else if(!recording&&allowGenerate&&missing&&p.engine==='system'&&kokoro?.getCached&&kokoro.eligible(text)){
+   kokoro.getCached(text,p.kokoroVoice).then(blob=>{if(!valid())return;if(blob){kokoroRequested=true;playGenerated(blob)}else ordinary()}).catch(ordinary);
   }else ordinary();
  }
  /* 0..1 while a real clip plays (not during the lead-in pause or speech synthesis), otherwise null */

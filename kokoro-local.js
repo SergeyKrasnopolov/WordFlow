@@ -50,7 +50,7 @@
  if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey};
  if(typeof document==='undefined')return;
  let worker=null,dbPromise=null,idle=null,pending=null,tail=Promise.resolve(),count=0,seq=0,stage='idle',detail='',prepareTask=null,failedAt=0,inventory=null,percent=null,phase='',installEpoch=0,startedAt=0,batch=null,transfer=false;
- const inflight=new Map(),listeners=new Set();
+ const inflight=new Map(),listeners=new Set();let cachedKeys=new Set(),cacheKnown=false;
  const ready=()=>{try{return localStorage.getItem(READY)==='1'&&inventory?.complete===true}catch(_){return false}};
  async function verify(){try{const urls=[];for(const name of await caches.keys()){if(!/transformers|kokoro/i.test(name))continue;const c=await caches.open(name);for(const r of await c.keys())urls.push(r.url)}inventory=cacheInventory(urls)}catch(_){inventory=null}for(const fn of listeners)try{fn()}catch(_){}return inventory}
  const report=(next,info='',progress=null,step='')=>{stage=next;detail=info;percent=Number.isFinite(progress)?Math.max(0,Math.min(100,progress)):null;phase=step;for(const fn of listeners)try{fn()}catch(_){}};
@@ -60,16 +60,19 @@
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(Error('Cache blocked'));
  }).catch(e=>{dbPromise=null;throw e});return dbPromise}
  async function lookup(key){try{const d=await db();return await new Promise((resolve,reject)=>{const r=d.transaction('audio').objectStore('audio').get(key);r.onsuccess=()=>resolve(r.result?.blob||null);r.onerror=()=>reject(r.error)})}catch(_){return null}}
+ async function refreshKeys(){try{const d=await db();const keys=await new Promise((resolve,reject)=>{const r=d.transaction('audio').objectStore('audio').getAllKeys();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});cachedKeys=new Set(keys);cacheKnown=true;notify()}catch(_){cacheKnown=false}return cacheKnown}
+ function hasCached(text,voice){return eligible(text)&&cacheKeys(text,voice).some(k=>cachedKeys.has(k))}
+ async function getCached(text,voice){if(!eligible(text))return null;const item=await find(text,voice);return item?.blob||null}
  async function find(text,voice){for(const key of cacheKeys(text,voice)){const blob=await lookup(key);if(blob)return {key,blob}}return null}
  async function pin(key){const d=await db();await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readwrite'),st=tx.objectStore('audio'),r=st.get(key);r.onsuccess=()=>{if(r.result&&!r.result.pinned)st.put({...r.result,pinned:true},key)};tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
  async function save(key,blob,pinned=false){try{
-  const d=await db();await new Promise((resolve,reject)=>{
+  const d=await db(),evicted=[];await new Promise((resolve,reject)=>{
    const tx=d.transaction('audio','readwrite'),st=tx.objectStore('audio'),rows=[];
    const put=()=>st.put({blob,size:blob.size,at:Date.now(),pinned},key);
    if(pinned)put();else{const cursor=st.openCursor();cursor.onsuccess=()=>{const c=cursor.result;if(c){if(c.key===key&&c.value.pinned)pinned=true;else if(c.key!==key&&!c.value.pinned)rows.push({key:c.key,size:c.value.size||c.value.blob?.size||0,at:c.value.at||0});c.continue();return}
-    if(!pinned){let total=blob.size+rows.reduce((n,x)=>n+x.size,0);rows.sort((a,b)=>a.at-b.at);for(const x of rows){if(total<=MAX_BYTES)break;st.delete(x.key);total-=x.size}}put()
+    if(!pinned){let total=blob.size+rows.reduce((n,x)=>n+x.size,0);rows.sort((a,b)=>a.at-b.at);for(const x of rows){if(total<=MAX_BYTES)break;st.delete(x.key);evicted.push(x.key);total-=x.size}}put()
    }}tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)
-  });return true
+  });for(const k of evicted)cachedKeys.delete(k);cachedKeys.add(key);return true
  }catch(_){return false}}
  function release(){clearTimeout(idle);if(pending)return;if(worker){worker.terminate();worker=null}}
  function job(message){
@@ -150,11 +153,11 @@
    await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readwrite'),st=tx.objectStore('audio');
     for(const [key,row] of entries){const r=st.get(key);r.onsuccess=()=>{if(!r.result){st.add(row,key);added++}else if(!r.result.pinned)st.put({...r.result,pinned:true},key)}}
     tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)
-   });return {added,total:entries.length}
+   });await refreshKeys();return {added,total:entries.length}
   }finally{transfer=false;notify()}
  }
  async function size(){try{const d=await db();return await new Promise((resolve,reject)=>{let n=0;const r=d.transaction('audio').objectStore('audio').openCursor();r.onsuccess=()=>{const c=r.result;if(c){n+=c.value.size||0;c.continue()}else resolve(n)};r.onerror=()=>reject(r.error)})}catch(_){return 0}}
- root.WFKokoro={ready,prepare,cancelPrepare,verify,get,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
- verify();
+ root.WFKokoro={ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
+ verify();refreshKeys();
  root.addEventListener('pagehide',()=>{if(!pending)release()});
 })(typeof globalThis!=='undefined'?globalThis:this);

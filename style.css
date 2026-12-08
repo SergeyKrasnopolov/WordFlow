@@ -688,3 +688,5 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 
 
 .editor-audio .editor-original-remove[hidden]{display:none!important}.editor-original-remove{font-size:12px}.editor-original-remove.danger{color:var(--bad)}
+
+.editor-audio [data-generated=true]{color:var(--ok);border-color:var(--ok)}.generating-audio{animation:wfAudioPulse 1.2s ease-in-out infinite}@keyframes wfAudioPulse{50%{opacity:.55}}#audioGenerationNotice{position:fixed;z-index:31;left:50%;bottom:calc(78px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:90vw;background:var(--s2);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:8px 12px;font-size:12px;text-align:center;pointer-events:none;box-shadow:0 4px 16px #0003}#audioGenerationNotice[hidden]{display:none!important}#kokoroCoverage{font-size:12px;margin:0}#kokoroBatchStatus{white-space:normal}

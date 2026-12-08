@@ -508,3 +508,7 @@ Autoplay is a dropdown in both settings views. One Male/Female/Mixed voice setti
 ### Remove original audio
 
 Card editor Remove original/Restore original toggles whether each word, definition or example uses its original imported or bundled audio. Changes apply on Save, persist in the card overlay, and leave the underlying media file and personal recording intact. This is a reversible detachment, not physical file deletion, because the media can be shared. Missing-audio generation respects the exclusion. Autoplay uses a native dropdown in both settings menus.
+
+### Explicit Kokoro playback and generation state
+
+Kokoro playback no longer falls back to system TTS after 10 seconds or on a model error. It displays generation status, awaits the worker, and plays the generated clip; stop cancels playback. The worker's timeout remains. Editor generation and batch generation offer initial installation when required, use the same normalized spoken text as playback, and show cached status. Batch coverage is based on actual local cached keys. Existing audio is preserved. No cloud changes.
