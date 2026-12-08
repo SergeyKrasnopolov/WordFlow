@@ -21,8 +21,8 @@ const WFAudio=(function(){
   const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');keys.forEach(key=>store.delete(key));
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
- async function putMany(entries){const db=await open();return new Promise((resolve,reject)=>{
-  const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');entries.forEach(([key,blob])=>store.put(blob,key));
+ async function putMany(entries,removeKeys=[]){const db=await open();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');removeKeys.forEach(key=>store.delete(key));entries.forEach(([key,blob])=>store.put(blob,key));
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
  return {put,get,all,remove,putMany};
