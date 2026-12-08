@@ -108,10 +108,10 @@ function playbackSource(key,text,src,source){
  const prefs=WFSpeech.settings();
  const clips=prefs.voice==='male'&&typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS:(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS:{});
  const generated=REC[generatedKey(key)];
- const mine=source!=='original'&&(source==='mine'||prefs.myVoice||(prefs.engine!=='kokoro'&&!generated&&!src&&!clips[text]))&&REC[key];
+ const mine=source!=='original'&&(source==='mine'||prefs.myVoice||(!generated&&!src&&!clips[text]))&&REC[key];
  // Older releases stored generated dialogues in the personal slot. Keep them playable when no original exists.
  const legacy=source==='original'&&!generated&&!src&&!clips[text]&&/^\s*A\s*:/i.test(text)&&/\s+B\s*:/i.test(text)&&REC[key];
- return {src:mine||generated||legacy||src,recording:!!(mine||legacy),preferSrc:!!generated&&!mine};
+ return {src:mine||generated||legacy||src,recording:!!(mine||legacy),preferSrc:!!generated&&!mine,allowGenerate:!REC[key]&&!generated};
 }
 function playFor(key,text,src,options={}){
  const {source,...rest}=options;
@@ -802,7 +802,7 @@ function openAudioSettings(){
 }
 const AUTOPLAY_LEVELS=[['off','Off','Выкл.','Nothing plays','Ничего не играет'],['word','Word','Слово','',''],['def','Word → definition','Слово → определение','',''],['ex1','Word → definition → 1st example','Слово → определение → 1-й пример','',''],['all','Everything, one after another','Всё подряд','Word, definition and every example','Слово, определение и все примеры']];
 function autoplayLabel(level){const a=AUTOPLAY_LEVELS.find(x=>x[0]===level)||AUTOPLAY_LEVELS[1];return tx(a[1],a[2])}
-function autoplayRadios(level){return `<div class="rlist" role="radiogroup" aria-label="${tx('Autoplay','Автоозвучка')}">${AUTOPLAY_LEVELS.map(([v,en,ru,sen,sru])=>`<button type="button" class="rd" role="radio" data-level="${v}" aria-checked="${level===v}"><span class="rdo"></span><span class="rdt"><b>${tx(en,ru)}</b>${sen?`<small>${tx(sen,sru)}</small>`:''}</span></button>`).join('')}</div>`}
+function autoplayRadios(level){return `<div class="rlist autoplay-compact" role="radiogroup" aria-label="${tx('Autoplay','Автоозвучка')}">${AUTOPLAY_LEVELS.map(([v,en,ru,sen,sru])=>`<button type="button" class="rd" role="radio" data-level="${v}" aria-checked="${level===v}" aria-label="${tx(en,ru)}" title="${tx(en,ru)}"><span class="rdo"></span><span class="rdt"><b>${v==='def'?tx('Word + def.','Слово + опр.'):v==='ex1'?tx('+ First example','+ 1-й пример'):v==='all'?tx('Everything','Всё подряд'):tx(en,ru)}</b></span></button>`).join('')}</div>`}
 function bindAutoplayRadios(root,after){root.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{WFSpeech.configure({autoplayLevel:b.dataset.level});root.querySelectorAll('[data-level]').forEach(x=>x.setAttribute('aria-checked',String(x===b)));after?.()})}
 function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
 function shortcutsBody(){
@@ -889,7 +889,7 @@ function moreHTML(){
   ${sw('hfirst','letter','c2',t('hideFirst'),'',HIDE.first)}`;
  const look=`${row(curTheme()==='dark'?'moon':'sun','c3',tx('Theme','Тема'),'',seg('theme',[['light',tx('Light','Светлая')],['dark',tx('Dark','Тёмная')]],curTheme()),true)}
   ${row('globe','c3',tx('Language','Язык'),'',seg('lang',[['en','English'],['ru','Русский']],LANG),true)}`;
- const acc=(id,ic,cls,title,summary,body)=>{const on=MORE_OPEN===id;return `<section class="mm-sec"><button type="button" class="mm-head" data-acc="${id}" id="mmh-${id}" aria-expanded="${on}" aria-controls="mmb-${id}"><span class="mm-gi ${cls}">${mIcon(ic)}</span><span class="mm-t"><b>${title}</b><small>${summary}</small></span><svg class="mm-chev" viewBox="0 0 24 24" aria-hidden="true" style="${on?'transform:rotate(180deg)':''}">${MORE_ICON.chev}</svg></button><div class="mm-body" id="mmb-${id}" role="region" aria-labelledby="mmh-${id}" ${on?'':'hidden'}>${body}</div></section>`};
+ const acc=(id,ic,cls,title,summary,body)=>{const on=MORE_OPEN===id;return `<section class="mm-sec"><button type="button" class="mm-head" data-acc="${id}" id="mmh-${id}" aria-expanded="${on}" aria-controls="mmb-${id}"><span class="mm-gi ${cls}">${mIcon(ic)}</span><span class="mm-t"><b>${title}</b><small>${summary}</small></span><svg class="mm-chev" viewBox="0 0 24 24" aria-hidden="true" style="${on?'transform:rotate(180deg)':''}">${MORE_ICON.chev}</svg></button><div class="mm-body" id="mmb-${id}" role="region" aria-labelledby="mmh-${id}" ${on?'':'hidden'}>${body}<button type="button" class="mm-collapse" data-collapse="${id}" aria-label="${tx('Collapse','Свернуть')} ${title}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>${tx('Collapse','Свернуть')}</button></div></section>`};
  return acc('audio','speaker','c1',tx('Audio','Озвучка'),tx('Autoplay: ','Автоозвучка: ')+autoplayLabel(prefs.autoplayLevel),audio)
   +acc('word','eye','c2',tx('Hidden word','Скрытое слово'),t('mask_'+MASK)+(HIDE.suffix?' · '+tx('with ending','с окончанием'):''),word)
   +acc('look','sun','c3',tx('Appearance','Вид'),(curTheme()==='dark'?tx('Dark','Тёмная'):tx('Light','Светлая'))+' · '+(LANG==='ru'?'Русский':'English'),look)
@@ -905,6 +905,7 @@ function drawMore(){
 }
 function moreClick(e){
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.collapse){const id=b.dataset.collapse;if(MORE_OPEN===id){MORE_OPEN='';drawMore();const h=$('#mmh-'+id),m=$('#moreMenu');if(h&&m){m.scrollTop=Math.max(0,h.offsetTop-2);h.focus({preventScroll:true})}}return}
  if(b.dataset.acc){MORE_OPEN=MORE_OPEN===b.dataset.acc?'':b.dataset.acc;drawMore();const h=$('#mmh-'+b.dataset.acc),m=$('#moreMenu');if(MORE_OPEN&&h&&m)m.scrollTop=Math.max(0,h.offsetTop-2);return}
  if(b.dataset.level){WFSpeech.configure({autoplayLevel:b.dataset.level});drawMore();return}
  if(!b.dataset.m)return;

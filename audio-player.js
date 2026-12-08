@@ -11,7 +11,7 @@ const WFSpeech=(()=>{
  function stop(){serial++;current=null;announce();if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}}
  // Actual silent audio opens the output route before the spoken clip starts.
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
- function play(text,{src,onend,onerror,recording=false,preferSrc=false,key=null,lead}={}){
+ function play(text,{src,onend,onerror,recording=false,preferSrc=false,allowGenerate=true,key=null,lead}={}){
   stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs};let finished=false,fallingBack=false,useGenerated=false,kokoroTimeout=null;
   const valid=()=>ticket===serial&&!finished;
   const finish=err=>{if(!valid())return;finished=true;active=null;if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}current=null;announce();if(err)onerror?.(err);else onend?.()};
@@ -51,7 +51,9 @@ const WFSpeech=(()=>{
   const start=()=>{if(!valid())return;if(pause){try{active=new Audio(silence(pause));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();};
   const ordinary=()=>{if(!valid())return;if(sequence?.length)resolveClip(sequence[0],start);else if(imported&&!legacyPartial)resolveClip(src,start);else start()};
   const kokoro=globalThis.WFKokoro;
-  if(p.engine==='kokoro'&&!recording&&kokoro?.ready()&&kokoro.eligible(text)){
+  // Existing imported, bundled, uploaded, generated or personal audio takes priority.
+  const hasSavedAudio=!!clips[text]||(Array.isArray(src)?src.some(Boolean):!!src);
+  if(p.engine==='kokoro'&&!recording&&allowGenerate&&!hasSavedAudio&&kokoro?.ready()&&kokoro.eligible(text)){
    let waiting=true;
    const useOrdinary=()=>{if(!waiting)return;waiting=false;clearTimeout(kokoroTimeout);ordinary()};
    kokoroTimeout=setTimeout(useOrdinary,10000);

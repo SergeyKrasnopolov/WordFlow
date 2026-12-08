@@ -23,3 +23,17 @@ run('WFSpeech.play("A: The food is good. B: I agree.",{onend:done})');assert.equ
 c.WFImports={isMedia:v=>typeof v==='string'&&v.startsWith('wfmedia:'),mediaURL:async()=> 'blob:only-first'};
 run('WFSpeech.play("A: The food is good. B: I agree.",{src:"wfmedia:legacy",onend:done})');assert.equal(spoken.at(-1).text,'The food is good.');spoken.at(-1).onend();assert.equal(spoken.at(-1).text,'I agree.');spoken.at(-1).onend();
 run('WFSpeech.stop()');console.log('PASS: all starter clips present, exact-text fallback, one playback channel, cancellation and personal recordings');
+
+(async()=>{
+ let generations=0;
+ c.setTimeout=setTimeout;c.clearTimeout=clearTimeout;c.URL={createObjectURL:()=> 'blob:kokoro',revokeObjectURL(){}};
+ c.WFKokoro={ready:()=>true,eligible:()=>true,get:async()=>{generations++;return {size:42}}};
+ run('WFSpeech.configure({engine:"kokoro",voice:"original",pauseMs:0});WFSpeech.play(W[0].def)');
+ assert.equal(generations,0);assert.equal(players.at(-1).src,clips[words[0].def]);
+ run('WFSpeech.play("Imported text",{src:"wfmedia:sample"})');assert.equal(generations,0);await Promise.resolve();
+ run('WFSpeech.play("Existing generated",{src:"blob:generated",preferSrc:true})');assert.equal(generations,0);assert.equal(players.at(-1).src,'blob:generated');
+ run('WFSpeech.play("Personal",{src:"blob:mine",recording:true})');assert.equal(generations,0);
+ run('WFSpeech.play("Original requested",{allowGenerate:false})');assert.equal(generations,0);
+ run('WFSpeech.play("New text without audio")');assert.equal(generations,1);await new Promise(r=>setImmediate(r));assert.equal(players.at(-1).src,'blob:kokoro');
+ run('WFSpeech.stop()');console.log('PASS: Kokoro only generates when saved audio is absent');
+})().catch(e=>{console.error(e);process.exitCode=1});

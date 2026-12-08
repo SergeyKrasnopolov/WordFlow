@@ -26,6 +26,7 @@ function app(seed={}){
  assert.deepEqual(a.$$('#learn .mm-head').map(b=>b.dataset.acc),['audio','word','look','keys']);
  assert.equal(a.$('#mmh-audio').getAttribute('aria-expanded'),'true');assert(a.$('#mmb-word').hidden);
  assert.deepEqual(a.$$('#learn [data-level]').map(b=>b.dataset.level),['off','word','def','ex1','all']);
+ assert(a.$('#mmb-audio .autoplay-compact'));a.click('#mmb-audio [data-collapse="audio"]');assert(a.$('#mmb-audio').hidden);assert.equal(a.$('#mmh-audio').getAttribute('aria-expanded'),'false');a.click('#mmh-audio');
  a.click('#mmh-word');assert(a.$('#mmb-audio').hidden&&!a.$('#mmb-word').hidden,'one block is open at a time');
  // hidden word: style and switches change the cards at once and keep the menu open
  a.click('[data-m="mask"][data-v="bar"]');assert.equal(a.ev('MASK'),'bar');assert(a.$('#learn .more-menu'),'a redraw caused by the menu keeps it open');assert(a.$('#learn .m-bar'));
@@ -40,6 +41,7 @@ function app(seed={}){
  a.click('[data-m="gap"][data-v="1000"]');assert.equal(JSON.parse(a.w.localStorage.getItem('wf_audio_settings')).playAllPauseMs,1000);
  a.click('[data-level="off"]');assert.equal(a.ev('WFSpeech.settings().autoplay'),false);
  // closing: second press, Escape, outside click, navigation, pencil
+ a.click('#mmb-audio [data-collapse="audio"]');assert(a.$('#mmb-audio').hidden);a.click('#mmh-word');a.click('#mmb-word [data-collapse="word"]');assert(a.$('#mmb-word').hidden);
  a.click('#lmore');assert.equal(a.$('#learn .more-menu'),null);assert(!a.$('#lprev').hasAttribute('inert'));
  a.click('#lmore');a.key('Escape');assert.equal(a.$('#learn .more-menu'),null);
  a.click('#lmore');a.w.document.body.click();assert.equal(a.$('#learn .more-menu'),null);

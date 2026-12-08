@@ -33,6 +33,7 @@ jobs:
           node tests/cloud-sync.cjs
           node tests/pwa-update.cjs
           node tests/kokoro.cjs
+          node tests/audio.cjs
       - name: Prepare installable web release
         env:
           WF_RELEASE: ${{ github.sha }}
