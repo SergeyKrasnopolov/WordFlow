@@ -13,7 +13,7 @@ function app(seed={}){
 }
 (async()=>{
  const a=app({wf_hints:'none'});a.click('[data-go="learn"]');
- assert(a.$('#lmore'));assert(a.$('#rmore'));assert.equal(a.$('#lmenu'),null);   // the ⋮ menu exists; the old folding chrome does not
+ assert(a.$('#lmore').hidden);assert(a.$('#rmore').hidden);assert.equal(a.$('#lmenu'),null);   // the ⋮ menu exists; the old folding chrome does not
  assert.equal(a.$('.chrome-fold'),null);
  // The recall action follows the concealed word, including a hint with an empty input.
  const type=value=>{const input=a.$('#learn .learn-input');input.value=value;input.dispatchEvent(new a.w.Event('input'))};
@@ -26,16 +26,16 @@ function app(seed={}){
  type('atte');a.click('#learn .learn-show');a.ev('NAV.learn.redraw()');assert(a.$('#learn .learn-show').hidden);assert(!a.$('#learn .wc').classList.contains('practicing'));type('attempt');a.click('#learn .learn-check');assert(a.$('#learn .learn-show').hidden);
  // The study header is absent, even with a legacy visibility setting.
  const collapsed=app({wf_hide_study_controls:'true'});collapsed.click('[data-go="learn"]');assert.equal(collapsed.$('#learn .top'),null);assert.equal(collapsed.$('#review .langToggle'),null);collapsed.dom.window.close();
- type('atte');a.click('#learn .card-edit');a.click('#cardSettings');a.click('#menuSettings');
- for(const id of ['settingsAudio','settingsMask','settingsKeys','resetBtn','settingsDone'])assert(a.$('#'+id));
+ type('atte');a.click('#learn .card-edit');a.click('#menuSettings');
+ for(const id of ['settingsKeys','resetBtn','settingsDone'])assert(a.$('#'+id));for(const id of ['settingsAudio','settingsMask','settingsMicrophone'])assert(!a.$('#'+id));
  assert.equal(a.$('#sheet [data-hints]'),null);assert.equal(a.w.document.documentElement.dataset.hints,'all');
- a.click('#settingsAudio');assert(a.$('#settingsBack'));assert.equal(a.$$('#sheet [data-speed]').length,6);assert.equal(a.$$('#sheet [data-pause]').length,4);
+ a.click('#settingsBack');a.click('#menuAudio');assert(a.$('#settingsBack'));assert.equal(a.$$('#sheet [data-speed]').length,6);assert.equal(a.$$('#sheet [data-pause]').length,4);
  assert.equal(a.$('[data-pause="600"]').textContent,'0.6');assert.equal(a.$('[data-gap="1500"]').textContent,'1.5');assert(a.$('#kokoroVoice option[value="alternate"]'));assert(!a.$('#audioVoice'));assert(a.$('[data-autoplay-select]'));a.$('[data-autoplay-select]').value='def';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'def');a.$('[data-autoplay-select]').value='off';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert(a.$('#kokoroGenerateMissing'));assert(a.$('#kokoroExportPack'));assert(a.$('#kokoroImportPack'));a.click('[data-speed="2"]');a.click('[data-pause="600"]');a.click('#audioMine');
  assert.equal(a.ev('WFSpeech.settings().speed'),2);assert.equal(a.ev('WFSpeech.settings().pauseMs'),600);assert.equal(a.ev('WFSpeech.settings().myVoice'),true);
  const saved=JSON.parse(a.w.localStorage.getItem('wf_audio_settings'));assert.equal(saved.speed,2);assert.equal(saved.pauseMs,600);
  a.click('#showRecordButtons');assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');
  a.click('[data-line="line"]');assert.equal(a.w.document.documentElement.dataset.line,'line');a.click('[data-line="off"]');assert.equal(a.w.document.documentElement.dataset.line,'off');a.click('[data-line="full"]');assert.equal(a.w.document.documentElement.dataset.line,'full');
- a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsDone');assert(a.$('#menuEditCard'));a.click('#menuEditCard');assert(a.$('#cardEditorForm'));a.click('#sCancel');assert.equal(a.$('#learn .learn-input').value,'atte');assert(a.$('#learn .wc').classList.contains('practicing'));
+ a.click('#settingsBack');assert(a.$('#menuAudio'));assert(a.$('#menuEditCard'));a.click('#menuEditCard');assert(a.$('#cardEditorForm'));a.click('#sCancel');assert.equal(a.$('#learn .learn-input').value,'atte');assert(a.$('#learn .wc').classList.contains('practicing'));
  assert.equal(a.w.document.querySelectorAll('#learn .aline').length,a.w.document.querySelectorAll('#learn .example-play').length+2);assert(a.$('#learn .word-play .aline'));
  const key=a.$('#learn .example-play').dataset.playbackKey;a.ev(`REC['${key}']='blob:mine';updateRecordingCount()`);assert.equal(a.$('#learn .example-play').dataset.mine,'1');assert.match(a.$('#learn .example-play .ahm').textContent,/My recording/);
 
