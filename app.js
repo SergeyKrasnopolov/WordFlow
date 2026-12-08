@@ -383,7 +383,7 @@ function bindOwnExample(root,w){
   record.classList.toggle('on',recording);record.setAttribute('aria-pressed',String(recording));
   const recLabel=recording?tx('Stop recording','Остановить запись'):draftAudio?tx('Dictate / re-record','Продиктовать / перезаписать'):tx('Dictate and record','Продиктовать и записать');
   record.title=recLabel+' · Shift + Space';record.setAttribute('aria-label',recLabel);record.innerHTML=(recording?'■':MIC)+'<span>'+ (recording?tx('Stop','Стоп'):tx('Record','Запись'))+'</span>';
-  play.disabled=busy||!draftAudio;read.disabled=busy||!text();add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
+  play.disabled=busy||!draftAudio||editorAudioTextKey(recordedText)!==editorAudioTextKey(text());read.disabled=busy||!text();add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
   check.title=action+' · Enter';check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;check.dataset.checkState=checked;
   row.dataset.checkState=checked;
@@ -437,17 +437,17 @@ function bindOwnExample(root,w){
   if(button){e.preventDefault();e.stopPropagation();if(!e.repeat&&!button.disabled)button.click()}
  });
  buttons();
- input.addEventListener('input',()=>{resetSuggestion();report('','')});
+ input.addEventListener('input',()=>{stopPreview();resetSuggestion();if(draftAudio&&editorAudioTextKey(recordedText)!==editorAudioTextKey(text()))report('Text changed. Old audio is detached.','Текст изменился. Прежняя запись отвязана.');else report('','')});
  record.onclick=()=>{
   stopPreview();WFSpeech.stop();
   if(recording){stopping=true;stopRecognition();capture.toggle();return}
   starting=true;buttons();capture.toggle();
  };
  read.onclick=()=>{if(!text()||read.disabled)return;stopPreview();const key='own-text:'+w.id;if(WFSpeech.current()?.key===key){WFSpeech.stop();return}WFSpeech.play(text(),{key,onerror:()=>toast(t('toastNoTTS'))})};
- play.onclick=()=>{if(!draftAudio)return;if(playURL&&WFSpeech.current()?.key==='own-draft:'+w.id){stopPreview();return}stopPreview();playURL=URL.createObjectURL(draftAudio);const done=()=>{if(playURL){URL.revokeObjectURL(playURL);playURL=null}};WFSpeech.play(text()||w.en,{src:playURL,recording:true,key:'own-draft:'+w.id,onend:done,onerror:()=>{done();toast(t('toastNoTTS'))}})};
+ play.onclick=()=>{if(!draftAudio||editorAudioTextKey(recordedText)!==editorAudioTextKey(text()))return;if(playURL&&WFSpeech.current()?.key==='own-draft:'+w.id){stopPreview();return}stopPreview();playURL=URL.createObjectURL(draftAudio);const done=()=>{if(playURL){URL.revokeObjectURL(playURL);playURL=null}};WFSpeech.play(text()||w.en,{src:playURL,recording:true,key:'own-draft:'+w.id,onend:done,onerror:()=>{done();toast(t('toastNoTTS'))}})};
  check.onclick=async()=>{
   if(!text()||checking)return;
-  if(suggested!==null){input.value=suggested;resetSuggestion()}
+  if(suggested!==null){stopPreview();input.value=suggested;resetSuggestion()}
   if(!globalThis.WFGrammar){report('Local grammar checker unavailable','Локальная проверка недоступна');return}
   const before=text(),run=++sequence;checking=true;checked='checking';buttons();
   try{
@@ -464,8 +464,7 @@ function bindOwnExample(root,w){
   if(!sentence||!sp||!WFStudy.containsWord(sentence,w)){report(t('needWordIn',w.stem),t('needWordIn',w.stem));input.focus();return}
   if(suggested!==null){report('Accept the correction or edit the draft first.','Сначала примите исправление или отредактируйте черновик.');return}
   if(w.ex.some(x=>x.slice(0,3).join('').trim()===sentence)){report('This example is already in the card.','Этот пример уже есть в карточке.');return}
-  if(draftAudio&&recordedText!==text()&&!confirm(tx('The recording may not match the edited sentence. Add it with the existing audio anyway?','Запись может не совпадать с изменённым текстом. Всё равно добавить вместе с аудио?')))return;
-  const dest=newExampleKey(w.id),next={...w,ex:[...w.ex,[...sp,autoBold(clean(translation.value),w),null,dest]]},blob=draftAudio;
+  const dest=newExampleKey(w.id),next={...w,ex:[...w.ex,[...sp,autoBold(clean(translation.value),w),null,dest]]},blob=editorAudioTextKey(recordedText)===editorAudioTextKey(text())?draftAudio:null;
   writing=true;buttons();
   try{
    // Commit audio first, then the card. Never clear a failed save.
@@ -1542,34 +1541,38 @@ function openAddWord(prefill,block){
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
 function editorKokoroText(ctx,slot){const index=ctx.examples.findIndex(x=>x.key===slot);return clean(slot==='word'?($('#eEn')?.value??ctx.draft.en).replace(/^to\s+/i,'').toLowerCase():slot==='definition'?($('#eDef')?.value??ctx.draft.def):($('#eSent'+index)?.value??ctx.examples[index]?.sentence??''))}
-function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate Kokoro','Озвучить Kokoro')}</button><button type="button" class="pill editor-original-remove" data-editor-remove-original="${slot}" hidden>${tx('Remove original','Удалить оригинал')}</button><button type="button" class="pill danger" data-editor-remove-personal="${slot}" hidden>${tx('Remove my audio','Удалить мою запись')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
+function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate audio','Создать озвучку')}</button><button type="button" class="pill" data-editor-restore-original="${slot}">${tx('Restore original audio','Восстановить оригинальную озвучку')}</button><span class="editor-audio-state" role="status"></span></div>`}
 function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?'d:'+ctx.word.id:slot}
 function editorOriginalSource(ctx,slot){
  const key=editorAudioKey(ctx,slot),row=ctx.examples.find(x=>x.key===slot),w=ctx.word;
  const text=slot==='word'?w.stem:slot==='definition'?w.def:row?.original?.slice(0,3).join('')||'';
  return originalAudioSource(key,text,row?.original?.[4]);
 }
-function editorStagedAudio(ctx,slot){const entry=ctx.audio.get(slot);return entry&&(!entry.cacheOnly||entry.text===editorKokoroText(ctx,slot))?entry:null}
-function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=editorStagedAudio(ctx,slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||REC[generatedKey(key)]||(!removed?REC[key]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null)}
+const editorAudioTextKey=text=>String(text||'').trim().replace(/\s+/g,' ');
+function editorPreviousText(ctx,slot){return slot==='word'?ctx.word.stem:slot==='definition'?ctx.word.def:ctx.examples.find(row=>row.key===slot)?.original?.slice(0,3).join('')||''}
+function editorTextChanged(ctx,slot){return editorAudioTextKey(editorPreviousText(ctx,slot))!==editorAudioTextKey(editorKokoroText(ctx,slot))}
+function editorStagedAudio(ctx,slot){const entry=ctx.audio.get(slot);return entry&&editorAudioTextKey(entry.text)===editorAudioTextKey(editorKokoroText(ctx,slot))?entry:null}
+function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=editorStagedAudio(ctx,slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||(!editorTextChanged(ctx,slot)?(!ctx.restoredOriginalAudio.has(key)?REC[generatedKey(key)]:null)||(!removed?REC[key]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null):null)}
 function syncEditorAudio(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
  const current=WFSpeech.current();
  $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
-  const slot=row.dataset.editorAudio,active=ctx.audioBusy&&ctx.audioSlot===slot,playing=current?.key==='editor:'+slot;
-  const rec=row.querySelector('[data-editor-record]'),upload=row.querySelector('[data-editor-upload]'),listen=row.querySelector('[data-editor-listen]');
-  rec.disabled=ctx.saving||!!ctx.audioGenerating||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active&&!ctx.audioGenerating?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
-  const key=editorAudioKey(ctx,slot),removed=ctx.removedOriginalAudio.has(key),remove=row.querySelector('[data-editor-remove-original]');remove.hidden=!removed&&!editorOriginalSource(ctx,slot);remove.disabled=ctx.audioBusy||ctx.saving;remove.textContent=removed?tx('Restore original','Вернуть оригинал'):tx('Remove original','Удалить оригинал');remove.classList.toggle('danger',!removed);
-   const personal=row.querySelector('[data-editor-remove-personal]'),personalRemoved=ctx.removedPersonalAudio.has(key),staged=ctx.audio.get(slot);personal.hidden=!personalRemoved&&!REC[key]&&!(staged&&!staged.generated);personal.disabled=ctx.audioBusy||ctx.saving;personal.textContent=personalRemoved?tx('Restore my audio','Вернуть мою запись'):tx('Remove my audio','Удалить мою запись');personal.classList.toggle('danger',!personalRemoved);
-  const api=globalThis.WFKokoro,text=editorKokoroText(ctx,slot),cached=!!(api?.hasCached?.(text,WFSpeech.settings().kokoroVoice)||REC[generatedKey(key)]||editorStagedAudio(ctx,slot)?.cacheOnly),gen=row.querySelector('[data-editor-kokoro]');gen.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!text;gen.dataset.generated=String(cached);gen.textContent=active&&ctx.audioGenerating?tx('↻ Generating…','↻ Генерация…'):cached?tx('✓ Generated','✓ Озвучено'):tx('Generate Kokoro','Озвучить Kokoro');gen.title=tx('Kokoro requires a one-time model download on this device (~110–150 MB).','Для Kokoro требуется однократная загрузка модели на устройство (~110–150 МБ).');upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!text;listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
-  row.querySelector('.editor-audio-state').textContent=active?(ctx.audioGenerating?tx('Generating Kokoro…','Озвучивание Kokoro…'):tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить')):personalRemoved?tx('My recording removed · Save to apply','Моя запись удалена · Сохранить для применения'):cached?tx('✓ Generated · saved on this device','✓ Озвучено · сохранено на устройстве'):editorStagedAudio(ctx,slot)?.cacheOnly?tx('Generated · local audio cache','Создано · локальный кэш'):editorStagedAudio(ctx,slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):removed?tx('Original removed from playback · Save to apply','Оригинал исключён из озвучки · Сохранить'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
+  const slot=row.dataset.editorAudio,active=ctx.audioBusy&&ctx.audioSlot===slot;
+  const key=editorAudioKey(ctx,slot),changed=editorTextChanged(ctx,slot),restored=ctx.restoredOriginalAudio.has(key),staged=editorStagedAudio(ctx,slot);
+  const api=globalThis.WFKokoro,text=editorKokoroText(ctx,slot),cached=!!(api?.hasCached?.(text,WFSpeech.settings().kokoroVoice)||(!changed&&!restored&&REC[generatedKey(key)])||staged?.generated),gen=row.querySelector('[data-editor-kokoro]');
+  gen.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!text;gen.dataset.generated=String(cached);gen.textContent=active&&ctx.audioGenerating?tx('↻ Generating audio…','↻ Создаём озвучку…'):cached?tx('✓ Generate audio','✓ Создать озвучку'):tx('Generate audio','Создать озвучку');gen.title=tx('First use may require a model download (~110–150 MB).','При первом использовании может понадобиться загрузка модели (~110–150 МБ).');
+  const restore=row.querySelector('[data-editor-restore-original]'),original=!changed&&editorOriginalSource(ctx,slot);
+  restore.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!original||restored||(!ctx.removedOriginalAudio.has(key)&&!REC[generatedKey(key)]&&!staged?.generated);
+  row.querySelector('.editor-audio-state').textContent=active?tx('Generating audio…','Создаём озвучку…'):restored?tx('Original restored · Save to apply','Оригинал восстановлен · Сохранить'):staged?.generated?tx('Audio ready · Save to apply','Озвучка готова · Сохранить'):changed?tx('Previous audio detached','Прежняя озвучка отвязана'):cached?tx('✓ Generated audio available','✓ Озвучка доступна'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
+
  });
  $('#sheet').querySelectorAll('#cardSettings,#addCardExample,#changeCardImage,#searchCardImage,#removeCardImage,#resetCardImage,[data-delete-example],[data-confirm-delete],#editorImageGo,#editorImageResults button').forEach(button=>button.disabled=!!ctx.audioGenerating||ctx.imagePending||ctx.saving);
  $('#sSave').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;$('#sSave').textContent=ctx.saving?tx('Saving…','Сохраняем…'):t('save');
 }
-function stageEditorAudio(ctx,slot,blob,generated=false,cacheOnly=false){
+function stageEditorAudio(ctx,slot,blob,generated=false,cacheOnly=false,text=editorKokoroText(ctx,slot)){
  if(CARD_EDITOR!==ctx)return;
  const previous=ctx.audio.get(slot);if(previous)URL.revokeObjectURL(previous.url);
- if(!generated)ctx.removedPersonalAudio.delete(editorAudioKey(ctx,slot));ctx.audio.set(slot,{blob,url:URL.createObjectURL(blob),generated,cacheOnly,text:cacheOnly?editorKokoroText(ctx,slot):null});syncEditorAudio();
+ if(generated)ctx.restoredOriginalAudio.delete(editorAudioKey(ctx,slot));else ctx.removedPersonalAudio.delete(editorAudioKey(ctx,slot));ctx.audio.set(slot,{blob,url:URL.createObjectURL(blob),generated,cacheOnly,text});syncEditorAudio();
 }
 function readEditorAudio(file){
  const extension=/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(file.name||'');
@@ -1612,34 +1615,22 @@ async function generateEditorKokoro(ctx,row,slot){
  try{
   if(needsInstall)await api.prepare();const blob=await api.get(text,voice,()=>CARD_EDITOR===ctx);if(CARD_EDITOR!==ctx)return;
   if(!blob.size||blob.size>20*1024*1024)throw new Error('Invalid audio size');
-  stageEditorAudio(ctx,slot,blob,true,true);WFSpeech.configure({engine:'kokoro'});
+  stageEditorAudio(ctx,slot,blob,true,false,text);WFSpeech.configure({engine:'kokoro'});
  }catch(e){if(CARD_EDITOR===ctx)toast(tx('Kokoro could not generate audio. Check internet or upload a file.','Kokoro не смог озвучить текст. Проверьте интернет или загрузите файл.'))}
  finally{if(CARD_EDITOR===ctx){ctx.audioGenerating=false;ctx.audioBusy=false;ctx.audioSlot=null;syncEditorAudio()}}
 }
 
 function bindEditorAudio(ctx){
  $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
-  const slot=row.dataset.editorAudio,rec=row.querySelector('[data-editor-record]'),file=row.querySelector('[data-editor-file]');
-  const capture=recordingController({valid:()=>CARD_EDITOR===ctx&&row.isConnected&&!!$('#cardEditorForm'),
-   onstart:()=>{ctx.audioBusy=true;ctx.audioSlot=slot;syncEditorAudio()},
-   onidle:()=>{ctx.audioBusy=false;ctx.audioSlot=null;syncEditorAudio()},
-   onstop:blob=>stageEditorAudio(ctx,slot,blob),
-   onerror:()=>{ctx.audioBusy=false;ctx.audioSlot=null;syncEditorAudio();toast(t('toastNoMic'))}
-  });
-  rec.onclick=()=>{if(!ctx.audioBusy){WFSpeech.stop();ctx.audioBusy=true;ctx.audioSlot=slot;syncEditorAudio()}capture.toggle()};
-  row.querySelector('[data-editor-upload]').onclick=()=>file.click();
+  const slot=row.dataset.editorAudio;
   row.querySelector('[data-editor-kokoro]').onclick=()=>generateEditorKokoro(ctx,row,slot);
-  row.querySelector('[data-editor-remove-original]').onclick=()=>{if(ctx.audioBusy||ctx.saving)return;const key=editorAudioKey(ctx,slot);WFSpeech.stop();if(ctx.removedOriginalAudio.has(key))ctx.removedOriginalAudio.delete(key);else ctx.removedOriginalAudio.add(key);syncEditorAudio()};
-  row.querySelector('[data-editor-remove-personal]').onclick=()=>{if(ctx.audioBusy||ctx.saving)return;const key=editorAudioKey(ctx,slot);WFSpeech.stop();if(ctx.removedPersonalAudio.has(key))ctx.removedPersonalAudio.delete(key);else ctx.removedPersonalAudio.add(key);syncEditorAudio()};
-   file.onchange=()=>{const selected=file.files[0];if(!selected)return;try{WFSpeech.stop();stageEditorAudio(ctx,slot,readEditorAudio(selected))}catch(e){toast(e.message)}file.value=''};
-  row.querySelector('[data-editor-listen]').onclick=()=>{
-   if(WFSpeech.current()?.key==='editor:'+slot){WFSpeech.stop();return}
-   const src=editorAudioURL(ctx,slot);stopCardRecording();captureCardEditor();
-   const text=editorKokoroText(ctx,slot);if(!text)return;
-   const key=editorAudioKey(ctx,slot),local=!!(src&&(src===editorStagedAudio(ctx,slot)?.url||src===REC[generatedKey(key)]||src===REC[key]));
-   WFSpeech.play(text,{src,recording:local,preferSrc:!!src,allowGenerate:!src,skipOriginal:ctx.removedOriginalAudio.has(key),key:'editor:'+slot,onerror:speechError});
+  row.querySelector('[data-editor-restore-original]').onclick=()=>{
+   if(ctx.audioBusy||ctx.imagePending||ctx.saving||editorTextChanged(ctx,slot)||!editorOriginalSource(ctx,slot))return;
+   const key=editorAudioKey(ctx,slot),entry=ctx.audio.get(slot);WFSpeech.stop();
+   if(entry?.generated){URL.revokeObjectURL(entry.url);ctx.audio.delete(slot)}
+   ctx.removedOriginalAudio.delete(key);ctx.restoredOriginalAudio.add(key);syncEditorAudio();
   };
- });$('#cardEditorForm').addEventListener('input',e=>{if(e.target.matches('#eEn,#eDef,.editor-sentence'))syncEditorAudio()});syncEditorAudio();
+ });$('#cardEditorForm').addEventListener('input',e=>{if(e.target.matches('#eEn,#eDef,.editor-sentence')){if(WFSpeech.current()?.key?.startsWith('editor:'))WFSpeech.stop();syncEditorAudio()}});syncEditorAudio();
 }
 WFSpeech.subscribe(()=>syncEditorAudio());
 globalThis.WFKokoro?.subscribe?.(()=>{syncEditorAudio();refreshLines()});
@@ -1657,7 +1648,7 @@ function openCardEditor(scr,word=null){
  if(CARD_EDITOR&&CARD_EDITOR.scr!==scr&&closeSheet()===false)return;
  const w=word||NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
  stopCardRecording();WFSpeech.stop();
- CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedPersonalAudio:new Set(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
+ CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedPersonalAudio:new Set(),restoredOriginalAudio:new Set(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
  drawCardEditor();
 }
 function drawCardEditor(focusIndex){
@@ -1768,23 +1759,25 @@ async function saveCardEditor(){
   if(!sentence)return error(t('errFill'),$('#eSent'+i));
   if(!sp)return error(t('needWordIn',stem),$('#eSent'+i));
   // Text edits, whitespace changes and A/B formatting never change the example's identity.
-  next.ex.push([...sp,autoBold(clean(row.translation),next),row.original?.[4]||null,row.key]);
+  next.ex.push([...sp,autoBold(clean(row.translation),next),editorTextChanged(ctx,row.key)?null:row.original?.[4]||null,row.key]);
  }
  const destinations=new Map([['word','w:'+w.id],['definition','d:'+w.id],...ctx.examples.map((row,i)=>[row.key,exampleKey(next,i)])]);
- next.removedOriginalAudio=[...ctx.removedOriginalAudio].filter(key=>[...destinations.values()].includes(key));
- const entries=[...ctx.audio].filter(([slot,entry])=>destinations.has(slot)&&!entry.cacheOnly&&(entry.generated||!ctx.removedPersonalAudio.has(destinations.get(slot)))).map(([slot,entry])=>[entry.generated?generatedKey(destinations.get(slot)):destinations.get(slot),entry.blob]);
- const changedWithAudio=ctx.examples.some(row=>row.original&&clean(row.sentence).replace(/\s+/g,' ')!==row.original.slice(0,3).join('').trim().replace(/\s+/g,' ')&&!ctx.audio.has(row.key)&&(row.original[4]||REC[row.key]||REC[generatedKey(row.key)]));
+ const changedSlots=[...destinations.keys()].filter(slot=>editorTextChanged(ctx,slot));
+ const changedKeys=changedSlots.map(slot=>destinations.get(slot));
+ next.removedOriginalAudio=[...new Set([...ctx.removedOriginalAudio,...changedKeys])].filter(key=>[...destinations.values()].includes(key));
+ const entries=[...ctx.audio].filter(([slot,entry])=>destinations.has(slot)&&editorStagedAudio(ctx,slot)===entry&&!entry.cacheOnly&&(entry.generated||!ctx.removedPersonalAudio.has(destinations.get(slot)))).map(([slot,entry])=>[entry.generated?generatedKey(destinations.get(slot)):destinations.get(slot),entry.blob]);
+ const changedWithAudio=changedSlots.some(slot=>{const key=destinations.get(slot);return editorOriginalSource(ctx,slot)||REC[key]||REC[generatedKey(key)]||ctx.audio.has(slot)});
  const previous=USERW;if(!saveUser(next))return;
- const personalDeletes=[...ctx.removedPersonalAudio].filter(key=>[...destinations.values()].includes(key)&&REC[key]);
+ const personalDeletes=[...new Set([...ctx.removedPersonalAudio].filter(key=>[...destinations.values()].includes(key)).concat(changedKeys,changedKeys.map(generatedKey),[...ctx.restoredOriginalAudio].map(generatedKey)))];
   if(entries.length||personalDeletes.length){
   ctx.saving=true;$('#cardEditorForm').inert=true;$('#cardSettings').disabled=true;syncEditorAudio();
   try{await WFAudio.putMany(entries,personalDeletes)}catch(e){if(storeJSON(UKEY,previous))USERW=previous;ctx.saving=false;$('#cardEditorForm').inert=false;$('#cardSettings').disabled=false;syncEditorAudio();$('#sErr').textContent=tx('Audio could not be saved. Your draft is still here; try again.','Не удалось сохранить аудио. Черновик сохранён в этом окне — попробуйте ещё раз.');return}
-  ctx.saving=false;for(const key of personalDeletes){URL.revokeObjectURL(REC[key]);delete REC[key]}for(const [key,blob] of entries){if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob)}
+  ctx.saving=false;for(const key of personalDeletes){if(REC[key])URL.revokeObjectURL(REC[key]);delete REC[key]}for(const [key,blob] of entries){if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob)}
  }
  const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),deleted=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key)),discard=[...deleted,...deleted.map(generatedKey)];
  if(!Object.hasOwn(next,'image'))delete w.image;
  if(!Object.hasOwn(next,'imageCredit'))delete w.imageCredit;
- Object.assign(w,next);ctx.saved=true;closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(changedWithAudio?tx('Saved. Previous audio kept; check it matches the edited text.','Сохранено. Прежнее аудио сохранено — проверьте соответствие новому тексту.'):t('toastCardSaved'));
+ Object.assign(w,next);ctx.saved=true;closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(changedWithAudio?tx('Saved. Audio for changed text was detached.','Сохранено. Озвучка изменённого текста отвязана.'):t('toastCardSaved'));
  for(const key of discard){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
 }

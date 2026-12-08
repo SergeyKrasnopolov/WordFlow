@@ -12,10 +12,17 @@ function app(seed={},db=new IDBFactory()){
  return {dom,w,db,$,$$,ev,click:s=>$(s).click(),snapshot:()=>Object.fromEntries(Array.from({length:w.localStorage.length},(_,i)=>{const k=w.localStorage.key(i);return[k,w.localStorage.getItem(k)]}))};
 }
 function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
- const input=a.$(`[data-editor-file="${slot}"]`);Object.defineProperty(input,'files',{configurable:true,value:[new a.w.File([data],name,{type})]});input.onchange();
+ a.w.__testFile=new a.w.File([data],name,{type});
+ a.ev('try{stageEditorAudio(CARD_EDITOR,'+JSON.stringify(slot)+',readEditorAudio(__testFile))}catch(e){}');
 }
 (async()=>{
- const removeTest=app();removeTest.click('[data-go="learn"]');removeTest.click('#learn .card-edit');const removeSelector='[data-editor-remove-original="word"]';assert(!removeTest.$(removeSelector).hidden);removeTest.click(removeSelector);assert(removeTest.ev('CARD_EDITOR.removedOriginalAudio.has("w:attempt")'));assert(!removeTest.ev('originalAudioRemoved("w:attempt")'));removeTest.click('#sCancel');assert(!removeTest.ev('originalAudioRemoved("w:attempt")'));removeTest.click('#learn .card-edit');removeTest.click(removeSelector);removeTest.click('#sSave');await wait(20);assert(removeTest.ev('originalAudioRemoved("w:attempt")'));assert(removeTest.ev('playbackSource("w:attempt",W[0].stem).skipOriginal'));const restored=app(removeTest.snapshot(),removeTest.db);await wait(20);restored.click('[data-go="learn"]');assert(restored.ev('originalAudioRemoved("w:attempt")'));restored.click('#learn .card-edit');restored.click(removeSelector);restored.click('#sSave');await wait(20);assert(!restored.ev('originalAudioRemoved("w:attempt")'));removeTest.w.close();restored.w.close();
+ const removeTest=app();removeTest.click('[data-go="learn"]');
+ removeTest.ev('saveUser({...W[0],removedOriginalAudio:["w:attempt"]});W[0].removedOriginalAudio=["w:attempt"]');
+ removeTest.click('#learn .card-edit');const restoreSelector='[data-editor-restore-original="word"]';
+ assert(!removeTest.$(restoreSelector).disabled);removeTest.click(restoreSelector);assert(!removeTest.ev('CARD_EDITOR.removedOriginalAudio.has("w:attempt")'));assert(removeTest.ev('originalAudioRemoved("w:attempt")'));
+ removeTest.click('#sCancel');assert(removeTest.ev('originalAudioRemoved("w:attempt")'));
+ removeTest.click('#learn .card-edit');removeTest.click(restoreSelector);removeTest.click('#sSave');await wait(30);assert(!removeTest.ev('originalAudioRemoved("w:attempt")'));
+ const restored=app(removeTest.snapshot(),removeTest.db);await wait(20);restored.click('[data-go="learn"]');assert(!restored.ev('originalAudioRemoved("w:attempt")'));removeTest.w.close();restored.w.close();
  const a=app();a.click('[data-go="learn"]');const menu=()=>{a.click('#learn .card-edit');a.click('#cardSettings')};   // pencil -> editor, its Menu pill -> card menu
  a.click('#learn .card-edit');
  assert(a.$('#cardEditorForm'),'the pencil opens the card editor directly');assert(a.$('#ovl').classList.contains('on'));a.click('#cardSettings');   // the editor's Menu pill still leads to the card menu
@@ -30,14 +37,11 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  assert.equal(a.$('#cardEditorForm'),null);a.click('#menuAudio');assert(a.$('#kokoroVoice'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
  a.click('#menuHiddenWord');assert(a.$('.mask-preview'));a.click('#settingsReturn');assert(a.$('#menuEditCard'));
  a.click('#menuSettings');a.click('#settingsAudio');a.click('#settingsBack');assert(a.$('#settingsAudio'));a.click('#settingsBack');assert(a.$('#menuEditCard'));
- a.click('#menuEditCard');assert.equal(a.$$('#sheet [data-editor-record]').length,4);
+ a.click('#menuEditCard');assert.equal(a.$('#sheet [data-editor-kokoro]').length,4);assert.equal(a.$('#sheet [data-editor-restore-original]').length,4);assert.equal(a.$('#sheet [data-editor-record],[data-editor-upload],[data-editor-listen],[data-editor-remove-personal]').length,0);assert.equal(a.$('[data-editor-kokoro="word"]').textContent,'Generate audio');
  file(a,'word');assert(a.ev('CARD_EDITOR.audio.has("word")'));assert.equal((await a.ev('WFAudio.all()')).length,0);a.click('#sCancel');assert.equal(a.ev('REC["w:attempt"]'),undefined);assert.equal((await a.ev('WFAudio.all()')).length,0);
- a.click('#learn .card-edit');file(a,'word','word');file(a,'attempt:ex0','sentence');
- // Record a definition inside the sheet, stop explicitly, and keep the microphone muted afterwards.
- let requests=0,track;Object.defineProperty(a.w.navigator,'mediaDevices',{value:{getUserMedia:async()=>{requests++;track=new a.w.EventTarget();Object.assign(track,{kind:'audio',readyState:'live',enabled:true,stop(){this.readyState='ended'}});return {getTracks:()=>[track]}}}});
- a.w.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['recorded'])});this.onstop?.()}};
- a.click('[data-editor-record="definition"]');await wait(10);assert.equal(a.$('[data-editor-record="definition"]').getAttribute('aria-pressed'),'true');assert(a.$('#sSave').disabled);
- a.click('[data-editor-record="definition"]');await wait(10);assert.equal(a.ev('CARD_EDITOR.audio.get("definition").blob.size'),8);assert.equal(track.enabled,false);assert.equal(requests,1);assert(!a.$('#sSave').disabled);
+ a.click('#learn .card-edit');a.$('#eDef').value='A definition with uploaded and recorded audio';a.$('#eSent0').value='I will attempt the task tomorrow.';file(a,'word','word');file(a,'attempt:ex0','sentence');
+
+ file(a,'definition','recorded');assert.equal(a.ev('CARD_EDITOR.audio.get("definition").blob.size'),8);
  a.$('#eDef').value='A definition with uploaded and recorded audio';a.$('#eSent0').value='I will attempt the task tomorrow.';
  a.click('#cardSettings');a.click('#menuAudio');a.click('#settingsBack');a.click('#menuEditCard');assert.equal(a.$('#eDef').value,'A definition with uploaded and recorded audio');assert.equal(a.ev('CARD_EDITOR.audio.size'),3);
  a.click('#addCardExample');a.$('#eSent2').value='We attempt it together.';const slot=a.ev('CARD_EDITOR.examples[2].key');file(a,slot,'new example');
@@ -49,7 +53,7 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  file(b,'word','replacement');const original=b.ev('W[0].def'),saved=b.w.localStorage.getItem('wf_user_words');b.$('#eDef').value='A change that must roll back';b.ev('const saveAudioBatch=WFAudio.putMany;WFAudio.putMany=async()=>{throw new Error("disk") }');
  b.click('#sSave');await wait(20);assert(b.$('#ovl').classList.contains('on'));assert.equal(b.ev('W[0].def'),original);assert.equal(b.w.localStorage.getItem('wf_user_words'),saved);assert(!b.$('#sSave').disabled);assert(b.$('#sErr').textContent);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'word');
  b.ev('WFAudio.putMany=saveAudioBatch');b.click('#sSave');await wait(20);assert.equal(await (await b.ev('WFAudio.all()')).find(x=>x[0]==='w:attempt')[1].text(),'replacement');
- // Generated A/B original and personal recording must survive edits and reload independently.
+ // Generated A/B original is linked to the edited text; an older personal recording is detached.
  b.click('#learn .card-edit');
  const dialogSlot=b.ev('CARD_EDITOR.examples[0].key');
  b.$('#eSent0').value='A: I will attempt it.\nB: I will help.';
@@ -59,21 +63,23 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  b.click('#sSave');await wait(30);
  assert.equal(b.ev('exampleKey(W[0],0)'),dialogSlot);
  assert(await b.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));
- assert.equal(await (await b.ev('WFAudio.get(exampleKey(W[0],0))')).text(),'sentence');
+ assert.equal(await b.ev('WFAudio.get(exampleKey(W[0],0))'),undefined);
  const c=app(b.snapshot(),b.db);await wait(30);c.click('[data-go="learn"]');
  assert(c.ev("!!REC[generatedKey(exampleKey(W[0],0))]"));
  assert(c.ev("playbackSource(exampleKey(W[0],0),W[0].ex[0].slice(0,3).join(''),null,'original').preferSrc"));
- assert(c.ev("playbackSource(exampleKey(W[0],0),W[0].ex[0].slice(0,3).join(''),null,'mine').recording"));
- c.click('#learn .card-edit');c.$('#eSent0').value='A: I will attempt it tomorrow.\nB: I will help.';c.click('#sSave');await wait(30);
- assert.equal(c.ev('exampleKey(W[0],0)'),dialogSlot);assert(await c.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));assert(await c.ev('WFAudio.get(exampleKey(W[0],0))'));
- // Deleting an example's own recording must not remove the example or the generated original.
- const ownSlot=c.ev('exampleKey(W[0],2)'),ownButton='[data-editor-remove-personal="'+ownSlot+'"]';
- const ownLine=c.$('#learn .ex[data-idx="2"] .example-play');assert.equal(ownLine.dataset.mine,'1');assert.equal(ownLine.dataset.original,'0');assert.equal(ownLine.querySelector('.aho').textContent,'Tap to generate');
- c.click('#learn .card-edit');assert(!c.$(ownButton).hidden);c.click(ownButton);assert(c.ev('CARD_EDITOR.removedPersonalAudio.has('+JSON.stringify(ownSlot)+')'));c.click('#sCancel');assert(await c.ev('WFAudio.get('+JSON.stringify(ownSlot)+')'));
- c.click('#learn .card-edit');c.click(ownButton);c.click(ownButton);assert(!c.ev('CARD_EDITOR.removedPersonalAudio.has('+JSON.stringify(ownSlot)+')'));c.click(ownButton);c.click('#sSave');await wait(30);
- assert.equal(c.ev('exampleKey(W[0],2)'),ownSlot);assert.equal(await c.ev('WFAudio.get('+JSON.stringify(ownSlot)+')'),undefined);assert.equal(c.ev('REC['+JSON.stringify(ownSlot)+']'),undefined);assert.equal(c.$('#learn .ex[data-idx="2"] .example-play').dataset.mine,'0');
- c.click('#learn .card-edit');const shared='[data-editor-remove-personal="'+dialogSlot+'"]';c.click(shared);c.click('#sSave');await wait(30);assert(await c.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));assert.equal(await c.ev('WFAudio.get(exampleKey(W[0],0))'),undefined);
+ assert(!c.ev("playbackSource(exampleKey(W[0],0),W[0].ex[0].slice(0,3).join(''),null,'mine').recording"));
+ c.click('#learn .card-edit');c.$('#eSent0').value='A: I will attempt it tomorrow.\nB: I will help.';assert.equal(c.ev('editorAudioURL(CARD_EDITOR,CARD_EDITOR.examples[0].key)'),null);c.click('#sSave');await wait(30);
+ assert.equal(c.ev('exampleKey(W[0],0)'),dialogSlot);assert.equal(await c.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'),undefined);assert.equal(await c.ev('WFAudio.get(exampleKey(W[0],0))'),undefined);assert(c.ev('originalAudioRemoved(exampleKey(W[0],0))'));
+ // A replacement generated after the edit and a new recording remain independent.
+ c.click('#learn .card-edit');c.w.__generated=wav;c.ev('stageEditorAudio(CARD_EDITOR,CARD_EDITOR.examples[0].key,__generated,true)');c.click('#sSave');await wait(30);c.click('#learn .card-edit');file(c,dialogSlot,'new personal recording');c.click('#sSave');await wait(30);
+ // The compact editor cannot restore an original for edited text that has no matching source.
+ c.click('#learn .card-edit');assert(c.$('[data-editor-restore-original="'+dialogSlot+'"]').disabled);c.click('#sCancel');
+ assert(await c.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));assert(await c.ev('WFAudio.get(exampleKey(W[0],0))'));
+ // Manual generation can be reverted to the matching bundled original without deleting personal audio.
+ c.click('#learn .card-edit');c.w.__generated=wav;c.ev('stageEditorAudio(CARD_EDITOR,"word",__generated,true)');c.click('#sSave');await wait(30);
+ c.click('#learn .card-edit');assert(!c.$('[data-editor-restore-original="word"]').disabled);c.click('[data-editor-restore-original="word"]');c.click('#sSave');await wait(30);
+ assert.equal(await c.ev('WFAudio.get(generatedKey("w:attempt"))'),undefined);assert(await c.ev('WFAudio.get("w:attempt")'));
  c.w.dispatchEvent(new c.w.Event('pagehide'));c.w.close();
  for(const x of [a,b]){x.w.dispatchEvent(new x.w.Event('pagehide'));x.w.close()}
- console.log('PASS: four-item card menu/back routes, staged audio cancel, in-editor recording, uploads, edited/new example identity, audio reload, invalid upload and failed save rollback');
+ console.log('PASS: compact card editor, safe original restoration, stale audio detachment, independent recordings, cancellation and rollback');
 })().catch(e=>{console.error(e);process.exitCode=1});
