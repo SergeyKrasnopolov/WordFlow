@@ -16,38 +16,13 @@ function app(seed={}){
  return {w,$,$$,ev,players,click:s=>$(s).click(),key:(k,o={})=>w.document.body.dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true,...o}))};
 }
 (async()=>{
- // 1. the ⋮ menu: tray over the back arrow + dropdown with the four blocks
+ // The pencil is the only settings entry on study screens.
  let a=app();a.click('[data-go="review"]');
- assert(a.$('#lmore')&&a.$('#rmore'),'both study screens have the ⋮ button');
- a.click('[data-go="learn"]');a.click('#lmore');
- assert(a.$('#learn .more-tray')&&a.$('#learn .more-menu'));assert.equal(a.$('#lmore').getAttribute('aria-expanded'),'true');
- assert.deepEqual(a.$$('#learn .more-tray button').map(b=>b.dataset.tray),['theme','lang'],'the tray holds Theme and the language switch only');
- assert(a.$('#lprev').hasAttribute('inert'),'the back arrow under the tray is inert');
- assert.deepEqual(a.$$('#learn .mm-head').map(b=>b.dataset.acc),['audio','word','look','keys']);
- assert.equal(a.$('#mmh-audio').getAttribute('aria-expanded'),'true');assert(a.$('#mmb-word').hidden);
- assert.deepEqual(a.$('#learn [data-autoplay-select] option').map(b=>b.value),['off','word','def','ex1','all']);
- assert(a.$('#mmb-audio [data-autoplay-select]'));a.click('#mmb-audio [data-collapse="audio"]');assert(a.$('#mmb-audio').hidden);assert.equal(a.$('#mmh-audio').getAttribute('aria-expanded'),'false');a.click('#mmh-audio');
- a.click('#mmh-word');assert(a.$('#mmb-audio').hidden&&!a.$('#mmb-word').hidden,'one block is open at a time');
- // hidden word: style and switches change the cards at once and keep the menu open
- a.click('[data-m="mask"][data-v="bar"]');assert.equal(a.ev('MASK'),'bar');assert(a.$('#learn .more-menu'),'a redraw caused by the menu keeps it open');assert(a.$('#learn .m-bar'));
- a.$('[data-msw="hsuffix"]').checked=true;a.$('[data-msw="hsuffix"]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('HIDE.suffix'),true);
- assert.equal(JSON.parse(a.w.localStorage.getItem('wf_hide')).suffix,true);assert.equal(a.w.localStorage.getItem('wf_mask'),'bar');
- // theme and language from the tray, the menu stays and follows the language
- const before=a.ev("document.documentElement.dataset.theme||''");a.click('#learn [data-tray="theme"]');assert.notEqual(a.ev("document.documentElement.dataset.theme||''"),before);
- a.click('#learn [data-tray="lang"]');assert.equal(a.ev('LANG'),'ru');assert(a.$('#learn .more-menu'));assert.match(a.$('#mmh-audio').textContent,/Озвучка/);assert.equal(a.$('#learn [data-tray="lang"]').textContent.trim().slice(-2),'EN');
- a.click('#learn [data-m="lang"][data-v="en"]');assert.equal(a.ev('LANG'),'en');
- // autoplay level and pause are stored
- a.click('#mmh-audio');a.$('[data-autoplay-select]').value='all';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'all');assert.equal(a.ev('WFSpeech.settings().autoplay'),true);assert.equal(a.ev('WFSpeech.settings().learnDefinition'),true);
- assert.match(a.$('#mmh-audio .mm-t small').textContent,/Everything|Всё подряд/);
- a.click('[data-m="gap"][data-v="1000"]');assert.equal(JSON.parse(a.w.localStorage.getItem('wf_audio_settings')).playAllPauseMs,1000);
- a.$('[data-autoplay-select]').value='off';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplay'),false);
- // closing: second press, Escape, outside click, navigation, pencil
- a.click('#mmb-audio [data-collapse="audio"]');assert(a.$('#mmb-audio').hidden);a.click('#mmh-word');a.click('#mmb-word [data-collapse="word"]');assert(a.$('#mmb-word').hidden);
- a.click('#lmore');assert.equal(a.$('#learn .more-menu'),null);assert(!a.$('#lprev').hasAttribute('inert'));
- a.click('#lmore');a.key('Escape');assert.equal(a.$('#learn .more-menu'),null);
- a.click('#lmore');a.w.document.body.click();assert.equal(a.$('#learn .more-menu'),null);
- a.click('#lmore');a.click('[data-go="review"]');assert.equal(a.$('#learn .more-menu'),null);a.click('[data-go="learn"]');
- a.click('#lmore');a.click('#learn .card-edit');assert.equal(a.$('#learn .more-menu'),null);assert(a.$('#cardEditorForm'),'the pencil opens the editor directly');
+ assert(a.$('#lmore').hidden&&a.$('#rmore').hidden);assert(a.$('#lmore').disabled&&a.$('#rmore').disabled);
+ a.click('[data-go="learn"]');a.click('#lmore');assert.equal(a.$('.more-menu'),null);
+ a.click('#learn .card-edit');assert(a.$('#menuEditCard'));assert(a.$('#menuHiddenWord'));assert(a.$('#menuAudio'));assert(a.$('#menuMicrophone'));assert(a.$('#menuSettings'));
+ a.click('#menuSettings');assert(!a.$('#settingsAudio'));assert(!a.$('#settingsMask'));assert(!a.$('#settingsMicrophone'));a.click('#settingsBack');
+ a.click('#menuEditCard');assert(a.$('#cardEditorForm'));a.click('#sCancel');
  // old saved settings still map to a level
  a=app({wf_audio_settings:JSON.stringify({autoplay:true,learnDefinition:true})});assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'def');
  a=app({wf_audio_settings:JSON.stringify({autoplay:true})});assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'word');
@@ -89,7 +64,7 @@ function app(seed={}){
  input.dispatchEvent(new c.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait(900);
  assert(c.$('#review .wc').classList.contains('open'),'Enter in the answer field still checks the answer');
  // the shortcut is listed
- c.click('[data-go="learn"]');c.click('#lmore');c.click('#mmh-keys');
- assert(c.$$('#learn .shortcut-row').some(row=>/Good|Хорошо/.test(row.textContent)&&row.textContent.includes('Enter')),'shortcuts list Enter = Good');
- console.log('PASS: ⋮ menu (tray over the back arrow, four blocks, live mask/theme/language/audio changes, closing routes), pencil opens the editor, autoplay levels with the pause, Enter = Good');
+ c.click('[data-go="learn"]');c.click('#learn .card-edit');c.click('#menuSettings');c.click('#settingsKeys');
+ assert(c.$('#sheet .shortcut-row').some(row=>/Good|Хорошо/.test(row.textContent)&&row.textContent.includes('Enter')),'shortcuts list Enter = Good');
+ console.log('PASS: consolidated pencil menu, autoplay levels with pause, Enter = Good');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{for(const d of open)d.window.close()});
