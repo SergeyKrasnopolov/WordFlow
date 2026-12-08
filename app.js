@@ -121,7 +121,7 @@ function playbackSource(key,text,src,source){
  const mine=source!=='original'&&(source==='mine'||prefs.myVoice||(!generated&&!src&&!hasClip))&&REC[key];
  // Older releases stored generated dialogues in the personal slot. Keep them playable when no original exists.
  const legacy=source==='original'&&!generated&&!src&&!hasClip&&/^\s*A\s*:/i.test(text)&&/\s+B\s*:/i.test(text)&&REC[key];
- return {src:mine||generated||legacy||src,recording:!!(mine||legacy),preferSrc:!!generated&&!mine,allowGenerate:!REC[key]&&!generated,skipOriginal};
+ return {src:mine||generated||legacy||src,recording:!!(mine||legacy),preferSrc:!!generated&&!mine,allowGenerate:!mine&&!generated&&!legacy,skipOriginal};
 }
 function playFor(key,text,src,options={}){
  const {source,...rest}=options;
@@ -130,8 +130,9 @@ function playFor(key,text,src,options={}){
 /* the underline: left = original, right = my recording (dashed until there is one); it doubles as the progress bar */
 const LINE_MODES=['full','line','off'];let LINE='full';try{const v=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
 function applyLine(){document.documentElement.dataset.line=LINE}applyLine();
-function refreshLines(){document.querySelectorAll('[data-playback-key]').forEach(el=>{const has=!!REC[el.dataset.playbackKey];el.dataset.mine=has?'1':'0';
- const o=el.querySelector('.aho'),m=el.querySelector('.ahm');if(o)o.textContent=tx('Original','Оригинал');if(m)m.textContent=has?tx('My recording','Моя запись'):tx('hold to record','удерживайте для записи')})}
+function refreshLines(){document.querySelectorAll('[data-playback-key]').forEach(el=>{const key=el.dataset.playbackKey,has=!!REC[key],part=el.audioPart;el.dataset.mine=has?'1':'0';
+ const original=!!(REC[generatedKey(key)]||(part&&((!originalAudioRemoved(key)&&originalAudioSource(key,part.text,part.src))||globalThis.WFKokoro?.hasCached?.(part.text,WFSpeech.settings().kokoroVoice))));el.dataset.original=original?'1':'0';
+ const o=el.querySelector('.aho'),m=el.querySelector('.ahm');if(o)o.textContent=original?tx('Original','Оригинал'):tx('Tap to generate','Нажмите для генерации');if(m)m.textContent=has?tx('My recording','Моя запись'):tx('hold to record','удерживайте для записи')})}
 let progressFrame=0;const frame=f=>(window.requestAnimationFrame||(g=>setTimeout(g,60)))(f);
 function trackProgress(){
  progressFrame++;const id=progressFrame;document.querySelectorAll('.aline i').forEach(i=>{i.style.removeProperty('--p');i.classList.remove('wait')});
@@ -166,7 +167,7 @@ function bindHold(el,action){
  el.addEventListener('contextmenu',e=>e.preventDefault());
 }
 function bindAudioText(button,container,key,split=true){
- button.dataset.playbackKey=key;button.setAttribute('aria-pressed','false');
+ button.dataset.playbackKey=key;button.audioPart=container.audioPart;button.setAttribute('aria-pressed','false');
  if(split&&!button.querySelector('.aline'))button.insertAdjacentHTML('beforeend','<span class="aline" aria-hidden="true"><i class="ao"></i><i class="am"></i></span><span class="alh" aria-hidden="true"><span class="aho"></span><span class="ahm"></span></span>');
  refreshLines();
  const rec=container.querySelector('.vrec');
@@ -235,7 +236,7 @@ function recordingController({valid,onstart,onidle,onstop,onerror}){
  return {toggle,cancel};
 }
 function voiceRow(container,key,text,src){
- container.dataset.recordingKey=key;
+ container.dataset.recordingKey=key;container.audioPart={text,src};
  container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button type="button" class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button></div>`;
  const play=container.querySelector('.vplay'),rec=container.querySelector('.vrec');
  applyRecordingVisibility();rec.setAttribute('aria-pressed','false');rec.title=tx('Hold to record · Tap to stop · Shift + Space','Удерживайте для записи · Нажмите для остановки · Shift + Space');
@@ -451,14 +452,14 @@ function cardHTML(w,mode){
   <div class="stamp stampL">${t(mode==='learn'?(firstLearn?'alreadyKnow':'rateKnow'):'rateGood')}</div><div class="stamp stampR${mode==='learn'?'':' hard'}">${t(mode==='learn'?(firstLearn?'startLearningWord':'rateShowMore'):'rateHard')}</div></div>`;
 }
 
-function attachSwipe(el,onLeft,onRight){
+function attachSwipe(el,onLeft,onRight,canAdvance=()=>true){
   let sx=0,sy=0,dx=0,dragging=false,busy=false;
   const stL=el.querySelector('.stampL'),stR=el.querySelector('.stampR');
   const from=e=>e.touches?e.touches[0].clientX:e.clientX;
   function position(){const r=el.getBoundingClientRect(),m=$('main').getBoundingClientRect();const y=m.top+m.height*2/3-r.top;for(const s of [stL,stR])s.style.top=Math.max(24,Math.min(r.height-64,y))+'px'}
-  function run(dir,callback){if(busy||!el.isConnected)return;busy=true;dragging=false;position();const stamp=dir<0?stL:stR;stamp.style.opacity=1;el.classList.add('leaving');const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  function run(dir,callback){if(busy||!el.isConnected||!canAdvance())return;busy=true;dragging=false;position();const stamp=dir<0?stL:stR;stamp.style.opacity=1;el.classList.add('leaving');const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
     setTimeout(()=>{el.style.transition=reduced?'none':'transform .28s ease-in, opacity .28s';el.style.transform=`translateX(${dir*650}px) rotate(${dir*16}deg)`;el.style.opacity='0';setTimeout(()=>{if(el.isConnected)callback();if(el.isConnected){busy=false;el.classList.remove('leaving');el.style.transform='';el.style.opacity='';stL.style.opacity=stR.style.opacity=0}},reduced?0:280)},reduced?0:100)}
-  function start(e){if(busy||e.button>0||e.target.closest('button,input,textarea,a'))return;dragging=true;dx=0;sx=from(e);sy=e.clientY;position();el.style.transition='none';el.setPointerCapture?.(e.pointerId)}
+  function start(e){if(busy||!canAdvance()||e.button>0||e.target.closest('button,input,textarea,a'))return;dragging=true;dx=0;sx=from(e);sy=e.clientY;position();el.style.transition='none';el.setPointerCapture?.(e.pointerId)}
   function move(e){if(!dragging)return;dx=from(e)-sx;if(Math.abs(e.clientY-sy)>Math.abs(dx)&&Math.abs(e.clientY-sy)>12){cancel();return}el.style.transform=`translateX(${dx}px) rotate(${dx/24}deg)`;stL.style.opacity=Math.min(1,Math.max(0,-dx/70));stR.style.opacity=Math.min(1,Math.max(0,dx/70))}
   function cancel(){dragging=false;dx=0;el.style.transition='transform .2s';el.style.transform='';stL.style.opacity=stR.style.opacity=0}
   function end(){if(!dragging)return;dragging=false;el.style.transition='transform .25s';
@@ -482,7 +483,7 @@ function deck(steps,box,mode,screenId){
 
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw();save();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur)return;if(i<highWater&&!(mode==='learn'&&state(cur).deferredUntil&&st==='learn')){i++;pending=null;draw();save();return}const wasNew=mode==='learn'&&(!state(cur).seen||!!state(cur).deferredUntil);if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){const source=mode==='review'?reviewSource:(mode==='learn'&&state(cur).seen?'manual':undefined);if(!setStatus(cur,st,source))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw();save();renderHome()}
+ function advance(msg,st){const cur=queue[i];if(!cur||(mode==='review'&&!$(box).querySelector('.wc.open')))return;if(i<highWater&&!(mode==='learn'&&state(cur).deferredUntil&&st==='learn')){i++;pending=null;draw();save();return}const wasNew=mode==='learn'&&(!state(cur).seen||!!state(cur).deferredUntil);if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){const source=mode==='review'?reviewSource:(mode==='learn'&&state(cur).seen?'manual':undefined);if(!setStatus(cur,st,source))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw();save();renderHome()}
  function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw();save()}
  function reveal(root,w){
    root.classList.add('open');
@@ -604,7 +605,7 @@ function deck(steps,box,mode,screenId){
   if(mode==='learn'){NAV[screenId].left=()=>advance(firstLearn?null:t('learnGotToast'),firstLearn?'familiar':'learn');NAV[screenId].right=()=>advance(firstLearn?t('startLearningToast'):t('learnAgainToast'),firstLearn?'learn':'again')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
   if(mode==='learn'||i<highWater)reveal(root,w);
-  const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right);
+  const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>mode!=='review'||root.classList.contains('open'));
   if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(['forgot','hard','again'].includes(map[k])?1:-1,()=>advance(null,map[k]))});
@@ -1295,14 +1296,14 @@ function openAddWord(prefill,block){
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
 function editorKokoroText(ctx,slot){const index=ctx.examples.findIndex(x=>x.key===slot);return clean(slot==='word'?($('#eEn')?.value??ctx.draft.en).replace(/^to\s+/i,'').toLowerCase():slot==='definition'?($('#eDef')?.value??ctx.draft.def):($('#eSent'+index)?.value??ctx.examples[index]?.sentence??''))}
-function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate Kokoro','Озвучить Kokoro')}</button><button type="button" class="pill editor-original-remove" data-editor-remove-original="${slot}" hidden>${tx('Remove original','Удалить оригинал')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
+function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-record="${slot}" aria-pressed="false">● ${tx('Record','Записать')}</button><button type="button" class="pill" data-editor-upload="${slot}">${tx('Upload audio','Загрузить аудио')}</button><button type="button" class="pill" data-editor-listen="${slot}">${tx('Listen','Слушать')}</button><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate Kokoro','Озвучить Kokoro')}</button><button type="button" class="pill editor-original-remove" data-editor-remove-original="${slot}" hidden>${tx('Remove original','Удалить оригинал')}</button><button type="button" class="pill danger" data-editor-remove-personal="${slot}" hidden>${tx('Remove my audio','Удалить мою запись')}</button><input type="file" data-editor-file="${slot}" accept="audio/*,.mp3,.wav,.m4a,.ogg,.webm,.aac,.flac" hidden><span class="editor-audio-state" role="status"></span></div>`}
 function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?'d:'+ctx.word.id:slot}
 function editorOriginalSource(ctx,slot){
  const key=editorAudioKey(ctx,slot),row=ctx.examples.find(x=>x.key===slot),w=ctx.word;
  const text=slot==='word'?w.stem:slot==='definition'?w.def:row?.original?.slice(0,3).join('')||'';
  return originalAudioSource(key,text,row?.original?.[4]);
 }
-function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);return ctx.audio.get(slot)?.url||REC[generatedKey(key)]||REC[key]||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null)}
+function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=ctx.audio.get(slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||REC[generatedKey(key)]||(!removed?REC[key]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null)}
 function syncEditorAudio(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
  const current=WFSpeech.current();
@@ -1311,6 +1312,7 @@ function syncEditorAudio(){
   const rec=row.querySelector('[data-editor-record]'),upload=row.querySelector('[data-editor-upload]'),listen=row.querySelector('[data-editor-listen]');
   rec.disabled=ctx.saving||!!ctx.audioGenerating||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active&&!ctx.audioGenerating?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
   const key=editorAudioKey(ctx,slot),removed=ctx.removedOriginalAudio.has(key),remove=row.querySelector('[data-editor-remove-original]');remove.hidden=!removed&&!editorOriginalSource(ctx,slot);remove.disabled=ctx.audioBusy||ctx.saving;remove.textContent=removed?tx('Restore original','Вернуть оригинал'):tx('Remove original','Удалить оригинал');remove.classList.toggle('danger',!removed);
+   const personal=row.querySelector('[data-editor-remove-personal]'),personalRemoved=ctx.removedPersonalAudio.has(key),staged=ctx.audio.get(slot);personal.hidden=!personalRemoved&&!REC[key]&&!(staged&&!staged.generated);personal.disabled=ctx.audioBusy||ctx.saving;personal.textContent=personalRemoved?tx('Restore my audio','Вернуть мою запись'):tx('Remove my audio','Удалить мою запись');personal.classList.toggle('danger',!personalRemoved);
   const api=globalThis.WFKokoro,text=editorKokoroText(ctx,slot),cached=!!api?.hasCached?.(text,WFSpeech.settings().kokoroVoice),gen=row.querySelector('[data-editor-kokoro]');gen.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!text;gen.dataset.generated=String(cached);gen.textContent=active&&ctx.audioGenerating?tx('↻ Generating…','↻ Генерация…'):cached?tx('✓ Generated','✓ Озвучено'):tx('Generate Kokoro','Озвучить Kokoro');gen.title=tx('Kokoro requires a one-time model download on this device (~110–150 MB).','Для Kokoro требуется однократная загрузка модели на устройство (~110–150 МБ).');upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!text;listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
   row.querySelector('.editor-audio-state').textContent=active?(ctx.audioGenerating?tx('Generating Kokoro…','Озвучивание Kokoro…'):tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить')):cached?tx('✓ Generated · saved on this device','✓ Озвучено · сохранено на устройстве'):ctx.audio.get(slot)?.cacheOnly?tx('Generated · local audio cache','Создано · локальный кэш'):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):removed?tx('Original removed from playback · Save to apply','Оригинал исключён из озвучки · Сохранить'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
  });
@@ -1320,7 +1322,7 @@ function syncEditorAudio(){
 function stageEditorAudio(ctx,slot,blob,generated=false,cacheOnly=false){
  if(CARD_EDITOR!==ctx)return;
  const previous=ctx.audio.get(slot);if(previous)URL.revokeObjectURL(previous.url);
- ctx.audio.set(slot,{blob,url:URL.createObjectURL(blob),generated,cacheOnly});syncEditorAudio();
+ if(!generated)ctx.removedPersonalAudio.delete(editorAudioKey(ctx,slot));ctx.audio.set(slot,{blob,url:URL.createObjectURL(blob),generated,cacheOnly});syncEditorAudio();
 }
 function readEditorAudio(file){
  const extension=/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(file.name||'');
@@ -1381,18 +1383,19 @@ function bindEditorAudio(ctx){
   row.querySelector('[data-editor-upload]').onclick=()=>file.click();
   row.querySelector('[data-editor-kokoro]').onclick=()=>generateEditorKokoro(ctx,row,slot);
   row.querySelector('[data-editor-remove-original]').onclick=()=>{if(ctx.audioBusy||ctx.saving)return;const key=editorAudioKey(ctx,slot);WFSpeech.stop();if(ctx.removedOriginalAudio.has(key))ctx.removedOriginalAudio.delete(key);else ctx.removedOriginalAudio.add(key);syncEditorAudio()};
-  file.onchange=()=>{const selected=file.files[0];if(!selected)return;try{WFSpeech.stop();stageEditorAudio(ctx,slot,readEditorAudio(selected))}catch(e){toast(e.message)}file.value=''};
+  row.querySelector('[data-editor-remove-personal]').onclick=()=>{if(ctx.audioBusy||ctx.saving)return;const key=editorAudioKey(ctx,slot);WFSpeech.stop();if(ctx.removedPersonalAudio.has(key))ctx.removedPersonalAudio.delete(key);else ctx.removedPersonalAudio.add(key);syncEditorAudio()};
+   file.onchange=()=>{const selected=file.files[0];if(!selected)return;try{WFSpeech.stop();stageEditorAudio(ctx,slot,readEditorAudio(selected))}catch(e){toast(e.message)}file.value=''};
   row.querySelector('[data-editor-listen]').onclick=()=>{
    if(WFSpeech.current()?.key==='editor:'+slot){WFSpeech.stop();return}
    const src=editorAudioURL(ctx,slot);stopCardRecording();captureCardEditor();
    const text=editorKokoroText(ctx,slot);if(!text)return;
-   const key=editorAudioKey(ctx,slot),local=!!(ctx.audio.get(slot)?.url||REC[generatedKey(key)]||REC[key]);
+   const key=editorAudioKey(ctx,slot),local=!!(src&&(src===ctx.audio.get(slot)?.url||src===REC[generatedKey(key)]||src===REC[key]));
    WFSpeech.play(text,{src,recording:local,preferSrc:!!src,allowGenerate:!src,skipOriginal:ctx.removedOriginalAudio.has(key),key:'editor:'+slot,onerror:speechError});
   };
  });$('#cardEditorForm').addEventListener('input',e=>{if(e.target.matches('#eEn,#eDef,.editor-sentence'))syncEditorAudio()});syncEditorAudio();
 }
 WFSpeech.subscribe(()=>syncEditorAudio());
-globalThis.WFKokoro?.subscribe?.(()=>syncEditorAudio());
+globalThis.WFKokoro?.subscribe?.(()=>{syncEditorAudio();refreshLines()});
 
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 function captureCardEditor(){
@@ -1407,7 +1410,7 @@ function openCardEditor(scr,word=null){
  if(CARD_EDITOR&&CARD_EDITOR.scr!==scr&&closeSheet()===false)return;
  const w=word||NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
  stopCardRecording();WFSpeech.stop();
- CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
+ CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedPersonalAudio:new Set(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
  drawCardEditor();
 }
 function drawCardEditor(focusIndex){
@@ -1522,13 +1525,14 @@ async function saveCardEditor(){
  }
  const destinations=new Map([['word','w:'+w.id],['definition','d:'+w.id],...ctx.examples.map((row,i)=>[row.key,exampleKey(next,i)])]);
  next.removedOriginalAudio=[...ctx.removedOriginalAudio].filter(key=>[...destinations.values()].includes(key));
- const entries=[...ctx.audio].filter(([slot,entry])=>destinations.has(slot)&&!entry.cacheOnly).map(([slot,entry])=>[entry.generated?generatedKey(destinations.get(slot)):destinations.get(slot),entry.blob]);
+ const entries=[...ctx.audio].filter(([slot,entry])=>destinations.has(slot)&&!entry.cacheOnly&&(entry.generated||!ctx.removedPersonalAudio.has(destinations.get(slot)))).map(([slot,entry])=>[entry.generated?generatedKey(destinations.get(slot)):destinations.get(slot),entry.blob]);
  const changedWithAudio=ctx.examples.some(row=>row.original&&clean(row.sentence).replace(/\s+/g,' ')!==row.original.slice(0,3).join('').trim().replace(/\s+/g,' ')&&!ctx.audio.has(row.key)&&(row.original[4]||REC[row.key]||REC[generatedKey(row.key)]));
  const previous=USERW;if(!saveUser(next))return;
- if(entries.length){
+ const personalDeletes=[...ctx.removedPersonalAudio].filter(key=>[...destinations.values()].includes(key)&&REC[key]);
+  if(entries.length||personalDeletes.length){
   ctx.saving=true;$('#cardEditorForm').inert=true;$('#cardSettings').disabled=true;syncEditorAudio();
-  try{await WFAudio.putMany(entries)}catch(e){if(storeJSON(UKEY,previous))USERW=previous;ctx.saving=false;$('#cardEditorForm').inert=false;$('#cardSettings').disabled=false;syncEditorAudio();$('#sErr').textContent=tx('Audio could not be saved. Your draft is still here; try again.','Не удалось сохранить аудио. Черновик сохранён в этом окне — попробуйте ещё раз.');return}
-  ctx.saving=false;for(const [key,blob] of entries){if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob)}
+  try{await WFAudio.putMany(entries,personalDeletes)}catch(e){if(storeJSON(UKEY,previous))USERW=previous;ctx.saving=false;$('#cardEditorForm').inert=false;$('#cardSettings').disabled=false;syncEditorAudio();$('#sErr').textContent=tx('Audio could not be saved. Your draft is still here; try again.','Не удалось сохранить аудио. Черновик сохранён в этом окне — попробуйте ещё раз.');return}
+  ctx.saving=false;for(const key of personalDeletes){URL.revokeObjectURL(REC[key]);delete REC[key]}for(const [key,blob] of entries){if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob)}
  }
  const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),deleted=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key)),discard=[...deleted,...deleted.map(generatedKey)];
  if(!Object.hasOwn(next,'image'))delete w.image;
