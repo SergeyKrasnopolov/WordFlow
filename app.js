@@ -825,8 +825,33 @@ function openAudioSettings(){
 }
 const AUTOPLAY_LEVELS=[['off','Off','Выкл.','Nothing plays','Ничего не играет'],['word','Word','Слово','',''],['def','Word → definition','Слово → определение','',''],['ex1','Word → definition → 1st example','Слово → определение → 1-й пример','',''],['all','Everything, one after another','Всё подряд','Word, definition and every example','Слово, определение и все примеры']];
 function autoplayLabel(level){const a=AUTOPLAY_LEVELS.find(x=>x[0]===level)||AUTOPLAY_LEVELS[1];return tx(a[1],a[2])}
-function autoplaySelect(level){return `<select class="autoplay-select" data-autoplay-select aria-label="${tx('Autoplay','Автоозвучка')}">${AUTOPLAY_LEVELS.map(([v,en,ru])=>`<option value="${v}" ${v===level?'selected':''}>${tx(en,ru)}</option>`).join('')}</select>`}
-function bindAutoplaySelect(root,after){const select=root.querySelector('[data-autoplay-select]');if(select)select.onchange=()=>{WFSpeech.configure({autoplayLevel:select.value});after?.()}}
+function autoplaySelect(level){
+ const labels=[tx('Off','Выкл.'),tx('Word','Слово'),tx('Word + definition','Слово + определение'),tx('+ 1st example','+ 1-й пример'),tx('Everything','Всё подряд')];
+ return `<div class="autoplay-wheel" role="group" aria-label="${tx('Autoplay','Автоозвучка')}"><div class="autoplay-wheel-track" data-autoplay-wheel role="radiogroup" aria-label="${tx('Autoplay','Автоозвучка')}">${AUTOPLAY_LEVELS.map(([v,en,ru],n)=>`<button type="button" class="autoplay-wheel-option" data-autoplay-value="${v}" role="radio" aria-label="${tx(en,ru)}" aria-checked="${v===level}" tabindex="${v===level?0:-1}">${labels[n]}</button>`).join('')}</div><div class="autoplay-wheel-description mu" aria-live="polite">${autoplayLabel(level)}</div></div>`
+}
+function bindAutoplaySelect(root,after){
+ const track=root.querySelector('[data-autoplay-wheel]');if(!track||track.dataset.bound)return;
+ track.dataset.bound='1';const buttons=[...track.querySelectorAll('[data-autoplay-value]')],desc=track.parentElement.querySelector('.autoplay-wheel-description');
+ let index=Math.max(0,buttons.findIndex(b=>b.getAttribute('aria-checked')==='true')),timer=null,drag=null,ignoreClick=false,programmatic=false,programTimer=null;
+ const position=n=>buttons[n].offsetLeft-track.offsetLeft+(buttons[n].offsetWidth-track.clientWidth)/2;
+ const center=(n,smooth=false)=>{if(!track.clientWidth)return;programmatic=true;clearTimeout(programTimer);const left=Math.max(0,position(n));if(smooth&&track.scrollTo)track.scrollTo({left,behavior:'smooth'});else track.scrollLeft=left;programTimer=setTimeout(()=>{programmatic=false},smooth?400:60)};
+ function choose(n,smooth=false,focus=false,move=true){
+  n=Math.max(0,Math.min(buttons.length-1,n));const value=buttons[n].dataset.autoplayValue,changed=WFSpeech.settings().autoplayLevel!==value;index=n;
+  buttons.forEach((b,k)=>{b.setAttribute('aria-checked',String(k===n));b.tabIndex=k===n?0:-1;b.dataset.distance=String(Math.abs(k-n))});
+  desc.textContent=autoplayLabel(value);if(move)center(n,smooth);
+  if(changed){WFSpeech.configure({autoplayLevel:value});after?.(value)}
+  if(focus)buttons[n].focus({preventScroll:true});
+ }
+ function settle(){if(!track.isConnected||!track.clientWidth||drag||programmatic)return;let nearest=0;for(let n=1;n<buttons.length;n++)if(Math.abs(position(n)-track.scrollLeft)<Math.abs(position(nearest)-track.scrollLeft))nearest=n;choose(nearest,false,false,false)}
+ buttons.forEach((b,n)=>b.onclick=e=>{if(ignoreClick){e.preventDefault();return}choose(n,true)});
+ track.addEventListener('keydown',e=>{let n=index;if(e.key==='ArrowRight')n++;else if(e.key==='ArrowLeft')n--;else if(e.key==='Home')n=0;else if(e.key==='End')n=buttons.length-1;else return;e.preventDefault();choose(n,true,true)});
+ track.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(settle,130)},{passive:true});
+ track.addEventListener('pointerdown',e=>{clearTimeout(programTimer);programmatic=false;if(e.pointerType!=='mouse'||e.button!==0)return;drag={x:e.clientX,left:track.scrollLeft,moved:false};ignoreClick=false});
+ track.addEventListener('pointermove',e=>{if(!drag)return;if(Math.abs(e.clientX-drag.x)>5&&!drag.moved){drag.moved=true;track.classList.add('dragging');track.setPointerCapture?.(e.pointerId)}if(drag.moved){e.preventDefault();track.scrollLeft=drag.left+drag.x-e.clientX}});
+ const endDrag=()=>{if(!drag)return;const moved=drag.moved;drag=null;track.classList.remove('dragging');if(moved){ignoreClick=true;setTimeout(()=>ignoreClick=false,0);settle();center(index,true)}};
+ track.addEventListener('pointerup',endDrag);track.addEventListener('pointercancel',endDrag);track.addEventListener('pointerleave',()=>{if(drag&&!drag.moved)drag=null});
+ choose(index);if(typeof ResizeObserver!=='undefined'){const observer=new ResizeObserver(()=>{if(!track.isConnected){observer.disconnect();return}center(index)});observer.observe(track)}
+}
 function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
 function shortcutsBody(){
  const section=(title,rows)=>`<section class="shortcut-section"><h3>${title}</h3>${rows.map(([label,keys])=>`<div class="shortcut-row"><span>${label}</span>${shortcutKeys(keys)}</div>`).join('')}</section>`;
@@ -923,8 +948,8 @@ function keepMore(fn){KEEP_MORE=true;try{fn()}finally{KEEP_MORE=false}}
 function drawMore(){
  const m=$('#moreMenu');if(!m)return;
  const sc=m.scrollTop,a=document.activeElement;let sel=null;
- if(m.contains(a)){const d=a.dataset;if(d.acc)sel=`[data-acc="${d.acc}"]`;else if(a.hasAttribute('data-autoplay-select'))sel='[data-autoplay-select]';else if(d.msw)sel=`[data-msw="${d.msw}"]`;else if(d.m)sel=`[data-m="${d.m}"][data-v="${d.v}"]`}
- m.setAttribute('aria-label',tx('Settings','Настройки'));m.innerHTML=moreHTML();m.scrollTop=sc;if(sel)m.querySelector(sel)?.focus({preventScroll:true});
+ if(m.contains(a)){const d=a.dataset;if(d.acc)sel=`[data-acc="${d.acc}"]`;else if(d.autoplayValue)sel=`[data-autoplay-value="${d.autoplayValue}"]`;else if(d.msw)sel=`[data-msw="${d.msw}"]`;else if(d.m)sel=`[data-m="${d.m}"][data-v="${d.v}"]`}
+ m.setAttribute('aria-label',tx('Settings','Настройки'));m.innerHTML=moreHTML();bindMoreAutoplay(m);m.scrollTop=sc;if(sel)m.querySelector(sel)?.focus({preventScroll:true});
  const tray=document.querySelector('.more-tray');if(tray){tray.setAttribute('aria-label',tx('Quick settings','Быстрые настройки'));tray.innerHTML=trayHTML()}
 }
 function moreClick(e){
@@ -943,8 +968,8 @@ function moreClick(e){
  else if(k==='lang'){if(LANG!==v)keepMore(()=>document.querySelector('.langToggle').click())}
  drawMore();
 }
+function bindMoreAutoplay(menu){bindAutoplaySelect(menu,value=>{const label=menu.querySelector('#mmh-audio .mm-t small');if(label)label.textContent=tx('Autoplay: ','Автоозвучка: ')+autoplayLabel(value)})}
 function moreChange(e){
- if(e.target.matches('[data-autoplay-select]')){WFSpeech.configure({autoplayLevel:e.target.value});drawMore();return}
  const k=e.target.dataset.msw;if(!k)return;const on=e.target.checked;
  if(k==='hsuffix'||k==='hfirst'){HIDE[k==='hsuffix'?'suffix':'first']=on;saveMask();keepMore(redrawCards)}
  else{WFSpeech.configure({[k]:on});if(k==='showRecordButtons')applyRecordingVisibility()}
@@ -955,7 +980,7 @@ function openMore(scr){
  const bar=$('#'+scr+' .study-progress'),p=scr[0];
  const tray=document.createElement('div');tray.className='more-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label',tx('Quick settings','Быстрые настройки'));tray.innerHTML=trayHTML();
  const menu=document.createElement('div');menu.className='more-menu';menu.id='moreMenu';menu.setAttribute('role','region');menu.setAttribute('aria-label',tx('Settings','Настройки'));menu.innerHTML=moreHTML();
- bar.append(tray,menu);
+ bar.append(tray,menu);bindMoreAutoplay(menu);
  tray.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tray==='theme')keepMore(()=>document.querySelector('.themeToggle').click());else if(b.dataset.tray==='lang')keepMore(()=>document.querySelector('.langToggle').click());drawMore()};
  menu.onclick=moreClick;menu.onchange=moreChange;
  const btn=$('#'+p+'more');btn.classList.add('on');btn.setAttribute('aria-expanded','true');$('#'+p+'prev').toggleAttribute('inert',true);

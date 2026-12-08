@@ -25,8 +25,8 @@ function app(seed={}){
  assert(a.$('#lprev').hasAttribute('inert'),'the back arrow under the tray is inert');
  assert.deepEqual(a.$$('#learn .mm-head').map(b=>b.dataset.acc),['audio','word','look','keys']);
  assert.equal(a.$('#mmh-audio').getAttribute('aria-expanded'),'true');assert(a.$('#mmb-word').hidden);
- assert.deepEqual(a.$('#learn [data-autoplay-select] option').map(b=>b.value),['off','word','def','ex1','all']);
- assert(a.$('#mmb-audio [data-autoplay-select]'));a.click('#mmb-audio [data-collapse="audio"]');assert(a.$('#mmb-audio').hidden);assert.equal(a.$('#mmh-audio').getAttribute('aria-expanded'),'false');a.click('#mmh-audio');
+ assert.deepEqual(a.$('#learn [data-autoplay-value]').map(b=>b.dataset.autoplayValue),['off','word','def','ex1','all']);
+ assert(a.$('#mmb-audio [data-autoplay-wheel]'));a.click('#mmb-audio [data-collapse="audio"]');assert(a.$('#mmb-audio').hidden);assert.equal(a.$('#mmh-audio').getAttribute('aria-expanded'),'false');a.click('#mmh-audio');
  a.click('#mmh-word');assert(a.$('#mmb-audio').hidden&&!a.$('#mmb-word').hidden,'one block is open at a time');
  // hidden word: style and switches change the cards at once and keep the menu open
  a.click('[data-m="mask"][data-v="bar"]');assert.equal(a.ev('MASK'),'bar');assert(a.$('#learn .more-menu'),'a redraw caused by the menu keeps it open');assert(a.$('#learn .m-bar'));
@@ -37,9 +37,9 @@ function app(seed={}){
  a.click('#learn [data-tray="lang"]');assert.equal(a.ev('LANG'),'ru');assert(a.$('#learn .more-menu'));assert.match(a.$('#mmh-audio').textContent,/Озвучка/);assert.equal(a.$('#learn [data-tray="lang"]').textContent.trim().slice(-2),'EN');
  a.click('#learn [data-m="lang"][data-v="en"]');assert.equal(a.ev('LANG'),'en');
  // autoplay level and pause are stored
- a.click('#mmh-audio');a.$('[data-autoplay-select]').value='all';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'all');assert.equal(a.ev('WFSpeech.settings().autoplay'),true);assert.equal(a.ev('WFSpeech.settings().learnDefinition'),true);
+ a.click('#mmh-audio');a.click('[data-autoplay-value="all"]');assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'all');assert.equal(a.ev('WFSpeech.settings().autoplay'),true);assert.equal(a.ev('WFSpeech.settings().learnDefinition'),true);
  a.click('[data-m="gap"][data-v="1000"]');assert.equal(JSON.parse(a.w.localStorage.getItem('wf_audio_settings')).playAllPauseMs,1000);
- a.$('[data-autoplay-select]').value='off';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplay'),false);
+ a.click('[data-autoplay-value="off"]');assert.equal(a.ev('WFSpeech.settings().autoplay'),false);a.$('[data-autoplay-wheel]').dispatchEvent(new a.w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'word');a.click('[data-autoplay-value="off"]');
  // closing: second press, Escape, outside click, navigation, pencil
  a.click('#mmb-audio [data-collapse="audio"]');assert(a.$('#mmb-audio').hidden);a.click('#mmh-word');a.click('#mmb-word [data-collapse="word"]');assert(a.$('#mmb-word').hidden);
  a.click('#lmore');assert.equal(a.$('#learn .more-menu'),null);assert(!a.$('#lprev').hasAttribute('inert'));
