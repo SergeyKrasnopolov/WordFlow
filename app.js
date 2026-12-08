@@ -39,7 +39,7 @@ for(let i=W.length-1;i>=0;i--)if(DELETED_WORDS.has(W[i].id))W.splice(i,1);
 let FAV=new Set();try{const f=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
 let PTAB=null;
-let OPEN=new Set();   // expanded blocks on the Blocks screen
+let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0; // category navigation
 let SEL=new Set();try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));
 const MASKS=['blur','bar','blank','dots'];
@@ -774,7 +774,7 @@ function missingKokoroTexts(words){
   }
  }return out
 }
-function openAudioSettings(){
+function openAudioSettings(block=null){
  SETTINGS_PARENT=settingsSource();SETTINGS_PAGE="audio";leaveCardEditor();driveStop();applyStudyControls();stopCardRecording();const prefs=WFSpeech.settings();
  const sw=(id,label,on)=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" id="${id}" ${on?'checked':''}></label>`;
  const chips=(attr,items,selected,extra='')=>`<div class="chips ${extra}" role="group">${items.map(([value,label])=>`<button type="button" data-${attr}="${value}" class="${String(selected)===String(value)?'on':''}" aria-pressed="${String(selected)===String(value)}">${label}</button>`).join('')}</div>`;
@@ -802,6 +802,8 @@ function openAudioSettings(){
  const download=$('#kokoroDownload'),cancel=$('#kokoroCancel'),ks=$('#kokoroStatus'),engineSelect=$('#speechEngine'),bar=$('#kokoroProgress'),installState=$('#kokoroInstallState'),cacheSize=$('#kokoroCacheSize');
  const api=globalThis.WFKokoro;
  const generate=$('#kokoroGenerateMissing'),scope=$('#kokoroScope'),stopBatch=$('#kokoroStopBatch'),batchBar=$('#kokoroBatchProgress'),batchStatus=$('#kokoroBatchStatus'),exportPack=$('#kokoroExportPack'),importPack=$('#kokoroImportPack'),packFile=$('#kokoroPackFile'),packStatus=$('#kokoroPackStatus');
+ if(Number.isInteger(block)&&t('blockNames')[block]){const opt=document.createElement('option');opt.value='category:'+block;opt.textContent=t('blockNames')[block];scope.append(opt);scope.value=opt.value}
+ const scopeWords=()=>scope.value.startsWith('category:')?W.filter(w=>inBlock(w,Number(scope.value.slice(9)))):scope.value==='selected'?pool():W;
  const paint=()=>{
   if(!ks.isConnected)return;const state=api?.status();
 
@@ -816,7 +818,7 @@ function openAudioSettings(){
   download.textContent=state?.ready?tx('Verify installation','Проверить установку'):tx('Download · ~110–150 MB','Скачать · ~110–150 МБ');
   ks.textContent=!api?tx('Unavailable in this build','Недоступно в этой сборке'):loading?(phases[state.phase]||tx('Preparing…','Подготовка…'))+(state.detail?' · '+state.detail:'')+(Number.isFinite(state.percent)&&state.phase==='model'?' · '+Math.round(state.percent)+'%':'')+' · '+state.elapsed+' s':state.stage==='error'?tx('Error: ','Ошибка: ')+state.detail:state.stage==='cancelled'?tx('Download cancelled. You can retry.','Загрузка отменена. Можно повторить.'):state.stage==='generating'?tx('Generating audio…','Генерация аудио…'):state.stage==='uncached'?tx('Audio cache write failed','Не удалось сохранить аудио в кэш'):state.ready?tx('Model and both voices found in local storage.','Модель и оба голоса найдены в локальном хранилище.'):tx('Press Download to install and test both voices.','Нажмите «Скачать», чтобы установить и проверить оба голоса.');
  };
- const coverage=()=>{const el=$('#kokoroCoverage');if(!el||!api?.cacheKnown?.())return;const texts=missingKokoroTexts(scope.value==='selected'?pool():W),voice=WFSpeech.settings().kokoroVoice,n=texts.filter(t=>api.hasCached(t,voice)).length;el.textContent=tx('Generated: ','Сгенерировано: ')+n+'/'+texts.length+' · '+tx('Missing: ','Осталось: ')+(texts.length-n);if(n===texts.length&&!api.status().batch?.running)generate.textContent=tx('✓ All audio ready','✓ Вся озвучка готова');else if(!api.status().batch?.running)generate.textContent=tx('Generate missing audio','Сгенерировать недостающую озвучку')};
+ const coverage=()=>{const el=$('#kokoroCoverage');if(!el||!api?.cacheKnown?.())return;const texts=missingKokoroTexts(scopeWords()),voice=WFSpeech.settings().kokoroVoice,n=texts.filter(t=>api.hasCached(t,voice)).length;el.textContent=tx('Generated: ','Сгенерировано: ')+n+'/'+texts.length+' · '+tx('Missing: ','Осталось: ')+(texts.length-n);if(n===texts.length&&!api.status().batch?.running)generate.textContent=tx('✓ All audio ready','✓ Вся озвучка готова');else if(!api.status().batch?.running)generate.textContent=tx('Generate missing audio','Сгенерировать недостающую озвучку')};
  const measure=async()=>{coverage();if(!api?.size)return;const bytes=await api.size();if(cacheSize.isConnected)cacheSize.textContent=tx('Generated audio cache: ','Кэш готовой озвучки: ')+(bytes/1048576).toFixed(1)+' MB'};
  let unsubscribe;const refresh=()=>{if(!ks.isConnected){unsubscribe?.();return}paint();if(!api?.isBusy?.())measure()};
  unsubscribe=api?.subscribe(refresh);const heartbeat=setInterval(()=>{if(!ks.isConnected){clearInterval(heartbeat);unsubscribe?.();return}if(api?.status().installing)paint()},1000);
@@ -824,7 +826,7 @@ function openAudioSettings(){
  download.onclick=async()=>{try{await api.prepare();if(ks.isConnected){engineSelect.value='kokoro';update()}}catch(_){}finally{paint();measure()}};
  scope.onchange=coverage;cancel.onclick=()=>api?.cancelPrepare();
  generate.onclick=async()=>{
-  WFSpeech.stop();const voice=WFSpeech.settings().kokoroVoice,words=scope.value==='selected'?pool():W;
+  WFSpeech.stop();const voice=WFSpeech.settings().kokoroVoice,words=scopeWords();
   const texts=missingKokoroTexts(words);if(!texts.length){batchStatus.textContent=tx('All selected text already has audio.','У всех выбранных текстов уже есть аудио.');return}
   const install=!api.ready();if(!confirm(tx('Generate missing audio for '+words.length+' cards? '+(install?'First download the generator (~110–150 MB). ':'')+'Keep the app open.','Сгенерировать недостающую озвучку для '+words.length+' карточек? '+(install?'Сначала потребуется скачать генератор (~110–150 МБ). ':'')+'Не закрывайте приложение.')))return;
   try{if(install)await api.prepare();await api.generateMissing(texts,voice);if(ks.isConnected){engineSelect.value='kokoro';update()}}catch(e){if(batchStatus.isConnected)batchStatus.textContent=String(e.message||e)}finally{paint();measure()}
@@ -1005,16 +1007,22 @@ window.WordFlowHandleBack=()=>{
  if(MORE){closeMore();return true}
  const screen=document.querySelector('.scr.on')?.id;
  if(screen==='free'){if($('#wpanel').classList.contains('on')){closeWord();return true}if(PTAB){showTab(null);return true}}
- if(screen==='blocks'){const search=$('#bSearch');if(search.value){search.value='';renderSearch();return true}if(OPEN.size){OPEN.delete([...OPEN].at(-1));renderBlocks();return true}}
+ if(screen==='blocks'){const search=$('#bSearch');if(search.value){search.value='';renderSearch();return true}if(VOCAB_BLOCK!==null){closeVocabularyBlock();return true}if(VOCAB_ARCHIVE){VOCAB_ARCHIVE=false;renderBlocks();return true}}
  if(screen==='learn'||screen==='review'){const own=$('.scr.on .own-example[open]');if(own){own.open=false;stopCardRecording();globalThis.WFGrammar?.cancel();return true}}
  if(screen&&screen!=='home'){const prev=screenTrail.pop()||'home';go(prev,true);return true}
  return !window.WordFlowCanExit();
 };
 function openWordInfo(w){
-  const sh=$('#sheet');
-  sh.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div><p class="wdef" style="margin:10px 0 0">${esc(w.def)}</p><p class="mu" style="margin:8px 0 0">${esc(w.ru)} · ${t('blockNames')[w.block]} · ${t('st_'+status(w))}</p>${(w.syn&&w.syn.length)?`<p class="mu" style="margin:6px 0 0">${t('synLbl')}: ${esc(w.syn.join(', '))}</p>`:''}${starHTML(w)}${status(w)!=='known'?`<button class="btn" id="learnNext" style="margin-top:14px">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Next','Next')}</button>`:''}<button class="btn g" id="sCancel" style="margin-top:14px">${t('cancel')}</button>`;
-  if($('#learnNext'))$('#learnNext').onclick=()=>toggleNext(w);
-  $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
+ const sh=$('#sheet');WFSpeech.stop();
+ sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${esc(t('blockNames')[w.block]||'')}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2><div class="vocab-example"><p class="wdef">${esc(w.def)}</p><button class="round o" id="wiDef" aria-label="${t('defListen')}">${PLAY}</button></div>${w.defRu?`<p class="mu">${esc(w.defRu)}</p>`:''}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
+ <div class="sbox vocab-word-actions">${status(w)!=='known'?`<button class="srow link" id="wiKnown">${tx('Mark as already known','Отметить как знакомое')}</button>`:''}<button class="srow link" id="wiStudy">${tx('Start learning','Начать изучение')}</button>${!learned(w)?`<button class="srow link" id="learnNext">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Learn next','Учить следующим')}</button>`:''}<button class="srow link" id="wiFavorite">${FAV.has(w.id)?tx('Remove from My words','Убрать из Моих слов'):tx('Add to My words','Добавить в Мои слова')}</button><button class="srow link" id="wiEdit">${tx('Edit','Редактировать')}</button><button class="srow link danger" id="wiDelete">${tx('Remove word','Удалить слово')}</button></div>`;
+ $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#wiDef').onclick=()=>playFor('d:'+w.id,w.def);
+ sh.querySelectorAll('[data-wi-example]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wiExample,x=w.ex[i];playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4])});
+ $('#wiStudy').onclick=()=>openStudyWord(w);$('#wiEdit').onclick=()=>openCardEditor('blocks',w);$('#wiDelete').onclick=async()=>{await deleteWordFromApp(w);if(!W.includes(w))closeSheet()};
+ if($('#wiKnown'))$('#wiKnown').onclick=()=>{if(confirm(tx('Mark this word as already known?','Отметить слово как уже знакомое?'))&&deferWord(w))openWordInfo(w)};
+ if($('#learnNext'))$('#learnNext').onclick=()=>{toggleNext(w);openWordInfo(w)};
+ $('#wiFavorite').onclick=()=>{const next=new Set(FAV);next.has(w.id)?next.delete(w.id):next.add(w.id);if(storeJSON('wf_favorites',[...next])){FAV=next;renderBlocks();renderHome();openWordInfo(w)}};
+ $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');sh.scrollTop=0;
 }
 function openStudyWord(w){closeSheet();if(!pool().includes(w)){SEL.add(w.block);storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome()}NAV.learn.startWith(w);go('learn')}
 function renderSearch(){
@@ -1022,10 +1030,10 @@ function renderSearch(){
   $('#blist').style.display=q?'none':'';
   if(!q){box.innerHTML='';return}
   const names=t('blockNames');
-  const hits=W.filter(w=>[w.en,w.stem,w.ru,(w.syn||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  const hits=W.filter(w=>(VOCAB_BLOCK===null||inBlock(w,VOCAB_BLOCK))&&[w.en,w.stem,w.ru,(w.syn||[]).join(' ')].join(' ').toLowerCase().includes(q));
   box.innerHTML=hits.length?hits.map(w=>`<div class="search-hit"><button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]||''}</span></span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`).join('')
     :`<p class="mu" style="margin:8px 0 12px">${t('noResults')}</p><button class="btn" id="bAddQ">${t('addQ',esc(q))}</button>`;
-  const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q);
+  const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q,VOCAB_BLOCK??2);
 }
 $('#bSearch').addEventListener('input',renderSearch);
 $('#bResults').addEventListener('click',e=>{const next=e.target.closest('[data-next]');if(next){const w=W.find(x=>x.id===next.dataset.next);if(w)toggleNext(w);return}const r=e.target.closest('[data-w]');if(!r)return;const w=W.find(x=>x.id===r.dataset.w);if(w)openWordInfo(w)});
@@ -1073,26 +1081,52 @@ async function deleteWordFromApp(w){
 async function deleteImportedBlock(index){
  const name=t('blockNames')[index];if(!name||!confirm(tx(`Delete the imported block “${name}” and all its words?`,`Удалить импортированный блок «${name}» и все слова в нём?`)))return;
  try{
-  const result=await WFImports.deleteBlock(index);const removed=W.filter(w=>w.block===index);removed.forEach(purgeWordState);
+  const result=await WFImports.deleteBlock(index);const removed=W.filter(w=>w.block===index);removed.forEach(purgeWordState);for(const w of removed)if(!w.ankiSource&&!w.importBlock)DELETED_WORDS.add(w.id);storeJSON('wf_deleted_words',[...DELETED_WORDS]);
   for(let i=W.length-1;i>=0;i--)if(W[i].block===index)W.splice(i,1);
   L.en.blockNames[index]='';L.ru.blockNames[index]='';SEL.delete(index);refreshAfterDelete();toast(tx('Block deleted','Блок удалён'));
  }catch(error){toast(tx('Could not delete this block','Не удалось удалить блок')+': '+error.message)}
 }
-function renderBlocks(){
-  $('#bSearch').placeholder=t('searchPh');
-  $('#blocksTitle').textContent=t('blocksTitle');$('#blocksSub').textContent=t('blocksSub');$('#createBlockBtn').textContent=t('addWordBtn');
-  $('#blist').innerHTML=t('blockNames').map((nm,i)=>{if(!nm)return '';const ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>status(w)==='known').length,on=SEL.has(i),open=OPEN.has(i);
-    const words=ws.length?ws.map(w=>`<div class="block-word"><button class="wrow" data-w="${w.id}"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)}</span><span class="pill">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}<button class="pill word-delete" data-delete-word="${w.id}" aria-label="${tx('Delete word','Удалить слово')} ${esc(w.en)}">×</button></div>`).join(''):`<p class="mu">${t('noWordsYet')}</p>`;
-    return `<div class="bblock"><div class="brow"><button class="row" data-pick="${i}" aria-pressed="${on}"><span class="ic block-art">${blockArt(i)}</span><span class="t"><b>${esc(nm)}</b><span class="mu">${t('words',ws.length)} · ${t('learnedN',kn)}</span><div class="bar" style="height:5px"><i style="width:${ws.length?kn/ws.length*100:0}%"></i></div></span><span class="pill ${on?'sel':''}">${on?t('chosen'):t('choose')}</span></button><button class="pill block-image-edit" data-image="${i}" aria-label="${tx('Change block image','Изменить картинку блока')}">✎</button>${i>=3?`<button class="pill block-delete" data-delete-block="${i}" aria-label="${tx('Delete imported block','Удалить импортированный блок')}">×</button>`:''}<button class="arrow bexp${open?' open':''}" data-exp="${i}" aria-expanded="${open}" aria-label="${t('showWords')}">▾</button></div>${open?`<div class="bwords">${words}</div>`:''}</div>`}).join('');
-  renderSearch();
+function closeVocabularyBlock(){VOCAB_BLOCK=null;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=VOCAB_SCROLL}
+function openVocabularyBlock(i){if(!t('blockNames')[i])return;VOCAB_SCROLL=$('main').scrollTop;VOCAB_BLOCK=i;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=0}
+function blockSelection(i){const on=SEL.has(i);return `<button type="button" class="pill vocab-select${on?' sel':''}" data-pick="${i}" aria-pressed="${on}" aria-label="${tx('Include in study','Включить в обучение')}">${on?'✓ '+tx('Study','Учить'):tx('Study','Учить')}</button>`}
+function vocabularyCategory(i){const nm=t('blockNames')[i],ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>learned(w)).length;
+ return `<div class="vocab-category"><button type="button" class="vocab-category-main" data-exp="${i}"><span class="vocab-book">${blockArt(i)}</span><span class="vocab-category-text"><b>${esc(nm)}</b><small class="mu">${t('words',ws.length)}</small></span><span class="mu vocab-percent">${ws.length?Math.round(kn/ws.length*100):0}%</span><span class="vocab-chevron">›</span></button>${blockSelection(i)}</div>`
 }
+function vocabularyWordRow(w){return `<div class="vocab-word-row" data-state="${status(w)}"><button class="vocab-word-main" data-vocab-word="${esc(w.id)}"><small class="mu">${t('st_'+status(w))}</small><b>${esc(w.en)}</b><span>${esc(w.ru)}</span></button><button type="button" class="round o vocab-play" data-vocab-play="${esc(w.id)}" aria-label="${tx('Play word','Озвучить слово')}">${PLAY}</button><div class="vocab-word-quick">${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${esc(w.id)}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}<button class="pill" data-w="${esc(w.id)}">${tx('Learn','Учить')}</button></div></div>`}
+function renderBlocks(){
+ const names=t('blockNames');if(VOCAB_BLOCK!==null&&!names[VOCAB_BLOCK])VOCAB_BLOCK=null;
+ const detail=VOCAB_BLOCK!==null,header=$('#vocabBack'),list=$('#blist');
+ header.hidden=!detail;$('#blocksTitle').textContent=detail?names[VOCAB_BLOCK]:tx('Vocabulary','Словарь');$('#blocksSub').textContent=detail?'':tx('Choose categories for learning separately from browsing.','Выбор категорий для обучения не зависит от просмотра.');$('#blocksSub').hidden=detail;
+ $('#bSearch').placeholder=detail?tx('Search in this category…','Поиск в этой подборке…'):t('searchPh');$('#createBlockBtn').textContent=tx('+ Word','+ Слово');
+ $('#vocabAddCategory').hidden=detail;$('#importAnkiBtn').textContent=tx('Import deck (.apkg)','Импорт колоды (.apkg)');
+ if(detail){const i=VOCAB_BLOCK,ws=W.filter(w=>inBlock(w,i));
+  if(VOCAB_SORT==='az')ws.sort((a,b)=>a.en.localeCompare(b.en,'en'));else if(VOCAB_SORT==='status')ws.sort((a,b)=>['new','next','learning','known'].indexOf(status(a))-['new','next','learning','known'].indexOf(status(b)));
+  list.innerHTML=`<div class="sbox vocab-tools"><div class="srow"><span>${tx('Include in Learn / Review','Участвует в Learn / Review')}</span>${blockSelection(i)}</div><button class="srow link" data-block-audio="${i}">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><button class="srow link" data-image="${i}">${tx('Change category image','Изменить картинку подборки')}</button><button class="srow link" data-block-reset="${i}">${tx('Reset category progress','Сбросить прогресс подборки')}</button>${i>=3?`<button class="srow link danger" data-delete-block="${i}">${tx('Delete category','Удалить подборку')}</button>`:''}</div><div class="vocab-list-heading"><span class="mu">${t('words',ws.length)}</span><select id="vocabSort" aria-label="${tx('Sort words','Сортировка слов')}"><option value="default">${tx('Default','По умолчанию')}</option><option value="az">A–Z</option><option value="status">${tx('Status','Статус')}</option></select></div><div class="vocab-word-list">${ws.length?ws.map(vocabularyWordRow).join(''):`<p class="mu">${t('noWordsYet')}</p>`}</div>`;
+  $('#vocabSort').value=VOCAB_SORT;$('#vocabSort').onchange=e=>{VOCAB_SORT=e.target.value;renderBlocks()};
+ }else{
+  const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]);
+  list.innerHTML=`<div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3><div class="vocab-group">${custom.map(vocabularyCategory).join('')}</div>`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(vocabularyCategory).join('')}</div></details>`;
+  list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
+ }
+ renderSearch();
+}
+async function createVocabularyCategory(){
+ const sh=$('#sheet');sh.innerHTML=`<h2>${tx('Add category','Создать подборку')}</h2><input id="vocabName" maxlength="80" placeholder="${tx('Category name','Название подборки')}"><p class="serr" id="vocabNameError"></p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="vocabSave">${t('save')}</button></div>`;$('#ovl').classList.add('on');$('#sCancel').onclick=closeSheet;$('#vocabName').focus();
+ $('#vocabSave').onclick=async()=>{const name=$('#vocabName').value.trim();if(!name||t('blockNames').some(n=>n?.toLowerCase()===name.toLowerCase())){$('#vocabNameError').textContent=tx('Enter a unique name','Введите уникальное название');return}const button=$('#vocabSave');button.disabled=true;try{const b=await WFImports.createBlock(name,Math.max(3,L.en.blockNames.length));L.en.blockNames[b.index]=b.name;L.ru.blockNames[b.index]=b.name;closeSheet();openVocabularyBlock(b.index)}catch(e){if(button.isConnected){button.disabled=false;$('#vocabNameError').textContent=e.message}}};
+}
+function resetVocabularyBlock(i){const words=W.filter(w=>inBlock(w,i));if(!confirm(tx('Reset learning progress for this category? Words shared with other categories will also be reset. Audio and cards stay.','Сбросить прогресс этой подборки? Общие с другими подборками слова тоже будут сброшены. Карточки и аудио останутся.')))return;const next={...PROG};for(const w of words)delete next[w.id];if(!storeJSON(PKEY,next))return;PROG=next;NAV.learn.restart();NAV.review.restart();renderHome();renderBlocks();toast(t('toastReset'))}
+$('#vocabBack').onclick=closeVocabularyBlock;$('#vocabAddCategory').onclick=createVocabularyCategory;
 $('#blist').addEventListener('click',e=>{
-  const delWord=e.target.closest('[data-delete-word]');if(delWord){const w=W.find(v=>v.id===delWord.dataset.deleteWord);if(w)deleteWordFromApp(w);return}
-  const delBlock=e.target.closest('[data-delete-block]');if(delBlock){deleteImportedBlock(Number(delBlock.dataset.deleteBlock));return}
-  const next=e.target.closest('[data-next]');if(next){const w=W.find(w=>w.id===next.dataset.next);if(w)toggleNext(w);return}
-  const image=e.target.closest('[data-image]');if(image){editBlockImage(+image.dataset.image);return}
-  const x=e.target.closest('[data-exp]');if(x){const i=+x.dataset.exp;OPEN.has(i)?OPEN.delete(i):OPEN.add(i);renderBlocks();return}
-  const r=e.target.closest('[data-w]');if(r){const w=W.find(v=>v.id===r.dataset.w);if(w)openStudyWord(w)}
+ const hit=sel=>e.target.closest(sel),word=id=>W.find(w=>w.id===id);
+ let b=hit('[data-exp]');if(b){openVocabularyBlock(+b.dataset.exp);return}
+ b=hit('[data-vocab-word]');if(b){const w=word(b.dataset.vocabWord);if(w)openWordInfo(w);return}
+ b=hit('[data-vocab-play]');if(b){const w=word(b.dataset.vocabPlay);if(w){if(WFSpeech.current()?.key==='w:'+w.id)WFSpeech.stop();else playFor('w:'+w.id,w.stem)}return}
+ b=hit('[data-block-audio]');if(b){openAudioSettings(+b.dataset.blockAudio);return}
+ b=hit('[data-block-reset]');if(b){resetVocabularyBlock(+b.dataset.blockReset);return}
+ b=hit('[data-delete-block]');if(b){deleteImportedBlock(+b.dataset.deleteBlock);return}
+ b=hit('[data-next]');if(b){const w=word(b.dataset.next);if(w)toggleNext(w);return}
+ b=hit('[data-image]');if(b){editBlockImage(+b.dataset.image);return}
+ b=hit('[data-w]');if(b){const w=word(b.dataset.w);if(w)openStudyWord(w)}
 });
 document.addEventListener('click',e=>{
   const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
@@ -1239,8 +1273,8 @@ function wireEx(getW){
   return upd;
 }
 const sheetBtns=()=>`<div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
-function openAddWord(prefill){
-  const sh=$('#sheet'),last=Math.max(0,t('blockNames').map((n,i)=>n?i:-1).filter(i=>i>=0).at(-1)??0);
+function openAddWord(prefill,block){
+  const sh=$('#sheet'),last=Number.isInteger(block)&&t('blockNames')[block]?block:Math.max(0,t('blockNames').map((n,i)=>n?i:-1).filter(i=>i>=0).at(-1)??0);
   sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${tx('Definition translation','Перевод определения')}</label><textarea id="nDefRu"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>n?`<option value="${i}"${i===last?' selected':''}>${n}</option>`:'').join('')}</select>${exFields()}${sheetBtns()}`;
   const getW=()=>({stem:clean($('#nEn').value).replace(/^to\s+/i,'').toLowerCase(),ru:$('#nRu').value});
   const upd=wireEx(getW);['#nEn','#nRu'].forEach(s=>$(s).addEventListener('input',upd));
@@ -1368,10 +1402,10 @@ function captureCardEditor(){
  ctx.examples.forEach((row,i)=>{row.sentence=$('#eSent'+i).value;row.translation=$('#eSentTr'+i).value});
  ctx.scroll=$('#sheet').scrollTop;
 }
-function openCardEditor(scr){
+function openCardEditor(scr,word=null){
  if(CARD_EDITOR?.audioGenerating||CARD_EDITOR?.saving)return;
  if(CARD_EDITOR&&CARD_EDITOR.scr!==scr&&closeSheet()===false)return;
- const w=NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
+ const w=word||NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
  stopCardRecording();WFSpeech.stop();
  CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
  drawCardEditor();
@@ -1395,7 +1429,7 @@ function drawCardEditor(focusIndex){
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
  $('#cardEditorForm').onsubmit=e=>{e.preventDefault();saveCardEditor()};$('#sSave').type='submit';$('#sSave').disabled=ctx.imagePending;$('#sCancel').type='button';$('#sCancel').onclick=closeSheet;
- $('#cardSettings').onclick=()=>{ctx.menuBackToEditor=true;openCardMenu(ctx.scr,true)};bindEditorAudio(ctx);
+ $('#cardSettings').hidden=ctx.scr==='blocks';$('#cardSettings').onclick=()=>{ctx.menuBackToEditor=true;openCardMenu(ctx.scr,true)};bindEditorAudio(ctx);
  $('#addCardExample').onclick=()=>{captureCardEditor();ctx.examples.push({key:newExampleKey(ctx.word.id),original:null,sentence:'',translation:''});drawCardEditor(ctx.examples.length-1)};
  sh.querySelectorAll('[data-delete-example]').forEach(b=>b.onclick=()=>{sh.querySelectorAll('.editor-delete-confirm').forEach(el=>el.hidden=true);const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=false;row.querySelector('[data-confirm-delete]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
@@ -1503,7 +1537,7 @@ async function saveCardEditor(){
  for(const key of discard){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
 }
-$('#createBlockBtn').onclick=()=>openAddWord();
+$('#createBlockBtn').onclick=()=>openAddWord(undefined,VOCAB_BLOCK??2);
 document.addEventListener('click',e=>{if(MORE&&!KEEP_MORE&&!e.composedPath().some(n=>n.classList?.contains('more-menu')||n.classList?.contains('more-tray')||n.classList?.contains('moreBtn')))closeMore();const edit=e.target.closest('[data-edit-card]');if(edit){closeMore();if(document.querySelector('#sheet.card-popover')&&CARD_MENU===edit.dataset.editCard){closeSheet();return}stopCardRecording();WFSpeech.stop();const scr=edit.dataset.editCard;if(CARD_EDITOR?.scr===scr&&$('#ovl').classList.contains('on'))drawCardEditor();else openCardEditor(scr);return}if(document.querySelector('#sheet.card-popover')&&!e.composedPath().includes($('#sheet')))closeSheet()});
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&($('#ovl').classList.contains('on')||$('#sheet').classList.contains('card-popover'))){e.preventDefault();window.WordFlowHandleBack();applyStudyControls()}});

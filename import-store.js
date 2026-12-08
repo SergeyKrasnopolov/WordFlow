@@ -102,7 +102,11 @@ const WFImports = (() => {
       (w.ex || []).forEach((x, i) => audio.delete(x[5] || w.id + ':ex' + i));
     }
   }
-  async function deleteCards(predicate) {
+  async function createBlock(name,baseBlockCount=3) {
+    const db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction('blocks','readwrite'),st=tx.objectStore('blocks'),req=st.getAll();let block;
+      req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+index+':'+Date.now(),index,name,custom:true};st.add(block)};tx.oncomplete=()=>resolve(block);tx.onerror=tx.onabort=()=>reject(tx.error)})
+  }
+  async function deleteCards(predicate,explicitBlock=null) {
     const db = await open();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['cards', 'blocks', 'media'], 'readwrite');
@@ -116,7 +120,7 @@ const WFImports = (() => {
         for (const card of removed) { ids.add(card.id); mediaToCheck.push(...mediaRefs(card)); cardsStore.delete(card.id); }
         const remaining = all.filter(card => !ids.has(card.id));
         const usedBlocks = new Set(remaining.map(card => card.block));
-        removedBlocks = blocksReq.result.filter(block => !usedBlocks.has(block.index) && removed.some(card => card.block === block.index));
+        removedBlocks = blocksReq.result.filter(block => block.index===explicitBlock||(!block.custom&&!usedBlocks.has(block.index)&&removed.some(card => card.block === block.index)));
         removedBlocks.forEach(block => blocksStore.delete(block.id));
         const usedMedia = new Set(remaining.flatMap(mediaRefs));
         for (const ref of new Set(mediaToCheck)) if (!usedMedia.has(ref)) {
@@ -131,7 +135,7 @@ const WFImports = (() => {
     });
   }
   function deleteWord(id) { return deleteCards(card => card.id === id); }
-  function deleteBlock(index) { return deleteCards(card => card.block === index); }
+  function deleteBlock(index) { return deleteCards(card => card.block === index,index); }
   function audioFor(key, text) { const a = audio.get(key); return a && a.text === text ? a.src : undefined; }
   function observeImages() {
     const load = root => {
@@ -145,5 +149,5 @@ const WFImports = (() => {
     load(document);
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
-  return { readAll, stage, discard, commit, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, audioFor, observeImages };
+  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, audioFor, observeImages };
 })();
