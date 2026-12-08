@@ -261,7 +261,8 @@ function cardAudio(root,w,mode){
    if(mode==='review'){if(prefs.skipDefinitionWithWord&&definitionHasWord(w))return;play(1);return}   // the word is hidden before the answer: only the definition can be read
    seq(levelParts(prefs.autoplayLevel))},
   /* after the answer is revealed: the chosen autoplay level, starting with the word itself */
-  startRevealed:()=>{const level=WFSpeech.settings().autoplayLevel;if(level!=='off')seq(levelParts(level))},
+  startRevealed:(correct=false)=>{const level=WFSpeech.settings().autoplayLevel;if(level!=='off')seq(levelParts(level));else if(correct)play(0)},
+  correctWord:()=>play(0),
   /* word, definition, then every example; a second press stops it */
   playAll:()=>{if(!valid()||locked())return;if(root.classList.contains('playing-all')){cancelAll();WFSpeech.stop();return}seq(parts.map((_,n)=>n))}};
  root.studyAudio=api;return api;
@@ -302,10 +303,10 @@ function exampleHTML(x,idx){
 
 function definitionTranslation(w){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};return w.defRu||m[w.id]||''}
 const OWN_CHECK_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
-function ownExampleHTML(w){return `<details class="own-example" data-own-example="${esc(w.id)}"><summary>${tx('My example sentence','Мой пример предложения')}</summary><div class="own-example-input-row" data-check-state="unchecked"><textarea class="own-example-text" maxlength="300" aria-label="${tx('Your example','Ваш пример')}" placeholder="${tx('Write or dictate a sentence…','Напишите или продиктуйте…')}"></textarea><div class="own-example-input-tools"><button type="button" class="pill own-example-record" aria-label="${tx('Dictate and record','Продиктовать и записать')}">${MIC}</button><button type="button" class="pill own-example-check" aria-label="${tx('Check sentence','Проверить предложение')}">${OWN_CHECK_ICON}</button></div></div><div class="own-example-check-state mu" role="status"></div><div class="own-example-diff" hidden aria-live="polite"></div><details class="own-example-translation-toggle"><summary>${tx('Translation (optional)','Перевод (необязательно)')}</summary><input class="own-example-translation" type="text" maxlength="500" aria-label="${tx('Translation (optional)','Перевод (необязательно)')}" placeholder="${tx('Translation (optional)','Перевод (необязательно)')}"></details><div class="own-example-actions"><button type="button" class="pill own-example-play" disabled>${PLAY} ${tx('Listen','Слушать')}</button><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В примеры карточки')}</button><button type="button" class="pill own-example-clear">${tx('Clear all','Очистить всё')}</button></div><p class="mu own-example-status" role="status"></p></details>`}
+function ownExampleHTML(w){return `<details class="own-example" data-own-example="${esc(w.id)}"><summary>${tx('My example sentence','Мой пример предложения')}</summary><div class="own-example-input-row" data-check-state="unchecked"><textarea class="own-example-text" maxlength="300" aria-label="${tx('Your example','Ваш пример')}" placeholder="${tx('Write or dictate a sentence…','Напишите или продиктуйте…')}"></textarea><div class="own-example-input-tools"><button type="button" class="pill own-example-record" aria-label="${tx('Dictate and record','Продиктовать и записать')}">${MIC}</button><button type="button" class="pill own-example-check" aria-label="${tx('Check sentence','Проверить предложение')}">${OWN_CHECK_ICON}</button></div></div><div class="own-example-check-state mu" role="status"></div><div class="own-example-diff" hidden aria-live="polite"></div><details class="own-example-translation-toggle"><summary>${tx('Translation (optional)','Перевод (необязательно)')}</summary><input class="own-example-translation" type="text" maxlength="500" aria-label="${tx('Translation (optional)','Перевод (необязательно)')}" placeholder="${tx('Translation (optional)','Перевод (необязательно)')}"></details><div class="own-example-actions"><button type="button" class="pill own-example-read" disabled>${PLAY} ${tx('Read sentence','Озвучить текст')}</button><button type="button" class="pill own-example-play" disabled>${PLAY} ${tx('My recording','Моя запись')}</button><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В примеры карточки')}</button><button type="button" class="pill own-example-clear">${tx('Clear all','Очистить всё')}</button></div><p class="mu own-example-status" role="status"></p><p class="mu own-example-keys">${tx('Enter: check / fix · Ctrl + Enter: add · Shift + Space: record · Ctrl + Space: read · Esc: close','Enter: проверить / исправить · Ctrl + Enter: добавить · Shift + Space: запись · Ctrl + Space: озвучить · Esc: свернуть')}</p></details>`}
 function bindOwnExample(root,w){
  const box=root.querySelector('.own-example');if(!box)return;
- const q=s=>box.querySelector(s),input=q('.own-example-text'),translation=q('.own-example-translation'),record=q('.own-example-record'),play=q('.own-example-play'),check=q('.own-example-check'),add=q('.own-example-add'),clear=q('.own-example-clear'),diff=q('.own-example-diff'),statusEl=q('.own-example-status'),stateEl=q('.own-example-check-state'),row=q('.own-example-input-row');
+ const q=s=>box.querySelector(s),input=q('.own-example-text'),translation=q('.own-example-translation'),record=q('.own-example-record'),play=q('.own-example-play'),read=q('.own-example-read'),check=q('.own-example-check'),add=q('.own-example-add'),clear=q('.own-example-clear'),diff=q('.own-example-diff'),statusEl=q('.own-example-status'),stateEl=q('.own-example-check-state'),row=q('.own-example-input-row');
  let suggested=null,checking=false,sequence=0,recording=false,starting=false,finishing=false,writing=false,recordedText='',draftAudio=null,playURL=null,recognizer=null,recognitionDone=null,resolveRecognition=null,recognitionFailed=false,transcript='',stopping=false,epoch=0,checked='unchecked';
  // Drafts are visit-local. Legacy saved drafts are left untouched for backup/recovery,
  // but are never restored into a new exercise.
@@ -317,10 +318,10 @@ function bindOwnExample(root,w){
   record.disabled=starting||finishing||writing||checking;
   record.classList.toggle('on',recording);record.setAttribute('aria-pressed',String(recording));
   const recLabel=recording?tx('Stop recording','Остановить запись'):draftAudio?tx('Dictate / re-record','Продиктовать / перезаписать'):tx('Dictate and record','Продиктовать и записать');
-  record.title=recLabel;record.setAttribute('aria-label',recLabel);record.innerHTML=recording?'■':MIC;
-  play.disabled=busy||!draftAudio;add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
+  record.title=recLabel+' · Shift + Space';record.setAttribute('aria-label',recLabel);record.innerHTML=recording?'■':MIC;
+  play.disabled=busy||!draftAudio;read.disabled=busy||!text();add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
-  check.title=action;check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;
+  check.title=action+' · Enter';check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;
   row.dataset.checkState=checked;
   stateEl.textContent=checked==='ok'?tx('✓ Checked · no common errors found','✓ Проверено · типичных ошибок нет'):checked==='issues'?tx('! Corrections suggested · tap Fix','! Есть исправления · нажмите «Испр.»'):checked==='missing'?tx('! Study word not detected','! Изучаемое слово не обнаружено'):checked==='checking'?tx('Checking…','Проверяем…'):tx('Not checked','Не проверено');
  }
@@ -359,6 +360,18 @@ function bindOwnExample(root,w){
   epoch++;stopRecognition(true);capture.cancel();stopPreview();draftAudio=null;recordedText='';transcript='';recognitionDone=null;starting=recording=finishing=stopping=false;input.value='';translation.value='';q('.own-example-translation-toggle').open=false;resetSuggestion();report('','');
  }
  box.resetOwnDraft=resetDraft;
+ record.setAttribute('aria-keyshortcuts','Shift+Space');check.setAttribute('aria-keyshortcuts','Enter');add.setAttribute('aria-keyshortcuts','Control+Enter');add.title=tx('Add to card','Добавить в карточку')+' · Ctrl + Enter';read.setAttribute('aria-keyshortcuts','Control+Space');
+ box.addEventListener('keydown',e=>{
+  if(e.isComposing||e.metaKey||e.altKey||e.defaultPrevented)return;
+  const space=e.code==='Space'||e.key===' ';
+  let button=null;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(recording){record.click();return}if(starting||finishing||writing)return;box.open=false;root.querySelector('.word-play')?.focus({preventScroll:true});return}
+  if(e.key==='Enter'&&e.ctrlKey&&!e.shiftKey)button=add;
+  else if(e.key==='Enter'&&!e.ctrlKey&&!e.shiftKey&&e.target===input)button=check;
+  else if(space&&e.shiftKey&&!e.ctrlKey)button=record;
+  else if(space&&e.ctrlKey&&!e.shiftKey)button=read;
+  if(button){e.preventDefault();e.stopPropagation();if(!e.repeat&&!button.disabled)button.click()}
+ });
  buttons();
  input.addEventListener('input',()=>{resetSuggestion();report('','')});
  record.onclick=()=>{
@@ -366,6 +379,7 @@ function bindOwnExample(root,w){
   if(recording){stopping=true;stopRecognition();capture.toggle();return}
   starting=true;buttons();capture.toggle();
  };
+ read.onclick=()=>{if(!text()||read.disabled)return;stopPreview();const key='own-text:'+w.id;if(WFSpeech.current()?.key===key){WFSpeech.stop();return}WFSpeech.play(text(),{key,onerror:()=>toast(t('toastNoTTS'))})};
  play.onclick=()=>{if(!draftAudio)return;if(playURL&&WFSpeech.current()?.key==='own-draft:'+w.id){stopPreview();return}stopPreview();playURL=URL.createObjectURL(draftAudio);const done=()=>{if(playURL){URL.revokeObjectURL(playURL);playURL=null}};WFSpeech.play(text()||w.en,{src:playURL,recording:true,key:'own-draft:'+w.id,onend:done,onerror:()=>{done();toast(t('toastNoTTS'))}})};
  check.onclick=async()=>{
   if(!text()||checking)return;
@@ -394,7 +408,10 @@ function bindOwnExample(root,w){
    if(blob)await WFAudio.put(dest,blob);
    if(!saveUser(next)){if(blob)await WFAudio.remove([dest]);return}
    Object.assign(w,next);if(blob)REC[dest]=URL.createObjectURL(blob);
+   const desktop=matchMedia('(hover: hover) and (pointer: fine)').matches;
+   const active=root.isConnected&&root.closest('.scr')?.classList.contains('on');
    resetDraft();updateRecordingCount();redrawCards();renderHome();renderBlocks();toast(tx('Example added to card','Пример добавлен в карточку'));
+   if(desktop&&active){const fresh=document.querySelector('.scr.on .own-example');if(fresh?.dataset.ownExample===w.id){fresh.open=true;fresh.querySelector('.own-example-text')?.focus({preventScroll:true})}}
   }catch(e){report('Could not add the example; your draft is kept.','Не удалось добавить пример; черновик сохранён.')}
   finally{writing=false;buttons()}
  };
@@ -531,12 +548,12 @@ function deck(steps,box,mode,screenId){
 
   function lock(){root.querySelectorAll('[data-answer],.answer-choice').forEach(b=>b.disabled=true);kbinput.disabled=true;mic.disabled=true;kbcheck.disabled=true;helpbtn.disabled=true;showbtn.disabled=true}
 
-  function revealLater(delay){clearTimeout(revealTimer);revealTimer=setTimeout(()=>{if(root.isConnected&&done){reveal(root,w);root.studyAudio.startRevealed()}},delay)}
+  function revealLater(delay,correct=false){clearTimeout(revealTimer);revealTimer=setTimeout(()=>{if(root.isConnected&&done){reveal(root,w);root.studyAudio.startRevealed(correct)}},delay)}
   function doCheck(){
     if(done)return;
     const g=norm();
     if(!g){shake();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty');return}
-    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();showRecallSuccess(root,kbinput.value.trim());helphint.textContent='';stopCardRecording();WFSpeech.stop();revealLater(350);kbinput.blur();return}
+    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();showRecallSuccess(root,kbinput.value.trim());helphint.textContent='';stopCardRecording();WFSpeech.stop();revealLater(350,true);kbinput.blur();return}
     if(isSyn(g)){paint();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0]);return}   // a synonym costs no attempt
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
     if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
@@ -628,7 +645,7 @@ function learnMemory(root,w){
  root.querySelector('.learn-help').onclick=()=>{const g=input.value.trim().toLowerCase(),forms=[w.stem.toLowerCase(),w.en.toLowerCase()],ref=forms.find(f=>f.startsWith(g))||forms[0];let prefix=0;while(prefix<g.length&&g[prefix]===ref[prefix])prefix++;shown=Math.min(ref.length,Math.max(shown+1,prefix+1));hint.textContent=ref.slice(0,shown)+'·'.repeat(ref.length-shown);hint.style.opacity=1;practice(true);WFSpeech.stop();stopCardRecording()};
  input.addEventListener('input',()=>{shown=0;hint.textContent='';hint.style.opacity=0;field.classList.remove('ok','bad');feedback.textContent='';const entering=!!input.value.length,wasPracticing=root.classList.contains('practicing');practice(entering);if(entering&&!wasPracticing){WFSpeech.stop();stopCardRecording()}});
  const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
- const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hint.textContent='';showRecallSuccess(root,input.value.trim());stopCardRecording();WFSpeech.stop();input.blur();NAV.learn.save()}};
+ const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hint.textContent='';showRecallSuccess(root,input.value.trim());stopCardRecording();WFSpeech.stop();root.studyAudio?.correctWord();input.blur();NAV.learn.save()}};
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();check()}});
  root.querySelector('.try-again').onclick=()=>{clearRecallSuccess(root);input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));practice(true);input.focus({preventScroll:true});NAV.learn.save()};
  root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';input.blur()};
@@ -640,6 +657,9 @@ document.addEventListener('keydown',e=>{
  if(MORE&&e.key==='Escape'){e.preventDefault();const b=$('#'+MORE[0]+'more');closeMore();b?.focus();return}
  if(MORE&&active.closest?.('.more-menu,.more-tray,.moreBtn'))return;
  if($('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover')||e.metaKey||e.isComposing)return;
+ if(e.altKey&&!e.ctrlKey&&!e.shiftKey&&e.code==='KeyM'&&(scr==='learn'||scr==='review')){
+  const card=document.querySelector('.scr.on .wc.open:not(.practicing)'),own=card?.querySelector('.own-example');if(own){e.preventDefault();if(!e.repeat){own.open=true;own.querySelector('.own-example-text')?.focus();}}return
+ }
  const screens=['learn','review','free','blocks'];
  if(e.altKey&&!e.ctrlKey&&/^Digit[1-4]$/.test(e.code)){e.preventDefault();if(!e.repeat)go(screens[Number(e.code.slice(-1))-1]);return}
  if(e.altKey&&!e.ctrlKey&&(e.code==='Space'||e.key===' ')){e.preventDefault();if(!e.repeat)go(screens[(screens.indexOf(scr)+1)%screens.length]);return}
@@ -769,6 +789,8 @@ function shortcutsBody(){
   [tx('Check answer','Проверить ответ'),['Enter']],[tx('Rate Good when the word is shown','Оценка «Хорошо», когда слово открыто'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
  ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
   [tx('Next fragment outside the answer field','Следующий фрагмент вне поля ввода'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
+ ])}${section(tx('My example sentence','Мой пример предложения'),[
+  [tx('Open and focus example','Открыть поле примера'),['Alt','M']],[tx('Check / apply correction in example field','Проверить / исправить в поле примера'),['Enter']],[tx('Add example to card','Добавить пример в карточку'),['Ctrl','Enter']],[tx('Dictate / re-record in example','Диктовка / перезапись в примере'),['Shift','Space']],[tx('Read written sentence','Озвучить написанный текст'),['Ctrl','Space']],[tx('New line in example','Новая строка в примере'),['Shift','Enter']],[tx('Close example','Свернуть пример'),['Esc']]
  ])}${section(tx('Navigation','Навигация'),[
   [tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}`}
