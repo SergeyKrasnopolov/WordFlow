@@ -42,8 +42,7 @@ let PTAB=null;
 let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0;
 let VOCAB_BULK=null,VOCAB_SELECTED=new Set(),VOCAB_DELETING=false;
 const VOCAB_DECK_OPEN=new Set(); // category navigation
-let SEL=new Set();try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]))}catch(e){}
-if(!SEL.size)SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));
+let SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]))}catch(e){}
 const MASKS=['blur','bar','blank','dots'];
 let MORE=null,MORE_OPEN='audio',KEEP_MORE=false;   // the ⋮ menu of the study screens (declared early: cards are drawn before the menu code is reached)
 let MASK='blur',HIDE={suffix:false,first:true};   // HIDE.suffix: also hide the ending (-ed, -ing); HIDE.first: hide the first letter too
@@ -1114,7 +1113,7 @@ function renderSearch(){
   const names=t('blockNames');
   const hits=W.filter(w=>(VOCAB_BLOCK===null||inBlock(w,VOCAB_BLOCK))&&[w.en,w.stem,w.ru,(w.syn||[]).join(' ')].join(' ').toLowerCase().includes(q));
   if(VOCAB_BULK==='words'){box.innerHTML=hits.length?`<div class="vocab-word-list">${hits.map(vocabularyWordRow).join('')}</div>`:`<p class="mu">${t('noResults')}</p>`;paintVocabBulk();return}
-  box.innerHTML=hits.length?hits.map(w=>`<div class="search-hit"><button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]||''}</span></span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`).join('')
+  box.innerHTML=hits.length?hits.map(w=>vocabSwipeHTML(`<div class="search-hit"><button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]||''}</span></span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`,'word',w.id)).join('')
     :`<p class="mu" style="margin:8px 0 12px">${t('noResults')}</p><button class="btn" id="bAddQ">${t('addQ',esc(q))}</button>`;
   const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q,VOCAB_BLOCK??2);
 }
@@ -1151,7 +1150,7 @@ function purgeWordState(w){
  const daily=dailyState();daily.ids=daily.ids.filter(x=>x!==id);storeJSON('wf_daily_learn',daily);
  for(const key of ['wf_session_learn','wf_session_review']){try{const session=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(key)||'null');if(session?.ids?.includes(id)){const ids=session.ids.filter(x=>x!==id);session.ids=ids;session.i=Math.min(session.i,Math.max(0,ids.length-1));if(!ids.length)(globalThis.WFProfiles?.storage ?? localStorage).removeItem(key);else storeJSON(key,session)}}catch(_){}}
 }
-function refreshAfterDelete(){if(!SEL.size){const available=t('blockNames').map((name,i)=>name?i:-1).filter(i=>i>=0);if(available.length)SEL.add(available[0])}storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();updateRecordingCount()}
+function refreshAfterDelete(){storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();updateRecordingCount()}
 async function deleteWordFromApp(w){
  if(!confirm(tx(`Delete “${w.en}” and its progress, examples and recordings?`,`Удалить «${w.en}» вместе с прогрессом, примерами и записями?`)))return;
  try{
@@ -1201,10 +1200,11 @@ function purgeBulkWordState(words){
  const daily=dailyState();daily.ids=daily.ids.filter(id=>!ids.has(id));storeJSON('wf_daily_learn',daily);
  return WFAudio.remove(recordKeys);
 }
-async function deleteVocabSelection(){
- if(!VOCAB_BULK||!VOCAB_SELECTED.size||VOCAB_DELETING)return;
- const blocks=VOCAB_BULK==='blocks'?[...VOCAB_SELECTED].map(Number).filter(i=>i>=3&&t('blockNames')[i]):[];
- const words=W.filter(w=>VOCAB_BULK==='blocks'?blocks.includes(w.block):VOCAB_SELECTED.has(w.id));
+async function deleteVocabSelection(explicit=null){
+ if(VOCAB_DELETING||(!explicit&&(!VOCAB_BULK||!VOCAB_SELECTED.size)))return;
+ const blocks=(explicit?explicit.blocks||[]:VOCAB_BULK==='blocks'?[...VOCAB_SELECTED].map(Number):[]).filter(i=>i>=3&&t('blockNames')[i]);
+ const wordIds=explicit?new Set(explicit.words||[]):VOCAB_BULK==='words'?VOCAB_SELECTED:new Set();
+ const words=W.filter(w=>blocks.includes(w.block)||wordIds.has(w.id));
  if(!blocks.length&&!words.length)return;
  const count=words.length,bc=blocks.length;
  const question=bc?tx('Delete '+bc+' categories and '+count+' words? Their progress, examples, recordings and My words entries will also be removed.','Удалить подборки ('+bc+') и все их слова ('+count+')? Прогресс, примеры, записи и эти слова в «Моих словах» тоже удалятся.'):tx('Delete '+count+' words from the entire vocabulary, including their progress, examples and recordings?','Удалить слова ('+count+') из всего словаря вместе с прогрессом, примерами и записями?');
@@ -1227,8 +1227,12 @@ async function deleteVocabSelection(){
  finally{VOCAB_DELETING=false;renderBlocks()}
 }
 $('#vocabBulkToggle').onclick=()=>{if(VOCAB_DELETING)return;if(VOCAB_BULK)clearVocabBulk();else {VOCAB_BULK=VOCAB_BLOCK!==null||$('#bSearch').value.trim()?'words':'blocks';VOCAB_SELECTED.clear();WFSpeech.stop()}renderBlocks()};
-$('#vocabBulkDelete').onclick=deleteVocabSelection;
-function blockSelection(i){const on=SEL.has(i);return `<button type="button" class="pill vocab-select${on?' sel':''}" data-pick="${i}" aria-pressed="${on}" aria-label="${tx('Include in study','Включить в обучение')}">${on?'✓ '+tx('Study','Учить'):tx('Study','Учить')}</button>`}
+$('#vocabBulkDelete').onclick=()=>deleteVocabSelection();
+function blockSelection(i){const on=SEL.has(i);return `<button type="button" class="vocab-select vocab-study-check${on?' sel':''}" data-pick="${i}" aria-pressed="${on}" aria-label="${tx('Include in study','Включить в обучение')}" title="${tx('Include in study','Включить в обучение')}">${on?'✓':''}</button>`}
+function groupStudySelection(indices){const n=indices.filter(i=>SEL.has(i)).length,all=n===indices.length,partial=n>0&&!all;return `<button type="button" class="vocab-study-check vocab-group-check${all?' sel':''}${partial?' partial':''}" data-study-group="${indices.join(',')}" aria-pressed="${all?'true':partial?'mixed':'false'}" aria-label="${tx('Select all blocks for study','Выбрать все блоки для обучения')}" title="${tx('Select all blocks for study','Выбрать все блоки для обучения')} · ${n}/${indices.length}">${all?'✓':partial?'−':''}</button>`}
+function vocabDeleteButton(kind,key){return `<button type="button" class="vocab-swipe-delete" data-swipe-kind="${kind}" data-swipe-key="${esc(String(key)).replace(/"/g,'&quot;')}" tabindex="-1">${tx('Delete','Удалить')}</button>`}
+function vocabSwipeHTML(content,kind,key){return `<div class="vocab-swipe">${vocabDeleteButton(kind,key)}<div class="vocab-swipe-content">${content}</div></div>`}
+
 /* Open dictionary definitions: never replace an existing definition in a bulk run. */
 let DEF_BATCH=null;
 const definitionMissing=w=>!String(w.def||'').trim();
@@ -1328,13 +1332,13 @@ function vocabularyDecks(indices){
 function vocabularyDeckHTML(root,indices){
  const count=W.filter(w=>indices.includes(w.block)).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
  const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks';
- return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
+ return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
 }
 function vocabularyCategory(i,insideDeck=false){const full=t('blockNames')[i],nm=insideDeck?full.replace(/^Anki · /,'').replace(/^.*?::/,''):full,ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>learned(w)).length;
  if(VOCAB_BULK==='blocks')return bulkRow(String(i),nm,t('words',ws.length),i<3,blockArt(i));
- return `<div class="vocab-category"><button type="button" class="vocab-category-main" data-exp="${i}"><span class="vocab-book">${blockArt(i)}</span><span class="vocab-category-text"><b>${esc(nm)}</b><small class="mu">${t('words',ws.length)}</small></span><span class="mu vocab-percent">${ws.length?Math.round(kn/ws.length*100):0}%</span><span class="vocab-chevron">›</span></button>${blockSelection(i)}</div>`
+ const content=`<div class="vocab-category"><button type="button" class="vocab-category-main" data-exp="${i}"><span class="vocab-book">${blockArt(i)}</span><span class="vocab-category-text"><b>${esc(nm)}</b><small class="mu">${t('words',ws.length)}</small></span><span class="mu vocab-percent">${ws.length?Math.round(kn/ws.length*100):0}%</span><span class="vocab-chevron">›</span></button>${blockSelection(i)}</div>`;return i>=3?vocabSwipeHTML(content,'block',i):content
 }
-function vocabularyWordRow(w){if(VOCAB_BULK==='words')return bulkRow(w.id,w.en,w.ru);return `<div class="vocab-word-row" data-state="${status(w)}"><button class="vocab-word-main" data-vocab-word="${esc(w.id)}"><small class="mu">${t('st_'+status(w))}</small><b>${esc(w.en)}</b><span>${esc(w.ru)}</span></button><button type="button" class="round o vocab-play" data-vocab-play="${esc(w.id)}" aria-label="${tx('Play word','Озвучить слово')}">${PLAY}</button><div class="vocab-word-quick">${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${esc(w.id)}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}<button class="pill" data-w="${esc(w.id)}">${tx('Learn','Учить')}</button></div></div>`}
+function vocabularyWordRow(w){if(VOCAB_BULK==='words')return bulkRow(w.id,w.en,w.ru);return vocabSwipeHTML(`<div class="vocab-word-row" data-state="${status(w)}"><button class="vocab-word-main" data-vocab-word="${esc(w.id)}"><small class="mu">${t('st_'+status(w))}</small><b>${esc(w.en)}</b><span>${esc(w.ru)}</span></button><button type="button" class="round o vocab-play" data-vocab-play="${esc(w.id)}" aria-label="${tx('Play word','Озвучить слово')}">${PLAY}</button><div class="vocab-word-quick">${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${esc(w.id)}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}<button class="pill" data-w="${esc(w.id)}">${tx('Learn','Учить')}</button></div></div>`,'word',w.id)}
 function renderBlocks(){
  const names=t('blockNames');if(VOCAB_BLOCK!==null&&!names[VOCAB_BLOCK])VOCAB_BLOCK=null;
  const detail=VOCAB_BLOCK!==null,header=$('#vocabBack'),list=$('#blist');
@@ -1361,6 +1365,7 @@ function resetVocabularyBlock(i){const words=W.filter(w=>inBlock(w,i));if(!confi
 $('#vocabBack').onclick=closeVocabularyBlock;$('#vocabAddCategory').onclick=createVocabularyCategory;
 $('#blist').addEventListener('click',e=>{
  if(handleVocabBulkClick(e))return;
+ const groupStudy=e.target.closest('[data-study-group]');if(groupStudy){e.preventDefault();e.stopPropagation();toggleStudyBlocks(groupStudy.dataset.studyGroup.split(',').map(Number));return}
  const hit=sel=>e.target.closest(sel),word=id=>W.find(w=>w.id===id);
  let b=hit('[data-deck-definitions]');if(b){const ids=b.dataset.deckDefinitions.split(',').map(Number);openDefinitionBatch(W.filter(w=>ids.includes(w.block)));return}
  b=hit('[data-block-definitions]');if(b){openDefinitionBatch(W.filter(w=>inBlock(w,+b.dataset.blockDefinitions)));return}
@@ -1374,12 +1379,42 @@ $('#blist').addEventListener('click',e=>{
  b=hit('[data-image]');if(b){editBlockImage(+b.dataset.image);return}
  b=hit('[data-w]');if(b){const w=word(b.dataset.w);if(w)openStudyWord(w)}
 });
+function toggleStudyBlocks(indices){
+ const valid=[...new Set(indices)].filter(i=>Number.isInteger(i)&&!!t('blockNames')[i]);if(!valid.length)return;
+ const all=valid.every(i=>SEL.has(i)),next=new Set(SEL);
+ for(const i of valid)all?next.delete(i):next.add(i);
+ if(!storeJSON('wf_blocks',[...next]))return;SEL=next;
+ renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();
+}
 document.addEventListener('click',e=>{
-  const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
-  if(SEL.has(i)){if(SEL.size===1){toast(t('toastKeepOne'));return}SEL.delete(i)}else SEL.add(i);
-  try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]));window.WFCloud?.changed?.('wf_blocks')}catch(e){}
-  renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();
+ const r=e.target.closest('#blist [data-pick]');if(!r)return;toggleStudyBlocks([+r.dataset.pick]);
 });
+/* Reveal a destructive action with a horizontal swipe; vertical scrolling is untouched. */
+let vocabSwipeGesture=null,vocabSwipeClickUntil=0;
+function closeVocabSwipe(except=null){document.querySelectorAll('#blocks .vocab-swipe.is-open').forEach(el=>{if(el!==except){el.classList.remove('is-open');el.querySelector(':scope > .vocab-swipe-delete')?.setAttribute('tabindex','-1')}})}
+function setVocabSwipe(row,open){closeVocabSwipe(row);row.classList.toggle('is-open',open);row.querySelector(':scope > .vocab-swipe-delete')?.setAttribute('tabindex',open?'0':'-1');row.style.removeProperty('--vocab-swipe-offset')}
+const vocabScreen=$('#blocks');
+vocabScreen.addEventListener('pointerdown',e=>{
+ if(VOCAB_BULK||VOCAB_DELETING||e.button>0||e.target.closest('[data-swipe-kind]'))return;
+ const row=e.target.closest('.vocab-swipe');closeVocabSwipe(row);if(!row)return;
+ vocabSwipeGesture={row,id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,horizontal:false,wasOpen:row.classList.contains('is-open')};
+});
+document.addEventListener('pointermove',e=>{
+ const g=vocabSwipeGesture;if(!g||g.id!==e.pointerId||!g.row.isConnected)return;
+ const dx=e.clientX-g.x,dy=e.clientY-g.y;
+ if(!g.horizontal){if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){vocabSwipeGesture=null;return}if(Math.abs(dx)<10||Math.abs(dx)<=Math.abs(dy)*1.25)return;if(dx>0&&!g.wasOpen){vocabSwipeGesture=null;return}g.horizontal=true;g.row.classList.add('is-dragging')}
+ g.dx=dx;if(e.cancelable)e.preventDefault();
+ g.row.style.setProperty('--vocab-swipe-offset',Math.max(-92,Math.min(0,(g.wasOpen?-92:0)+dx))+'px');
+},{passive:false});
+function finishVocabSwipe(e,cancel=false){const g=vocabSwipeGesture;if(!g||g.id!==e.pointerId)return;vocabSwipeGesture=null;if(!g.horizontal)return;g.row.classList.remove('is-dragging');setVocabSwipe(g.row,cancel?g.wasOpen:g.wasOpen?g.dx<35:g.dx<-42);vocabSwipeClickUntil=Date.now()+350}
+document.addEventListener('pointerup',e=>finishVocabSwipe(e));document.addEventListener('pointercancel',e=>finishVocabSwipe(e,true));
+vocabScreen.addEventListener('click',e=>{
+ const action=e.target.closest('[data-swipe-kind]');
+ if(action){e.preventDefault();e.stopImmediatePropagation();if(VOCAB_DELETING)return;const row=action.closest('.vocab-swipe');if(!row?.classList.contains('is-open'))return;setVocabSwipe(row,false);const key=action.dataset.swipeKey,kind=action.dataset.swipeKind;deleteVocabSelection(kind==='word'?{words:[key]}:{blocks:key.split(',').map(Number)});return}
+ if(Date.now()<vocabSwipeClickUntil){e.preventDefault();e.stopImmediatePropagation();return}
+ const row=e.target.closest('.vocab-swipe.is-open');if(row){setVocabSwipe(row,false);e.preventDefault();e.stopImmediatePropagation()}
+},true);
+
 
 const drv={on:false,k:0,tries:0,rec:null};
 function say(text,cb,key){playFor(key,text,undefined,{onend:cb,onerror:()=>{driveStop();toast(t('toastNoTTS'))}})}
