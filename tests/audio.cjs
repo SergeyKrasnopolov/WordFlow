@@ -22,6 +22,7 @@ const beforeSequence=ended;assert.equal(players.at(-1).src,'blob:a');players.at(
 run('WFSpeech.play("A: The food is good. B: I agree.",{onend:done})');assert.equal(spoken.at(-1).text,'The food is good.');spoken.at(-1).onend();assert.equal(spoken.at(-1).text,'I agree.');spoken.at(-1).onend();
 c.WFImports={isMedia:v=>typeof v==='string'&&v.startsWith('wfmedia:'),mediaURL:async()=> 'blob:only-first'};
 run('WFSpeech.play("A: The food is good. B: I agree.",{src:"wfmedia:legacy",onend:done})');assert.equal(spoken.at(-1).text,'The food is good.');spoken.at(-1).onend();assert.equal(spoken.at(-1).text,'I agree.');spoken.at(-1).onend();
+run('WFSpeech.play(W[0].def,{skipOriginal:true})');assert.equal(spoken.at(-1).text,words[0].def);
 run('WFSpeech.stop()');console.log('PASS: all starter clips present, exact-text fallback, one playback channel, cancellation and personal recordings');
 
 (async()=>{

@@ -504,3 +504,7 @@ Audio settings: select Male, Female or Male/Female (alternates female then male 
 ### Clear fallback voice settings
 
 Autoplay is a dropdown in both settings views. One Male/Female/Mixed voice setting applies only to missing audio, for either Kokoro or system speech. Existing original/imported recordings are independent of this preference; original bundled clips take priority over alternate bundled clips. System voice gender is best effort, depending on available voices. Existing Kokoro voice selection is preserved. No block or progress changes.
+
+### Remove original audio
+
+Card editor Remove original/Restore original toggles whether each word, definition or example uses its original imported or bundled audio. Changes apply on Save, persist in the card overlay, and leave the underlying media file and personal recording intact. This is a reversible detachment, not physical file deletion, because the media can be shared. Missing-audio generation respects the exclusion. Autoplay uses a native dropdown in both settings menus.
