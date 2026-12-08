@@ -114,6 +114,61 @@ const WFAnki = (() => {
     const get = key => mapping[key] >= 0 ? note.fields[mapping[key]] || '' : '';
     return { word: plain(get('word')), definition: plain(get('definition')), transcription: plain(get('transcription')), translation: plain(get('translation')), definitionTranslation: plain(get('definitionTranslation')), example: plain(get('example')), synonyms: synonymValues(get('synonyms'), plain(get('word'))) };
   }
+
+  // Synonym-only transfer: exact Anki identity first, then an unambiguous
+  // word plus a shared definition/example. Never infer a sense from spelling alone.
+  const senseText = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g,' ').trim().replace(/[.!?]+$/,'');
+  const headword = value => senseText(value).replace(/^to\s+/,'');
+  function mergeSynonyms(existing, incoming, word) {
+    const seen = new Set([headword(word)]), result = [];
+    for (const raw of [...(Array.isArray(existing)?existing:[]),...(Array.isArray(incoming)?incoming:[])]) {
+      const term=String(raw||'').trim(),key=headword(term);
+      if(!key||seen.has(key))continue;seen.add(key);result.push(term);
+    }
+    return result;
+  }
+  function planSynonyms(pkg, options, cards) {
+    const byId=new Map(),byWord=new Map(),models=new Map(pkg.models.map(m=>[m.id,m]));
+    const evidence = values => new Set(values.map(senseText).filter(t=>t.length>=8));
+    for(const card of cards){
+      byId.set(card.id,card);
+      const key=headword(card.en||card.stem);if(!key)continue;
+      if(!byWord.has(key))byWord.set(key,[]);
+      byWord.get(key).push({card,text:evidence([card.def,...(card.ex||[]).map(x=>x.slice(0,3).join(''))])});
+    }
+    const maps=new Map(pkg.models.map(m=>[m.id,m.id===options.model?options.mapping:guess(m.fields)]));
+    const stats={withSynonyms:0,matched:0,unchanged:0,missing:0,ambiguous:0,empty:0},proposals=new Map();
+    for(const note of pkg.notes){
+      if(options.deck&&!note.decks.includes(options.deck))continue;
+      if(!models.has(note.mid))continue;
+      const mapping=maps.get(note.mid);if(!(mapping.synonyms>=0)){stats.empty++;continue}
+      const data=preview(note,mapping),key=headword(data.word);if(!key||!data.synonyms.length){stats.empty++;continue}
+      stats.withSynonyms++;
+      const exact=byId.get(note.id);
+      if(exact&&headword(exact.en||exact.stem)!==key){stats.ambiguous++;continue}
+      let match=exact;
+      if(!match){
+        const sameWord=byWord.get(key)||[];
+        if(!sameWord.length){stats.missing++;continue}
+        const second=mapping.example2>=0?plain(note.fields[mapping.example2]||''):'';
+        const sourceText=evidence([data.definition,data.example,second]);
+        const candidates=sameWord.filter(item=>[...sourceText].some(t=>item.text.has(t)));
+        if(candidates.length!==1){stats.ambiguous++;continue}
+        match=candidates[0].card;
+      }
+      stats.matched++;
+      const list=proposals.get(match.id)||{id:match.id,word:match.en,add:[],existing:match.syn||[]};
+      list.add=mergeSynonyms(list.add,data.synonyms,match.en);proposals.set(match.id,list);
+    }
+    const updates=[];
+    for(const proposal of proposals.values()){
+      const old=Array.isArray(proposal.existing)?proposal.existing:[],syn=mergeSynonyms(old,proposal.add,proposal.word);
+      const oldKeys=new Set(old.map(headword)),add=syn.filter(term=>!oldKeys.has(headword(term)));
+      if(!add.length){stats.unchanged++;continue}
+      updates.push({id:proposal.id,word:proposal.word,add,syn});
+    }
+    return {updates,...stats};
+  }
   const mediaTypes = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm', flac: 'audio/flac' };
   async function importSelected(pkg, options, { signal, progress = () => {}, baseBlockCount = 0 } = {}) {
     const current = await WFImports.readAll();
@@ -184,5 +239,5 @@ const WFAnki = (() => {
       if (!committed) await WFImports.discard(batch).catch(() => {});
     }
   }
-  return { inspect, guess, roles, plain, selection, preview, importSelected };
+  return { inspect, guess, roles, plain, selection, preview, importSelected, planSynonyms, mergeSynonyms };
 })();
