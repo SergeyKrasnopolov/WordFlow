@@ -674,3 +674,6 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 
 /* Keep the grammar check inside the input, audio controls underneath. */
 .own-example-input-row .own-example-text{width:0;flex:1;min-width:0}.own-example-input-tools{flex:none;padding:2px 0}.own-example-input-tools .own-example-check{min-width:34px;min-height:36px;font-size:12px}.own-example-input-tools .own-example-check:disabled{opacity:.5}.own-example-actions{grid-template-columns:minmax(0,1fr) 38px}@media(hover:hover) and (pointer:fine){.own-example-actions{grid-template-columns:minmax(0,1fr) 42px}.own-example-input-tools .own-example-check{min-width:40px;min-height:40px}}
+
+/* Inset expanded quick-settings sections without shifting collapsed headers. */
+#moreMenu .mm-body{padding:10px 10px 12px;box-sizing:border-box}#moreMenu .mm-body>.mm-row{padding-inline:8px}#moreMenu .mm-body>.rlist{padding-inline:8px}#moreMenu .mm-body>.mm-pv{margin-inline:0}#moreMenu .mm-body>.mm-keys{padding-inline:4px}@media(max-width:360px){#moreMenu .mm-body{padding:8px 8px 10px}}
