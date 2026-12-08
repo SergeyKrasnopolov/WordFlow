@@ -716,3 +716,24 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 .vocab-bulk-check{display:grid;place-items:center;flex:none;width:21px;height:21px;border:1.5px solid var(--mu);border-radius:6px;color:var(--bg);font-size:14px;font-weight:700}
 .vocab-bulk-row[aria-pressed=true] .vocab-bulk-check{background:var(--ac);border-color:var(--ac)}
 .vocab-bulk-row:focus-visible,#vocabBulkToggle:focus-visible,#vocabBulkDelete:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+
+/* Imported collections: presentation grouping leaves block IDs and study selection unchanged. */
+.vocab-deck{margin:8px 0;background:var(--s1);border:1px solid var(--ln);border-radius:16px;overflow:hidden}
+.vocab-deck>summary{display:flex;align-items:center;gap:12px;padding:13px 12px;cursor:pointer;list-style:none}
+.vocab-deck>summary::-webkit-details-marker{display:none}
+.vocab-deck-icon{flex:none;display:grid;place-items:center;width:34px;height:36px;font-size:26px;color:var(--ac)}
+.vocab-deck[open]>summary>.vocab-chevron{transform:rotate(90deg)}
+.vocab-deck-body{padding:0 10px 10px 20px}
+.vocab-deck-body>.vocab-group{border-radius:12px}
+.vocab-deck-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin:2px 0 8px}
+.vocab-deck-actions .pill,.vocab-deck-select{font-size:12px;margin:0 0 5px}
+.definition-credit{display:block;color:var(--mu);font-size:11px;line-height:1.5;margin:6px 0}
+.definition-credit a{color:inherit;text-decoration:underline}
+.definition-choice{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;padding:12px;gap:5px;border:1px solid var(--ln);border-radius:10px;margin:6px 0;background:var(--s1);overflow-wrap:anywhere}
+.definition-choice:focus-visible{outline:2px solid var(--ac)}
+.definition-auto{display:flex;gap:9px;align-items:flex-start;margin:12px 0;font-size:13px}
+.definition-auto input{width:auto;flex:none;margin:3px 0}
+#defBatchWord{font-weight:600;margin:8px 0}
+#defBatchChoices,#editorDefinitionChoices{max-height:45vh;overflow-y:auto}
+#editorFindDefinition{margin-top:8px}
+#editorDefinitionStatus{font-size:12px;margin-top:5px}
