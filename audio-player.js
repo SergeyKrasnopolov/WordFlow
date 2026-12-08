@@ -5,7 +5,7 @@ const WFSpeech=(()=>{
  const LEVELS=['off','word','def','ex1','all'];   // autoplay: nothing · word · word+definition · +1st example · everything
  const defaults={engine:'system',kokoroVoice:'am_michael',voice:'original',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true,skipDefinitionWithWord:false,playAllPauseMs:600};let prefs={...defaults};
  function normalize(p){const level=LEVELS.includes(p.autoplayLevel)?p.autoplayLevel:(p.autoplay===false?'off':(p.learnDefinition===true?'def':'word'));   // older saved settings only had autoplay + learnDefinition
-  return {engine:p.engine==='kokoro'?'kokoro':'system',kokoroVoice:p.kokoroVoice==='af_heart'?'af_heart':'am_michael',showRecordButtons:p.showRecordButtons!==false,autoplayLevel:level,autoplay:level!=='off',voice:p.voice==='male'?'male':'original',learnDefinition:level==='def'||level==='ex1'||level==='all',myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300,skipDefinitionWithWord:p.skipDefinitionWithWord===true,playAllPauseMs:[0,300,500,600,1000,1500,2500].includes(+p.playAllPauseMs)?+p.playAllPauseMs:600}}
+  return {engine:p.engine==='kokoro'?'kokoro':'system',kokoroVoice:['af_heart','alternate'].includes(p.kokoroVoice)?p.kokoroVoice:'am_michael',showRecordButtons:p.showRecordButtons!==false,autoplayLevel:level,autoplay:level!=='off',voice:p.voice==='male'?'male':'original',learnDefinition:level==='def'||level==='ex1'||level==='all',myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300,skipDefinitionWithWord:p.skipDefinitionWithWord===true,playAllPauseMs:[0,300,500,600,1000,1500,2500].includes(+p.playAllPauseMs)?+p.playAllPauseMs:600}}
  try{prefs=normalize({...defaults,...JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_audio_settings')||'{}')})}catch(e){}
  function configure(p){stop();const merged={...prefs,...p};if(!('autoplayLevel' in p)&&('autoplay' in p||'learnDefinition' in p))delete merged.autoplayLevel;prefs=normalize(merged);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_audio_settings',JSON.stringify(prefs))}catch(e){}return {...prefs}}
  function stop(){serial++;current=null;announce();if(active){active.onended=active.onerror=null;active.pause();active=null}try{speechSynthesis.cancel()}catch(e){}if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}}
@@ -53,7 +53,7 @@ const WFSpeech=(()=>{
   const kokoro=globalThis.WFKokoro;
   // Existing imported, bundled, uploaded, generated or personal audio takes priority.
   const hasSavedAudio=!!clips[text]||(Array.isArray(src)?src.some(Boolean):!!src);
-  if(p.engine==='kokoro'&&!recording&&allowGenerate&&!hasSavedAudio&&kokoro?.ready()&&kokoro.eligible(text)){
+  if(p.engine==='kokoro'&&!recording&&allowGenerate&&!hasSavedAudio&&kokoro?.eligible(text)){
    let waiting=true;
    const useOrdinary=()=>{if(!waiting)return;waiting=false;clearTimeout(kokoroTimeout);ordinary()};
    kokoroTimeout=setTimeout(useOrdinary,10000);

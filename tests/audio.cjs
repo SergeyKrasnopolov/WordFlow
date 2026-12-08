@@ -34,6 +34,6 @@ run('WFSpeech.stop()');console.log('PASS: all starter clips present, exact-text 
  run('WFSpeech.play("Existing generated",{src:"blob:generated",preferSrc:true})');assert.equal(generations,0);assert.equal(players.at(-1).src,'blob:generated');
  run('WFSpeech.play("Personal",{src:"blob:mine",recording:true})');assert.equal(generations,0);
  run('WFSpeech.play("Original requested",{allowGenerate:false})');assert.equal(generations,0);
- run('WFSpeech.play("New text without audio")');assert.equal(generations,1);await new Promise(r=>setImmediate(r));assert.equal(players.at(-1).src,'blob:kokoro');
+ run('WFSpeech.configure({kokoroVoice:"alternate"});WFSpeech.play("New text without audio")');assert.equal(run('WFSpeech.settings().kokoroVoice'),'alternate');assert.equal(generations,1);await new Promise(r=>setImmediate(r));assert.equal(players.at(-1).src,'blob:kokoro');
  run('WFSpeech.stop()');console.log('PASS: Kokoro only generates when saved audio is absent');
 })().catch(e=>{console.error(e);process.exitCode=1});

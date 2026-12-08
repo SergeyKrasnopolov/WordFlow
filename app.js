@@ -753,6 +753,16 @@ function openSettings(){
  $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
 }
+function missingKokoroTexts(words){
+ const out=[],seen=new Set(),api=globalThis.WFKokoro;
+ for(const w of words){const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...(w.ex||[]).map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
+  for(const p of parts){const text=String(p.text||'').trim();if(!api?.eligible(text)||seen.has(text))continue;
+   const src=p.src||(typeof WFImports!=='undefined'?WFImports.audioFor(p.key,p.text):null);
+   if(REC[p.key]||REC[generatedKey(p.key)]||src||(typeof AUDIO_CLIPS!=='undefined'&&AUDIO_CLIPS[p.text])||(typeof AUDIO_MALE_CLIPS!=='undefined'&&AUDIO_MALE_CLIPS[p.text]))continue;
+   seen.add(text);out.push(text)
+  }
+ }return out
+}
 function openAudioSettings(){
  SETTINGS_PARENT=settingsSource();SETTINGS_PAGE="audio";leaveCardEditor();driveStop();applyStudyControls();stopCardRecording();const prefs=WFSpeech.settings();
  const sw=(id,label,on)=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" id="${id}" ${on?'checked':''}></label>`;
@@ -760,15 +770,15 @@ function openAudioSettings(){
  $('#sheet').innerHTML=`${settingsHeading(tx('Audio','Озвучка'),true)}<div class="sbox">
  <div class="srow col"><span>${tx('Autoplay','Автоозвучка')}</span><small class="mu">${tx('Review reads the definition only: the word is hidden before the answer.','Review читает только определение: до ответа слово скрыто.')}</small>${autoplayRadios(prefs.autoplayLevel)}</div>
  <div class="srow"><label for="speechEngine">${tx('Speech engine','Движок озвучки')}</label><select id="speechEngine"><option value="system">${tx('Original / system','Оригинал / системная')}</option><option value="kokoro">Kokoro · ${tx('local AI','локальная ИИ')}</option></select></div>
- <div class="srow" id="kokoroOptions"><label for="kokoroVoice">${tx('Voice','Голос')}</label><select id="kokoroVoice"><option value="am_michael">${tx('Male','Мужской')}</option><option value="af_heart">${tx('Female','Женский')}</option></select></div><div class="srow col" id="kokoroInstall"><strong>${tx('Offline audio generation','Офлайн-генерация аудио')}</strong><small class="mu">${tx('Download the model on this device. Generated audio stays local; dialogues use two voices.','Скачайте модель на это устройство. Озвучка хранится локально; в диалогах два голоса.')}</small><div class="kokoro-install-state" id="kokoroInstallState" role="status"></div><progress id="kokoroProgress" max="100" hidden></progress><div class="two"><button type="button" class="btn g" id="kokoroDownload">${tx('Download model','Скачать модель')}</button><button type="button" class="btn g" id="kokoroCancel" hidden>${tx('Cancel','Отмена')}</button></div><p class="mu" id="kokoroStatus" role="status"></p><p class="mu" id="kokoroCacheSize"></p></div>
- <div class="srow" id="systemVoiceRow"><label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select></div>
+ <div class="srow" id="kokoroOptions"><label for="kokoroVoice">${tx('Voice','Голос')}</label><select id="kokoroVoice"><option value="am_michael">${tx('Male','Мужской')}</option><option value="af_heart">${tx('Female','Женский')}</option><option value="alternate">${tx('Male / Female','Мужской / женский')}</option></select></div> <div class="srow" id="systemVoiceRow"><label for="audioVoice">${tx('Voice','Голос')}</label><select id="audioVoice"><option value="original">${tx('Original voice','Текущий голос')}</option><option value="male">${tx('Male voice','Мужской голос')}</option></select></div> ${sw('audioMine',tx('Prefer my recording','Предпочитать мою запись'),prefs.myVoice)}<div class="srow col" id="kokoroInstall"><strong>${tx('Offline audio generation','Офлайн-генерация аудио')}</strong><small class="mu">${tx('Download the model on this device. Generated audio stays local; dialogues use two voices.','Скачайте модель на это устройство. Озвучка хранится локально; в диалогах два голоса.')}</small><div class="kokoro-install-state" id="kokoroInstallState" role="status"></div><progress id="kokoroProgress" max="100" hidden></progress><div class="two"><button type="button" class="btn g" id="kokoroDownload">${tx('Download model','Скачать модель')}</button><button type="button" class="btn g" id="kokoroCancel" hidden>${tx('Cancel','Отмена')}</button></div><p class="mu" id="kokoroStatus" role="status"></p><p class="mu" id="kokoroCacheSize"></p></div><div class="srow col" id="kokoroBatch"><strong>${tx('Audio for blocks','Озвучка блоков')}</strong><select id="kokoroScope" aria-label="${tx('Blocks','Блоки')}"><option value="all">${tx('All blocks','Все блоки')}</option><option value="selected">${tx('Selected blocks','Выбранные блоки')}</option></select><button type="button" class="btn g" id="kokoroGenerateMissing">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><progress id="kokoroBatchProgress" max="1" value="0" hidden></progress><button type="button" class="pill" id="kokoroStopBatch" hidden>${tx('Stop generation','Остановить генерацию')}</button><p class="mu" id="kokoroBatchStatus" role="status"></p><div class="two"><button type="button" class="btn g" id="kokoroExportPack">${tx('Export audio pack','Скачать пакет аудио')}</button><button type="button" class="btn g" id="kokoroImportPack">${tx('Import audio pack','Загрузить пакет аудио')}</button></div><input id="kokoroPackFile" type="file" accept=".wfaudio,application/octet-stream" hidden><small class="mu">${tx('Audio only. No account, progress, cards or personal recordings. Export on PC and import the file on your phone. Batch and imported audio are kept outside the 256 MB automatic cache limit.','Только озвучка. Без аккаунта, прогресса, карточек и личных записей. Скачайте на ПК и импортируйте на телефоне. Массовая и импортированная озвучка не вытесняется лимитом автоматического кэша 256 МБ.')}</small><p class="mu" id="kokoroPackStatus" role="status"></p></div>
+
  ${sw('skipDefinitionWithWord',tx('Review: don’t read a definition that contains the word','Review: не озвучивать определение, если в нём есть слово'),prefs.skipDefinitionWithWord)}
- ${sw('audioMine',tx('Prefer my recording','Предпочитать мою запись'),prefs.myVoice)}
+
  ${sw('showRecordButtons',tx('Show record buttons','Показывать кнопки записи'),prefs.showRecordButtons)}
  ${sw('showTranscription',tx('Show phonetic transcription','Показывать транскрипцию'),showTranscription())}
  <div class="srow col"><div class="preset-label"><span>${tx('Speed','Скорость')}</span><span>×</span></div>${chips('speed',[.5,.75,1,1.25,1.5,2].map(n=>[n,String(n)]),prefs.speed,'speed-options')}</div>
- <div class="srow col"><div class="preset-label"><span>${tx('Pause before playback','Пауза перед воспроизведением')}</span><span>${tx('ms','мс')}</span></div>${chips('pause',[0,150,300,600].map(n=>[n,String(n)]),prefs.pauseMs,'pause-options')}</div>
- <div class="srow col"><div class="preset-label"><span>${tx('Pause between parts','Пауза между частями')}</span><span>${tx('ms','мс')}</span></div>${chips('gap',[300,600,1000,1500].map(n=>[n,String(n)]),prefs.playAllPauseMs,'pause-options')}</div>
+ <div class="srow col"><div class="preset-label"><span>${tx('Pause before playback','Пауза перед воспроизведением')}</span><span>${tx('sec','с')}</span></div>${chips('pause',[0,150,300,600].map(n=>[n,String(n/1000)]),prefs.pauseMs,'pause-options')}</div>
+ <div class="srow col"><div class="preset-label"><span>${tx('Pause between parts','Пауза между частями')}</span><span>${tx('sec','с')}</span></div>${chips('gap',[300,600,1000,1500].map(n=>[n,String(n/1000)]),prefs.playAllPauseMs,'pause-options')}</div>
  <div class="srow col"><span>${tx('Line under sentences','Линия под предложением')}</span>${chips('line',[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]],LINE)}</div>
  </div><div class="two"><button type="button" class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button type="button" class="btn" id="audioClose">${tx('Done','Готово')}</button></div>${settingsReturn()}`;
  $('#audioVoice').value=prefs.voice;$('#speechEngine').value=prefs.engine||'system';$('#kokoroVoice').value=prefs.kokoroVoice||'am_michael';
@@ -780,11 +790,14 @@ function openAudioSettings(){
  });
  const download=$('#kokoroDownload'),cancel=$('#kokoroCancel'),ks=$('#kokoroStatus'),engineSelect=$('#speechEngine'),kokoroOptions=$('#kokoroOptions'),systemRow=$('#systemVoiceRow'),bar=$('#kokoroProgress'),installState=$('#kokoroInstallState'),cacheSize=$('#kokoroCacheSize');
  const api=globalThis.WFKokoro;
+ const generate=$('#kokoroGenerateMissing'),scope=$('#kokoroScope'),stopBatch=$('#kokoroStopBatch'),batchBar=$('#kokoroBatchProgress'),batchStatus=$('#kokoroBatchStatus'),exportPack=$('#kokoroExportPack'),importPack=$('#kokoroImportPack'),packFile=$('#kokoroPackFile'),packStatus=$('#kokoroPackStatus');
  const paint=()=>{
   if(!ks.isConnected)return;const state=api?.status();
   kokoroOptions.hidden=engineSelect.value!=='kokoro';systemRow.hidden=engineSelect.value==='kokoro';
-  const installing=!!state?.installing,loading=installing||state?.stage==='loading';
-  download.disabled=!api||loading||state?.stage==='generating';cancel.hidden=!installing;bar.hidden=!loading;
+  const installing=!!state?.installing,loading=installing||state?.stage==='loading',batch=state?.batch,working=!!batch?.running||!!state?.transfer;
+  generate.disabled=!state?.ready||working||installing;scope.disabled=working;stopBatch.hidden=!batch?.running;stopBatch.disabled=!!batch?.cancel;batchBar.hidden=!batch;if(batch){batchBar.max=Math.max(1,batch.total);batchBar.value=batch.done;batchStatus.textContent=(batch.running?tx('Generating','Генерация'):batch.error?tx('Stopped: ','Остановлено: ')+batch.error:batch.cancel?tx('Stopped','Остановлено'):tx('Complete','Готово'))+' · '+batch.done+'/'+batch.total+' · '+tx('New: ','Новых: ')+batch.created+' · '+tx('Cached: ','В кэше: ')+batch.reused}else batchStatus.textContent=state?.ready?tx('Generate only missing clips. Keep the app open.','Генерируются только отсутствующие записи. Не закрывайте приложение.'):tx('Install Kokoro to generate audio. Import works without the model.','Установите Kokoro для генерации. Импорт работает без модели.');
+  exportPack.disabled=!api||working||installing;importPack.disabled=!api||working||installing;
+  download.disabled=!api||loading||working||state?.stage==='generating';cancel.hidden=!installing;bar.hidden=!loading;
   if(loading){if(Number.isFinite(state?.percent))bar.value=state.percent;else bar.removeAttribute('value')}
   const phases={queued:tx('Waiting for current audio job','Ожидание текущей озвучки'),runtime:tx('Loading runtime libraries','Загрузка библиотек'),model:tx('Downloading model','Загрузка модели'),initializing:tx('Initializing model','Инициализация модели'),voice:tx('Testing voice','Проверка голоса')};
   installState.dataset.state=loading?'loading':state?.ready?'ready':state?.stage==='error'?'error':'missing';
@@ -792,12 +805,22 @@ function openAudioSettings(){
   download.textContent=state?.ready?tx('Verify installation','Проверить установку'):tx('Download · ~110–150 MB','Скачать · ~110–150 МБ');
   ks.textContent=!api?tx('Unavailable in this build','Недоступно в этой сборке'):loading?(phases[state.phase]||tx('Preparing…','Подготовка…'))+(state.detail?' · '+state.detail:'')+(Number.isFinite(state.percent)&&state.phase==='model'?' · '+Math.round(state.percent)+'%':'')+' · '+state.elapsed+' s':state.stage==='error'?tx('Error: ','Ошибка: ')+state.detail:state.stage==='cancelled'?tx('Download cancelled. You can retry.','Загрузка отменена. Можно повторить.'):state.stage==='generating'?tx('Generating audio…','Генерация аудио…'):state.stage==='uncached'?tx('Audio cache write failed','Не удалось сохранить аудио в кэш'):state.ready?tx('Model and both voices found in local storage.','Модель и оба голоса найдены в локальном хранилище.'):tx('Press Download to install and test both voices.','Нажмите «Скачать», чтобы установить и проверить оба голоса.');
  };
- const measure=async()=>{if(!api?.size)return;const bytes=await api.size();if(cacheSize.isConnected)cacheSize.textContent=tx('Generated audio cache: ','Кэш готовой озвучки: ')+(bytes/1048576).toFixed(1)+' MB / 256 MB'};
+ const measure=async()=>{if(!api?.size)return;const bytes=await api.size();if(cacheSize.isConnected)cacheSize.textContent=tx('Generated audio cache: ','Кэш готовой озвучки: ')+(bytes/1048576).toFixed(1)+' MB'};
  let unsubscribe;const refresh=()=>{if(!ks.isConnected){unsubscribe?.();return}paint();if(!api?.isBusy?.())measure()};
  unsubscribe=api?.subscribe(refresh);const heartbeat=setInterval(()=>{if(!ks.isConnected){clearInterval(heartbeat);unsubscribe?.();return}if(api?.status().installing)paint()},1000);
  engineSelect.oninput=()=>{update();paint()};
  download.onclick=async()=>{try{await api.prepare();if(ks.isConnected){engineSelect.value='kokoro';update()}}catch(_){}finally{paint();measure()}};
- cancel.onclick=()=>api?.cancelPrepare();paint();measure();api?.verify?.();
+ cancel.onclick=()=>api?.cancelPrepare();
+ generate.onclick=async()=>{
+  WFSpeech.stop();const voice=WFSpeech.settings().kokoroVoice,words=scope.value==='selected'?pool():W;
+  const texts=missingKokoroTexts(words);if(!texts.length){batchStatus.textContent=tx('All selected text already has audio.','У всех выбранных текстов уже есть аудио.');return}
+  if(!confirm(tx('Generate missing audio for '+words.length+' cards? Keep the app open.','Сгенерировать недостающую озвучку для '+words.length+' карточек? Не закрывайте приложение.')))return;
+  try{await api.generateMissing(texts,voice)}catch(e){if(batchStatus.isConnected)batchStatus.textContent=String(e.message||e)}finally{paint();measure()}
+ };
+ stopBatch.onclick=()=>api?.cancelBatch();
+ exportPack.onclick=async()=>{try{packStatus.textContent=tx('Preparing audio file…','Подготовка файла аудио…');const blob=await api.exportPack();const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='WordFlow-audio-'+new Date().toISOString().slice(0,10)+'.wfaudio';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);if(packStatus.isConnected)packStatus.textContent=tx('Audio package prepared: ','Пакет подготовлен: ')+(blob.size/1048576).toFixed(1)+' MB'}catch(e){if(packStatus.isConnected)packStatus.textContent=tx('Export failed: ','Ошибка экспорта: ')+e.message}};
+ importPack.onclick=()=>packFile.click();packFile.onchange=async()=>{const file=packFile.files?.[0];packFile.value='';if(!file)return;try{packStatus.textContent=tx('Checking audio package…','Проверка пакета…');const result=await api.importPack(file);if(ks.isConnected){engineSelect.value='kokoro';update();packStatus.textContent=tx('Imported: ','Добавлено: ')+result.added+' / '+result.total}}catch(e){if(packStatus.isConnected)packStatus.textContent=tx('Import failed: ','Ошибка импорта: ')+e.message}finally{paint();measure()}};
+ paint();measure();api?.verify?.();
  $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');
 }
 const AUTOPLAY_LEVELS=[['off','Off','Выкл.','Nothing plays','Ничего не играет'],['word','Word','Слово','',''],['def','Word → definition','Слово → определение','',''],['ex1','Word → definition → 1st example','Слово → определение → 1-й пример','',''],['all','Everything, one after another','Всё подряд','Word, definition and every example','Слово, определение и все примеры']];
@@ -876,11 +899,12 @@ function moreHTML(){
  const seg=(attr,items,sel)=>`<div class="mm-seg" role="group">${items.map(([v,l])=>`<button type="button" data-m="${attr}" data-v="${v}" aria-pressed="${String(sel)===String(v)}">${l}</button>`).join('')}</div>`;
  const audio=`${row('play','c1',tx('Autoplay','Автоозвучка'),tx('Review reads the definition only: the word is hidden before the answer.','Review читает только определение: до ответа слово скрыто.'))}${autoplayRadios(prefs.autoplayLevel)}
   ${sw('skipDefinitionWithWord','eyeoff','c1',tx('Skip definition that contains the word','Не читать определение со словом'),tx('Review only, before the answer.','Только в Review, до ответа.'),prefs.skipDefinitionWithWord)}
-  ${row('list','c1',tx('Pause between parts','Пауза между частями'),tx('Autoplay sequences and “Play all” · ms','Автоозвучка и «Озвучить всё» · мс'),seg('gap',[300,600,1000,1500].map(n=>[n,String(n)]),prefs.playAllPauseMs),true)}
-  ${row('speaker','c1',tx('Voice','Голос'),'',seg('voice',[['original',tx('Original','Исходный')],['male',tx('Male','Мужской')]],prefs.voice),true)}
-  ${row('gauge','c1',tx('Speed','Скорость'),'',seg('speed',[.5,.75,1,1.25,1.5,2].map(n=>[n,n+'×']),prefs.speed),true)}
-  ${row('timer','c1',tx('Pause before playback','Пауза перед воспроизведением'),tx('milliseconds','миллисекунды'),seg('pause',[0,150,300,600].map(n=>[n,String(n)]),prefs.pauseMs),true)}
+  ${row('list','c1',tx('Pause between parts','Пауза между частями'),tx('Autoplay sequences and “Play all” · sec','Автоозвучка и «Озвучить всё» · с'),seg('gap',[300,600,1000,1500].map(n=>[n,String(n/1000)]),prefs.playAllPauseMs),true)}
+  ${row('speaker','c1',tx('Voice','Голос'),'',prefs.engine==='kokoro'?seg('kokoroVoice',[['am_michael',tx('Male','Мужской')],['af_heart',tx('Female','Женский')],['alternate',tx('Male / Female','М / Ж')]],prefs.kokoroVoice):seg('voice',[['original',tx('Original','Исходный')],['male',tx('Male','Мужской')]],prefs.voice),true)}
   ${sw('myVoice','user','c1',tx('Prefer my recording','Предпочитать мою запись'),'',prefs.myVoice)}
+  ${row('gauge','c1',tx('Speed','Скорость'),'',seg('speed',[.5,.75,1,1.25,1.5,2].map(n=>[n,n+'×']),prefs.speed),true)}
+  ${row('timer','c1',tx('Pause before playback','Пауза перед воспроизведением'),tx('seconds','секунды'),seg('pause',[0,150,300,600].map(n=>[n,String(n/1000)]),prefs.pauseMs),true)}
+
   ${sw('showRecordButtons','mic','c1',tx('Show record buttons','Показывать кнопки записи'),'',prefs.showRecordButtons)}
   ${row('lines','c1',tx('Line under sentences','Линия под предложением'),'',seg('line',[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]],LINE),true)}`;
  const word=`<div class="mm-pv"><small>${tx('Preview','Предпросмотр')}</small>She ${hiddenHTML('attempt','ed')} to persuade her father.</div>
@@ -914,6 +938,7 @@ function moreClick(e){
  else if(k==='pause')WFSpeech.configure({pauseMs:+v});
  else if(k==='speed')WFSpeech.configure({speed:+v});
  else if(k==='voice')WFSpeech.configure({voice:v});
+ else if(k==='kokoroVoice')WFSpeech.configure({kokoroVoice:v});
  else if(k==='line'){LINE=v;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_line',LINE)}catch(_){}applyLine()}
  else if(k==='mask'){MASK=v;saveMask();keepMore(redrawCards)}
  else if(k==='theme'){if(curTheme()!==v)keepMore(()=>document.querySelector('.themeToggle').click())}
