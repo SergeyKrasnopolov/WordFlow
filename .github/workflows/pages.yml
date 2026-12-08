@@ -30,6 +30,7 @@ jobs:
           node tests/grammar.cjs
           node tests/profiles.cjs
           node tests/navigation.cjs
+          node tests/cloud-sync.cjs
       - name: Prepare installable web release
         env:
           WF_RELEASE: ${{ github.sha }}

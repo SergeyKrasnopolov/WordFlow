@@ -4,7 +4,7 @@ function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function md(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1800)}
 const tx=(en,ru)=>LANG==='ru'?ru:en;
-function storeJSON(key,value){try{(globalThis.WFProfiles?.storage ?? localStorage).setItem(key,JSON.stringify(value));return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
+function storeJSON(key,value){try{(globalThis.WFProfiles?.storage ?? localStorage).setItem(key,JSON.stringify(value));window.WFCloud?.changed?.();return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
 let saved=[];
 /* progress: word status new -> learning (swiped left / "show again") -> known (swiped right / "got it") */
 const PKEY='wf_progress';
@@ -606,6 +606,7 @@ function deck(steps,box,mode,screenId){
  draw();
 }
 let restoringBackup=false;
+window.WordFlowPrepareCloudReload=active=>{restoringBackup=!!active;if(active){WFSpeech.stop();resetMicrophone()}};
 window.addEventListener('pagehide',()=>{if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()});
 window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()}});

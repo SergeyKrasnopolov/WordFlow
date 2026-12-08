@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const {KEYS,snapshot,normalized,plan,apply}=require('../cloud-sync.js');
+assert.equal(plan('a',null,null,null),'first-upload');
+assert.equal(plan('a','b',null,1),'first-choice');
+assert.equal(plan('a','a',null,1),'equal');
+assert.equal(plan('new','old',{revision:1,hash:'old'},1),'upload');
+assert.equal(plan('old','new',{revision:1,hash:'old'},2),'download');
+assert.equal(plan('local','remote',{revision:1,hash:'old'},2),'conflict');
+assert.equal(plan('a',null,{revision:1,hash:'a'},null),'conflict');
+const m=new Map([['wf_progress','{"a":1}'],['wf_user_words','{"private":1}'],['wf_theme','"dark"']]);
+const s={getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
+const data=snapshot(s);assert(!('wf_user_words'in data));assert.equal(data.wf_progress,'{"a":1}');assert.equal(Object.keys(data).length,KEYS.length);
+apply(s,{...data,wf_progress:'{"a":2}'});assert.equal(s.getItem('wf_progress'),'{"a":2}');assert.equal(s.getItem('wf_user_words'),'{"private":1}');
+assert.throws(()=>normalized({...data,wf_progress:'not JSON'}));assert.throws(()=>normalized({...data,wf_progress:{}}));
+console.log('PASS: sync conflict policy, payload allowlist, local progress application');
