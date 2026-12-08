@@ -137,6 +137,17 @@ const WFImports = (() => {
   function deleteWord(id) { return deleteCards(card => card.id === id); }
   function deleteBlock(index) { return deleteCards(card => card.block === index,[index]); }
   function deleteSelection(ids,indices=[]) { const keys=new Set(ids);return deleteCards(card=>keys.has(card.id),indices,true); }
+  async function updateSynonyms(updates) {
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('cards','readwrite'),store=tx.objectStore('cards'),saved=[];
+      for(const {id,syn} of updates){
+        const req=store.get(id);
+        req.onsuccess=()=>{if(!req.result)return;store.put({...req.result,syn:[...syn]});saved.push(id)};
+      }
+      tx.oncomplete=()=>resolve(saved);tx.onerror=tx.onabort=()=>reject(tx.error);
+    });
+  }
   function audioFor(key, text) { const a = audio.get(key); return a && a.text === text ? a.src : undefined; }
   function observeImages() {
     const load = root => {
@@ -150,5 +161,5 @@ const WFImports = (() => {
     load(document);
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
-  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, audioFor, observeImages };
+  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, updateSynonyms, audioFor, observeImages };
 })();
