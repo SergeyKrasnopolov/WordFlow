@@ -516,3 +516,5 @@ Kokoro playback no longer falls back to system TTS after 10 seconds or on a mode
 ### Vocabulary navigation
 
 Vocabulary shows My words, imported/custom collections, and an expandable starter-vocabulary archive. Tap a category to enter its dedicated list, sort/search within it, open a detailed word view, play audio, edit, or start learning. Separate Study toggles retain existing Learn/Review inclusion. Custom category metadata uses the existing local imports database. The archive is a presentation change only; previously selected starter categories remain selected. Category reset affects shared words and requires confirmation. Import deck still creates its own categories. No cloud migration or deletion of starter words. Multi-select/copy between collections is not implemented.
+
+Unreadable original media can fall back to Kokoro when selected (without removing the original). Cache-only editor previews are tied to the exact generated text. New category navigation and custom empty category creation/removal have regression checks.

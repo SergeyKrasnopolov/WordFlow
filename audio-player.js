@@ -19,6 +19,7 @@ const WFSpeech=(()=>{
    if(active){active.onended=active.onerror=null;active.pause();active=null}
    if(recording){finish(new Error('Recording unavailable'));return}
    if(kokoroRequested){finish(new Error('Kokoro audio could not be played'));return}
+   if(p.engine==='kokoro'&&allowGenerate){fallingBack=false;requestKokoro();return}
    try{const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));const male=/\b(david|mark|daniel|alex|aaron|guy|george|james|thomas|ryan)\b/i;
     const female=/\b(female|zira|samantha|karen|moira|tessa|susan|jenny|aria|jane|emma|olivia|sara|amy|joanna)\b/i;
     const score=v=>(/^en[-_]US$/i.test(v.lang)?10:0)+(/natural|neural|online/i.test(v.name)?5:0);
@@ -59,11 +60,15 @@ const WFSpeech=(()=>{
   const hasSavedAudio=!!originalClip||(Array.isArray(src)?src.some(Boolean):!!src);
   const missing=!hasSavedAudio||legacyPartial;
   const playGenerated=blob=>{if(!valid())return;current.phase='playing';announce();generatedURL=URL.createObjectURL(blob);url=generatedURL;useGenerated=true;start()};
-  if(!recording&&allowGenerate&&missing&&p.engine==='kokoro'&&kokoro?.eligible(text)){
-   kokoroRequested=true;current.phase='generating';announce();
+  function requestKokoro(){
+   if(!valid())return;kokoroRequested=true;
+   if(!kokoro?.eligible(text)){finish(new Error('Kokoro: generator unavailable or unsupported text'));return}
+   current.phase='generating';announce();
    // Wait for the worker rather than silently switching voice after ten seconds.
    kokoro.get(text,p.kokoroVoice,valid).then(playGenerated).catch(e=>finish(new Error('Kokoro: '+(e.message||e))));
-  }else if(!recording&&allowGenerate&&missing&&p.engine==='system'&&kokoro?.getCached&&kokoro.eligible(text)){
+  }
+  if(!recording&&allowGenerate&&missing&&p.engine==='kokoro'){requestKokoro()}
+  else if(!recording&&allowGenerate&&missing&&p.engine==='system'&&kokoro?.getCached&&kokoro.eligible(text)){
    kokoro.getCached(text,p.kokoroVoice).then(blob=>{if(!valid())return;if(blob){kokoroRequested=true;playGenerated(blob)}else ordinary()}).catch(ordinary);
   }else ordinary();
  }

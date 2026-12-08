@@ -118,6 +118,7 @@
   text=String(text).trim();if(!eligible(text))throw Error('Unsupported text');const key=cacheKey(text,voice),chosen=voiceFor(text,voice);
   const old=await find(text,voice);if(old){if(pinned)await pin(old.key);return old.blob}
   if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
+  if(prepareTask)await prepareTask;else if(!ready()&&inventory===null)await verify();
   if(!ready()||Date.now()-failedAt<15000)throw Error('Download or retry Kokoro in Audio settings');
   const promise=enqueue(async()=>{
    if(!valid())throw Error('Playback cancelled');
@@ -133,7 +134,6 @@
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
  async function generateMissing(texts,voice){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
-  if(!ready())throw Error('Install Kokoro first');
   const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))];batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:''};notify();
   try{for(const text of list){if(batch.cancel)break;const existing=await find(text,voice);if(existing){await pin(existing.key);batch.reused++}else{await get(text,voice,()=>!batch.cancel,true);batch.created++}batch.done++;notify()}}
   catch(e){if(!batch.cancel)batch.error=String(e.message||e);throw e}

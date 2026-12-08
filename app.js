@@ -828,7 +828,7 @@ function openAudioSettings(block=null){
  generate.onclick=async()=>{
   WFSpeech.stop();const voice=WFSpeech.settings().kokoroVoice,words=scopeWords();
   const texts=missingKokoroTexts(words);if(!texts.length){batchStatus.textContent=tx('All selected text already has audio.','У всех выбранных текстов уже есть аудио.');return}
-  const install=!api.ready();if(!confirm(tx('Generate missing audio for '+words.length+' cards? '+(install?'First download the generator (~110–150 MB). ':'')+'Keep the app open.','Сгенерировать недостающую озвучку для '+words.length+' карточек? '+(install?'Сначала потребуется скачать генератор (~110–150 МБ). ':'')+'Не закрывайте приложение.')))return;
+  const install=!api.ready()&&texts.some(text=>!api.hasCached?.(text,voice));if(!confirm(tx('Generate missing audio for '+words.length+' cards? '+(install?'First download the generator (~110–150 MB). ':'')+'Keep the app open.','Сгенерировать недостающую озвучку для '+words.length+' карточек? '+(install?'Сначала потребуется скачать генератор (~110–150 МБ). ':'')+'Не закрывайте приложение.')))return;
   try{if(install)await api.prepare();await api.generateMissing(texts,voice);if(ks.isConnected){engineSelect.value='kokoro';update()}}catch(e){if(batchStatus.isConnected)batchStatus.textContent=String(e.message||e)}finally{paint();measure()}
  };
  stopBatch.onclick=()=>api?.cancelBatch();
@@ -1096,7 +1096,7 @@ function vocabularyWordRow(w){return `<div class="vocab-word-row" data-state="${
 function renderBlocks(){
  const names=t('blockNames');if(VOCAB_BLOCK!==null&&!names[VOCAB_BLOCK])VOCAB_BLOCK=null;
  const detail=VOCAB_BLOCK!==null,header=$('#vocabBack'),list=$('#blist');
- header.hidden=!detail;$('#blocksTitle').textContent=detail?names[VOCAB_BLOCK]:tx('Vocabulary','Словарь');$('#blocksSub').textContent=detail?'':tx('Choose categories for learning separately from browsing.','Выбор категорий для обучения не зависит от просмотра.');$('#blocksSub').hidden=detail;
+ header.hidden=!detail;header.setAttribute('aria-label',tx('Back to categories','Назад к подборкам'));$('#vocabAddCategory').textContent=tx('+ Add category','+ Создать подборку');$('#blocksTitle').textContent=detail?names[VOCAB_BLOCK]:tx('Vocabulary','Словарь');$('#blocksSub').textContent=detail?'':tx('Choose categories for learning separately from browsing.','Выбор категорий для обучения не зависит от просмотра.');$('#blocksSub').hidden=detail;
  $('#bSearch').placeholder=detail?tx('Search in this category…','Поиск в этой подборке…'):t('searchPh');$('#createBlockBtn').textContent=tx('+ Word','+ Слово');
  $('#vocabAddCategory').hidden=detail;$('#importAnkiBtn').textContent=tx('Import deck (.apkg)','Импорт колоды (.apkg)');
  if(detail){const i=VOCAB_BLOCK,ws=W.filter(w=>inBlock(w,i));
@@ -1302,7 +1302,8 @@ function editorOriginalSource(ctx,slot){
  const text=slot==='word'?w.stem:slot==='definition'?w.def:row?.original?.slice(0,3).join('')||'';
  return originalAudioSource(key,text,row?.original?.[4]);
 }
-function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);return ctx.audio.get(slot)?.url||REC[generatedKey(key)]||REC[key]||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null)}
+function editorStagedAudio(ctx,slot){const entry=ctx.audio.get(slot);return entry&&(!entry.cacheOnly||entry.text===editorKokoroText(ctx,slot))?entry:null}
+function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);return editorStagedAudio(ctx,slot)?.url||REC[generatedKey(key)]||REC[key]||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null)}
 function syncEditorAudio(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
  const current=WFSpeech.current();
@@ -1311,8 +1312,8 @@ function syncEditorAudio(){
   const rec=row.querySelector('[data-editor-record]'),upload=row.querySelector('[data-editor-upload]'),listen=row.querySelector('[data-editor-listen]');
   rec.disabled=ctx.saving||!!ctx.audioGenerating||(ctx.audioBusy&&!active);rec.classList.toggle('on',active);rec.setAttribute('aria-pressed',String(active));rec.textContent=active&&!ctx.audioGenerating?'■ '+tx('Stop','Стоп'):'● '+tx('Record','Записать');
   const key=editorAudioKey(ctx,slot),removed=ctx.removedOriginalAudio.has(key),remove=row.querySelector('[data-editor-remove-original]');remove.hidden=!removed&&!editorOriginalSource(ctx,slot);remove.disabled=ctx.audioBusy||ctx.saving;remove.textContent=removed?tx('Restore original','Вернуть оригинал'):tx('Remove original','Удалить оригинал');remove.classList.toggle('danger',!removed);
-  const api=globalThis.WFKokoro,text=editorKokoroText(ctx,slot),cached=!!api?.hasCached?.(text,WFSpeech.settings().kokoroVoice),gen=row.querySelector('[data-editor-kokoro]');gen.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!text;gen.dataset.generated=String(cached);gen.textContent=active&&ctx.audioGenerating?tx('↻ Generating…','↻ Генерация…'):cached?tx('✓ Generated','✓ Озвучено'):tx('Generate Kokoro','Озвучить Kokoro');gen.title=tx('Kokoro requires a one-time model download on this device (~110–150 MB).','Для Kokoro требуется однократная загрузка модели на устройство (~110–150 МБ).');upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!text;listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
-  row.querySelector('.editor-audio-state').textContent=active?(ctx.audioGenerating?tx('Generating Kokoro…','Озвучивание Kokoro…'):tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить')):cached?tx('✓ Generated · saved on this device','✓ Озвучено · сохранено на устройстве'):ctx.audio.get(slot)?.cacheOnly?tx('Generated · local audio cache','Создано · локальный кэш'):ctx.audio.has(slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):removed?tx('Original removed from playback · Save to apply','Оригинал исключён из озвучки · Сохранить'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
+  const api=globalThis.WFKokoro,text=editorKokoroText(ctx,slot),cached=!!(api?.hasCached?.(text,WFSpeech.settings().kokoroVoice)||REC[generatedKey(key)]||editorStagedAudio(ctx,slot)?.cacheOnly),gen=row.querySelector('[data-editor-kokoro]');gen.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!text;gen.dataset.generated=String(cached);gen.textContent=active&&ctx.audioGenerating?tx('↻ Generating…','↻ Генерация…'):cached?tx('✓ Generated','✓ Озвучено'):tx('Generate Kokoro','Озвучить Kokoro');gen.title=tx('Kokoro requires a one-time model download on this device (~110–150 MB).','Для Kokoro требуется однократная загрузка модели на устройство (~110–150 МБ).');upload.disabled=ctx.audioBusy||ctx.saving;listen.disabled=ctx.audioBusy||ctx.saving||!text;listen.textContent=playing?tx('Stop','Стоп'):tx('Listen','Слушать');listen.setAttribute('aria-pressed',String(playing));
+  row.querySelector('.editor-audio-state').textContent=active?(ctx.audioGenerating?tx('Generating Kokoro…','Озвучивание Kokoro…'):tx('Recording… press Stop to finish','Запись… нажмите «Стоп», чтобы закончить')):cached?tx('✓ Generated · saved on this device','✓ Озвучено · сохранено на устройстве'):editorStagedAudio(ctx,slot)?.cacheOnly?tx('Generated · local audio cache','Создано · локальный кэш'):editorStagedAudio(ctx,slot)?tx('Ready · Save to apply','Готово · нажмите «Сохранить»'):removed?tx('Original removed from playback · Save to apply','Оригинал исключён из озвучки · Сохранить'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
  });
  $('#sheet').querySelectorAll('#cardSettings,#addCardExample,#changeCardImage,#searchCardImage,#removeCardImage,#resetCardImage,[data-delete-example],[data-confirm-delete],#editorImageGo,#editorImageResults button').forEach(button=>button.disabled=!!ctx.audioGenerating||ctx.imagePending||ctx.saving);
  $('#sSave').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;$('#sSave').textContent=ctx.saving?tx('Saving…','Сохраняем…'):t('save');
@@ -1320,7 +1321,7 @@ function syncEditorAudio(){
 function stageEditorAudio(ctx,slot,blob,generated=false,cacheOnly=false){
  if(CARD_EDITOR!==ctx)return;
  const previous=ctx.audio.get(slot);if(previous)URL.revokeObjectURL(previous.url);
- ctx.audio.set(slot,{blob,url:URL.createObjectURL(blob),generated,cacheOnly});syncEditorAudio();
+ ctx.audio.set(slot,{blob,url:URL.createObjectURL(blob),generated,cacheOnly,text:cacheOnly?editorKokoroText(ctx,slot):null});syncEditorAudio();
 }
 function readEditorAudio(file){
  const extension=/\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(file.name||'');
@@ -1386,7 +1387,7 @@ function bindEditorAudio(ctx){
    if(WFSpeech.current()?.key==='editor:'+slot){WFSpeech.stop();return}
    const src=editorAudioURL(ctx,slot);stopCardRecording();captureCardEditor();
    const text=editorKokoroText(ctx,slot);if(!text)return;
-   const key=editorAudioKey(ctx,slot),local=!!(ctx.audio.get(slot)?.url||REC[generatedKey(key)]||REC[key]);
+   const key=editorAudioKey(ctx,slot),local=!!(editorStagedAudio(ctx,slot)?.url||REC[generatedKey(key)]||REC[key]);
    WFSpeech.play(text,{src,recording:local,preferSrc:!!src,allowGenerate:!src,skipOriginal:ctx.removedOriginalAudio.has(key),key:'editor:'+slot,onerror:speechError});
   };
  });$('#cardEditorForm').addEventListener('input',e=>{if(e.target.matches('#eEn,#eDef,.editor-sentence'))syncEditorAudio()});syncEditorAudio();

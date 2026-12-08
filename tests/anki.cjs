@@ -59,6 +59,7 @@ async function mediaCount(a) {
   assert.equal(removedWord.cards.length, 1); assert.equal(removedWord.blocks.length, 1);
   assert.equal((await split.store.readAll()).cards.length, 1);
   const remainingBlock = (await split.store.readAll()).cards[0].block;
+  const custom=await split.store.createBlock('Custom collection',3);assert.equal(custom.custom,true);assert((await split.store.readAll()).blocks.some(b=>b.id===custom.id));await split.store.deleteBlock(custom.index);assert(!(await split.store.readAll()).blocks.some(b=>b.id===custom.id));
   const removedBlock = await split.store.deleteBlock(remainingBlock);
   assert.equal(removedBlock.cards.length, 1); assert.equal((await split.store.readAll()).cards.length, 0);
   const cancel = context(), controller = new AbortController();

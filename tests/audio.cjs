@@ -40,5 +40,6 @@ run('WFSpeech.stop()');console.log('PASS: all starter clips present, exact-text 
  const spokenBefore=spoken.length;let resolveSlow;c.WFKokoro.get=()=>new Promise(r=>resolveSlow=r);
  run('WFSpeech.play("Slow Kokoro sentence")');assert.equal(run('WFSpeech.current().phase'),'generating');assert.equal(spoken.length,spokenBefore);resolveSlow({size:42});await new Promise(r=>setImmediate(r));assert.equal(players.at(-1).src,'blob:kokoro');
  c.WFKokoro.get=async()=>{throw Error('model missing')};run('WFSpeech.play("Missing generator",{onerror:fail})');await new Promise(r=>setImmediate(r));assert.equal(spoken.length,spokenBefore,'never silently switch to system speech');assert.equal(run('WFSpeech.current()'),null);
- run('WFSpeech.stop()');console.log('PASS: Kokoro only generates when saved audio is absent; no silent fallback');
+ c.WFKokoro.get=async()=>({size:42});run('WFSpeech.play("Unreadable original",{src:"broken:audio"})');players.at(-1).onerror();await new Promise(r=>setImmediate(r));assert.equal(players.at(-1).src,'blob:kokoro');assert.equal(spoken.length,spokenBefore);
+ run('WFSpeech.stop()');console.log('PASS: Kokoro only generates when saved audio is absent or unreadable; no silent fallback');
 })().catch(e=>{console.error(e);process.exitCode=1});
