@@ -28,7 +28,7 @@ let s=state(a);assert.equal(s.hidden,'attempt');assert.match(s.text,/attempting 
 assert.match(s.cls,/m-blur/);
 
 // Switch: hide the ending too.
-a.click('#learn .card-edit');a.click('#cardSettings');a.click('#menuSettings');a.click('#settingsMask');
+a.click('#learn .card-edit');a.click('#menuHiddenWord');
 assert.equal(a.w.document.querySelectorAll('.mopt').length,4);
 a.click('.swrow[data-k="suffix"]');
 s=state(a);assert.equal(s.hidden,'attempting');assert.equal(a.$('.swrow[data-k="suffix"]').getAttribute('aria-checked'),'true');
