@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');
+const {voiceFor,cacheKey,eligible,MAX_BYTES}=require('../kokoro-local.js');
+assert.equal(voiceFor('Hello','af_heart'),'af_heart');
+assert.equal(voiceFor('Hello','af_bella'),'am_michael');
+assert.equal(voiceFor('A: Hello. B: Hi.','am_michael'),'dialogue');
+assert.equal(cacheKey('A: Hello. B: Hi.','af_heart'),cacheKey('A: Hello. B: Hi.','am_michael'));
+assert.notEqual(cacheKey('Hello','af_heart'),cacheKey('Hello','am_michael'));
+assert.notEqual(cacheKey('Hello','af_heart'),cacheKey('Hello!','af_heart'));
+assert.equal(eligible('Hello there'),true);assert.equal(eligible('Привет'),false);assert.equal(eligible(''),false);assert.equal(MAX_BYTES,256*1024*1024);
+console.log('PASS: Kokoro voice selection, text-sensitive cache keys and cache bound');

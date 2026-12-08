@@ -52,7 +52,7 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  b.click('#learn .card-edit');
  const dialogSlot=b.ev('CARD_EDITOR.examples[0].key');
  b.$('#eSent0').value='A: I will attempt it.\nB: I will help.';
- const wav=await b.ev("editorKokoroBlob({generate:async(text,{voice})=>({audio:new Float32Array(voice==='af_bella'?[.5,.25]:[-.5,-.25]),sampling_rate:8000})},'A: I will attempt it. B: I will help.','dialogue')");
+ const wav=await b.ev("editorKokoroBlob({generate:async(text,{voice})=>({audio:new Float32Array(voice==='af_heart'?[.5,.25]:[-.5,-.25]),sampling_rate:8000})},'A: I will attempt it. B: I will help.','dialogue')");
  const view=new DataView(await wav.arrayBuffer());assert.equal(wav.type,'audio/wav');assert.equal(view.getUint32(40,true),4008);assert(view.getInt16(44,true)>0);assert(view.getInt16(44+2*2002,true)<0);
  b.w.__generated=wav;b.ev("stageEditorAudio(CARD_EDITOR,CARD_EDITOR.examples[0].key,__generated,true)");
  b.click('#sSave');await wait(30);
