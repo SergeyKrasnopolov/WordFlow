@@ -1,7 +1,7 @@
 /* Local APKG reader. Anki templates/scripts are never executed. */
 const WFAnki = (() => {
   const MB = 1024 * 1024;
-  const roles = ['word', 'definition', 'translation', 'definitionTranslation', 'transcription', 'example', 'example2', 'image', 'wordAudio', 'definitionAudio', 'exampleAudio', 'example2Audio'];
+  const roles = ['word', 'definition', 'translation', 'definitionTranslation', 'transcription', 'example', 'example2', 'synonyms', 'image', 'wordAudio', 'definitionAudio', 'exampleAudio', 'example2Audio'];
   const aliases = {
     word: ['word', 'expression', 'vocabulary', 'front', 'english', 'слово'],
     definition: ['definition', 'meaning', 'englishdefinition', 'back', 'определение'],
@@ -9,7 +9,7 @@ const WFAnki = (() => {
     definitionTranslation: ['definitiontranslation', 'meaningtranslation', 'definitionru', 'meaningru', 'переводопределения'],
     transcription: ['transcription', 'phonetic', 'ipa', 'pronunciation', 'транскрипция'],
     example: ['example', 'sentence', 'example1', 'examplesentence', 'пример'],
-    example2: ['example2', 'sentence2'], image: ['image', 'picture', 'photo', 'изображение'],
+    example2: ['example2', 'sentence2'], synonyms: ['synonyms', 'synonym', 'syn', 'синонимы'], image: ['image', 'picture', 'photo', 'img', 'изображение'],
     wordAudio: ['wordaudio', 'sound', 'audio', 'pronunciationaudio'],
     definitionAudio: ['definitionaudio', 'soundmeaning', 'meaningaudio'],
     exampleAudio: ['exampleaudio', 'soundexample', 'sentenceaudio'], example2Audio: ['example2audio', 'sentence2audio']
@@ -27,6 +27,15 @@ const WFAnki = (() => {
     return (root.textContent || '').replace(/[<>\u0000]/g, '').replace(/\s+/g, ' ').trim();
   }
   const identity = value => Array.from(String(value)).map(c => c.codePointAt(0).toString(16)).join('-');
+  function synonymValues(html, word) {
+    const raw = String(html || '').replace(/<br\s*\/?\s*>/gi, ',').replace(/<\/(?:div|p|li)>/gi, ',').replace(/\r?\n/g, ',');
+    const head = word.toLowerCase().replace(/^to\s+/i, '').trim(), seen = new Set();
+    return plain(raw).split(/[,;|]/).map(s => s.trim()).filter(s => {
+      const key = s.toLowerCase();
+      if (!key || key === head || seen.has(key)) return false;
+      seen.add(key); return true;
+    }).slice(0, 30);
+  }
   function guess(fields) {
     const names = fields.map(normalize), map = {};
     for (const role of roles) map[role] = aliases[role].reduce((found, alias) => found >= 0 ? found : names.indexOf(alias), -1);
@@ -103,7 +112,7 @@ const WFAnki = (() => {
   }
   function preview(note, mapping) {
     const get = key => mapping[key] >= 0 ? note.fields[mapping[key]] || '' : '';
-    return { word: plain(get('word')), definition: plain(get('definition')), transcription: plain(get('transcription')), translation: plain(get('translation')), definitionTranslation: plain(get('definitionTranslation')), example: plain(get('example')) };
+    return { word: plain(get('word')), definition: plain(get('definition')), transcription: plain(get('transcription')), translation: plain(get('translation')), definitionTranslation: plain(get('definitionTranslation')), example: plain(get('example')), synonyms: synonymValues(get('synonyms'), plain(get('word'))) };
   }
   const mediaTypes = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm', flac: 'audio/flac' };
   async function importSelected(pkg, options, { signal, progress = () => {}, baseBlockCount = 0 } = {}) {
@@ -145,7 +154,7 @@ const WFAnki = (() => {
         const start = Number.isFinite(splitSize) ? chunk * splitSize + 1 : 1;
         const end = Number.isFinite(splitSize) ? Math.min((chunk + 1) * splitSize, picked.candidates.length) : picked.candidates.length;
         blockNames.set(blockId, Number.isFinite(splitSize) ? `Anki · ${deckName} · ${start}–${end}` : 'Anki · ' + deckName);
-        const w = { id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: [], ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename, ankiDeckName: deckName, ankiPart: Number.isFinite(splitSize) ? {start,end} : null };
+        const w = { id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: p.synonyms, ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename, ankiDeckName: deckName, ankiPart: Number.isFinite(splitSize) ? {start,end} : null };
         w.image = await mediaRef(picture(get('image') || get('word')), 'image') || '';
         const wordAudio = await mediaRef(sound(get('wordAudio') || get('word')), 'audio');
         const defAudio = await mediaRef(sound(get('definitionAudio') || get('definition')), 'audio');
