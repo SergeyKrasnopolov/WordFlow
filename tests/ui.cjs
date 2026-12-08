@@ -26,10 +26,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const left=app(seed);left.click('[data-go="review"]');
  assert.equal(left.$('#review .stampL').textContent,'Good');assert.equal(left.$('#review .stampR').textContent,'Hard');
  assert.equal(left.$('#review .hint'),null);assert.equal(left.w.document.querySelectorAll('#review .four .nx').length,4);
- const first=left.ev('NAV.review.cur().id');left.ev('NAV.review.left()');await wait(450);
+ const first=left.ev('NAV.review.cur().id'),before=left.ev(`PROG['${first}'].history.length`);
+ left.ev('NAV.review.left()');left.ev('NAV.review.right()');await wait(450);assert.equal(left.ev('NAV.review.cur().id'),first);assert.equal(left.ev(`PROG['${first}'].history.length`),before);assert(!left.$('#review .wc').classList.contains('leaving'));
+ const card=left.$('#review .wc');for(const type of ['pointerdown','pointermove','pointerup'])card.dispatchEvent(new left.w.MouseEvent(type,{bubbles:true,clientX:type==='pointerdown'?200:30,clientY:100}));await wait(450);assert.equal(left.ev('NAV.review.cur().id'),first);
+ left.$('#review .kbinput').value=left.ev('NAV.review.cur().stem');left.click('#review .kbcheck');left.ev('NAV.review.left()');assert(!card.classList.contains('leaving'));await wait(400);assert(card.classList.contains('open'));left.ev('NAV.review.left()');await wait(450);
  assert.equal(left.ev(`PROG['${first}'].history.at(-1).rating`),3);
  const right=app(seed);right.click('[data-go="review"]');
- const id=right.ev('NAV.review.cur().id');right.ev('NAV.review.right()');await wait(450);
+ const id=right.ev('NAV.review.cur().id');right.ev('NAV.review.right()');await wait(450);assert.equal(right.ev('NAV.review.cur().id'),id);right.click('#review .showbtn');right.ev('NAV.review.right()');await wait(450);
  assert.equal(right.ev(`PROG['${id}'].history.at(-1).rating`),2);
  // Learn keeps the same first-look actions even after a card was marked familiar.
  const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Start learning');
