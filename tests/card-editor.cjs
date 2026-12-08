@@ -34,7 +34,7 @@ function app(seed={},db=new IDBFactory()){
  b.click('#review .card-edit');b.$('#eSent0').value='She will attempt the task again.';b.$('#eSent1').value='A sentence without the word.';b.click('#sSave');assert(b.$('#ovl').classList.contains('on'));assert(b.$('#sErr').textContent);assert.match(b.ev('W[0].ex[0].slice(0,3).join("")'),/She attempted/);
  b.$('#eSent1').value='I will attempt it tomorrow.';b.click('#sSave');await wait(30);assert.notEqual(b.ev('exampleKey(W[0],0)'),'attempt:ex1');assert.equal(b.ev('REC[exampleKey(W[0],0)]'),undefined);assert.equal((await b.ev('WFAudio.all()')).length,0);
  // Image removal and restoration persist, and an unsaved removal is harmless.
- b.click('#review .card-edit');b.click('#removeCardImage');assert(b.$('.editor-image-empty'));b.click('#sCancel');assert(b.$('#review .art img'));
+ b.click('#review .card-edit');assert(b.$('#editorImage #changeCardImage[aria-label] svg'));assert(!b.$('.editor-image-actions #changeCardImage'));let imageChooserClicks=0;b.$('#cardImageFile').click=()=>{imageChooserClicks++};b.click('#changeCardImage');assert.equal(imageChooserClicks,1);b.click('#removeCardImage');assert(b.$('.editor-image-empty'));assert(b.$('#editorImage #changeCardImage'));b.click('#sCancel');assert(b.$('#review .art img'));
  b.click('#review .card-edit');b.click('#removeCardImage');b.click('#sSave');assert.equal(b.$('#review .art'),null);
  const c=app(b.snapshot());c.click('[data-go="review"]');assert.equal(c.$('#review .art'),null);c.click('#review .card-edit');c.click('#resetCardImage');c.click('#sSave');assert(c.$('#review .art img'));
  // A storage failure must retain both the original card and the saved override.
