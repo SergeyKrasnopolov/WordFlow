@@ -944,7 +944,7 @@ function applyStudyControls(){
 }
 function restoreSheet(){const sh=$('#sheet');if(sh.parentElement!==$('#ovl'))$('#ovl').append(sh);sh.classList.remove('card-popover');document.querySelectorAll('[data-edit-card]').forEach(b=>b.setAttribute('aria-expanded','false'))}
 function closeSheet(){
- closeMicTest(); if(DEF_BATCH)stopDefinitionBatch();
+ closeMicTest(); if(DEF_BATCH)stopDefinitionBatch(); if(TRANSLATION_BATCH)stopTranslationBatch();
  if(CARD_EDITOR?.saving||CARD_EDITOR?.audioGenerating)return;
  if(CARD_EDITOR&&!CARD_EDITOR.saved&&[...CARD_EDITOR.audio.values()].some(entry=>entry.generated&&!entry.cacheOnly)&&!confirm(tx('Generated audio is not saved yet. Discard it? Choose Cancel and Save to keep it.','Созданная озвучка ещё не сохранена. Удалить её? Нажмите «Отмена», затем «Сохранить», чтобы оставить аудио.')))return false;
  stopCardRecording();WFSpeech.stop();restoreSheet();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
@@ -1319,6 +1319,119 @@ function bindDefinitionLookup(ctx){
   finally{if(button.isConnected)button.disabled=false}
  }
 }
+
+/* User-triggered English -> Russian translation. No API key; never submit translations to the provider. */
+let TRANSLATION_BATCH=null,translationConsent=false;
+const translationCache=new Map();
+async function requestTranslation(source,signal){
+ const text=String(source||'').trim();
+ if(!text)return '';
+ if(signal?.aborted)throw new DOMException('Aborted','AbortError');
+ if(translationCache.has(text))return translationCache.get(text);
+ const dialogue=text.match(/^\s*A\s*:\s*([\s\S]+?)\s+B\s*:\s*([\s\S]+)$/i);
+ if(dialogue){
+  const a=await requestTranslation(dialogue[1],signal),b=await requestTranslation(dialogue[2],signal);
+  return 'A: '+a+' B: '+b;
+ }
+ if(new TextEncoder().encode(text).length>500)throw Error(tx('Text is too long for the translator (500 bytes).','Текст слишком длинный для переводчика (500 байт).'));
+ const controller=new AbortController(),cancel=()=>controller.abort();
+ if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
+ const timer=setTimeout(cancel,20000);
+ try{
+  const url=new URL('https://api.mymemory.translated.net/get');url.searchParams.set('q',text);url.searchParams.set('langpair','en|ru');
+  const res=await fetch(url.href,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+  if(!res.ok)throw Error(tx('Translation service unavailable or limited. Try later.','Сервис перевода недоступен или достигнут лимит. Повторите позже.')+' ('+res.status+')');
+  const data=await res.json();
+  if(Number(data.responseStatus)!==200||data.quotaFinished===true)throw Error(tx('Translation service limit or error. Try later.','Лимит или ошибка сервиса перевода. Повторите позже.'));
+  const raw=String(data.responseData?.translatedText||'').trim();
+  const result=new DOMParser().parseFromString(raw,'text/html').body.textContent.trim();
+  if(!result||!/[а-яё]/i.test(result)||/MYMEMORY WARNING|QUERY LENGTH LIMIT|PLEASE WAIT|DAILY.*LIMIT/i.test(result))throw Error(tx('No usable Russian translation returned.','Не получен подходящий перевод на русский.'));
+  if(translationCache.size>=500)translationCache.delete(translationCache.keys().next().value);
+  translationCache.set(text,result);return result;
+ }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
+}
+function translationConsentOK(){
+ if(translationConsent)return true;
+ translationConsent=confirm(tx('Translate English text to Russian using the online MyMemory service? The source text is sent to that service. Do not send sensitive information.','Перевести английский текст на русский через онлайн-сервис MyMemory? Исходный текст отправляется этому сервису. Не отправляйте конфиденциальную информацию.'));
+ return translationConsent;
+}
+function editorTranslationHTML(slot){return `<div class="editor-translation-action"><button type="button" class="pill" data-generate-translation="${slot}">${tx('Generate translation','Создать перевод')}</button><span class="mu" role="status" data-translation-status="${slot}"></span></div>`}
+function bindEditorTranslations(ctx){
+ $('#cardEditorForm').querySelectorAll('[data-generate-translation]').forEach(button=>{
+  const slot=button.dataset.generateTranslation,source=slot==='definition'?$('#eDef'):$('#eSent'+slot),target=slot==='definition'?$('#eDefRu'):$('#eSentTr'+slot),status=button.parentElement.querySelector('[role=status]');
+  button.onclick=async()=>{
+   if(CARD_EDITOR!==ctx||!button.isConnected||ctx.saving)return;
+   const text=source.value.trim(),before=target.value;
+   if(!text){status.textContent=tx('Enter English text first.','Сначала введите английский текст.');return}
+   if(before.trim()&&!confirm(tx('Replace the existing translation?','Заменить существующий перевод?')))return;
+   if(!translationConsentOK())return;
+   button.disabled=true;button.textContent=tx('Translating…','Переводим…');status.textContent='';
+   const current=()=>CARD_EDITOR===ctx&&button.isConnected&&source.value.trim()===text&&target.value===before&&!ctx.saving;
+   try{const value=await requestTranslation(text);if(!current())return;target.value=value;target.dispatchEvent(new Event('input',{bubbles:true}));status.textContent=tx('Ready · Save to apply','Готово · нажмите «Сохранить»')}
+   catch(error){if(current())status.textContent=error.message||tx('Translation failed','Не удалось перевести')}
+   finally{if(button.isConnected){button.disabled=false;button.textContent=tx('Generate translation','Создать перевод')}}
+  }
+ });
+}
+function missingTranslationTasks(words){
+ const out=[];
+ for(const w of words){
+  const def=String(w.def||'').trim();if(def&&!String(w.defRu||'').trim())out.push({id:w.id,kind:'definition',source:def});
+  (w.ex||[]).forEach((row,index)=>{const source=row.slice(0,3).join('').trim();if(source&&!String(row[3]||'').trim())out.push({id:w.id,kind:'example',index,source})});
+ }
+ return out;
+}
+function translationTaskCurrent(task,w){
+ if(!w)return false;
+ if(task.kind==='definition')return String(w.def||'').trim()===task.source&&!String(w.defRu||'').trim();
+ const row=w.ex?.[task.index];return !!row&&row.slice(0,3).join('').trim()===task.source&&!String(row[3]||'').trim();
+}
+async function saveMissingTranslation(task,value){
+ const w=W.find(x=>x.id===task.id);if(!translationTaskCurrent(task,w))return false;
+ const next={...w};
+ if(task.kind==='definition')next.defRu=value;
+ else{next.ex=w.ex.map(x=>x.slice());next.ex[task.index][3]=value}
+ if(w.ankiSource&&w.importBlock&&!Object.hasOwn(USERW,w.id)){
+  if(!await WFImports.updateTranslation(w.id,{...task,value}))return false;
+ }else if(!saveUser(next))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
+ if(translationTaskCurrent(task,w))Object.assign(w,next);
+ return true;
+}
+function stopTranslationBatch(){
+ const batch=TRANSLATION_BATCH;if(!batch)return;TRANSLATION_BATCH=null;batch.controller.abort();redrawCards();renderBlocks();renderHome();
+}
+function openTranslationBatch(words){
+ const all=missingTranslationTasks(words);
+ if(!all.length){toast(tx('All translations are already filled','Все переводы уже заполнены'));return}
+ stopCardRecording();WFSpeech.stop();restoreSheet();
+ const sh=$('#sheet'),batch={tasks:all,controller:new AbortController(),running:false,saved:0,skipped:0,processed:0,chars:0};TRANSLATION_BATCH=batch;
+ sh.innerHTML=`<h2>${tx('Generate missing translations','Создать недостающие переводы')}</h2><p class="mu">${tx('English → Russian · definitions and examples. Existing translations, text, audio and progress stay unchanged. MyMemory receives the English text. Do not translate sensitive content.','Английский → русский · определения и примеры. Готовые переводы, текст, аудио и прогресс не меняются. Английский текст отправляется в MyMemory. Не переводите конфиденциальные данные.')}</p><p class="mu">${tx('Free service: limited daily requests. Up to 100 fields / 4,000 characters per run. Completed translations are saved immediately; reopen to continue.','Бесплатный сервис с дневным лимитом. До 100 полей / 4000 символов за запуск. Готовые переводы сохраняются сразу; откройте снова для продолжения.')}</p><p id="translationBatchCount" class="mu">${tx('Missing fields: ','Пустых полей: ')}${all.length}</p><progress id="translationBatchProgress" max="${Math.min(100,all.length)}" value="0"></progress><p id="translationBatchStatus" role="status" class="mu"></p><p id="translationBatchText" class="mu"></p><button class="btn" id="translationBatchStart">${tx('Start','Начать')}</button><button type="button" class="btn g" id="sCancel">${tx('Close','Закрыть')}</button>`;
+ $('#ovl').classList.add('on');sh.scrollTop=0;$('#sCancel').onclick=closeSheet;
+ const active=()=>TRANSLATION_BATCH===batch&&!batch.controller.signal.aborted&&$('#translationBatchStatus')?.isConnected;
+ const report=msg=>{if(active()){$('#translationBatchProgress').value=batch.processed;$('#translationBatchStatus').textContent=msg+' · '+tx('Saved: ','Сохранено: ')+batch.saved+' · '+tx('Skipped: ','Пропущено: ')+batch.skipped;$('#translationBatchCount').textContent=tx('Missing fields: ','Пустых полей: ')+missingTranslationTasks(words.filter(w=>W.includes(w))).length}};
+ $('#translationBatchStart').onclick=async()=>{
+  if(batch.running||!active())return;
+  if(!translationConsentOK())return;
+  batch.running=true;$('#translationBatchStart').disabled=true;$('#sCancel').textContent=tx('Stop / Close','Остановить / закрыть');
+  try{
+   for(const task of batch.tasks){
+    if(!active()||batch.processed>=100||batch.chars+task.source.length>4000)break;
+    const w=W.find(x=>x.id===task.id);
+    if(!translationTaskCurrent(task,w)){batch.skipped++;batch.processed++;continue}
+    if(new TextEncoder().encode(task.source).length>500){batch.skipped++;batch.processed++;continue}
+    $('#translationBatchText').textContent=w.en+' · '+task.source;report(tx('Translating…','Переводим…'));
+    batch.chars+=task.source.length;
+    const value=await requestTranslation(task.source,batch.controller.signal);if(!active())return;
+    if(await saveMissingTranslation(task,value))batch.saved++;else batch.skipped++;
+    batch.processed++;report(tx('Translating…','Переводим…'));
+    await new Promise(resolve=>setTimeout(resolve,350));
+   }
+   report(tx('Run finished. Reopen to continue if needed.','Запуск завершён. Откройте снова, если остались переводы.'));
+  }catch(error){if(active())report(error.message||tx('Translation stopped','Перевод остановлен'))}
+  finally{if(active()){batch.running=false;$('#translationBatchText').textContent='';$('#sCancel').textContent=tx('Close','Закрыть');redrawCards();renderBlocks();renderHome()}}
+ };
+}
+
 function vocabularyDecks(indices){
  const groups=new Map(),standalone=[],firstByBlock=new Map();
  for(const w of W)if(w.ankiSource&&w.importBlock&&!firstByBlock.has(w.block))firstByBlock.set(w.block,w);
@@ -1333,7 +1446,7 @@ function vocabularyDecks(indices){
 function vocabularyDeckHTML(root,indices){
  const count=W.filter(w=>indices.includes(w.block)).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
  const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks';
- return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
+ return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button><button type="button" class="pill" data-deck-translations="${groupKey}">${tx('Generate missing translations','Создать недостающие переводы')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
 }
 function vocabularyCategory(i,insideDeck=false){const full=t('blockNames')[i],nm=insideDeck?full.replace(/^Anki · /,'').replace(/^.*?::/,''):full,ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>learned(w)).length;
  if(VOCAB_BULK==='blocks')return bulkRow(String(i),nm,t('words',ws.length),i<3,blockArt(i));
@@ -1348,7 +1461,7 @@ function renderBlocks(){
  $('#vocabAddCategory').hidden=detail;$('#importAnkiBtn').textContent=tx('Import deck (.apkg)','Импорт колоды (.apkg)');
  if(detail){const i=VOCAB_BLOCK,ws=W.filter(w=>inBlock(w,i));
   if(VOCAB_SORT==='az')ws.sort((a,b)=>a.en.localeCompare(b.en,'en'));else if(VOCAB_SORT==='status')ws.sort((a,b)=>['new','next','learning','known'].indexOf(status(a))-['new','next','learning','known'].indexOf(status(b)));
-  list.innerHTML=`<div class="sbox vocab-tools"><div class="srow"><span>${tx('Include in Learn / Review','Участвует в Learn / Review')}</span>${blockSelection(i)}</div><button class="srow link" data-block-definitions="${i}">${tx('Fill missing definitions','Заполнить определения')} · ${ws.filter(definitionMissing).length}</button><button class="srow link" data-block-audio="${i}">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><button class="srow link" data-image="${i}">${tx('Change category image','Изменить картинку подборки')}</button><button class="srow link" data-block-reset="${i}">${tx('Reset category progress','Сбросить прогресс подборки')}</button>${i>=3?`<button class="srow link danger" data-delete-block="${i}">${tx('Delete category','Удалить подборку')}</button>`:''}</div><div class="vocab-list-heading"><span class="mu">${t('words',ws.length)}</span><select id="vocabSort" aria-label="${tx('Sort words','Сортировка слов')}"><option value="default">${tx('Default','По умолчанию')}</option><option value="az">A–Z</option><option value="status">${tx('Status','Статус')}</option></select></div><div class="vocab-word-list">${ws.length?ws.map(vocabularyWordRow).join(''):`<p class="mu">${t('noWordsYet')}</p>`}</div>`;
+  list.innerHTML=`<div class="sbox vocab-tools"><div class="srow"><span>${tx('Include in Learn / Review','Участвует в Learn / Review')}</span>${blockSelection(i)}</div><button class="srow link" data-block-definitions="${i}">${tx('Fill missing definitions','Заполнить определения')} · ${ws.filter(definitionMissing).length}</button><button class="srow link" data-block-translations="${i}">${tx('Generate missing translations','Создать недостающие переводы')} · ${missingTranslationTasks(ws).length}</button><button class="srow link" data-block-audio="${i}">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><button class="srow link" data-image="${i}">${tx('Change category image','Изменить картинку подборки')}</button><button class="srow link" data-block-reset="${i}">${tx('Reset category progress','Сбросить прогресс подборки')}</button>${i>=3?`<button class="srow link danger" data-delete-block="${i}">${tx('Delete category','Удалить подборку')}</button>`:''}</div><div class="vocab-list-heading"><span class="mu">${t('words',ws.length)}</span><select id="vocabSort" aria-label="${tx('Sort words','Сортировка слов')}"><option value="default">${tx('Default','По умолчанию')}</option><option value="az">A–Z</option><option value="status">${tx('Status','Статус')}</option></select></div><div class="vocab-word-list">${ws.length?ws.map(vocabularyWordRow).join(''):`<p class="mu">${t('noWordsYet')}</p>`}</div>`;
   $('#vocabSort').value=VOCAB_SORT;$('#vocabSort').onchange=e=>{VOCAB_SORT=e.target.value;renderBlocks()};
  }else{
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
@@ -1369,6 +1482,8 @@ $('#blist').addEventListener('click',e=>{
  const groupStudy=e.target.closest('[data-study-group]');if(groupStudy){e.preventDefault();e.stopPropagation();toggleStudyBlocks(groupStudy.dataset.studyGroup.split(',').map(Number));return}
  const hit=sel=>e.target.closest(sel),word=id=>W.find(w=>w.id===id);
  let b=hit('[data-deck-definitions]');if(b){const ids=b.dataset.deckDefinitions.split(',').map(Number);openDefinitionBatch(W.filter(w=>ids.includes(w.block)));return}
+ b=hit('[data-deck-translations]');if(b){const ids=b.dataset.deckTranslations.split(',').map(Number);openTranslationBatch(W.filter(w=>ids.includes(w.block)));return}
+ b=hit('[data-block-translations]');if(b){openTranslationBatch(W.filter(w=>inBlock(w,+b.dataset.blockTranslations)));return}
  b=hit('[data-block-definitions]');if(b){openDefinitionBatch(W.filter(w=>inBlock(w,+b.dataset.blockDefinitions)));return}
  b=hit('[data-exp]');if(b){openVocabularyBlock(+b.dataset.exp);return}
  b=hit('[data-vocab-word]');if(b){const w=word(b.dataset.vocabWord);if(w)openWordInfo(w);return}
@@ -1696,9 +1811,9 @@ function drawCardEditor(focusIndex){
  <div class="editor-image-actions"><button type="button" class="pill" id="searchCardImage">${tx('Find online','Найти в интернете')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
  <div id="editorImageSearch" hidden><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
- <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorAudioHTML("definition")}<button type="button" class="pill" id="editorFindDefinition">${tx('Find definition','Найти определение')}</button><div id="editorDefinitionStatus" class="mu" role="status">${definitionCreditHTML(ctx.draft.definitionCredit)}</div><div id="editorDefinitionChoices"></div></div>
+ <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorTranslationHTML("definition")}${editorAudioHTML("definition")}<button type="button" class="pill" id="editorFindDefinition">${tx('Find definition','Найти определение')}</button><div id="editorDefinitionStatus" class="mu" role="status">${definitionCreditHTML(ctx.draft.definitionCredit)}</div><div id="editorDefinitionChoices"></div></div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
- <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><textarea id="eSentTr${i}" aria-label="${t('translation')}" placeholder="${t('translation')}" class="editor-translation"></textarea>${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
+ <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><textarea id="eSentTr${i}" aria-label="${t('translation')}" placeholder="${t('translation')}" class="editor-translation"></textarea>${editorTranslationHTML(i)}${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
  <p class="serr" id="sErr" role="status"></p><div class="editor-footer">${sheetBtns()}</div></form>`;
  for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
@@ -1706,7 +1821,7 @@ function drawCardEditor(focusIndex){
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
  $('#cardEditorForm').onsubmit=e=>{e.preventDefault();saveCardEditor()};$('#sSave').type='submit';$('#sSave').disabled=ctx.imagePending;$('#sCancel').type='button';$('#sCancel').onclick=closeSheet;
- $('#cardSettings').hidden=ctx.scr==='blocks';$('#cardSettings').onclick=()=>{ctx.menuBackToEditor=true;openCardMenu(ctx.scr,true)};bindEditorAudio(ctx);bindDefinitionLookup(ctx);
+ $('#cardSettings').hidden=ctx.scr==='blocks';$('#cardSettings').onclick=()=>{ctx.menuBackToEditor=true;openCardMenu(ctx.scr,true)};bindEditorAudio(ctx);bindDefinitionLookup(ctx);bindEditorTranslations(ctx);
  $('#addCardExample').onclick=()=>{captureCardEditor();ctx.examples.push({key:newExampleKey(ctx.word.id),original:null,sentence:'',translation:''});drawCardEditor(ctx.examples.length-1)};
  sh.querySelectorAll('[data-delete-example]').forEach(b=>b.onclick=()=>{sh.querySelectorAll('.editor-delete-confirm').forEach(el=>el.hidden=true);const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=false;row.querySelector('[data-confirm-delete]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
