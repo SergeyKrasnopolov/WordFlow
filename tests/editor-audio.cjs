@@ -66,6 +66,13 @@ function file(a,slot,data='sound',type='audio/wav',name='voice.wav'){
  assert(c.ev("playbackSource(exampleKey(W[0],0),W[0].ex[0].slice(0,3).join(''),null,'mine').recording"));
  c.click('#learn .card-edit');c.$('#eSent0').value='A: I will attempt it tomorrow.\nB: I will help.';c.click('#sSave');await wait(30);
  assert.equal(c.ev('exampleKey(W[0],0)'),dialogSlot);assert(await c.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));assert(await c.ev('WFAudio.get(exampleKey(W[0],0))'));
+ // Deleting an example's own recording must not remove the example or the generated original.
+ const ownSlot=c.ev('exampleKey(W[0],2)'),ownButton='[data-editor-remove-personal="'+ownSlot+'"]';
+ const ownLine=c.$('#learn .ex[data-idx="2"] .example-play');assert.equal(ownLine.dataset.mine,'1');assert.equal(ownLine.dataset.original,'0');assert.equal(ownLine.querySelector('.aho').textContent,'Tap to generate');
+ c.click('#learn .card-edit');assert(!c.$(ownButton).hidden);c.click(ownButton);assert(c.ev('CARD_EDITOR.removedPersonalAudio.has('+JSON.stringify(ownSlot)+')'));c.click('#sCancel');assert(await c.ev('WFAudio.get('+JSON.stringify(ownSlot)+')'));
+ c.click('#learn .card-edit');c.click(ownButton);c.click(ownButton);assert(!c.ev('CARD_EDITOR.removedPersonalAudio.has('+JSON.stringify(ownSlot)+')'));c.click(ownButton);c.click('#sSave');await wait(30);
+ assert.equal(c.ev('exampleKey(W[0],2)'),ownSlot);assert.equal(await c.ev('WFAudio.get('+JSON.stringify(ownSlot)+')'),undefined);assert.equal(c.ev('REC['+JSON.stringify(ownSlot)+']'),undefined);assert.equal(c.$('#learn .ex[data-idx="2"] .example-play').dataset.mine,'0');
+ c.click('#learn .card-edit');const shared='[data-editor-remove-personal="'+dialogSlot+'"]';c.click(shared);c.click('#sSave');await wait(30);assert(await c.ev('WFAudio.get(generatedKey(exampleKey(W[0],0)))'));assert.equal(await c.ev('WFAudio.get(exampleKey(W[0],0))'),undefined);
  c.w.dispatchEvent(new c.w.Event('pagehide'));c.w.close();
  for(const x of [a,b]){x.w.dispatchEvent(new x.w.Event('pagehide'));x.w.close()}
  console.log('PASS: four-item card menu/back routes, staged audio cancel, in-editor recording, uploads, edited/new example identity, audio reload, invalid upload and failed save rollback');
