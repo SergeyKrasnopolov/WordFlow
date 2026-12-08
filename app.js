@@ -40,7 +40,8 @@ let FAV=new Set();try{const f=JSON.parse((globalThis.WFProfiles?.storage ?? loca
 const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
 let PTAB=null;
 let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0;
-let VOCAB_BULK=null,VOCAB_SELECTED=new Set(),VOCAB_DELETING=false; // category navigation
+let VOCAB_BULK=null,VOCAB_SELECTED=new Set(),VOCAB_DELETING=false;
+const VOCAB_DECK_OPEN=new Set(); // category navigation
 let SEL=new Set();try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]))}catch(e){}
 if(!SEL.size)SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));
 const MASKS=['blur','bar','blank','dots'];
@@ -1107,9 +1108,10 @@ function paintVocabBulk(){
 }
 function handleVocabBulkClick(e){
  if(!VOCAB_BULK)return false;
+ const group=e.target.closest('[data-bulk-deck]');if(group){if(VOCAB_DELETING)return true;const keys=group.dataset.bulkDeck.split(',');const all=keys.every(key=>VOCAB_SELECTED.has(key));for(const key of keys)all?VOCAB_SELECTED.delete(key):VOCAB_SELECTED.add(key);renderBlocks();return true}
  const row=e.target.closest('[data-bulk-key]');if(!row||row.disabled||VOCAB_DELETING)return true;
  const key=row.dataset.bulkKey;if(VOCAB_SELECTED.has(key))VOCAB_SELECTED.delete(key);else VOCAB_SELECTED.add(key);
- const selected=VOCAB_SELECTED.has(key);row.setAttribute('aria-pressed',String(selected));row.querySelector('.vocab-bulk-check').textContent=selected?'✓':'';paintVocabBulk();return true
+ const selected=VOCAB_SELECTED.has(key);row.setAttribute('aria-pressed',String(selected));row.querySelector('.vocab-bulk-check').textContent=selected?'✓':'';const deck=row.closest('.vocab-deck'),allButton=deck?.querySelector('[data-bulk-deck]');if(allButton){const keys=allButton.dataset.bulkDeck.split(','),n=keys.filter(key=>VOCAB_SELECTED.has(key)).length,all=n===keys.length;allButton.setAttribute('aria-pressed',String(all));allButton.textContent=(all?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки'))+' · '+n+'/'+keys.length}paintVocabBulk();return true
 }
 function purgeBulkWordState(words){
  const ids=new Set(words.map(w=>w.id)),keys=words.flatMap(w=>['w:'+w.id,'d:'+w.id,'own-example:'+w.id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))]),recordKeys=[...keys,...keys.map(generatedKey)];
@@ -1148,7 +1150,23 @@ async function deleteVocabSelection(){
 $('#vocabBulkToggle').onclick=()=>{if(VOCAB_DELETING)return;if(VOCAB_BULK)clearVocabBulk();else {VOCAB_BULK=VOCAB_BLOCK!==null||$('#bSearch').value.trim()?'words':'blocks';VOCAB_SELECTED.clear();WFSpeech.stop()}renderBlocks()};
 $('#vocabBulkDelete').onclick=deleteVocabSelection;
 function blockSelection(i){const on=SEL.has(i);return `<button type="button" class="pill vocab-select${on?' sel':''}" data-pick="${i}" aria-pressed="${on}" aria-label="${tx('Include in study','Включить в обучение')}">${on?'✓ '+tx('Study','Учить'):tx('Study','Учить')}</button>`}
-function vocabularyCategory(i){const nm=t('blockNames')[i],ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>learned(w)).length;
+function vocabularyDecks(indices){
+ const groups=new Map(),standalone=[],firstByBlock=new Map();
+ for(const w of W)if(w.ankiSource&&w.importBlock&&!firstByBlock.has(w.block))firstByBlock.set(w.block,w);
+ for(const i of indices){
+  const name=t('blockNames')[i]||'',word=firstByBlock.get(i),legacy=name.match(/^Anki · (.+?)(?: · (\d+)–(\d+))?$/);
+  if(!legacy&&!word?.ankiDeckName){standalone.push(i);continue}
+  const deck=word?.ankiDeckName||legacy?.[1]||name,root=deck.split('::')[0].trim()||deck;
+  if(!groups.has(root))groups.set(root,[]);groups.get(root).push(i);
+ }
+ return {standalone,groups};
+}
+function vocabularyDeckHTML(root,indices){
+ const count=W.filter(w=>indices.includes(w.block)).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
+ const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks';
+ return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
+}
+function vocabularyCategory(i,insideDeck=false){const full=t('blockNames')[i],nm=insideDeck?full.replace(/^Anki · /,'').replace(/^.*?::/,''):full,ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>learned(w)).length;
  if(VOCAB_BULK==='blocks')return bulkRow(String(i),nm,t('words',ws.length),i<3,blockArt(i));
  return `<div class="vocab-category"><button type="button" class="vocab-category-main" data-exp="${i}"><span class="vocab-book">${blockArt(i)}</span><span class="vocab-category-text"><b>${esc(nm)}</b><small class="mu">${t('words',ws.length)}</small></span><span class="mu vocab-percent">${ws.length?Math.round(kn/ws.length*100):0}%</span><span class="vocab-chevron">›</span></button>${blockSelection(i)}</div>`
 }
@@ -1164,8 +1182,9 @@ function renderBlocks(){
   list.innerHTML=`<div class="sbox vocab-tools"><div class="srow"><span>${tx('Include in Learn / Review','Участвует в Learn / Review')}</span>${blockSelection(i)}</div><button class="srow link" data-block-audio="${i}">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><button class="srow link" data-image="${i}">${tx('Change category image','Изменить картинку подборки')}</button><button class="srow link" data-block-reset="${i}">${tx('Reset category progress','Сбросить прогресс подборки')}</button>${i>=3?`<button class="srow link danger" data-delete-block="${i}">${tx('Delete category','Удалить подборку')}</button>`:''}</div><div class="vocab-list-heading"><span class="mu">${t('words',ws.length)}</span><select id="vocabSort" aria-label="${tx('Sort words','Сортировка слов')}"><option value="default">${tx('Default','По умолчанию')}</option><option value="az">A–Z</option><option value="status">${tx('Status','Статус')}</option></select></div><div class="vocab-word-list">${ws.length?ws.map(vocabularyWordRow).join(''):`<p class="mu">${t('noWordsYet')}</p>`}</div>`;
   $('#vocabSort').value=VOCAB_SORT;$('#vocabSort').onchange=e=>{VOCAB_SORT=e.target.value;renderBlocks()};
  }else{
-  const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]);
-  list.innerHTML=`<div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3><div class="vocab-group">${custom.map(vocabularyCategory).join('')}</div>`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(vocabularyCategory).join('')}</div></details>`;
+  const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
+  list.innerHTML=`<div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
+  list.querySelectorAll('.vocab-deck').forEach((el,j)=>{const root=[...groups.keys()][j];el.addEventListener('toggle',()=>{if(!el.isConnected||VOCAB_BULK)return;if(el.open)VOCAB_DECK_OPEN.add(root);else VOCAB_DECK_OPEN.delete(root)})});
   list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
  }
  renderSearch();paintVocabBulk();
