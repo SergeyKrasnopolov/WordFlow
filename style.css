@@ -758,3 +758,5 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 .vocab-deck>summary:not(.vocab-swipe)>.vocab-deck-header{padding:0}
 #bResults>.vocab-swipe{border-radius:12px;margin:6px 0}
 @media(prefers-reduced-motion:reduce){.vocab-swipe-content{transition:none}}
+
+.moreBtn[hidden]{display:none!important}
