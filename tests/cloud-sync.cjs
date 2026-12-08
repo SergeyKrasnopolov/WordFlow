@@ -13,3 +13,15 @@ const data=snapshot(s);assert(!('wf_user_words'in data));assert.equal(data.wf_pr
 apply(s,{...data,wf_progress:'{"a":2}'});assert.equal(s.getItem('wf_progress'),'{"a":2}');assert.equal(s.getItem('wf_user_words'),'{"private":1}');
 assert.throws(()=>normalized({...data,wf_progress:'not JSON'}));assert.throws(()=>normalized({...data,wf_progress:{}}));
 console.log('PASS: sync conflict policy, payload allowlist, local progress application');
+
+const {shortState}=require('../cloud-sync.js');
+const synced={signedIn:true,online:true,busy:false,conflict:false,message:'ok',dirty:false};
+assert.equal(shortState(synced),'ok');
+assert.equal(shortState({...synced,dirty:true}),'pending');
+assert.equal(shortState({...synced,online:false}),'offline');
+assert.equal(shortState({...synced,busy:true}),'busy');
+assert.equal(shortState({...synced,conflict:true}),'choice');
+assert.equal(shortState({...synced,message:'waiting'}),'waiting');
+assert.equal(shortState({...synced,message:'error'}),'error');
+assert.equal(shortState({...synced,signedIn:false}),'local');
+console.log('PASS: collapsed progress sync status');

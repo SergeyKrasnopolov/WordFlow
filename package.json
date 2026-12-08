@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "test": "node tests/fsrs.cjs && node tests/mvp.cjs && node tests/audio.cjs && node tests/mask.cjs && node tests/ui.cjs && node tests/playback-controls.cjs && node tests/settings.cjs && node tests/microphone.cjs && node tests/card-editor.cjs && node tests/editor-audio.cjs && node tests/anki.cjs && node tests/review-voice.cjs && node tests/more-menu.cjs && node tests/backup.cjs && node tests/grammar.cjs && node tests/profiles.cjs && node tests/navigation.cjs && node tests/cloud-sync.cjs"
+    "test": "node tests/fsrs.cjs && node tests/mvp.cjs && node tests/audio.cjs && node tests/mask.cjs && node tests/ui.cjs && node tests/playback-controls.cjs && node tests/settings.cjs && node tests/microphone.cjs && node tests/card-editor.cjs && node tests/editor-audio.cjs && node tests/anki.cjs && node tests/review-voice.cjs && node tests/more-menu.cjs && node tests/backup.cjs && node tests/grammar.cjs && node tests/profiles.cjs && node tests/navigation.cjs && node tests/cloud-sync.cjs && node tests/pwa-update.cjs"
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.5",

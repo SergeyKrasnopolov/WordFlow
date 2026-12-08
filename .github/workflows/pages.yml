@@ -31,6 +31,7 @@ jobs:
           node tests/profiles.cjs
           node tests/navigation.cjs
           node tests/cloud-sync.cjs
+          node tests/pwa-update.cjs
       - name: Prepare installable web release
         env:
           WF_RELEASE: ${{ github.sha }}

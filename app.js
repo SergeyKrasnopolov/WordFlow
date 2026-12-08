@@ -4,7 +4,7 @@ function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function md(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1800)}
 const tx=(en,ru)=>LANG==='ru'?ru:en;
-function storeJSON(key,value){try{(globalThis.WFProfiles?.storage ?? localStorage).setItem(key,JSON.stringify(value));window.WFCloud?.changed?.();return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
+function storeJSON(key,value){try{(globalThis.WFProfiles?.storage ?? localStorage).setItem(key,JSON.stringify(value));window.WFCloud?.changed?.(key);return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
 let saved=[];
 /* progress: word status new -> learning (swiped left / "show again") -> known (swiped right / "got it") */
 const PKEY='wf_progress';
@@ -60,7 +60,7 @@ function addDailyWords(){DAILY=dailyState();DAILY.extra+=5;storeJSON('wf_daily_l
 const queueFor=mode=>{const selected=pool();if(mode==='review')return selected.filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const allowed=new Set(selected.map(w=>w.id)),priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w)&&allowed.has(w.id));return [...priority,...selected.filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id,back=false){if(!document.getElementById(id)?.classList.contains('scr'))return;const from=document.querySelector('.scr.on')?.id;if(!back&&from!==id){if(id==='home')screenTrail.length=0;else if(from){const previous=screenTrail.lastIndexOf(id);if(previous>=0)screenTrail.splice(previous);else{screenTrail.push(from);if(screenTrail.length>20)screenTrail.shift()}}}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id,back=false){if(!document.getElementById(id)?.classList.contains('scr'))return;const from=document.querySelector('.scr.on')?.id;if(!back&&from!==id){if(id==='home')screenTrail.length=0;else if(from){const previous=screenTrail.lastIndexOf(id);if(previous>=0)screenTrail.splice(previous);else{screenTrail.push(from);if(screenTrail.length>20)screenTrail.shift()}}}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function')driveStop();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -1443,7 +1443,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented
 
 function applyLang(){
   applyStudyControls();
-  document.documentElement.lang=LANG;globalThis.WFProfiles?.render?.();
+  document.documentElement.lang=LANG;globalThis.WFProfiles?.render?.();globalThis.WFCloud?.render?.();globalThis.WFPWA?.render?.();
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
   document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
   $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));for(const p of ['l','r'])$('#'+p+'more').setAttribute('aria-label',tx('Quick settings and audio','Быстрые настройки и озвучка'));buildNav();renderHome();renderBlocks();renderFree();

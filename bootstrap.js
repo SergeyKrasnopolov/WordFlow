@@ -27,6 +27,7 @@ window.WF_IMPORT_BASE_BLOCKS = L.en.blockNames.length;
     await WFLoadScript('import-ui.js');
     window.WFNavigation?.install(window,document);
     await WFLoadScript('cloud-sync.js');
+    window.WFAppReady=true;window.dispatchEvent(new Event('wf:app-ready'));
     if (error) document.dispatchEvent(new CustomEvent('wf:import-storage-error'));
   } catch (e) {
     const message = document.createElement('p'); message.textContent = 'WordFlow could not finish loading. Please reload. ' + e.message; document.body.append(message);
