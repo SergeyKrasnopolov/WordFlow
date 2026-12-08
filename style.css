@@ -744,3 +744,17 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 #micPlayback[hidden]{display:none!important}
 .mic-test-phrase{background:var(--s2);border:1px solid var(--ln);border-radius:12px;padding:12px;font-size:16px;line-height:1.5}
 #micStatus{min-height:1.4em;font-size:12px;margin:0}
+
+/* Vocabulary study selection and deliberate swipe-to-delete. */
+.vocab-study-check{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;background:transparent;border:1.5px solid var(--mu);border-radius:7px;color:var(--bg);font-size:17px;font-weight:700;line-height:1;padding:0;min-height:26px}
+.vocab-study-check.sel{background:var(--ac);border-color:var(--ac);color:#fff}.vocab-study-check.partial{color:var(--ac);border-color:var(--ac)}
+.vocab-swipe{position:relative;overflow:hidden;isolation:isolate;touch-action:pan-y;--vocab-swipe-offset:0px}
+.vocab-swipe-content{position:relative;display:block;background:var(--s1);transform:translateX(var(--vocab-swipe-offset));transition:transform .18s ease;z-index:1;min-width:0}
+.vocab-swipe.is-open{--vocab-swipe-offset:-92px}.vocab-swipe.is-dragging>.vocab-swipe-content{transition:none}
+.vocab-swipe-delete{position:absolute;top:0;right:0;bottom:0;width:92px;background:var(--bad);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700;z-index:0;visibility:hidden}
+.vocab-swipe.is-open>.vocab-swipe-delete,.vocab-swipe.is-dragging>.vocab-swipe-delete{visibility:visible}
+.vocab-group>.vocab-swipe+.vocab-swipe,.vocab-group>.vocab-category+.vocab-swipe,.vocab-group>.vocab-swipe+.vocab-category,.vocab-word-list>.vocab-swipe+.vocab-swipe{border-top:1px solid var(--ln)}
+.vocab-deck>summary.vocab-swipe{display:block;padding:0}.vocab-deck-header{display:flex;align-items:center;gap:12px;width:100%;min-width:0}.vocab-deck>summary.vocab-swipe>.vocab-deck-header{padding:13px 12px}.vocab-deck[open]>summary .vocab-chevron{transform:rotate(90deg)}
+.vocab-deck>summary:not(.vocab-swipe)>.vocab-deck-header{padding:0}
+#bResults>.vocab-swipe{border-radius:12px;margin:6px 0}
+@media(prefers-reduced-motion:reduce){.vocab-swipe-content{transition:none}}
