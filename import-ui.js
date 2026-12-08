@@ -3,7 +3,7 @@
   let active = null;
   const labels = {
     word: ['Word', 'Слово'], definition: ['English definition', 'Определение на английском'], translation: ['Word translation', 'Перевод слова'], definitionTranslation: ['Definition translation', 'Перевод определения'],
-    transcription: ['Transcription', 'Транскрипция'], example: ['Example', 'Пример'], example2: ['Second example', 'Второй пример'], image: ['Image', 'Картинка'],
+    transcription: ['Transcription', 'Транскрипция'], example: ['Example', 'Пример'], example2: ['Second example', 'Второй пример'], synonyms: ['Synonyms', 'Синонимы'], image: ['Image', 'Картинка'],
     wordAudio: ['Word audio', 'Озвучка слова'], definitionAudio: ['Definition audio', 'Озвучка определения'], exampleAudio: ['Example audio', 'Озвучка примера'], example2Audio: ['Second example audio', 'Озвучка второго примера']
   };
   const button = document.getElementById('importAnkiBtn');
@@ -35,7 +35,7 @@
     const p = ctx.dialog.querySelector('#ankiPreview'); p.replaceChildren();
     for (const n of samples.slice(0, 3)) {
       const data = WFAnki.preview(n, opt.mapping), card = document.createElement('article'); card.className = 'import-preview-card';
-      for (const [tag, value] of [['strong', data.word], ['small', data.transcription], ['p', data.definition], ['p', data.translation], ['p', data.definitionTranslation], ['em', data.example]]) {
+      for (const [tag, value] of [['strong', data.word], ['small', data.transcription], ['p', data.definition], ['p', data.translation], ['p', data.definitionTranslation], ['p', data.synonyms.length ? tx('Synonyms: ', 'Синонимы: ') + data.synonyms.join(', ') : ''], ['em', data.example]]) {
         if (!value) continue; const el = document.createElement(tag); el.textContent = value; card.append(el);
       }
       p.append(card);

@@ -13,10 +13,10 @@ function context(idb = new IDBFactory()) {
 async function fixture() {
   const SQL = await initSqlJs(), db = new SQL.Database();
   db.run('CREATE TABLE col (models text, decks text); CREATE TABLE notes (id integer, guid text, mid integer, flds text); CREATE TABLE cards (nid integer, did integer);');
-  const names = ['Word', 'Definition', 'Image', 'Example', 'Word Audio', 'Definition Audio', 'Example Audio'];
+  const names = ['Word', 'Definition', 'Image', 'Example', 'Word Audio', 'Definition Audio', 'Example Audio', 'Synonyms'];
   db.run('INSERT INTO col VALUES (?,?)', [JSON.stringify({ 1: { id: 1, name: 'Vocabulary', flds: names.map((name, ord) => ({ name, ord })) } }), JSON.stringify({ 1: { id: 1, name: 'My <b>deck</b>' } })]);
   for (const [id, word] of [[1, 'blood'], [2, 'afraid']]) {
-    db.run('INSERT INTO notes VALUES (?,?,?,?)', [id, 'guid-' + id, 1, [word, '<b>' + word + '</b> definition <script>window.hacked=1</script>', '<img src="pic.png" onerror="window.hacked=2">', 'I know ' + word + '.', '[sound:word.mp3]', '[sound:def.mp3]', '[sound:ex.mp3][sound:reply.mp3]'].join('\x1f')]);
+    db.run('INSERT INTO notes VALUES (?,?,?,?)', [id, 'guid-' + id, 1, [word, '<b>' + word + '</b> definition <script>window.hacked=1</script>', '<img src="pic.png" onerror="window.hacked=2">', 'I know ' + word + '.', '[sound:word.mp3]', '[sound:def.mp3]', '[sound:ex.mp3][sound:reply.mp3]', '<b>alternative</b>; related term<br>alternative, ' + word].join('\x1f')]);
     db.run('INSERT INTO cards VALUES (?,1),(?,1)', [id, id]);
   }
   const zip = new JSZip(); zip.file('collection.anki21', db.export()); zip.file('collection.anki2', 'dummy'); db.close();
@@ -33,19 +33,19 @@ async function mediaCount(a) {
 }
 (async () => {
   const a = context(), file = await fixture(), pkg = await a.api.inspect(file), mapping = a.api.guess(pkg.models[0].fields);
-  assert.equal(pkg.notes.length, 2); assert.equal(pkg.cardCount, 4); assert.equal(mapping.word, 0); assert.equal(mapping.definitionAudio, 5);
+  assert.equal(pkg.notes.length, 2); assert.equal(pkg.cardCount, 4); assert.equal(mapping.word, 0); assert.equal(mapping.definitionAudio, 5); assert.equal(mapping.synonyms, 7); assert.equal(a.api.guess(['English','IMG','Audio']).image,1);
   const opt = { model: '1', deck: '', mapping, limit: 1 };
   assert.equal(a.api.preview(pkg.notes[0], mapping).definition, 'blood definition'); assert(!a.w.hacked);
   assert(!a.api.plain('&lt;img src=x onerror=alert(1)&gt;').includes('<'));
   let result = await a.api.importSelected(pkg, opt, { baseBlockCount: 6 });
   assert.equal(result.cards.length, 1); assert.equal(result.cards[0].block, 6); assert.equal(result.blocks[0].name, 'Anki · My deck');
   const card = result.cards[0]; assert.match(card.image, /^wfmedia:/); assert.match(card.importAudio.word.src, /^wfmedia:/);
-  assert.equal(card.ex[0][4].length,2);assert(card.ex[0][4].every(ref=>ref.startsWith('wfmedia:'))); assert.equal(card.ex[0].slice(0,3).join(''), 'I know blood.');
+  assert.equal(card.ex[0][4].length,2);assert(card.ex[0][4].every(ref=>ref.startsWith('wfmedia:'))); assert.equal(card.ex[0].slice(0,3).join(''), 'I know blood.'); assert.deepEqual(Array.from(card.syn), ['alternative','related term']);
   assert.equal(await mediaCount(a), 5); assert.match(await a.store.mediaURL(card.image), /^blob:/);
   assert.equal(a.store.audioFor('d:' + card.id, card.def), card.importAudio.definition.src);
   assert.equal(a.store.audioFor('d:' + card.id, 'changed definition'), undefined);
   const reloaded = context(a.idb), restored = await reloaded.store.readAll();
-  assert.equal(restored.cards.length, 1); assert.equal(restored.cards[0].id, card.id);assert.equal(restored.cards[0].ex[0][4].length,2); assert.match(await reloaded.store.mediaURL(card.image), /^blob:/);
+  assert.equal(restored.cards.length, 1); assert.equal(restored.cards[0].id, card.id); assert.deepEqual(Array.from(restored.cards[0].syn), ['alternative','related term']);assert.equal(restored.cards[0].ex[0][4].length,2); assert.match(await reloaded.store.mediaURL(card.image), /^blob:/);
   result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
   assert.equal(result.cards.length, 1); assert.equal(result.duplicates, 1); assert.equal(result.cards[0].block, 6);
   result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
