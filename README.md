@@ -495,7 +495,7 @@ Audio settings always show Offline audio generation, separate from the engine sw
 
 ### Audio priority
 
-Kokoro automatically generates only for text without a saved recording or bundled clip. Existing Anki media, personal recordings, earlier generated clips and bundled audio are retained; personal preference and explicit original selection remain respected. Manual Generate Kokoro in the card editor is still available. Autoplay options are compact and expanded quick-settings sections have a bottom Collapse button.
+Kokoro automatically generates only for text without a saved recording or bundled clip. Existing Anki media, personal recordings, earlier generated clips and bundled audio are retained; personal preference and explicit original selection remain respected. Manual Generate audio in the card editor is still available. Autoplay options are compact and expanded quick-settings sections have a bottom Collapse button.
 
 ### Audio packs and batch generation
 
