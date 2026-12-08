@@ -184,6 +184,56 @@ function bindAudioText(button,container,key,split=true){
  };
  bindHold(button,()=>rec.toggleRecording());
 }
+/* Microphone preferences are per profile; the browser may ignore unsupported constraints. */
+const MIC_KEY='wf_microphone_settings';
+const MIC_PRESETS={enhanced:{noiseSuppression:true,autoGainControl:true,echoCancellation:true,trim:false,normalize:false},natural:{noiseSuppression:false,autoGainControl:false,echoCancellation:false,trim:false,normalize:false}};
+let MIC_PREFS={mode:'enhanced',...MIC_PRESETS.enhanced,bitrate:128};
+try{const p=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(MIC_KEY)||'null');if(p&&typeof p==='object'){const mode=p.mode==='natural'?'natural':p.mode==='custom'?'custom':'enhanced';MIC_PREFS={mode,...MIC_PRESETS[mode==='natural'?'natural':'enhanced'],bitrate:[64,96,128,160].includes(p.bitrate)?p.bitrate:128};for(const key of Object.keys(MIC_PRESETS.enhanced))if(typeof p[key]==='boolean')MIC_PREFS[key]=p[key]}}catch(_){}
+function micConstraints(p=MIC_PREFS){
+ const supported=navigator.mediaDevices?.getSupportedConstraints?.(),audio={};
+ for(const [key,value] of Object.entries({noiseSuppression:p.noiseSuppression,autoGainControl:p.autoGainControl,echoCancellation:p.echoCancellation,channelCount:1}))if(!supported||supported[key])audio[key]={ideal:value};
+ return Object.keys(audio).length?audio:true
+}
+function makeVoiceRecorder(stream,p=MIC_PREFS){
+ const rate=p.bitrate*1000;
+ for(const mimeType of ['audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/mp4']){
+  try{if(MediaRecorder.isTypeSupported?.(mimeType))return new MediaRecorder(stream,{mimeType,audioBitsPerSecond:rate})}catch(_){}
+ }
+ try{return new MediaRecorder(stream,{audioBitsPerSecond:rate})}catch(_){return new MediaRecorder(stream)}
+}
+// Conservative peak normalization and edge-only trimming. Never gate syllables in the middle.
+function voiceEditPlan(samples,rate,p){
+ let start=0,end=samples.length,peak=0;
+ for(let i=0;i<end;i++)peak=Math.max(peak,Math.abs(samples[i]));
+ if(!peak||peak<0.003)return {start,end,gain:1};
+ if(p.trim){
+  const windowSize=Math.max(1,Math.round(rate*.02)),threshold=Math.max(.003,Math.min(.008,peak*.025)),padding=Math.round(rate*.25);
+  let first=-1,last=-1;for(let i=0;i<end;i+=windowSize){let energy=0;const limit=Math.min(end,i+windowSize);for(let j=i;j<limit;j++)energy+=samples[j]*samples[j];if(Math.sqrt(energy/(limit-i))>=threshold){if(first<0)first=i;last=limit}}
+  if(first>=0){start=Math.max(0,first-padding);end=Math.min(end,last+padding);if(end-start<rate*.25){start=0;end=samples.length}}
+ }
+ const gain=p.normalize&&peak>.01?Math.max(1,Math.min(1.8,.89/peak)):1;
+ return {start,end,gain}
+}
+function voiceWav(samples,rate,plan){
+ const length=plan.end-plan.start,buffer=new ArrayBuffer(44+length*2),view=new DataView(buffer);
+ const tag=(i,s)=>{for(let j=0;j<s.length;j++)view.setUint8(i+j,s.charCodeAt(j))};
+ tag(0,'RIFF');view.setUint32(4,36+length*2,true);tag(8,'WAVE');tag(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,rate,true);view.setUint32(28,rate*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);tag(36,'data');view.setUint32(40,length*2,true);
+ for(let i=0;i<length;i++){const value=Math.max(-1,Math.min(1,samples[plan.start+i]*plan.gain));view.setInt16(44+i*2,Math.round(value*(value<0?32768:32767)),true)}
+ return new Blob([buffer],{type:'audio/wav'})
+}
+async function processVoiceBlob(blob,p){
+ if(!blob.size||(!p.trim&&!p.normalize))return blob;
+ const Context=window.AudioContext||window.webkitAudioContext;if(!Context||!blob.arrayBuffer)return blob;
+ let context,timer;
+ try{
+  context=new Context();const audio=await Promise.race([context.decodeAudioData(await blob.arrayBuffer()),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Audio decode timeout')),4000)})]);
+  // Limit peak memory and the size of uncompressed WAV. Long takes remain in their original format.
+  if(!audio.length||audio.duration>60||audio.sampleRate>96000)return blob;
+  const samples=new Float32Array(audio.length);for(let ch=0;ch<audio.numberOfChannels;ch++){const src=audio.getChannelData(ch);for(let i=0;i<samples.length;i++)samples[i]+=src[i]/audio.numberOfChannels}
+  const plan=voiceEditPlan(samples,audio.sampleRate,p);if(plan.start===0&&plan.end===samples.length&&plan.gain<1.02)return blob;
+  return voiceWav(samples,audio.sampleRate,plan)
+ }catch(_){return blob}finally{clearTimeout(timer);try{context?.close()?.catch(()=>{})}catch(_){}}
+}
 const cardRecorders=new Set();
 function stopCardRecording(){for(const cancel of cardRecorders)cancel();cardRecorders.clear()}
 /* Reuse the granted stream during this visible visit. Idle tracks carry silence;
@@ -199,7 +249,7 @@ const Microphone=(()=>{
   if(stream&&!live(stream))reset();
   const visit=epoch;
   if(!stream&&!pending){
-   const request=navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{
+   const request=navigator.mediaDevices.getUserMedia({audio:micConstraints()}).then(s=>{
     if(visit!==epoch||document.hidden){s.getTracks().forEach(t=>t.stop());throw abort()}
     stream=s;mute();
     s.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s)resetMicrophone()},{once:true}));
@@ -228,9 +278,9 @@ function recordingController({valid,onstart,onidle,onstop,onerror}){
   try{
    session.lease=await Microphone.acquire();
    if(session.cancelled||!valid()||document.hidden){session.cancelled=true;idle(session);return}
-   const mr=new MediaRecorder(session.lease.stream),chunks=[];session.recorder=mr;
-   mr.ondataavailable=e=>chunks.push(e.data);
-   mr.onstop=async()=>{idle(session);if(!session.cancelled){try{await onstop(new Blob(chunks,{type:mr.mimeType}))}catch(e){onerror(e)}}};
+   const prefs={...MIC_PREFS},mr=makeVoiceRecorder(session.lease.stream,prefs),chunks=[];session.recorder=mr;
+   mr.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+   mr.onstop=async()=>{session.lease?.release();if(!session.cancelled){try{const raw=new Blob(chunks,{type:mr.mimeType||chunks[0]?.type||'audio/webm'}),blob=await processVoiceBlob(raw,prefs);idle(session);if(!session.cancelled)await onstop(blob)}catch(e){idle(session);onerror(e)}}else idle(session)};
    mr.onerror=e=>{if(capture===session){session.cancelled=true;cancel();onerror(e)}};
    mr.start();onstart(session.lease.stream);
   }catch(e){const report=!session.cancelled&&e.name!=='AbortError';session.cancelled=true;idle(session);if(session.recorder?.state==='recording')session.recorder.stop();if(report)onerror(e)}
@@ -737,13 +787,14 @@ function confirmResetProgress(){SETTINGS_PAGE='reset';SETTINGS_PARENT='settings'
 function settingsHeading(title,back=false,backLabel=CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${backLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
 function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')}</button>`}
 function settingsSource(){if($('#ovl').classList.contains('on')&&$('#settingsDone'))return 'settings';if($('#sheet').classList.contains('card-popover')&&CARD_MENU)return 'menu';return 'close'}
-function backFromSettings(){WFSpeech.stop();if(SETTINGS_PARENT==='settings')openSettings();else if(SETTINGS_PARENT==='menu'&&CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
+function backFromSettings(){closeMicTest();WFSpeech.stop();if(SETTINGS_PARENT==='settings')openSettings();else if(SETTINGS_PARENT==='menu'&&CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
 function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=backFromSettings}$('#sheet').scrollTop=0}
 function openSettings(){
- SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
+ closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
+ <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
  <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
@@ -756,7 +807,7 @@ function openSettings(){
  <input id="backupFileInput" type="file" accept="application/json,.json" hidden>
  <button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
- $('#settingsAudio').onclick=openAudioSettings;$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
+ $('#settingsAudio').onclick=openAudioSettings;$('#settingsMicrophone').onclick=()=>openMicSettings();$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
  $('#exportBackupBtn').onclick=async()=>{const b=$('#exportBackupBtn');b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
  $('#importBackupBtn').onclick=()=>$('#backupFileInput').click();
  $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Data in the current profile will be replaced.','Восстановить эту копию? Данные текущего профиля будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();restoringBackup=true;const result=await WFBackup.importBackup(file);toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){restoringBackup=false;toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
@@ -766,6 +817,34 @@ function openSettings(){
  $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
  $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
+}
+let MIC_TEST=null;
+function closeMicTest(){const test=MIC_TEST;if(!test)return;MIC_TEST=null;test.capture?.cancel();test.stopMeter?.();clearTimeout(test.timer);if(test.audio){test.audio.pause();test.audio.removeAttribute('src');test.audio.load?.()}if(test.url)URL.revokeObjectURL(test.url)}
+function openMicSettings(){
+ closeMicTest();SETTINGS_PARENT=settingsSource();SETTINGS_PAGE='microphone';leaveCardEditor();driveStop();stopCardRecording();WFSpeech.stop();
+ const sh=$('#sheet'),switches=[['noiseSuppression',tx('Noise suppression','Шумоподавление')],['autoGainControl',tx('Auto gain control','Автоматическая громкость')],['echoCancellation',tx('Echo cancellation','Эхоподавление')],['trim',tx('Trim silence at the edges','Обрезать тишину по краям')],['normalize',tx('Normalize quiet recordings','Выравнивать тихие записи')]];
+ sh.innerHTML=`${settingsHeading(tx('Microphone','Микрофон'),true)}<div class="sbox"><div class="srow col"><label for="micMode">${tx('Recording mode','Режим записи')}</label><select id="micMode"><option value="enhanced">${tx('Enhanced voice','Улучшенный голос')}</option><option value="natural">${tx('Natural voice','Естественный голос')}</option><option value="custom">${tx('Custom','Пользовательский')}</option></select><small class="mu">${tx('Natural mode preserves pronunciation details. Support depends on your device.','Естественный режим сохраняет детали произношения. Поддержка зависит от устройства.')}</small></div>${switches.map(([key,label])=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" data-mic-pref="${key}"></label>`).join('')}<div class="srow col"><small class="mu">${tx('Optional trimming and normalization can produce larger WAV recordings. Existing audio is not changed. Unsupported processing keeps the original.','Обрезка и нормализация могут увеличить размер записи (WAV). Старые записи не изменяются. Если обработка недоступна, сохраняется оригинал.')}</small></div><div class="srow"><label for="micBitrate">${tx('Target quality','Качество записи')}</label><select id="micBitrate">${[64,96,128,160].map(n=>`<option value="${n}">${n} kbps</option>`).join('')}</select></div><div class="srow col"><small class="mu">${tx('Opus preferred. Actual format and bitrate depend on the recorder.','Предпочтительно Opus. Фактический формат и битрейт зависят от устройства.')}</small></div></div><div class="sgroup">${tx('Test microphone','Проверка микрофона')}</div><div class="sbox"><div class="srow col"><small class="mu">${tx('Read a sentence and compare the sound. Test audio is temporary and does not change any card.','Прочитайте предложение и сравните звучание. Тестовая запись временная и не меняет карточки.')}</small><div class="mic-test-phrase">I would like to improve my pronunciation.</div><label for="micLevel">${tx('Input level','Уровень микрофона')}</label><meter id="micLevel" min="0" max="1" low=".1" high=".75" optimum=".45" value="0"></meter><p class="mu" id="micStatus" role="status"></p><button class="btn" type="button" id="micRecord">${tx('Record test','Записать тест')}</button><audio id="micPlayback" controls hidden></audio></div></div>${settingsReturn()}`;
+ const mode=$('#micMode'),rate=$('#micBitrate'),fields=[...sh.querySelectorAll('[data-mic-pref]')],button=$('#micRecord'),status=$('#micStatus'),meter=$('#micLevel'),audio=$('#micPlayback');
+ const test={audio,url:null,timer:null,capture:null,stopMeter:null,recording:false};MIC_TEST=test;
+ const active=()=>MIC_TEST===test&&button.isConnected;
+ const paint=()=>{mode.value=MIC_PREFS.mode;rate.value=MIC_PREFS.bitrate;fields.forEach(el=>{el.checked=MIC_PREFS[el.dataset.micPref]})};
+ const enable=on=>{mode.disabled=rate.disabled=!on;fields.forEach(el=>el.disabled=!on)};
+ const apply=next=>{if(storeJSON(MIC_KEY,next)){MIC_PREFS=next;resetMicrophone()}paint()};
+ mode.onchange=()=>{if(mode.value==='custom'){apply({...MIC_PREFS,mode:'custom'});return}apply({...MIC_PREFS,...MIC_PRESETS[mode.value],mode:mode.value})};
+ rate.onchange=()=>apply({...MIC_PREFS,bitrate:Number(rate.value)});
+ fields.forEach(el=>el.onchange=()=>apply({...MIC_PREFS,mode:'custom',[el.dataset.micPref]:el.checked}));
+ const stopMeter=()=>{test.stopMeter?.();test.stopMeter=null;meter.value=0};
+ const startMeter=stream=>{
+  const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return;
+  let context,source,frame=0;try{context=new Context();source=context.createMediaStreamSource(stream);const analyser=context.createAnalyser();analyser.fftSize=1024;source.connect(analyser);context.resume()?.catch(()=>{});const data=new Uint8Array(analyser.fftSize);const tick=()=>{if(!active()||!test.recording)return;analyser.getByteTimeDomainData(data);let sum=0;for(const x of data)sum+=((x-128)/128)**2;meter.value=Math.min(1,Math.sqrt(sum/data.length)*3);frame=requestAnimationFrame(tick)};test.stopMeter=()=>{cancelAnimationFrame(frame);source.disconnect();context.close()?.catch(()=>{})};tick()}catch(_){try{source?.disconnect();context?.close()?.catch(()=>{})}catch(_){}}
+ };
+ test.capture=recordingController({valid:active,onstart:stream=>{
+  if(!active())return;test.recording=true;button.disabled=false;button.textContent=tx('Stop recording','Остановить запись');status.textContent=tx('Recording… (15 seconds max)','Запись… (до 15 секунд)');enable(false);startMeter(stream);test.timer=setTimeout(()=>{if(active()&&test.recording)test.capture.toggle()},15000)
+ },onidle:session=>{test.recording=false;clearTimeout(test.timer);stopMeter();if(active()){enable(true);button.disabled=false;button.textContent=tx('Record test','Записать тест');if(session.cancelled)status.textContent=tx('Recording cancelled','Запись отменена')}},
+ onstop:blob=>{if(!active())return;if(!blob.size){status.textContent=tx('Empty recording — try again','Пустая запись — попробуйте снова');return}if(test.url)URL.revokeObjectURL(test.url);test.url=URL.createObjectURL(blob);audio.src=test.url;audio.hidden=false;status.textContent=tx('Ready to listen · ','Готово к прослушиванию · ')+(blob.type||'audio')+' · '+Math.ceil(blob.size/1024)+' KB'},
+ onerror:()=>{if(active()){enable(true);button.disabled=false;status.textContent=tx('Could not access the microphone','Не удалось получить доступ к микрофону')}}});
+ button.onclick=()=>{if(!test.recording){audio.pause();button.disabled=true;enable(false);status.textContent=tx('Requesting microphone…','Подключение микрофона…')}return test.capture.toggle()};
+ paint();bindSettingsBack();$('#ovl').classList.add('on');
 }
 function missingKokoroTexts(words){
  const out=[],seen=new Set(),api=globalThis.WFKokoro;
@@ -867,7 +946,7 @@ function applyStudyControls(){
 }
 function restoreSheet(){const sh=$('#sheet');if(sh.parentElement!==$('#ovl'))$('#ovl').append(sh);sh.classList.remove('card-popover');document.querySelectorAll('[data-edit-card]').forEach(b=>b.setAttribute('aria-expanded','false'))}
 function closeSheet(){
- if(DEF_BATCH)stopDefinitionBatch();
+ closeMicTest(); if(DEF_BATCH)stopDefinitionBatch();
  if(CARD_EDITOR?.saving||CARD_EDITOR?.audioGenerating)return;
  if(CARD_EDITOR&&!CARD_EDITOR.saved&&[...CARD_EDITOR.audio.values()].some(entry=>entry.generated&&!entry.cacheOnly)&&!confirm(tx('Generated audio is not saved yet. Discard it? Choose Cancel and Save to keep it.','Созданная озвучка ещё не сохранена. Удалить её? Нажмите «Отмена», затем «Сохранить», чтобы оставить аудио.')))return false;
  stopCardRecording();WFSpeech.stop();restoreSheet();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
@@ -1001,7 +1080,7 @@ window.WordFlowHandleBack=()=>{
    if(confirmDelete){confirmDelete.querySelector('[data-cancel-delete]')?.click();return true}
    if(CARD_EDITOR?.backToMenu&&CARD_MENU){CARD_EDITOR.menuBackToEditor=false;openCardMenu(CARD_MENU,true)}else closeSheet();return true;
   }
-  if(['audio','mask','shortcuts','reset'].includes(SETTINGS_PAGE)){backFromSettings();return true}
+  if(['audio','microphone','mask','shortcuts','reset'].includes(SETTINGS_PAGE)){backFromSettings();return true}
   if($('#settingsDone')&&CARD_MENU){openCardMenu(CARD_MENU,true);return true}
   closeSheet();return true;
  }
