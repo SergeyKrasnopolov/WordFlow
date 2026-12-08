@@ -31,6 +31,7 @@
   }
   function updatePreview(ctx) {
     if (!ctx.pkg) return;
+    ctx.synPlan=null;ctx.dialog.querySelector('#ankiSynPreview').replaceChildren();ctx.dialog.querySelector('#ankiSynApply').hidden=true;
     const opt = options(ctx), chosen = WFAnki.selection(ctx.pkg, opt, ctx.existing), samples = chosen.fresh.length ? chosen.fresh : chosen.candidates;
     const p = ctx.dialog.querySelector('#ankiPreview'); p.replaceChildren();
     for (const n of samples.slice(0, 3)) {
@@ -81,10 +82,57 @@
     } catch (error) { ctx.pkg = null; showError(ctx, error); }
     finally { ctx.busy = false; ctx.dialog.querySelector('#ankiFile').disabled = false; }
   }
+  function previewSynonyms(ctx) {
+    if(ctx.busy||!ctx.pkg)return;
+    const plan=WFAnki.planSynonyms(ctx.pkg,options(ctx),W);ctx.synPlan=plan;
+    const box=ctx.dialog.querySelector('#ankiSynPreview'),apply=ctx.dialog.querySelector('#ankiSynApply');box.replaceChildren();
+    const p=document.createElement('p');p.className='mu';p.textContent=tx(
+      'Cards to update: '+plan.updates.length+' · Already complete: '+plan.unchanged+' · Not found: '+plan.missing+' · Uncertain matches skipped: '+plan.ambiguous+' · No synonyms: '+plan.empty,
+      'Обновится карточек: '+plan.updates.length+' · Уже заполнено: '+plan.unchanged+' · Не найдено: '+plan.missing+' · Неоднозначных пропущено: '+plan.ambiguous+' · Без синонимов: '+plan.empty);
+    box.append(p);
+    for(const entry of plan.updates.slice(0,5)){const line=document.createElement('p');line.className='mu';line.textContent=entry.word+' → '+entry.add.join(', ');box.append(line)}
+    apply.hidden=!plan.updates.length;apply.textContent=tx('Apply synonyms ('+plan.updates.length+')','Перенести синонимы ('+plan.updates.length+')');
+  }
+  async function commitSynonyms(ctx) {
+    if(ctx.busy||!ctx.pkg||!ctx.synPlan?.updates.length)return;
+    const plan=ctx.synPlan;
+    if(!confirm(tx('Add synonyms to '+plan.updates.length+' existing cards? Text, examples, progress and audio will stay unchanged.','Добавить синонимы в '+plan.updates.length+' существующих карточек? Текст, примеры, прогресс и аудио не изменятся.')))return;
+    const controls=ctx.dialog.querySelectorAll('#ankiOptions select,#ankiOptions button,#ankiFile,#ankiClose');
+    ctx.busy=true;controls.forEach(e=>e.disabled=true);ctx.status.classList.remove('import-error');
+    ctx.status.textContent=tx('Saving synonyms…','Сохраняем синонимы…');
+    let count=0,failed=0;
+    try{
+      const byId=new Map(W.map(w=>[w.id,w])),local=[],imported=[];
+      for(const entry of plan.updates){
+        const w=byId.get(entry.id);if(!w){failed++;continue}
+        const syn=WFAnki.mergeSynonyms(w.syn,entry.add,w.en);
+        const item={id:w.id,syn,w};
+        if(w.ankiSource&&w.importBlock&&!Object.hasOwn(USERW,w.id))imported.push(item);else local.push(item);
+      }
+      if(imported.length){
+        try{
+          const saved=new Set(await WFImports.updateSynonyms(imported.map(({id,syn})=>({id,syn}))));
+          for(const item of imported){if(saved.has(item.id)){item.w.syn=item.syn;count++}else failed++}
+        }catch(e){failed+=imported.length}
+      }
+      if(local.length){
+        const next={...USERW};
+        for(const item of local){
+          const copy=JSON.parse(JSON.stringify({...item.w,syn:item.syn},(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v));
+          next[item.id]=copy;
+        }
+        if(storeJSON(UKEY,next)){USERW=next;for(const item of local){item.w.syn=item.syn;count++}}else failed+=local.length;
+      }
+      redrawCards();renderBlocks();renderHome();
+      ctx.status.textContent=tx('Synonyms updated in '+count+' cards.','Синонимы обновлены в '+count+' карточках.')+(failed?tx(' Could not save: '+failed+'. Try again.',' Не удалось сохранить: '+failed+'. Повторите попытку.'):'');
+      if(failed)ctx.status.classList.add('import-error');
+    }catch(error){showError(ctx,error)}
+    finally{ctx.busy=false;controls.forEach(e=>e.disabled=false);updatePreview(ctx);previewSynonyms(ctx)}
+  }
   async function commit(ctx) {
     if (ctx.busy || !ctx.pkg) return;
     ctx.busy = true; ctx.controller = new AbortController(); ctx.status.classList.remove('import-error');
-    const opt = options(ctx), controls = ctx.dialog.querySelectorAll('#ankiOptions select, #ankiCommit, #ankiFile'); controls.forEach(el => el.disabled = true);
+    const opt = options(ctx), controls = ctx.dialog.querySelectorAll('#ankiOptions select, #ankiOptions button, #ankiFile'); controls.forEach(el => el.disabled = true);
     ctx.status.textContent = tx('Saving cards and media…', 'Сохраняем карточки и медиа…');
     try {
       const result = await WFAnki.importSelected(ctx.pkg, opt, { signal: ctx.controller.signal, baseBlockCount: window.WF_IMPORT_BASE_BLOCKS,
@@ -113,7 +161,7 @@
       <label>${tx('Words to add', 'Сколько слов добавить')}<select id="ankiLimit"><option value="50">50</option><option value="100">100</option><option value="500">500</option><option value="all" selected>${tx('All remaining', 'Все оставшиеся')}</option></select></label>
       <label>${tx('Split imported deck into blocks', 'Разбивать импорт на блоки')}<select id="ankiSplitSize"><option value="100">100 ${tx('words per block', 'слов в блоке')}</option><option value="500">500 ${tx('words per block', 'слов в блоке')}</option><option value="all">${tx('Do not split', 'Не разбивать')}</option></select></label>
       <p id="ankiCount" class="mu"></p><details><summary>${tx('Match Anki fields', 'Соответствие полей Anki')}</summary><div id="ankiFields"></div></details>
-      <h3>${tx('Preview', 'Предпросмотр')}</h3><div id="ankiPreview"></div><button type="button" class="btn" id="ankiCommit"></button></section>
+      <h3>${tx('Preview', 'Предпросмотр')}</h3><div id="ankiPreview"></div><button type="button" class="btn" id="ankiCommit"></button><button type="button" class="btn g" id="ankiSynPlan">${tx('Update synonyms in existing cards', 'Перенести синонимы в существующие карточки')}</button><p class="mu">${tx('Synonym transfer checks all note types in the selected deck. Ambiguous meanings are skipped. Existing synonyms are kept.', 'Перенос проверяет все типы записей выбранной колоды. Неоднозначные значения пропускаются. Существующие синонимы сохраняются.')}</p><div id="ankiSynPreview" aria-live="polite"></div><button type="button" class="btn" id="ankiSynApply" hidden></button></section>
       <p class="mu import-note">${tx('Cards are stored in this browser on this device; they do not sync to other devices. Study scheduling starts fresh in WordFlow. Re-importing the same notes skips duplicates.', 'Карточки хранятся в этом браузере на этом устройстве; на другие устройства они не синхронизируются. Расписание повторений начинается заново в WordFlow. При повторном импорте те же записи пропускаются.')}</p>
       <button class="btn" id="ankiDone" hidden>${tx('Open blocks', 'Открыть блоки')}</button>`;
     const ctx = { dialog, status: dialog.querySelector('#ankiStatus'), busy: false, controller: new AbortController() }; active = ctx;
@@ -128,6 +176,8 @@
     for (const id of ['ankiDeck', 'ankiLimit']) dialog.querySelector('#' + id).onchange = () => updatePreview(ctx);
     dialog.querySelector('#ankiSplitSize').onchange = () => { try { (globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_anki_split_size', dialog.querySelector('#ankiSplitSize').value); } catch (_) {} updatePreview(ctx); };
     dialog.querySelector('#ankiCommit').onclick = () => commit(ctx);
+    dialog.querySelector('#ankiSynPlan').onclick = () => previewSynonyms(ctx);
+    dialog.querySelector('#ankiSynApply').onclick = () => commitSynonyms(ctx);
   }
   button.onclick = open;
 })();
