@@ -39,14 +39,31 @@ assert.equal(shortState({...synced,conflict:true,message:'error'}),'error');
  const raw={get length(){return storage.size},key:i=>[...storage.keys()][i],getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
  raw.setItem('wf_progress','{"example":1}');
  raw.setItem('wordflow.cloud.v1.default.session',JSON.stringify({access_token:'test',refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'test',email:'test@example.invalid'}}));
- let row=null,posts=0,reloads=0;
- const ctx={document:{getElementById:node,documentElement:{lang:'en'},hidden:false,querySelector:k=>k==='.scr.on'?{id:'home'}:null,addEventListener(){}},localStorage:raw,navigator:{onLine:true},crypto:webcrypto,TextEncoder,AbortController,setTimeout,clearTimeout,setInterval(){},addEventListener(){},dispatchEvent(){},Event:class{},location:{reload(){reloads++}},WordFlowPrepareCloudReload(){},confirm(){throw Error('Native confirm must not be used')},fetch:async(url,options)=>{
+ let row=null,posts=0,patches=0,gets=0,reloads=0,polls=0;
+ const ctx={document:{getElementById:node,documentElement:{lang:'en'},hidden:false,querySelector:k=>k==='.scr.on'?{id:'home'}:null,addEventListener(){}},localStorage:raw,navigator:{onLine:true},crypto:webcrypto,TextEncoder,AbortController,setTimeout,clearTimeout,setInterval(){polls++},addEventListener(){},dispatchEvent(){},Event:class{},location:{reload(){reloads++}},WordFlowPrepareCloudReload(){},confirm(){throw Error('Native confirm must not be used')},fetch:async(url,options)=>{
   if(options.method==='POST'){posts++;const p=JSON.parse(options.body);row={revision:p.revision,payload:p.payload}}
+  else if(options.method==='PATCH'){patches++;const p=JSON.parse(options.body);row={revision:p.revision,payload:p.payload}}
+  else gets++;
   return {ok:true,json:async()=>row?[row]:[]}
  }};
  vm.runInNewContext(fs.readFileSync(require.resolve('../cloud-sync.js'),'utf8'),ctx);
  const wait=async()=>{for(let i=0;i<100&&ctx.WFCloud.isBusy();i++)await new Promise(r=>setTimeout(r,5));assert(!ctx.WFCloud.isBusy(),'sync finished')};
  await wait();assert.equal(node('.wf-sync-state').dataset.syncState,'first');assert.equal(node('[data-cloud-download]').hidden,true);assert.equal(node('[data-cloud-upload]').disabled,false);assert.equal(posts,0);
  node('[data-cloud-sync]').onclick();await wait();assert.equal(posts,1);assert.equal(row.payload.wf_progress,'{"example":1}');assert.equal(raw.getItem('wf_progress'),'{"example":1}');assert.equal(node('.wf-sync-state').dataset.syncState,'ok');assert.equal(reloads,0);
- console.log('PASS: first-upload UI and mocked cloud round-trip');
+ const before=gets;
+ assert.equal(polls,0,'no periodic cloud polling');
+ ctx.WFCloud.changed('wf_progress');await new Promise(r=>setTimeout(r,1100));assert.equal(gets,before,'unchanged data makes no request');
+ raw.setItem('wf_progress','{"example":2}');ctx.WFCloud.changed('wf_progress');
+ raw.setItem('wf_progress','{"example":3}');ctx.WFCloud.changed('wf_progress');
+ await new Promise(r=>setTimeout(r,1100));await wait();assert.equal(gets,before+1);assert.equal(patches,1);assert.equal(row.payload.wf_progress,'{"example":3}');
+ const after=gets;ctx.WFCloud.changed('wf_progress');await new Promise(r=>setTimeout(r,1100));assert.equal(gets,after,'no repeated sync while idle');
+ console.log('PASS: first-upload UI, batched changes, no polling or unchanged requests');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const {fingerprint}=require('../cloud-sync.js');
+const queue={ids:['a','b'],i:0,highWater:0,source:'review',ui:{answer:'a'}};
+const f1={...data,wf_session_learn:JSON.stringify(queue)};
+assert.equal(fingerprint(f1),fingerprint({...f1,wf_session_learn:JSON.stringify({...queue,ui:{answer:'abcd',shown:true}})}));
+assert.notEqual(fingerprint(f1),fingerprint({...f1,wf_session_learn:JSON.stringify({...queue,i:1})}));
+assert.notEqual(fingerprint(f1),fingerprint({...f1,wf_progress:'{"a":2}'}));
+console.log('PASS: transient UI does not dirty progress; queue and rating changes do');

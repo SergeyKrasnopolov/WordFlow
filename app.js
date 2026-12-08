@@ -4,7 +4,7 @@ function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function md(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1800)}
 const tx=(en,ru)=>LANG==='ru'?ru:en;
-function storeJSON(key,value){try{(globalThis.WFProfiles?.storage ?? localStorage).setItem(key,JSON.stringify(value));window.WFCloud?.changed?.(key);return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
+function storeJSON(key,value){try{const storage=globalThis.WFProfiles?.storage ?? localStorage,next=JSON.stringify(value);if(storage.getItem(key)===next)return true;storage.setItem(key,next);window.WFCloud?.changed?.(key);return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
 let saved=[];
 /* progress: word status new -> learning (swiped left / "show again") -> known (swiped right / "got it") */
 const PKEY='wf_progress';
@@ -747,7 +747,7 @@ function openSettings(){
  $('#importBackupBtn').onclick=()=>$('#backupFileInput').click();
  $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Data in the current profile will be replaced.','Восстановить эту копию? Данные текущего профиля будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();restoringBackup=true;const result=await WFBackup.importBackup(file);toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){restoringBackup=false;toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
  $('#dailyGoalInput').onchange=e=>{const n=Math.max(1,Math.min(100,Math.round(Number(e.target.value)||10)));DAILY_GOAL=n;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem(DAILY_GOAL_KEY,String(n))}catch(err){}e.target.value=n;NAV.learn.redraw()};
- $('#hideLearnedToggle').onchange=e=>{HIDE_LEARNED=e.target.checked;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_hide_learned',HIDE_LEARNED?'1':'0')}catch(err){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart()};
+ $('#hideLearnedToggle').onchange=e=>{HIDE_LEARNED=e.target.checked;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_hide_learned',HIDE_LEARNED?'1':'0');window.WFCloud?.changed?.('wf_hide_learned')}catch(err){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart()};
  if(CARD_MENU)$('#settingsBack').onclick=()=>openCardMenu(CARD_MENU,true);
  $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
  $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
@@ -1044,7 +1044,7 @@ $('#blist').addEventListener('click',e=>{
 document.addEventListener('click',e=>{
   const r=e.target.closest('#blist [data-pick]');if(!r)return;const i=+r.dataset.pick;
   if(SEL.has(i)){if(SEL.size===1){toast(t('toastKeepOne'));return}SEL.delete(i)}else SEL.add(i);
-  try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]))}catch(e){}
+  try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]));window.WFCloud?.changed?.('wf_blocks')}catch(e){}
   renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();
 });
 
@@ -1200,7 +1200,7 @@ function openAddWord(prefill){
     const w={id:'u'+Date.now().toString(36),block:+$('#nBlock').value,syn:clean($('#nSyn').value).toLowerCase().split(/\s*,\s*/).filter(Boolean),
       en,tr:clean($('#nTr').value),ru,def:clean($('#nDef').value),defRu:clean($('#nDefRu').value),stem:g.stem,ex:[[sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),{ru})]]};
     if(!saveUser(w))return;W.push(w);if(w.block===2){FAV.add(w.id);storeJSON('wf_favorites',[...FAV])}
-    if(!SEL.has(w.block)){SEL.add(w.block);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]))}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
+    if(!SEL.has(w.block)){SEL.add(w.block);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]));window.WFCloud?.changed?.('wf_blocks')}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
     else toast(t('toastWordAdded'));
     closeSheet();renderHome();renderBlocks();$('#bSearch').value='';renderSearch();
     if(document.querySelector('.scr.on').id==='learn')NAV.learn.append(w);else NAV.learn.restart();

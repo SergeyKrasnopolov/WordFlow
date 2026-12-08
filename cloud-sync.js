@@ -6,6 +6,9 @@
  const PUBLIC_KEY='sb_publishable__hkqrdhUEPU0fkqWrWmFFw_hh0Odhk3';
  const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks'];
  function snapshot(storage){return Object.fromEntries(KEYS.map(k=>[k,storage.getItem(k)]))}
+ // Typed answers, hint visibility, and other temporary UI state stay local.
+ function meaningful(payload){const out={...payload};for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
+ function fingerprint(payload){return JSON.stringify(meaningful(payload))}
  function shortState({signedIn,online,busy,conflict,message,dirty}){
   if(!signedIn)return message==='error'?'error':'local';
   if(!online)return 'offline';
@@ -36,7 +39,7 @@
   try{for(const k of KEYS){if(next[k]===null)storage.removeItem(k);else storage.setItem(k,next[k])}}
   catch(e){for(const k of KEYS){try{if(before[k]===null)storage.removeItem(k);else storage.setItem(k,before[k])}catch(_){}}throw e}
  }
- if(typeof module!=='undefined')module.exports={KEYS,snapshot,normalized,plan,apply,shortState};
+ if(typeof module!=='undefined')module.exports={KEYS,snapshot,normalized,plan,apply,shortState,meaningful,fingerprint};
  if(typeof document==='undefined')return;
  const panel=document.getElementById('wfSyncPanel'),el=document.getElementById('wfCloud');if(!panel||!el)return;
  const q=s=>el.querySelector(s),email=q('[name=email]'),password=q('[name=password]'),login=q('[data-cloud-login]'),signup=q('[data-cloud-signup]'),logout=q('[data-cloud-logout]'),now=panel.querySelector('[data-cloud-sync]'),up=q('[data-cloud-upload]'),down=q('[data-cloud-download]'),status=q('[data-cloud-status]'),summaryState=q('.wf-sync-state'),account=q('[data-cloud-account]'),authForm=q('.wf-cloud-auth'),controls=q('.wf-cloud-controls');
@@ -45,6 +48,7 @@
  function read(k){try{return JSON.parse(raw.getItem(prefix+k)||'null')}catch(_){return null}}
  function write(k,v){if(v===null)raw.removeItem(prefix+k);else raw.setItem(prefix+k,JSON.stringify(v))}
  let session=read('session'),binding=read('binding'),busy=false,conflict=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null,remoteVersion=undefined,decision=null;
+ let observed=fingerprint(snapshot(local)),timer=null,queued=false,lastCheck=0,backgrounded=false,retryDelay=30000;
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
  const hash=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))),b=>b.toString(16).padStart(2,'0')).join('');
  function draw(){
@@ -65,7 +69,7 @@
   if(decision==='local')status.textContent=tr('Tap Confirm upload to replace the cloud copy. The local progress stays unchanged.','Нажмите «Подтвердить загрузку», чтобы заменить облачную копию. Локальный прогресс останется.');
   if(decision==='cloud')status.textContent=tr('Tap Confirm download to use the cloud copy. A recovery snapshot is kept before replacing local progress.','Нажмите «Подтвердить загрузку из облака». Перед заменой локального прогресса сохраняется резервный снимок.');
   status.dataset.state=message;
-  const state=shortState({signedIn:!!session,online:navigator.onLine,busy,conflict,message,dirty:verifiedSnapshot!==JSON.stringify(snapshot(local))});
+  const state=shortState({signedIn:!!session,online:navigator.onLine,busy,conflict,message,dirty:verifiedSnapshot!==fingerprint(snapshot(local))});
   const labels={local:tr('○ Local','○ Локально'),offline:tr('○ Offline','○ Офлайн'),busy:tr('↻ Syncing','↻ Синхр.'),first:tr('↑ First upload','↑ Первая загрузка'),choice:tr('! Choose version','! Выбор версии'),error:tr('! Sync error','! Ошибка'),waiting:tr('↓ Cloud update','↓ Из облака'),pending:tr('● Sync needed','● Нужна синхр.'),ok:tr('✓ Progress synced','✓ Прогресс сохранён')};
   summaryState.dataset.syncState=state;summaryState.textContent=labels[state];
   if(message==='ok'&&state==='pending'){status.textContent=tr('Local progress has changed. Sync pending.','Локальный прогресс изменился. Ожидается синхронизация.');status.dataset.state='pending'}
@@ -121,8 +125,8 @@
   if(!Array.isArray(rows)||rows.length!==1)throw Error(tr('Cloud changed during sync. Retry to compare versions.','Облако изменилось во время синхронизации. Повторите сравнение.'));
   return rows[0].revision;
  }
- function mark(revision,digest,payload){verifiedSnapshot=JSON.stringify(payload);write('base',{revision,hash:digest});lastSynced=new Date().toISOString();write('lastSync',lastSynced);conflict=false;decision=null;report('ok')}
- async function pull(row,before,digest){
+ function mark(revision,digest,payload,meaningfulHash){verifiedSnapshot=fingerprint(payload);write('base',{revision,hash:digest,meaningfulHash});retryDelay=30000;lastSynced=new Date().toISOString();write('lastSync',lastSynced);conflict=false;decision=null;report('ok')}
+ async function pull(row,before,digest,meaningfulHash){
   if(!home()){report('waiting');return}
   if(await hash(snapshot(local))!==before){conflict=true;report('choice');return}
   // No hidden overwrites. Keep a recoverable local snapshot before applying cloud progress.
@@ -130,18 +134,20 @@
   // Suppress stale app session writes during reload.
   if(typeof root.WordFlowPrepareCloudReload!=='function')throw Error('App not ready');
   root.WordFlowPrepareCloudReload(true);
-  try{apply(local,row.payload);mark(row.revision,digest,row.payload);reloading=true;draw();root.location.reload()}
+  try{apply(local,row.payload);mark(row.revision,digest,row.payload,meaningfulHash);reloading=true;draw();root.location.reload()}
   catch(e){root.WordFlowPrepareCloudReload(false);throw e}
  }
  async function sync(choice){
   if(busy||reloading||!session)return;
   if(!navigator.onLine){report('offline');return}
   if(choice&&!home()){report('error',tr('Close settings and return to Home before choosing a version.','Закройте настройки и вернитесь на главную для выбора версии.'));return}
+  clearTimeout(timer);timer=null;queued=false;lastCheck=Date.now();
   const expected=remoteVersion;
   busy=true;report('busy');
   try{
    const access=await token(),row=await remote(access),payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
-   const action=plan(localHash,remoteHash,base,row?.revision??null);
+   const localMeaningful=await hash(meaningful(payload)),remoteMeaningful=row?await hash(meaningful(row.payload)):null;
+   const action=row&&localMeaningful===remoteMeaningful?'equal':base?.meaningfulHash?plan(localMeaningful,remoteMeaningful,{revision:base.revision,hash:base.meaningfulHash},row?.revision??null):plan(localHash,remoteHash,base,row?.revision??null);
    remoteVersion=row?row.revision+':'+remoteHash:null;
    if(choice&&expected!==remoteVersion){decision=null;conflict=true;report(row?'choice':'first');return}
    if(choice==='local'){
@@ -149,32 +155,55 @@
     if(row&&decision!=='local'){conflict=true;decision='local';report('choice');return}
     if(await hash(snapshot(local))!==localHash)throw Error(tr('Local progress changed. Retry.','Локальный прогресс изменился. Повторите.'));
     if(row)write('previousCloud',{savedAt:new Date().toISOString(),payload:row.payload});
-    mark(await push(access,payload,row?.revision??null),localHash,payload);return;
+    mark(await push(access,payload,row?.revision??null),localHash,payload,localMeaningful);return;
    }
    if(choice==='cloud'){
     if(!row){decision=null;conflict=true;report('first');return}
     if(decision!=='cloud'){conflict=true;decision='cloud';report('choice');return}
-    await pull(row,localHash,remoteHash);return;
+    await pull(row,localHash,remoteHash,remoteMeaningful);return;
    }
-   if(action==='equal'){mark(row.revision,localHash,payload);return}
-   if(action==='upload'){mark(await push(access,payload,row.revision),localHash,payload);return}
-   if(action==='download'){await pull(row,localHash,remoteHash);return}
+   if(action==='equal'){mark(row.revision,remoteHash,row.payload,remoteMeaningful);return}
+   if(action==='upload'){mark(await push(access,payload,row.revision),localHash,payload,localMeaningful);return}
+   if(action==='download'){await pull(row,localHash,remoteHash,remoteMeaningful);return}
    conflict=true;decision=null;report(row?'choice':'first');
   }catch(e){decision=null;report('error',tr('Sync failed: ','Синхронизация не выполнена: ')+String(e.message).slice(0,180))}
-  finally{busy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'))}
+  finally{busy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'));
+   const dirty=verifiedSnapshot!==fingerprint(snapshot(local));
+   if(!conflict&&!reloading&&session&&dirty&&(queued||verifiedSnapshot!==null)&&message!=='waiting'){
+    const delay=message==='error'?retryDelay:900;if(message==='error')retryDelay=Math.min(retryDelay*2,300000);schedule(delay);
+   }
+  }
  }
  login.onclick=()=>authenticate(false);signup.onclick=()=>authenticate(true);authForm.onsubmit=e=>{e.preventDefault();authenticate(false)};
  logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;decision=null;remoteVersion=undefined;busy=false;report('signedout')}};
  now.onclick=()=>{if(!session||conflict||message==='error'){el.open=true;if(!session)email.focus()}if(session){if(conflict&&remoteVersion===null)sync('local');else if(!conflict||message==='error')sync()}};
  up.onclick=()=>sync('local');down.onclick=()=>sync('cloud');
  root.WFCloud={sync,render:draw,isBusy:()=>busy||reloading};
- const autoSync=()=>{if(session&&!conflict)sync()};
- root.addEventListener('online',()=>{draw();autoSync()});root.addEventListener('offline',()=>{if(session)report('offline')});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoSync()});
- root.addEventListener('focus',autoSync);
- root.addEventListener('wf:home',()=>{draw();if(session&&!conflict)sync()});
- setInterval(()=>{if(!document.hidden){draw();if(session&&!conflict)sync()}},12000);
- // Save after a completed local action, without blocking studying or sending every keystroke.
- let timer;root.WFCloud.changed=key=>{if(key&&!KEYS.includes(key))return;draw();clearTimeout(timer);if(session&&!conflict)timer=setTimeout(()=>sync(),1800)};
+ // No polling while idle. Only substantive changes or a genuine return to the app trigger I/O.
+ function dirty(){return verifiedSnapshot!==fingerprint(snapshot(local))}
+ function schedule(delay=900){
+  clearTimeout(timer);timer=null;
+  if(!session||conflict||reloading||!navigator.onLine||!dirty())return;
+  if(busy){queued=true;return}
+  timer=setTimeout(()=>{timer=null;if(session&&!conflict&&dirty())sync()},delay);
+ }
+ function resume(force=false){
+  if(!session||conflict||reloading||!navigator.onLine)return;
+  if(busy)return;
+  if(force||message==='waiting'||dirty()||Date.now()-lastCheck>=60000)sync();
+ }
+ root.addEventListener('online',()=>{draw();resume(true)});root.addEventListener('offline',()=>{clearTimeout(timer);timer=null;if(session)report('offline')});
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){backgrounded=true;if(session&&!conflict&&dirty()&&!busy&&navigator.onLine)sync()}
+  else{const wasHidden=backgrounded;backgrounded=false;resume(wasHidden)}
+ });
+ root.addEventListener('focus',()=>{if(!document.hidden)resume(false)});
+ root.addEventListener('wf:home',()=>{draw();if(message==='waiting')resume(true);else if(dirty())schedule()});
+ root.WFCloud.changed=key=>{
+  if(key&&!KEYS.includes(key))return;
+  const next=fingerprint(snapshot(local));
+  if(next===observed)return;
+  observed=next;draw();schedule();
+ };
  draw();if(session)sync();
 })(typeof globalThis!=='undefined'?globalThis:this);
