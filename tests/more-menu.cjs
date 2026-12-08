@@ -38,6 +38,7 @@ function app(seed={}){
  a.click('#learn [data-m="lang"][data-v="en"]');assert.equal(a.ev('LANG'),'en');
  // autoplay level and pause are stored
  a.click('#mmh-audio');a.$('[data-autoplay-select]').value='all';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplayLevel'),'all');assert.equal(a.ev('WFSpeech.settings().autoplay'),true);assert.equal(a.ev('WFSpeech.settings().learnDefinition'),true);
+ assert.match(a.$('#mmh-audio .mm-t small').textContent,/Everything|Всё подряд/);
  a.click('[data-m="gap"][data-v="1000"]');assert.equal(JSON.parse(a.w.localStorage.getItem('wf_audio_settings')).playAllPauseMs,1000);
  a.$('[data-autoplay-select]').value='off';a.$('[data-autoplay-select]').dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.ev('WFSpeech.settings().autoplay'),false);
  // closing: second press, Escape, outside click, navigation, pencil
