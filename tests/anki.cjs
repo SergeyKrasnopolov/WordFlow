@@ -46,6 +46,18 @@ async function mediaCount(a) {
   assert.equal(a.store.audioFor('d:' + card.id, 'changed definition'), undefined);
   const reloaded = context(a.idb), restored = await reloaded.store.readAll();
   assert.equal(restored.cards.length, 1); assert.equal(restored.cards[0].id, card.id); assert.deepEqual(Array.from(restored.cards[0].syn), ['alternative','related term']);assert.equal(restored.cards[0].ex[0][4].length,2); assert.match(await reloaded.store.mediaURL(card.image), /^blob:/);
+  // Updating synonyms never imports new cards and preserves their media.
+  const source={...pkg,notes:pkg.notes.map(n=>({...n,fields:n.fields.map((v,i)=>i===mapping.synonyms?'fresh term; alternative':v)}))};
+  const plan=a.api.planSynonyms(source,opt,[card]);
+  assert.equal(plan.updates.length,1);assert.equal(plan.missing,1);assert.deepEqual(Array.from(plan.updates[0].add),['fresh term']);
+  const before=JSON.parse(JSON.stringify(card));
+  assert.deepEqual(Array.from(await a.store.updateSynonyms(plan.updates)),[card.id]);
+  const after=(await a.store.readAll()).cards[0];assert.deepEqual(Array.from(after.syn),['alternative','related term','fresh term']);assert.equal(after.id,before.id);assert.equal(after.def,before.def);assert.deepEqual(JSON.parse(JSON.stringify(after.ex)),before.ex);assert.deepEqual(JSON.parse(JSON.stringify(after.importAudio)),before.importAudio);assert.equal(await mediaCount(a),5);
+  const changedGuid={...source,notes:[{...source.notes[0],id:'different-guid'}]};
+  const sameMeaning={...card,id:'local-card',syn:[]},differentMeaning={...card,id:'different-sense',def:'another sense entirely',ex:[],syn:[]};
+  const matched=a.api.planSynonyms(changedGuid,opt,[sameMeaning,differentMeaning]);assert.equal(matched.updates.length,1);assert.equal(matched.updates[0].id,'local-card');
+  assert.equal(a.api.planSynonyms(changedGuid,opt,[sameMeaning,{...sameMeaning,id:'second-copy'}]).ambiguous,1);
+  assert.equal(a.api.planSynonyms(changedGuid,opt,[differentMeaning]).updates.length,0);
   result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
   assert.equal(result.cards.length, 1); assert.equal(result.duplicates, 1); assert.equal(result.cards[0].block, 6);
   result = await a.api.importSelected(pkg, { ...opt, limit: 'all' }, { baseBlockCount: 6 });
