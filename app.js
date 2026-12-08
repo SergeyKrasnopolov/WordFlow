@@ -507,8 +507,8 @@ function attachSwipe(el,onLeft,onRight,canAdvance=()=>true){
   const stL=el.querySelector('.stampL'),stR=el.querySelector('.stampR');
   const from=e=>e.touches?e.touches[0].clientX:e.clientX;
   function position(){const r=el.getBoundingClientRect(),m=$('main').getBoundingClientRect();const y=m.top+m.height*2/3-r.top;for(const s of [stL,stR])s.style.top=Math.max(24,Math.min(r.height-64,y))+'px'}
-  function run(dir,callback){if(busy||!el.isConnected||!canAdvance())return;busy=true;dragging=false;position();const stamp=dir<0?stL:stR;stamp.style.opacity=1;el.classList.add('leaving');const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
-    setTimeout(()=>{el.style.transition=reduced?'none':'transform .28s ease-in, opacity .28s';el.style.transform=`translateX(${dir*650}px) rotate(${dir*16}deg)`;el.style.opacity='0';setTimeout(()=>{if(el.isConnected)callback();if(el.isConnected){busy=false;el.classList.remove('leaving');el.style.transform='';el.style.opacity='';stL.style.opacity=stR.style.opacity=0}},reduced?0:280)},reduced?0:100)}
+  function run(dir,callback,label){if(busy||!el.isConnected||!canAdvance())return;busy=true;dragging=false;position();const stamp=dir<0?stL:stR,oldLabel=stamp.textContent;if(label)stamp.textContent=label;stamp.style.opacity=1;el.classList.add('leaving');const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+    setTimeout(()=>{el.style.transition=reduced?'none':'transform .28s ease-in, opacity .28s';el.style.transform=`translateX(${dir*650}px) rotate(${dir*16}deg)`;el.style.opacity='0';setTimeout(()=>{if(el.isConnected)callback();if(el.isConnected){busy=false;el.classList.remove('leaving');el.style.transform='';el.style.opacity='';stL.style.opacity=stR.style.opacity=0;stamp.textContent=oldLabel}},reduced?0:280)},reduced?0:100)}
   function start(e){if(busy||!canAdvance()||e.button>0||e.target.closest('button,input,textarea,a'))return;dragging=true;dx=0;sx=from(e);sy=e.clientY;position();el.style.transition='none';el.setPointerCapture?.(e.pointerId)}
   function move(e){if(!dragging)return;dx=from(e)-sx;if(Math.abs(e.clientY-sy)>Math.abs(dx)&&Math.abs(e.clientY-sy)>12){cancel();return}el.style.transform=`translateX(${dx}px) rotate(${dx/24}deg)`;stL.style.opacity=Math.min(1,Math.max(0,-dx/70));stR.style.opacity=Math.min(1,Math.max(0,dx/70))}
   function cancel(){dragging=false;dx=0;el.style.transition='transform .2s';el.style.transform='';stL.style.opacity=stR.style.opacity=0}
@@ -658,7 +658,7 @@ function deck(steps,box,mode,screenId){
   const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>mode!=='review'||root.classList.contains('open'));
   if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(['forgot','hard','again'].includes(map[k])?1:-1,()=>advance(null,map[k]))});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(mode==='learn'?(k===1?1:-1):(['forgot','hard'].includes(map[k])?1:-1),()=>advance(null,map[k]),mode==='learn'?t(firstLearn?(k===0?'alreadyKnow':'startLearningWord'):(k===0?'rateKnow':'rateShowMore')):t(['rateEasy','rateGood','rateHard','rateForgot'][k]))});
   if(mode==='learn')learnMemory(root,w);
   else root.querySelector('.try-again').onclick=()=>{
    clearTimeout(revealTimer);stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;clearRecallSuccess(root);root.classList.remove('open');
@@ -791,9 +791,9 @@ function openSettings(){
  closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
- <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
+ ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
- <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>
+ <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
  <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox">
@@ -805,7 +805,7 @@ function openSettings(){
  <input id="backupFileInput" type="file" accept="application/json,.json" hidden>
  <button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
- $('#settingsAudio').onclick=openAudioSettings;$('#settingsMicrophone').onclick=()=>openMicSettings();$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
+ if($('#settingsAudio'))$('#settingsAudio').onclick=openAudioSettings;if($('#settingsMicrophone'))$('#settingsMicrophone').onclick=openMicSettings;if($('#settingsMask'))$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
  $('#exportBackupBtn').onclick=async()=>{const b=$('#exportBackupBtn');b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
  $('#importBackupBtn').onclick=()=>$('#backupFileInput').click();
  $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Data in the current profile will be replaced.','Восстановить эту копию? Данные текущего профиля будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();restoringBackup=true;const result=await WFBackup.importBackup(file);toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){restoringBackup=false;toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
@@ -960,9 +960,10 @@ function openCardMenu(scr,preserve=false){
  <button type="button" class="srow link" id="menuEditCard"><span>${t('menuEdit')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="menuHiddenWord"><span>${t('menuMask')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="menuAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
+ <button type="button" class="srow link" id="menuMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="menuSettings"><span>${tx('Settings','Настройки')}</span><span class="v">›</span></button></div>`;
  $('#menuEditCard').onclick=()=>{if(CARD_EDITOR?.scr===scr){CARD_EDITOR.menuBackToEditor=false;CARD_EDITOR.backToMenu=true;drawCardEditor()}else openCardEditor(scr)};
- $('#menuHiddenWord').onclick=openMask;$('#menuAudio').onclick=openAudioSettings;$('#menuSettings').onclick=openSettings;
+ $('#menuHiddenWord').onclick=openMask;$('#menuAudio').onclick=openAudioSettings;$('#menuMicrophone').onclick=openMicSettings;$('#menuSettings').onclick=openSettings;
  const root=$('#'+scr+' .wc');if(!root){closeSheet();return}
  root.append($('#sheet'));$('#sheet').classList.add('card-popover');$('#sheet').scrollTop=0;$('#ovl').classList.remove('on');
  $('#sheet').querySelectorAll('.srow').forEach(b=>b.setAttribute('role','menuitem'));root.querySelector('.card-edit').setAttribute('aria-expanded','true');$('#menuEditCard').focus({preventScroll:true});
@@ -1062,7 +1063,7 @@ function closeMore(){
  for(const p of ['l','r']){const b=$('#'+p+'more');b.classList.remove('on');b.setAttribute('aria-expanded','false');$('#'+p+'prev').removeAttribute('inert')}
  MORE=null;
 }
-for(const scr of ['learn','review'])$('#'+scr[0]+'more').onclick=()=>MORE===scr?closeMore():openMore(scr);
+for(const scr of ['learn','review']){const button=$('#'+scr[0]+'more');button.hidden=true;button.disabled=true;button.onclick=null}
 document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',()=>{if(MORE)drawMore()}));
 
 $('#settingsBtn').onclick=openSettings;
@@ -1817,7 +1818,7 @@ async function saveCardEditor(){
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
 }
 $('#createBlockBtn').onclick=()=>openAddWord(undefined,VOCAB_BLOCK??2);
-document.addEventListener('click',e=>{if(MORE&&!KEEP_MORE&&!e.composedPath().some(n=>n.classList?.contains('more-menu')||n.classList?.contains('more-tray')||n.classList?.contains('moreBtn')))closeMore();const edit=e.target.closest('[data-edit-card]');if(edit){closeMore();if(document.querySelector('#sheet.card-popover')&&CARD_MENU===edit.dataset.editCard){closeSheet();return}stopCardRecording();WFSpeech.stop();const scr=edit.dataset.editCard;if(CARD_EDITOR?.scr===scr&&$('#ovl').classList.contains('on'))drawCardEditor();else openCardEditor(scr);return}if(document.querySelector('#sheet.card-popover')&&!e.composedPath().includes($('#sheet')))closeSheet()});
+document.addEventListener('click',e=>{if(MORE&&!KEEP_MORE&&!e.composedPath().some(n=>n.classList?.contains('more-menu')||n.classList?.contains('more-tray')||n.classList?.contains('moreBtn')))closeMore();const edit=e.target.closest('[data-edit-card]');if(edit){closeMore();if(document.querySelector('#sheet.card-popover')&&CARD_MENU===edit.dataset.editCard){closeSheet();return}stopCardRecording();WFSpeech.stop();const scr=edit.dataset.editCard;if(CARD_EDITOR?.scr===scr&&$('#ovl').classList.contains('on'))openCardMenu(scr,true);else openCardMenu(scr);return}if(document.querySelector('#sheet.card-popover')&&!e.composedPath().includes($('#sheet')))closeSheet()});
 $('#ovl').addEventListener('click',e=>{if(e.target.id==='ovl')closeSheet()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&($('#ovl').classList.contains('on')||$('#sheet').classList.contains('card-popover'))){e.preventDefault();window.WordFlowHandleBack();applyStudyControls()}});
 
