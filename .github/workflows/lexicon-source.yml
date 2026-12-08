@@ -1,0 +1,17 @@
+name: Public WordNet source
+on:
+  push:
+    branches: [lexicon-source-fetch]
+permissions:
+  contents: read
+jobs:
+  dictionary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch public WordNet 3.0 data
+        run: curl --fail --location --retry 2 https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/wordnet.zip -o wordnet.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wordnet-public-source
+          path: wordnet.zip
+          retention-days: 1
