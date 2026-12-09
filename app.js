@@ -387,7 +387,7 @@ function exampleHTML(x,idx){
  const dialogueText=v=>dialogue?esc(v).replace(/\s+(?=B\s*:)/i,'<br>'):esc(v);
  return `<div class="ex" data-idx="${idx}">
    <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${dialogueText(x[0])}${hiddenHTML(esc(x[1]),dialogueText(x[2]))}</button><div class="ex-audio hid"></div></div>
-   <div class="ex-tr">${md(esc(x[3]||''))}</div>
+   <div class="ex-tr" data-card-translation="example" data-translation-index="${idx}">${cardTranslationContent(x[3],!!x.slice(0,3).join('').trim(),true)}</div>
  </div>`;
 }
 
@@ -541,11 +541,11 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))];const synonymsHTML=synonyms.length?`<p class="card-synonyms hid"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation">${esc(w.ru||'')}</div></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${cardTranslationContent(w.ru,!!w.en)}</div></div>`;
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div><div class="def-translation">${esc(definitionTranslation(w))}</div>${definitionCreditHTML(w.definitionCredit,true)}
+  <div class="defrow"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div><div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div>${definitionCreditHTML(w.definitionCredit,true)}
   ${ex}
   ${synonymsHTML}
   <div class="entry closedonly">
@@ -628,7 +628,8 @@ function deck(steps,box,mode,screenId){
   bindAudioText(definitionText,root.querySelector('.defaudio'),'d:'+w.id);
   root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
   root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
-  root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){this.classList.toggle('open');this.closest('.ex').querySelector('.ex-tr').classList.toggle('show')});
+  root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));this.closest('.ex').querySelector('.ex-tr').classList.toggle('show',open)});
+  bindCardTranslations(root,w);
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
@@ -1132,6 +1133,7 @@ $('#settingsBtn').onclick=openSettings;
 // A single back policy for native Android and browser/PWA history.
 window.WordFlowCanExit=()=>document.querySelector('.scr.on')?.id==='home'&&!MORE&&!$('#ovl').classList.contains('on')&&!$('#sheet').classList.contains('card-popover')&&!document.querySelector('dialog[open]');
 window.WordFlowHandleBack=()=>{
+ const picker=$('#editorImageSearch');if(picker&&!picker.hidden){picker.closeImagePicker?.();return true}
  const dialog=document.querySelector('dialog[open]');
  if(dialog){const close=dialog.querySelector('#ankiClose');if(close)close.click();else dialog.dispatchEvent(new Event('cancel',{cancelable:true}));return true}
  if($('#ovl').classList.contains('on')){
@@ -1417,6 +1419,39 @@ function translationConsentOK(){
  translationConsent=confirm(tx('Translate English text to Russian using the online MyMemory service? The source text is sent to that service. Do not send sensitive information.','Перевести английский текст на русский через онлайн-сервис MyMemory? Исходный текст отправляется этому сервису. Не отправляйте конфиденциальную информацию.'));
  return translationConsent;
 }
+function cardTranslationContent(value,available,example=false){
+ const text=String(value||'');if(text.trim())return example?md(esc(text)):esc(text);
+ return available?`<div class="card-translation-missing"><button type="button" class="pill" data-generate-card-translation>${tx('Generate','Создать перевод')}</button><small class="mu" role="status"></small></div>`:'';
+}
+function cardTranslationTask(w,kind,index){
+ const source=kind==='word'?w.en:kind==='definition'?w.def:w.ex?.[index]?.slice(0,3).join('');
+ return {id:w.id,kind,index,source:String(source||'').trim()}
+}
+function bindCardTranslations(root,w){
+ root.querySelectorAll('[data-card-translation]').forEach(panel=>{
+  panel.onclick=async e=>{
+   const button=e.target.closest('[data-generate-card-translation]');if(!button||button.disabled||!panel.classList.contains('show'))return;
+   const kind=panel.dataset.cardTranslation,index=Number(panel.dataset.translationIndex),task=cardTranslationTask(w,kind,index);
+   if(!task.source||!translationTaskCurrent(task,w)||!translationConsentOK())return;
+   const status=panel.querySelector('[role=status]');button.disabled=true;button.textContent=tx('Translating…','Переводим…');status.textContent='';
+   try{
+    const value=await requestTranslation(task.source);
+    if(!await saveMissingTranslation(task,value)&&translationTaskCurrent(task,w))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
+    const current=W.find(x=>x.id===task.id);if(!current)return;
+    const saved=kind==='word'?current.ru:kind==='definition'?definitionTranslation(current):current.ex?.[index]?.[3];
+    if(!String(saved||'').trim())return;
+    // Do not redraw the study card or reset its in-progress answer or example draft.
+    document.querySelectorAll('.wc').forEach(card=>{
+     if(card.querySelector('.own-example')?.dataset.ownExample!==task.id)return;
+     card.querySelectorAll('[data-card-translation]').forEach(el=>{
+      if(el.dataset.cardTranslation===kind&&(kind!=='example'||Number(el.dataset.translationIndex)===index))el.innerHTML=cardTranslationContent(saved,true,kind==='example')
+     });
+    });
+   }catch(error){if(button.isConnected)status.textContent=error.message||tx('Translation failed','Не удалось перевести')}
+   finally{if(button.isConnected){button.disabled=false;button.textContent=tx('Generate','Создать перевод')}}
+  }
+ });
+}
 function editorTranslationHTML(slot){return `<div class="editor-translation-action"><button type="button" class="pill" data-generate-translation="${slot}">${tx('Generate translation','Создать перевод')}</button><span class="mu" role="status" data-translation-status="${slot}"></span></div>`}
 function bindEditorTranslations(ctx){
  $('#cardEditorForm').querySelectorAll('[data-generate-translation]').forEach(button=>{
@@ -1438,25 +1473,27 @@ function bindEditorTranslations(ctx){
 function missingTranslationTasks(words){
  const out=[];
  for(const w of words){
-  const def=String(w.def||'').trim();if(def&&!String(w.defRu||'').trim())out.push({id:w.id,kind:'definition',source:def});
+  const def=String(w.def||'').trim();if(def&&!String(definitionTranslation(w)||'').trim())out.push({id:w.id,kind:'definition',source:def});
   (w.ex||[]).forEach((row,index)=>{const source=row.slice(0,3).join('').trim();if(source&&!String(row[3]||'').trim())out.push({id:w.id,kind:'example',index,source})});
  }
  return out;
 }
 function translationTaskCurrent(task,w){
  if(!w)return false;
- if(task.kind==='definition')return String(w.def||'').trim()===task.source&&!String(w.defRu||'').trim();
+ if(task.kind==='word')return String(w.en||'').trim()===task.source&&!String(w.ru||'').trim();
+ if(task.kind==='definition')return String(w.def||'').trim()===task.source&&!String(definitionTranslation(w)||'').trim();
  const row=w.ex?.[task.index];return !!row&&row.slice(0,3).join('').trim()===task.source&&!String(row[3]||'').trim();
 }
 async function saveMissingTranslation(task,value){
  const w=W.find(x=>x.id===task.id);if(!translationTaskCurrent(task,w))return false;
  const next={...w};
- if(task.kind==='definition')next.defRu=value;
+ if(task.kind==='word')next.ru=value;
+ else if(task.kind==='definition')next.defRu=value;
  else{next.ex=w.ex.map(x=>x.slice());next.ex[task.index][3]=value}
  if(w.ankiSource&&w.importBlock&&!Object.hasOwn(USERW,w.id)){
   if(!await WFImports.updateTranslation(w.id,{...task,value}))return false;
  }else if(!saveUser(next))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
- if(translationTaskCurrent(task,w))Object.assign(w,next);
+ if(translationTaskCurrent(task,w)){if(task.kind==='word')w.ru=value;else if(task.kind==='definition')w.defRu=value;else w.ex[task.index][3]=value}
  return true;
 }
 function stopTranslationBatch(){
@@ -2029,8 +2066,8 @@ function drawCardEditor(focusIndex){
  sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">‹ ${tx('Menu','Меню')}</button></div>
  <form id="cardEditorForm" class="editor-card" novalidate>
  <div id="editorImage">${cardImageHTML(ctx.draft)||`<div class="editor-image-empty">${tx('Add an illustration','Добавьте картинку')}</div>`}<button type="button" id="changeCardImage" class="editor-image-pick" title="${tx('Choose image','Выбрать картинку')}" aria-label="${tx('Choose image','Выбрать картинку')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-5 5 6"/><path d="M17 5v6M14 8h6"/></svg></button></div>
- <div class="editor-image-actions"><button type="button" class="pill" id="searchCardImage">${tx('Find online','Найти в интернете')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
- <div id="editorImageSearch" hidden><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
+ <div class="editor-image-actions"><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
+ <div id="editorImageSearch" hidden><div class="editor-image-backdrop" data-image-close></div><section class="editor-image-dialog" role="dialog" aria-modal="true" aria-label="${tx('Choose image','Выбрать картинку')}"><div class="editor-image-dialog-head"><button type="button" class="pill" id="editorImageClose" aria-label="${tx('Close','Закрыть')}">✕</button><span class="mu">${tx('Wikimedia Commons','Wikimedia Commons')}</span><button type="button" class="pill" id="editorImageGallery">${tx('Choose from gallery','Выбрать из галереи')}</button></div><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></section></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
  <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorTranslationHTML("definition")}${editorAudioHTML("definition")}<button type="button" class="pill" id="editorFindDefinition">${tx('Find definition','Найти определение')}</button><div id="editorDefinitionStatus" class="mu" role="status">${definitionCreditHTML(ctx.draft.definitionCredit)}</div><div id="editorDefinitionChoices"></div></div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
@@ -2048,7 +2085,6 @@ function drawCardEditor(focusIndex){
  sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-confirm-delete]').forEach(b=>b.onclick=()=>{captureCardEditor();ctx.examples.splice(Number(b.dataset.confirmDelete),1);drawCardEditor()});
  bindEditorImageSearch(ctx);
- $('#changeCardImage').onclick=()=>$('#cardImageFile').click();
  $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';delete ctx.draft.imageCredit;drawCardEditor()};
  if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
  $('#cardImageFile').onchange=async()=>{
@@ -2061,8 +2097,23 @@ function drawCardEditor(focusIndex){
  if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView({block:'nearest'})}
 }
 
+// Prefer a concrete, photographable scene for common abstract or ambiguous verbs.
+function visualImageQuery(word,definition=''){
+ const head=String(word||'').trim().replace(/^to\s+/i,'').toLowerCase();
+ const scenes={open:'opening door',close:'closing door',merge:'two rivers joining',attempt:'person climbing rock',maintain:'mechanic repairing machine',persuade:'people talking',consider:'person thinking',decide:'person choosing options',avoid:'person avoiding obstacle',improve:'person practicing skill',prepare:'preparing food',discover:'person exploring cave',notice:'person looking binoculars',share:'people sharing food',take:'hand taking object',give:'person giving gift',get:'person receiving parcel',set:'setting table',run:'person running',make:'person making craft',go:'person walking',come:'person arriving',turn:'turning steering wheel',pick:'picking fruit','pick up':'person picking up object','look up':'person looking up dictionary','give up':'person quitting race','figure out':'person solving puzzle','put off':'calendar postponed appointment','carry out':'person working project','find out':'person investigating','take off':'airplane taking off','put on':'person putting on coat','turn on':'hand switching on light','turn off':'hand switching off light'};
+ // When the definition indicates a different concrete sense, avoid an unrelated preset.
+ if(head==='open'&&/box|container|package/i.test(definition))return 'opening box';
+ if(head==='merge'&&/company|business/i.test(definition))return 'business handshake';
+ if(head==='run'&&/business|company|manage/i.test(definition))return 'business manager office';
+ return scenes[head]||head;
+}
+function imageSearchScore(page,term){
+ const info=page.imageinfo?.[0]||{},title=String(page.title||'').toLowerCase(),tokens=term.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2),hits=tokens.filter(x=>title.includes(x)).length;
+ const photographic=/\.(jpe?g|webp)$/i.test(title),unhelpful=/\b(map|logo|flag|diagram|chart|stamp|signature|coat of arms|screenshot|document|page scan)\b/i.test(title);
+ return hits*5+(photographic?2:0)+(info.width>=640&&info.height>=400?1:0)-(unhelpful?15:0);
+}
 function bindEditorImageSearch(ctx){
- const panel=$('#editorImageSearch'),query=$('#editorImageQuery'),go=$('#editorImageGo'),results=$('#editorImageResults'),status=$('#editorImageSearchStatus'),toggle=$('#searchCardImage');
+ const panel=$('#editorImageSearch'),query=$('#editorImageQuery'),go=$('#editorImageGo'),results=$('#editorImageResults'),status=$('#editorImageSearchStatus'),toggle=$('#changeCardImage');
  $('#editorImageCredit').textContent=ctx.draft.imageCredit?.title?[ctx.draft.imageCredit.title,ctx.draft.imageCredit.author,ctx.draft.imageCredit.license].filter(Boolean).join(' · '):'';
  const more=document.createElement('button');more.type='button';more.className='btn g editor-image-more';more.textContent=tx('More images','Ещё картинки');more.hidden=true;results.after(more);
  let searchRun=0,continuation=null,activeTerm='',seen=new Set(),busy=false;
@@ -2077,12 +2128,12 @@ function bindEditorImageSearch(ctx){
   if(!append){activeTerm=term;continuation=null;seen=new Set();results.replaceChildren()}
   const run=++searchRun;busy=true;go.disabled=true;more.disabled=true;more.hidden=true;
   status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
-  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term+' filetype:bitmap',gsrnamespace:'6',gsrlimit:'50',prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiextmetadatafilter:'LicenseShortName|Artist',iiurlwidth:'1280',format:'json',origin:'*',...(append?continuation:{})});
+  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term+' filetype:bitmap -intitle:map -intitle:logo -intitle:coat_of_arms -intitle:diagram',gsrnamespace:'6',gsrlimit:'50',prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiextmetadatafilter:'LicenseShortName|Artist',iiurlwidth:'1280',format:'json',origin:'*',...(append?continuation:{})});
   try{
    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params);if(!response.ok)throw new Error('Search failed');
    const data=await response.json();if(data.error)throw new Error('Search failed');if(!valid()||run!==searchRun)return;
    continuation=data.continue||null;
-   const pages=Object.values(data.query?.pages||{}).sort((a,b)=>(a.index||0)-(b.index||0));
+   const pages=Object.values(data.query?.pages||{}).sort((a,b)=>imageSearchScore(b,term)-imageSearchScore(a,term)||(a.index||0)-(b.index||0));
    for(const page of pages){
     const info=page.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'';
     const author=plainMeta(info?.extmetadata?.Artist?.value);
@@ -2108,7 +2159,9 @@ function bindEditorImageSearch(ctx){
   }catch(e){if(valid()&&run===searchRun)status.textContent=tx('Search unavailable. Check your internet connection.','Поиск недоступен. Проверьте подключение к интернету.')}
   finally{if(valid()&&run===searchRun){busy=false;go.disabled=false;more.disabled=false;more.hidden=!continuation}}
  }
- toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){const term=($('#eEn').value.trim()||ctx.word.stem||'').replace(/^to\s+/i,'');if(query.value!==term||!results.childElementCount){query.value=term;search()}else query.focus()}};
+ const close=()=>{if(ctx.imagePending)return false;panel.hidden=true;toggle.focus({preventScroll:true});return true};panel.closeImagePicker=close;
+ const open=()=>{if(ctx.imagePending||ctx.audioBusy||ctx.saving)return;panel.hidden=false;const term=visualImageQuery($('#eEn').value||ctx.word.en,$('#eDef').value);if(!query.value||query.dataset.headword!==$('#eEn').value){query.dataset.headword=$('#eEn').value;query.value=term;search()}else if(!results.childElementCount&&!busy)search()};
+ toggle.onclick=open;$('#editorImage').onclick=e=>{if(!e.target.closest('button,a'))open()};$('#editorImageClose').onclick=close;panel.querySelector('[data-image-close]').onclick=close;$('#editorImageGallery').onclick=()=>$('#cardImageFile').click();
  more.onclick=()=>search(true);go.onclick=()=>search();query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
 }
 async function readCardImage(file){
