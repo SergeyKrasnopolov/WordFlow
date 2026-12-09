@@ -39,7 +39,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
  // Native details toggles must not be captured by card swipes (especially on Android).
  for(const [x,screen] of [[a,'learn'],[app(seed),'review']]){
-  if(screen==='review'){x.click('[data-go="review"]');x.click('#review .showbtn')}
+  if(screen==='review'){x.click('[data-go="review"]');x.click('#review .showbtn')}else {assert(x.$('#learn .own-example').hidden);x.$('#learn .learn-input').value=x.ev('NAV.learn.cur().stem');x.click('#learn .learn-check');assert(!x.$('#learn .own-example').hidden)}
   const root=x.$('#'+screen+' .wc'),panel=root.querySelector('.own-example'),summary=panel.querySelector('summary'),input=panel.querySelector('textarea');let captures=0;root.setPointerCapture=()=>captures++;
   const tap=target=>{for(const type of ['pointerdown','pointerup'])target.dispatchEvent(new x.w.MouseEvent(type,{bubbles:true,clientX:100,clientY:100,button:0}));target.click()};
   assert.equal(panel.open,false);tap(summary);assert(panel.open,'Own example opens by tapping its header');input.value='My unfinished sentence';tap(panel.querySelector('.own-example-translation-toggle summary'));assert(panel.querySelector('.own-example-translation-toggle').open);
