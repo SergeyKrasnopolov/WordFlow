@@ -48,8 +48,10 @@
     <p class="mu" id="driveHint" style="margin-top:12px"></p><button class="pill" id="audioSettingsBtn" style="margin-top:10px"></button><button class="btn" id="drvBtn" style="margin-top:14px"></button></div>
   <div class="card" id="stCard" style="margin-top:12px">
     <div class="sthead"><h2 id="stTitle"></h2><span class="mu" id="stPos"></span></div>
+    <select id="stFilter" aria-label="Story filter"><option value="all">All stories</option><option value="generated">Generated</option><option value="mine">My stories</option></select>
+    <h3 id="stStoryName"></h3>
     <div class="chips" style="margin:8px 0"><button id="stListen"></button><button id="stStop"></button></div>
-    <p class="mu" id="storyCoverage"></p><div id="stView"><p class="story" id="stText"></p></div>
+    <div class="chips"><button id="stGenerate" type="button">Generate audio</button><button id="stGenerateAll" type="button">Generate all story audio</button><button id="stCancelGeneration" type="button" hidden>Stop generation</button><button id="stAudioSettings" type="button">Audio settings / transfer</button></div><p class="mu" id="stAudioStatus" role="status"></p><p class="mu" id="storyCoverage"></p><div id="stView"><p class="story" id="stText"></p></div>
     <p class="mu" id="stHint" style="font-size:12px"></p>
     <div class="trrow"><button class="arrow" id="stTrBtn" aria-label="translation">▾</button><span class="mu" id="stTrLbl"></span></div>
     <div class="story-tr" id="stTr"></div>
@@ -66,6 +68,7 @@
 
 <script src="profiles.js"></script>
 <script src="data.js"></script>
+<script src="practice-stories.js"></script>
 <script src="vendor/ts-fsrs.js"></script>
 <script src="study.js"></script>
 <script src="storage.js"></script>
