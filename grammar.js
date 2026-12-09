@@ -49,6 +49,17 @@
   s=s.replace(/\b(a)\s+(apple|orange|egg|umbrella|idea|hour|honest|engineer|interesting|important|example|opportunity|answer|exercise|airport|English)\b/gi,(_,a,n)=>caseLike(a,'an')+' '+n);
   s=s.replace(/\b(an)\s+(university|unicorn|uniform|user|useful|European|one)\b/gi,(_,a,n)=>caseLike(a,'a')+' '+n);
   s=s.replace(/\b(get|gets|getting|earn|earns|earning|have|has|having|want|wants|wanting)\s+(better|higher|lower|good|great)\s+(salary|job|opportunity)\b/gi,(_,v,a,n)=>v+' a '+a+' '+n);
+
+  // High-confidence agreement errors in simple clauses, including negatives.
+  s=s.replace(/\b(he|she|it)\s+(don't|don’t|do not)\b/gi,(_,subject,aux)=>subject+' '+caseLike(aux,aux.toLowerCase()==='do not'?'does not':aux.includes('’')?'doesn’t':"doesn't"));
+  s=s.replace(/\b(I|you|we|they)\s+(doesn't|doesn’t|does not)\b/gi,(_,subject,aux)=>subject+' '+caseLike(aux,aux.toLowerCase()==='does not'?'do not':aux.includes('’')?'don’t':"don't"));
+  s=s.replace(/\b(he|she|it)\s+(haven't|haven’t|have not)\b/gi,(_,subject,aux)=>subject+' '+caseLike(aux,aux.toLowerCase()==='have not'?'has not':aux.includes('’')?'hasn’t':"hasn't"));
+  s=s.replace(/\b(I|you|we|they)\s+(hasn't|hasn’t|has not)\b/gi,(_,subject,aux)=>subject+' '+caseLike(aux,aux.toLowerCase()==='has not'?'have not':aux.includes('’')?'haven’t':"haven't"));
+  // Adjectives and names of countries must not be blindly inflected.
+  s=s.replace(/\b(in|to|from|across|through|around)\s+(USA|UK|United States|United Kingdom)\b/g,(_,prep,country)=>prep+' the '+country);
+  s=s.replace(/\b(can|could|will|would|should|must|might|may)\s+(am|is|are|was|were)\b/gi,(_,aux,v)=>aux+' '+caseLike(v,'be'));
+  s=s.replace(/\b(he|she|it)\s+(don't|don’t|doesn't|doesn’t|does not)\s+(has|does|goes)\b/gi,(_,sub,aux,v)=>sub+' '+aux+' '+caseLike(v,third[v.toLowerCase()]));
+
   return s;
  }
  function check(text,onProgress=()=>{}){return Promise.resolve().then(()=>{onProgress({stage:'checking'});return fastCheck(text)})}
