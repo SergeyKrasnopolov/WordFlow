@@ -783,3 +783,8 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 #stCard .stnav{flex:0 0 38px;width:38px;height:38px}
 .st-position{flex:1;min-width:0;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 #stCorrectText{padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--s2);color:var(--tx);font:inherit;resize:vertical;box-sizing:border-box}
+
+/* Keep sentence composition out of the word recall task. */
+.own-example[hidden],.wc.practicing .own-example,.wc:not(.open) .own-example{display:none!important}
+#ownExampleVisibility{max-width:48%;min-width:0;font:inherit}
+.wc .word-actions .word-playall{font-size:12px;line-height:1.2}
