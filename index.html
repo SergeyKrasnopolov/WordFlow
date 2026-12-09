@@ -47,15 +47,14 @@
     <div id="drvBox" style="display:none;margin-top:14px"><p id="dstat" style="font-weight:600;color:var(--ac)"></p><p class="def" id="ddef"></p></div>
     <p class="mu" id="driveHint" style="margin-top:12px"></p><button class="pill" id="audioSettingsBtn" style="margin-top:10px"></button><button class="btn" id="drvBtn" style="margin-top:14px"></button></div>
   <div class="card" id="stCard" style="margin-top:12px">
-    <div class="sthead"><h2 id="stTitle"></h2><span class="mu" id="stPos"></span></div>
-    <select id="stFilter" aria-label="Story filter"><option value="all">All stories</option><option value="generated">Generated</option><option value="mine">My stories</option></select>
-    <select id="stPick" aria-label="Choose a story"></select><h3 id="stStoryName"></h3>
-    <div class="chips" style="margin:8px 0"><button id="stListen"></button><button id="stStop"></button></div>
-    <div class="chips"><button id="stGenerate" type="button">Generate audio</button><button id="stGenerateAll" type="button">Generate all story audio</button><button id="stCancelGeneration" type="button" hidden>Stop generation</button><button id="stAudioSettings" type="button">Audio settings / transfer</button></div><p class="mu" id="stAudioStatus" role="status"></p><p class="mu" id="storyCoverage"></p><div id="stView"><p class="story" id="stText"></p></div>
+    <div class="sthead"><h2 id="stTitle"></h2><button type="button" class="st-icon" id="stSettings" aria-label="Story settings" title="Story settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="currentColor"/><circle cx="16" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg></button></div>
+    <h3 id="stStoryName"></h3>
+    <div class="st-controls"><button type="button" class="pill" id="stListen"></button><button type="button" class="st-icon" id="stRecord" aria-label="Record" aria-pressed="false"></button><button type="button" class="st-icon" id="stMine" aria-label="Listen to my recording" hidden></button><button type="button" class="pill" id="stCorrect">Correct</button></div>
+    <p class="mu" id="stAudioStatus" role="status"></p><p class="mu" id="storyCoverage"></p><div id="stView"><p class="story" id="stText"></p></div>
     <p class="mu" id="stHint" style="font-size:12px"></p>
     <div class="trrow"><button class="arrow" id="stTrBtn" aria-label="translation">▾</button><span class="mu" id="stTrLbl"></span></div>
     <div class="story-tr" id="stTr"></div>
-    <div class="stfoot"><button class="stnav" id="stPrev">‹</button><div class="dots" id="stDots"></div><button class="stnav" id="stNext">›</button></div>
+    <div class="stfoot"><button class="stnav" id="stPrev">‹</button><span class="mu st-position" id="stPos"></span><div id="stDots" hidden></div><button class="stnav" id="stNext">›</button></div>
     <div class="wpanel" id="wpanel"></div>
   </div>
 </section>
