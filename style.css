@@ -873,3 +873,5 @@ textarea,.sheet .editor-example textarea,.own-example-input-row .own-example-tex
 .card-translation-missing .pill{color:var(--ac);min-height:34px;padding:7px 12px;border:1px solid var(--ln)}
 .card-translation-missing [role=status]:empty{display:none}
 @media(min-width:700px){.editor-image-dialog .editor-media-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.editor-image-query-hints{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.editor-image-query-hints .pill{min-height:30px;padding:5px 10px;color:var(--ac)}
