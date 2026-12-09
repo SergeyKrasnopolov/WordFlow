@@ -155,7 +155,10 @@ const WFImports = (() => {
       let saved=false;
       req.onsuccess=()=>{
         const card=req.result;if(!card||typeof value!=='string'||!value.trim())return;
-        if(kind==='definition'){
+        if(kind==='word'){
+          if(String(card.en||'').trim()!==source||String(card.ru||'').trim())return;
+          card.ru=value;
+        }else if(kind==='definition'){
           if(String(card.def||'').trim()!==source||String(card.defRu||'').trim())return;
           card.defRu=value;
         }else if(kind==='example'){
