@@ -2105,7 +2105,7 @@ function visualImageQuery(word,definition=''){
  if(head==='open'&&/box|container|package/i.test(definition))return 'opening box';
  if(head==='merge'&&/company|business/i.test(definition))return 'business handshake';
  if(head==='run'&&/business|company|manage/i.test(definition))return 'business manager office';
- return scenes[head]||head;
+ return Object.hasOwn(scenes,head)?scenes[head]:head;
 }
 function imageSearchScore(page,term){
  const info=page.imageinfo?.[0]||{},title=String(page.title||'').toLowerCase(),tokens=term.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2),hits=tokens.filter(x=>title.includes(x)).length;
@@ -2141,14 +2141,14 @@ function bindEditorImageSearch(ctx){
     if(info.width&&info.height&&Math.max(info.width,info.height)<400)continue;
     seen.add(page.pageid);
     const url=info.thumburl||info.url,button=document.createElement('button'),img=document.createElement('img'),label=document.createElement('small');
-    button.type='button';img.src=url;img.loading='lazy';img.decoding='async';img.alt=page.title.replace(/^File:/,'');label.textContent=img.alt+' · '+license+(info.width?' · '+info.width+'×'+info.height:'');button.append(img,label);
+    button.type='button';img.src=url;img.loading='lazy';img.decoding='async';img.referrerPolicy='no-referrer';img.alt=page.title.replace(/^File:/,'');label.textContent=img.alt+' · '+license+(info.width?' · '+info.width+'×'+info.height:'');button.append(img,label);
     button.onclick=async()=>{
      if(!valid()||ctx.imagePending||ctx.audioBusy||ctx.saving)return;
      captureCardEditor();const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();status.textContent=tx('Downloading high-quality image…','Загрузка качественной картинки…');
      try{
       // Prefer a small-enough original; otherwise keep the 1280px rendition.
       const source=allowedImage(info.url)&&info.size>0&&info.size<=12*1024*1024&&Math.max(info.width||0,info.height||0)<=2200?info.url:url;
-      const response=await fetch(source);if(!response.ok)throw new Error('Download failed');
+      const response=await fetch(source,{credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw new Error('Download failed');
       const blob=await response.blob();const image=await readCardImage(blob);
       if(!valid()||version!==ctx.imageVersion)return;
       captureCardEditor();ctx.draft.image=image;ctx.draft.imageCredit={title:img.alt,author,license,source:info.descriptionurl||''};ctx.imagePending=false;drawCardEditor();
