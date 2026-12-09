@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Install icon renderer
+        run: python3 -m pip install --user Pillow==11.3.0
       - name: Assemble static web preview
         run: |
           mkdir -p preview
@@ -37,6 +39,8 @@ jobs:
           for dir in audio images vendor; do
             if [ -d "$dir" ]; then cp -R "$dir" preview/; fi
           done
+          python3 branding/generate_icons.py --web preview/pwa-icons
+          cp manifest.webmanifest preview/
           cd preview
           zip -qr ../WordFlow-web-preview.zip .
       - name: Upload web preview artifact
@@ -88,6 +92,10 @@ jobs:
         run: npx esbuild back-handler.js --bundle --format=iife --outfile=www/back-handler.bundle.js
       - name: Add Android platform
         run: npx cap add android
+      - name: Install icon renderer
+        run: python3 -m pip install --user Pillow==11.3.0
+      - name: Apply WordFlow launcher branding
+        run: python3 branding/generate_icons.py --android android/app/src/main/res --web www/pwa-icons
       - name: Sync Android project
         run: npx cap sync android
       - name: Set up Gradle caching
