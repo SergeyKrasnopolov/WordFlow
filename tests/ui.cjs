@@ -37,6 +37,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  // Learn keeps the same first-look actions even after a card was marked familiar.
  const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Start learning');
 
+ // Native details toggles must not be captured by card swipes (especially on Android).
+ for(const [x,screen] of [[a,'learn'],[app(seed),'review']]){
+  if(screen==='review'){x.click('[data-go="review"]');x.click('#review .showbtn')}
+  const root=x.$('#'+screen+' .wc'),panel=root.querySelector('.own-example'),summary=panel.querySelector('summary'),input=panel.querySelector('textarea');let captures=0;root.setPointerCapture=()=>captures++;
+  const tap=target=>{for(const type of ['pointerdown','pointerup'])target.dispatchEvent(new x.w.MouseEvent(type,{bubbles:true,clientX:100,clientY:100,button:0}));target.click()};
+  assert.equal(panel.open,false);tap(summary);assert(panel.open,'Own example opens by tapping its header');input.value='My unfinished sentence';tap(panel.querySelector('.own-example-translation-toggle summary'));assert(panel.querySelector('.own-example-translation-toggle').open);
+  tap(summary);assert(!panel.open);tap(summary);assert(panel.open);assert.equal(input.value,'My unfinished sentence','Collapsing keeps the draft');assert.equal(captures,0,'Details interactions must not initiate card swipes');
+  root.dispatchEvent(new x.w.MouseEvent('pointerdown',{bubbles:true,clientX:100,clientY:100,button:0}));root.dispatchEvent(new x.w.MouseEvent('pointerup',{bubbles:true,clientX:100,clientY:100,button:0}));assert.equal(captures,1,'Ordinary card swipes remain available');
+  if(screen==='review')x.dom.window.close();
+ }
+
  // Practice: one mode at a time, the choice is remembered.
  const p=app();p.click('[data-go="free"]');
  const vis=()=>['#drvCard','#stCard','#writeCard'].map(s=>!p.$(s).hidden).join();
