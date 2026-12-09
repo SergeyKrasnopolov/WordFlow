@@ -798,3 +798,31 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 .own-example-input-tools .own-example-dictate.on{background:var(--bad);color:white}
 .own-example-input-tools .own-example-dictate:disabled{opacity:.45}
 @media(hover:hover) and (pointer:fine){.own-example-input-tools .own-example-dictate{width:40px;min-height:40px}}
+
+/* Consistent record dot; speaking profile is reserved for text dictation. */
+.record-dot,#stRecord{width:32px;height:32px;min-width:32px;min-height:32px;flex:0 0 32px;padding:0;border:0;border-radius:50%;background:var(--bad);color:white;display:grid;place-items:center;touch-action:manipulation;cursor:pointer}
+.record-dot i,#stRecord i{width:12px;height:12px;background:#fff;border-radius:50%;display:block}
+.record-dot.on i,#stRecord.on i{border-radius:3px}
+.own-example-audio>.own-example-record{align-self:center;justify-self:center}
+.own-example-audio{grid-template-columns:36px minmax(0,1fr) minmax(0,1fr)}
+.own-example-input-tools .own-example-dictate{border-radius:50%;width:34px;height:34px;min-height:34px;padding:5px}
+.own-example-input-tools .own-example-dictate svg{width:23px;height:23px;fill:none;stroke:currentColor}
+.own-example-input-tools .own-example-dictate.on{background:var(--bad);color:#fff}
+/* Make arrow glyphs larger while keeping their existing horizontal gutter. */
+.card.wc .arrow{font-size:20px;line-height:1;padding:0;position:relative}
+.card.wc .arrow::after{content:'';position:absolute;inset:-4px -2px}
+.card.wc .card-tools .favorite,.card.wc .card-tools .card-edit{width:36px;height:36px;padding:0}
+.card.wc .card-tools .favorite{font-size:29px;line-height:1}
+.card.wc .card-tools .card-edit svg{width:23px;height:23px}
+.sheet .srow{padding-block:15px;min-height:48px;font-size:16px}
+.sheet label.srow,.sheet .srow>label{font-size:16px}
+.sheet .sgroup{font-size:13px;margin-top:17px}
+#sheet.card-popover .srow{padding-block:14px;min-height:46px;font-size:15px}
+#sheet.card-popover{max-width:calc(100% - 20px)}
+/* No draggable textarea corners; grow to fit content without clipping. */
+textarea,.sheet .editor-example textarea,.own-example-input-row .own-example-text,#stCorrectText{resize:none!important;box-sizing:border-box;overflow-y:hidden}
+@supports(field-sizing:content){textarea,.sheet .editor-example textarea,.own-example-input-row .own-example-text,#stCorrectText{field-sizing:content;height:auto;max-height:none}}
+/* An offline no-match is not a verified correct sentence. */
+.own-example-input-row[data-check-state=ok]{border-color:var(--ln)}
+.own-example-input-row[data-check-state=ok] .own-example-check{color:var(--ac);background:var(--s2)}
+.own-example-input-row[data-check-state=ok]+.own-example-check-state{color:var(--mu)}
