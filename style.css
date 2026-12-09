@@ -788,3 +788,13 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 .own-example[hidden],.wc.practicing .own-example,.wc:not(.open) .own-example{display:none!important}
 #ownExampleVisibility{max-width:48%;min-width:0;font:inherit}
 .wc .word-actions .word-playall{font-size:12px;line-height:1.2}
+
+/* Quiet synonyms and separate text dictation controls. */
+.card-synonyms{font-size:12px;line-height:1.55;color:var(--mu);margin:7px 0 10px;overflow-wrap:anywhere}
+.card-synonyms span{font-weight:600}
+.wc:not(.open) .card-synonyms,.wc.practicing .card-synonyms{display:none!important}
+.own-example-input-tools{flex-direction:column;align-items:center;gap:4px}
+.own-example-input-tools .own-example-dictate{width:34px;min-height:36px;color:var(--mu)}
+.own-example-input-tools .own-example-dictate.on{background:var(--bad);color:white}
+.own-example-input-tools .own-example-dictate:disabled{opacity:.45}
+@media(hover:hover) and (pointer:fine){.own-example-input-tools .own-example-dictate{width:40px;min-height:40px}}
