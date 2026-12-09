@@ -1577,7 +1577,7 @@ function personalStoryRows(){try{const a=JSON.parse((globalThis.WFProfiles?.stor
 function appendPersonalStory(text,ids=[],kind='story',translation=''){
  text=String(text||'').trim();if(!text||text.length>12000)return false;
  const a=personalStoryRows();if(a.some(x=>x.text.trim()===text))return true;
- return storeJSON('wf_stories',[{id:Date.now(),text,ids:[...new Set(ids)],kind,translation},...a]);
+ const id=a.reduce((n,x)=>Math.max(n,Number(x.id)||0),Date.now()-1)+1;return storeJSON('wf_stories',[{id,text,ids:[...new Set(ids)],kind,translation},...a]);
 }
 function storyPlain(s){return String(s.text??s.en??'').replace(/\{[^|{}]+\|([^{}]+)\}/g,'$1').trim()}
 function storyParts(s){
@@ -1604,7 +1604,7 @@ function generatedStoryRows(includeUninstalled=false){
 }
 function getPracticeStories(filter=storyFilter,includeUninstalled=false){
  const generated=generatedStoryRows(includeUninstalled),mine=personalStoryRows().map(x=>({...x,id:'mine-'+x.id,kind:'mine',title:x.kind==='example'?tx('My example','Мой пример'):tx('My story','Моя история')}));
- return filter==='generated'?generated:filter==='mine'?mine:[...generated,...mine];
+ if(filter==='generated')return generated;if(filter==='mine')return mine;const mixed=[];for(let i=0;i<Math.max(generated.length,mine.length);i++){if(generated[i])mixed.push(generated[i]);if(mine[i])mixed.push(mine[i])}return mixed;
 }
 function storyHTML(s){
  if(s.en&&!s.text)return esc(s.en).replace(/\{(\w+)\|([^}]+)\}/g,(m,id,sf)=>`<span class="sw" role="button" tabindex="0" data-w="${id}">${sf}</span>`);
@@ -1634,16 +1634,16 @@ function renderStory(dir){
  $('#stPos').textContent=(storyList.length?stI+1:0)+' / '+storyList.length;$('#stDots').innerHTML=storyList.length<=30?storyList.map((_,k)=>`<i class="${k===stI?'on':''}"></i>`).join(''):'';
  $('#stPrev').disabled=stI===0;$('#stNext').disabled=stI>=storyList.length-1;
  $('#stTr').innerHTML=unlocked?md(esc(s.ru||s.translation||'')):'';
- const title=$('#stStoryName');if(title)title.textContent=s?.title||'';
+ const title=$('#stStoryName');if(title)title.textContent=s?.title||'';const pick=$('#stPick');if(pick){pick.replaceChildren();storyList.forEach((item,i)=>{const opt=document.createElement('option');const available=(item.ids||[]).filter(id=>{const w=W.find(x=>x.id===id);return w&&state(w).seen}).length;const ready=item.kind==='mine'||((item.ids||[]).length>0&&available>=(item.required||Math.ceil(item.ids.length*.8)));opt.value=String(i);opt.textContent=(ready?'':'🔒 ')+(item.title||tx('Story ','История ')+(i+1));pick.append(opt)});pick.disabled=!storyList.length;pick.value=String(stI);pick.onchange=()=>{stopStoryAudio();stI=Number(pick.value)||0;renderStory()}}
  const gen=$('#stGenerate'),batch=$('#stGenerateAll'),filter=$('#stFilter'),stop=$('#stCancelGeneration'),status=$('#stAudioStatus'),audio=$('#stAudioSettings');
- if(filter){filter.value=storyFilter;filter.onchange=()=>{stopStoryAudio();storyFilter=filter.value;stI=0;renderStory()}}
+ if(filter){filter.options[0].textContent=tx('All stories (mixed)','Все истории (вперемешку)');filter.options[1].textContent=tx('Generated','Готовые истории');filter.options[2].textContent=tx('My stories','Мои истории');filter.value=storyFilter;filter.onchange=()=>{stopStoryAudio();storyFilter=filter.value;stI=0;renderStory()}}
  if(gen){const api=globalThis.WFKokoro,voice=WFSpeech.settings().kokoroVoice;
  gen.disabled=!unlocked||storyBusy||!api;gen.textContent=s&&api&&storyParts(s).every(t=>api.hasCached(t,voice))?tx('✓ Audio ready','✓ Озвучка готова'):tx('Generate audio','Создать озвучку');
- batch.disabled=storyBusy||!api;stop.hidden=!storyBusy;stop.onclick=()=>api?.cancelBatch();audio.onclick=()=>openAudioSettings();
- const generate=async texts=>{if(storyBusy||!api||!texts.length)return;if(!confirm(tx('Generate audio on this device? The first use may download Kokoro (~110–150 MB).','Создать озвучку на этом устройстве? При первом запуске может потребоваться скачать Kokoro (~110–150 МБ).')))return;
+ batch.disabled=storyBusy||!api;batch.textContent=tx('Generate all story audio','Озвучить все истории');audio.textContent=tx('Audio settings / transfer','Аудио / перенос');stop.textContent=tx('Stop generation','Остановить генерацию');stop.hidden=!storyBusy;stop.onclick=()=>api?.cancelBatch();audio.onclick=()=>openAudioSettings();
+ const generate=async texts=>{if(storyBusy||!api||!texts.length)return;const unsupported=texts.filter(t=>!api.eligible(t)).length;texts=texts.filter(t=>api.eligible(t));if(!texts.length){status.textContent=tx('No supported English text to generate.','Нет подходящего английского текста для озвучки.');return}if(!confirm(tx('Generate audio on this device? The first use may download Kokoro (~110–150 MB).','Создать озвучку на этом устройстве? При первом запуске может потребоваться скачать Kokoro (~110–150 МБ).')))return;
   storyBusy=true;stopStoryAudio();gen.disabled=batch.disabled=true;stop.hidden=false;let cancelled=false;stop.onclick=()=>{cancelled=true;api.cancelBatch();api.cancelPrepare?.()};
   const paint=()=>{const b=api.status().batch;if(status.isConnected&&b)status.textContent=b.done+' / '+b.total+' · '+tx('Generated: ','Создано: ')+b.created};const off=api.subscribe(paint);
-  try{if(!api.ready()&&texts.some(t=>!api.hasCached(t,voice)))await api.prepare();if(!cancelled)await api.generateMissing(texts,voice);status.textContent=cancelled?tx('Stopped','Остановлено'):tx('Audio ready · export in Audio settings','Озвучка готова · экспорт в Audio settings')}
+  try{if(!api.ready()&&texts.some(t=>!api.hasCached(t,voice)))await api.prepare();if(!cancelled)await api.generateMissing(texts,voice);status.textContent=cancelled?tx('Stopped','Остановлено'):tx('Audio ready · export in Audio settings','Озвучка готова · экспорт в Audio settings')+(unsupported?tx(' · unsupported parts skipped: ',' · пропущено неподдерживаемых частей: ')+unsupported:'')}
   catch(e){status.textContent=cancelled?tx('Stopped','Остановлено'):String(e.message||e)}finally{off();storyBusy=false;renderStory()}
  };
  gen.onclick=()=>{if(unlocked)generate(storyParts(s))};batch.onclick=()=>generate(getPracticeStories(storyFilter,true).flatMap(storyParts));
