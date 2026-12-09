@@ -30,8 +30,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Set up Python for icon generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install icon renderer
-        run: python3 -m pip install --user Pillow==11.3.0
+        run: python3 -m pip install Pillow==11.3.0
       - name: Assemble static web preview
         run: |
           mkdir -p preview
@@ -92,8 +96,12 @@ jobs:
         run: npx esbuild back-handler.js --bundle --format=iife --outfile=www/back-handler.bundle.js
       - name: Add Android platform
         run: npx cap add android
+      - name: Set up Python for icon generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install icon renderer
-        run: python3 -m pip install --user Pillow==11.3.0
+        run: python3 -m pip install Pillow==11.3.0
       - name: Apply WordFlow launcher branding
         run: python3 branding/generate_icons.py --android android/app/src/main/res --web www/pwa-icons
       - name: Sync Android project
