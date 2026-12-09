@@ -34,6 +34,8 @@ jobs:
           node tests/pwa-update.cjs
           node tests/kokoro.cjs
           node tests/audio.cjs
+      - name: Install icon renderer
+        run: python3 -m pip install --user Pillow==11.3.0
       - name: Prepare installable web release
         env:
           WF_RELEASE: ${{ github.sha }}
@@ -42,6 +44,7 @@ jobs:
           cp index.html style.css *.js manifest.webmanifest site/
           rm -f site/back-handler.js
           cp -R audio images vendor pwa-icons site/
+          python3 branding/generate_icons.py --web site/pwa-icons
           printf '// Android-only back handler is not required in the browser.\n' > site/back-handler.bundle.js
           python3 - <<'PY'
           import json, os
@@ -49,7 +52,7 @@ jobs:
           site = Path('site')
           index = site / 'index.html'
           html = index.read_text()
-          html = html.replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="pwa-icons/icon-192.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n</head>', 1)
+          html = html.replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" type="image/png" href="pwa-icons/icon-192.png">\n<link rel="apple-touch-icon" href="pwa-icons/icon-192.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n</head>', 1)
           index.write_text(html)
           (site / '.nojekyll').touch()
           files = sorted(p.relative_to(site).as_posix() for p in site.rglob('*') if p.is_file() and p.name not in ('sw.js', '.nojekyll'))
