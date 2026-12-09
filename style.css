@@ -826,3 +826,10 @@ textarea,.sheet .editor-example textarea,.own-example-input-row .own-example-tex
 .own-example-input-row[data-check-state=ok]{border-color:var(--ln)}
 .own-example-input-row[data-check-state=ok] .own-example-check{color:var(--ac);background:var(--s2)}
 .own-example-input-row[data-check-state=ok]+.own-example-check-state{color:var(--mu)}
+
+/* Keep the example's disclosure visible and easy to tap on touch screens. */
+.own-example>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:4px 0;list-style:none;touch-action:manipulation}
+.own-example>summary::-webkit-details-marker{display:none}
+.own-example>summary::after{content:'';flex:none;width:9px;height:9px;margin:0 6px 3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.own-example[open]>summary::after{transform:rotate(225deg);margin:3px 6px 0}
+.own-example>summary:focus-visible{outline:2px solid var(--ac);outline-offset:3px;border-radius:4px}
