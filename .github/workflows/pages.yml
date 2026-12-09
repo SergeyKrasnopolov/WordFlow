@@ -34,8 +34,12 @@ jobs:
           node tests/pwa-update.cjs
           node tests/kokoro.cjs
           node tests/audio.cjs
+      - name: Set up Python for icon generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install icon renderer
-        run: python3 -m pip install --user Pillow==11.3.0
+        run: python3 -m pip install Pillow==11.3.0
       - name: Prepare installable web release
         env:
           WF_RELEASE: ${{ github.sha }}
