@@ -270,9 +270,9 @@ try{navigator.permissions?.query({name:'microphone'}).then(status=>{
 function recordingController({valid,onstart,onidle,onstop,onerror}){
  let capture=null;
  const idle=session=>{session.lease?.release();if(capture===session){capture=null;cardRecorders.delete(cancel);onidle(session)}};
- const cancel=()=>{const session=capture;if(!session)return;if(!session.saveRequested)session.cancelled=true;idle(session);if(session.recorder?.state==='recording')session.recorder.stop()};
+ const cancel=()=>{const session=capture;if(!session)return;if(!session.saveRequested)session.cancelled=true;idle(session);if(session.recorder&&session.recorder.state!=='inactive')session.recorder.stop()};
  async function toggle(){
-  if(capture?.recorder?.state==='recording'){capture.saveRequested=true;capture.recorder.stop();return}if(capture)return;
+  if(capture?.recorder&&capture.recorder.state!=='inactive'){capture.saveRequested=true;capture.recorder.stop();return}if(capture)return;
   stopCardRecording();WFSpeech.stop();const session={cancelled:false,saveRequested:false,lease:null,recorder:null};capture=session;cardRecorders.add(cancel);
   try{
    session.lease=await Microphone.acquire();
@@ -284,7 +284,7 @@ function recordingController({valid,onstart,onidle,onstop,onerror}){
    mr.start();onstart(session.lease.stream);
   }catch(e){const report=!session.cancelled&&e.name!=='AbortError';session.cancelled=true;idle(session);if(session.recorder?.state==='recording')session.recorder.stop();if(report)onerror(e)}
  }
- return {toggle,cancel};
+ return {toggle,cancel,pause:()=>{if(capture?.recorder?.state!=='recording')return false;capture.recorder.pause();return true},resume:()=>{if(capture?.recorder?.state!=='paused')return false;capture.recorder.resume();return true}};
 }
 function voiceRow(container,key,text,src){
  container.dataset.recordingKey=key;container.audioPart={text,src};
@@ -1572,7 +1572,7 @@ $('#drvBtn').onclick=()=>{
 
 /* ---------- short stories ---------- */
 
-let stI=0,storyFilter='all',storyList=[],storyBusy=false,storyEpoch=0,storySelected=-1,storySentences=[],storyCapture=null,storyRecording=false,storyPending=false,storyTranscript='',storyRecognition=null,storyDrafts=new Map(),storyAudioMessage='',storyCancelGeneration=null;
+let stI=0,storyFilter='all',storyList=[],storyBusy=false,storyEpoch=0,storySelected=-1,storySentences=[],storyCapture=null,storyRecording=false,storyRecordPaused=false,storyPending=false,storyTranscript='',storyRecognition=null,storyDrafts=new Map(),storyAudioMessage='',storyCancelGeneration=null;
 function personalStoryRows(){try{const a=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem('wf_stories')||'[]');return Array.isArray(a)?a.filter(x=>x&&typeof x.text==='string'):[]}catch(e){return []}}
 function appendPersonalStory(text,ids=[],kind='story',translation=''){
  text=String(text||'').trim();if(!text||text.length>12000)return false;
@@ -1636,15 +1636,15 @@ function storyUnlocked(s){return !!s&&(s.kind==='mine'||((s.ids||[]).length>0&&(
 function storyTarget(){const s=storyList[stI];if(!storyUnlocked(s))return null;const part=storySelected>=0?storySentences[storySelected]:null;return {s,text:part?.text||storyPlain(s),index:part?storySelected:-1}}
 function storyRecordKey(target){return 'story-record:'+JSON.stringify([target.s.id,target.index,target.text])}
 function stopStoryRecognition(abort=true){const r=storyRecognition;if(!r)return;if(abort)storyRecognition=null;try{abort?r.abort():r.stop()}catch(_){}}
-function cancelStoryRecord(){storyCapture?.cancel();storyCapture=null;stopStoryRecognition();storyPending=storyRecording=false;paintStoryControls()}
+function cancelStoryRecord(){storyCapture?.cancel();storyCapture=null;stopStoryRecognition();storyPending=storyRecording=storyRecordPaused=false;paintStoryControls()}
 function stopStoryAudio(){storyEpoch++;WFSpeech.stop()}
 function paintStoryControls(){
- const listen=$('#stListen'),record=$('#stRecord'),mine=$('#stMine'),correct=$('#stCorrect');if(!listen||!record||!mine||!correct)return;
+ const listen=$('#stListen'),record=$('#stRecord'),mine=$('#stMine'),correct=$('#stCorrect'),recordPause=$('#stRecordPause');if(!listen||!record||!mine||!correct)return;
  const target=storyTarget(),cur=WFSpeech.current(),playing=cur?.key?.startsWith('story:'),busy=storyPending||storyRecording;
  listen.disabled=!target||busy;listen.textContent=playing&&!cur.paused?tx('❚❚ Pause','❚❚ Пауза'):tx('▶ Listen','▶ Слушать');
  record.disabled=!target||storyPending;record.innerHTML=storyRecording?'■':MIC;record.classList.toggle('on',storyRecording);record.setAttribute('aria-pressed',String(storyRecording));record.setAttribute('aria-label',storyRecording?tx('Stop recording','Остановить запись'):tx('Record','Записать'));record.title=record.getAttribute('aria-label');
  mine.hidden=!target||!REC[storyRecordKey(target)];mine.disabled=busy;mine.innerHTML=cur?.key==='story:mine'&&!cur.paused?'❚❚':PLAY;mine.setAttribute('aria-label',tx('Listen to my recording','Слушать свою запись'));
- correct.disabled=!target||busy;correct.textContent=tx('Correct','Проверить');
+ if(recordPause){recordPause.hidden=!storyRecording;recordPause.textContent=storyRecordPaused?'▶':'❚❚';recordPause.setAttribute('aria-label',storyRecordPaused?tx('Resume recording','Продолжить запись'):tx('Pause recording','Приостановить запись'))}correct.disabled=!target||busy;correct.textContent=tx('Correct','Проверить');
  $('#stView').querySelectorAll('[data-story-sentence]').forEach(el=>{const i=Number(el.dataset.storySentence);el.classList.toggle('selected',i===storySelected);el.classList.toggle('playing',cur?.key==='story:sentence:'+i&&!cur.paused)});
 }
 function playStory(s){
@@ -1671,22 +1671,23 @@ function toggleStoryRecord(){
  const target=storyTarget();if(!target)return;const key=storyRecordKey(target),storyId=target.s.id;
  storyTranscript='';storyPending=true;stopStoryAudio();paintStoryControls();
  const valid=()=>PTAB==='stories'&&document.querySelector('#free.scr.on')&&storyList[stI]?.id===storyId;
- let captured='';
- const capture=recordingController({valid,
-  onstart:stream=>{
-   storyPending=false;storyRecording=true;paintStoryControls();
+ let captured='',recognitionBase='',streamRef=null;
+ const recognize=stream=>{
+   recognitionBase=captured;
    const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return;
-   try{const r=new R();storyRecognition=r;r.lang='en-US';r.continuous=true;r.interimResults=false;r.onresult=e=>{if(storyRecognition!==r)return;captured=Array.from(e.results||[]).map(x=>x[0]?.transcript||'').join(' ').trim()};r.onend=()=>{if(storyRecognition===r)storyRecognition=null};r.onerror=()=>{};try{const track=stream?.getAudioTracks?.()[0];track?r.start(track):r.start()}catch(_){try{r.start()}catch(_){storyRecognition=null}}}catch(_){}
-  },
-  onidle:session=>{storyRecording=false;storyPending=!!session?.saveRequested&&!session?.cancelled;if(storyPending)stopStoryRecognition(false);else stopStoryRecognition();paintStoryControls()},
+   try{const r=new R();storyRecognition=r;r.lang='en-US';r.continuous=true;r.interimResults=false;r.onresult=e=>{if(storyRecognition!==r)return;captured=[recognitionBase,Array.from(e.results||[]).map(x=>x[0]?.transcript||'').join(' ')].filter(Boolean).join(' ').trim()};r.onend=()=>{if(storyRecognition===r)storyRecognition=null};r.onerror=()=>{};try{const track=stream?.getAudioTracks?.()[0];track?r.start(track):r.start()}catch(_){try{r.start()}catch(_){storyRecognition=null}}}catch(_){}
+ };
+ const capture=recordingController({valid,
+  onstart:stream=>{streamRef=stream;storyPending=false;storyRecording=true;storyRecordPaused=false;paintStoryControls();recognize(stream)},
+  onidle:session=>{storyRecording=storyRecordPaused=false;storyPending=!!session?.saveRequested&&!session?.cancelled;if(storyPending)stopStoryRecognition(false);else stopStoryRecognition();paintStoryControls()},
   onstop:async blob=>{
    try{if(!blob.size)return;await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);storyDrafts.set(key,captured);updateRecordingCount();if(valid())toast(tx('Recording saved','Запись сохранена'))}
    catch(e){if(valid())toast(tx('Could not save recording','Не удалось сохранить запись'))}
    finally{if(storyCapture===capture){storyPending=false;storyCapture=null;stopStoryRecognition();paintStoryControls()}}
   },
-  onerror:()=>{if(storyCapture===capture){storyPending=storyRecording=false;storyCapture=null;stopStoryRecognition();paintStoryControls()}toast(t('recNoMic'))}
+  onerror:()=>{if(storyCapture===capture){storyPending=storyRecording=storyRecordPaused=false;storyCapture=null;stopStoryRecognition();paintStoryControls()}toast(t('recNoMic'))}
  });
- storyCapture=capture;capture.toggle();
+ storyCapture=capture;const pause=$('#stRecordPause');if(pause)pause.onclick=()=>{if(storyCapture!==capture||!storyRecording)return;try{if(storyRecordPaused){if(!capture.resume())return;storyRecordPaused=false;recognize(streamRef)}else{if(!capture.pause())return;storyRecordPaused=true;stopStoryRecognition()}paintStoryControls()}catch(e){toast(tx('Recording pause unavailable','Пауза записи недоступна'))}};capture.toggle();
 }
 function playStoryMine(){if(storyRecording||storyPending)return;const target=storyTarget();if(!target)return;const src=REC[storyRecordKey(target)];if(!src)return;const cur=WFSpeech.current();if(cur?.key==='story:mine'){cur.paused?WFSpeech.resume():WFSpeech.pause();return}stopStoryAudio();WFSpeech.play(target.text,{src,recording:true,key:'story:mine',onerror:speechError})}
 function openStoryCorrection(){
