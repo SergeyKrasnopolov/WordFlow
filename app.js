@@ -396,7 +396,7 @@ function applyOwnExampleVisibility(){document.querySelectorAll('.own-example').f
 const KEYBOARD_HINTS_KEY='wf_keyboard_hints';let KEYBOARD_HINTS=false;try{KEYBOARD_HINTS=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(KEYBOARD_HINTS_KEY)||'false')===true}catch(_){}
 const STUDY_INPUTS='.kbinput,.learn-input,.own-example-text,#writeText,#stCorrectText';
 const AUTO_GROW_NATIVE=globalThis.CSS?.supports?.('field-sizing','content')===true;
-function fitTextArea(el){if(AUTO_GROW_NATIVE||!el?.isConnected||!el.getClientRects().length)return;const cs=getComputedStyle(el);el.style.height='auto';el.style.height=Math.ceil(el.scrollHeight+parseFloat(cs.borderTopWidth||0)+parseFloat(cs.borderBottomWidth||0))+'px'}
+function fitTextArea(el){if(AUTO_GROW_NATIVE||!el?.isConnected||!el.getClientRects().length)return;const cs=getComputedStyle(el);el.style.height='auto';el.style.height=Math.ceil(el.scrollHeight+(parseFloat(cs.borderTopWidth)||0)+(parseFloat(cs.borderBottomWidth)||0))+'px'}
 function fitTextAreas(root=document){if(AUTO_GROW_NATIVE)return;root.querySelectorAll('textarea').forEach(fitTextArea)}
 let fitFrame=0;function scheduleTextAreaFit(){if(AUTO_GROW_NATIVE||fitFrame)return;fitFrame=requestAnimationFrame(()=>{fitFrame=0;fitTextAreas()})}
 if(!AUTO_GROW_NATIVE){document.addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA')fitTextArea(e.target)});document.addEventListener('toggle',scheduleTextAreaFit,true);window.addEventListener('resize',scheduleTextAreaFit);if(typeof MutationObserver!=='undefined')new MutationObserver(scheduleTextAreaFit).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','open','hidden']})}
@@ -420,7 +420,7 @@ function bindOwnExample(root,w){
   dictation.disabled=starting||recording||finishing||writing||checking;dictation.classList.toggle('on',textDictating);dictation.setAttribute('aria-pressed',String(textDictating));dictation.setAttribute('aria-label',textDictating?tx('Stop dictation','Остановить диктовку'):tx('Dictate text','Продиктовать текст'));dictation.innerHTML=textDictating?'■':SPEAKING_FACE;
   record.disabled=starting||finishing||writing||checking||textDictating;
   record.classList.toggle('on',recording);record.setAttribute('aria-pressed',String(recording));
-  const recLabel=recording?tx('Stop recording','Остановить запись'):draftAudio?tx('Dictate / re-record','Продиктовать / перезаписать'):tx('Dictate and record','Продиктовать и записать');
+  const recLabel=recording?tx('Stop recording','Остановить запись'):draftAudio?tx('Re-record voice','Перезаписать голос'):tx('Record voice','Записать голос');
   record.title=recLabel+' · Shift + Space';record.setAttribute('aria-label',recLabel);record.innerHTML=RECORD_DOT;
   play.disabled=busy||!draftAudio||editorAudioTextKey(recordedText)!==editorAudioTextKey(text());read.disabled=busy||!text();add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
@@ -2038,7 +2038,7 @@ function drawCardEditor(focusIndex){
  for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
  $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
- sh.querySelectorAll('textarea').forEach(ta=>{const resize=()=>{ta.style.height='auto';ta.style.height=Math.max(54,ta.scrollHeight)+'px'};ta.addEventListener('input',resize);queueMicrotask(resize)});
+ scheduleTextAreaFit();
  $('#cardEditorForm').onsubmit=e=>{e.preventDefault();saveCardEditor()};$('#sSave').type='submit';$('#sSave').disabled=ctx.imagePending;$('#sCancel').type='button';$('#sCancel').onclick=closeSheet;
  $('#cardSettings').hidden=ctx.scr==='blocks';$('#cardSettings').onclick=()=>{ctx.menuBackToEditor=true;openCardMenu(ctx.scr,true)};bindEditorAudio(ctx);bindDefinitionLookup(ctx);bindEditorTranslations(ctx);
  $('#addCardExample').onclick=()=>{captureCardEditor();ctx.examples.push({key:newExampleKey(ctx.word.id),original:null,sentence:'',translation:''});drawCardEditor(ctx.examples.length-1)};
