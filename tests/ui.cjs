@@ -35,7 +35,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const id=right.ev('NAV.review.cur().id');right.ev('NAV.review.right()');await wait(450);assert.equal(right.ev('NAV.review.cur().id'),id);right.click('#review .showbtn');right.ev('NAV.review.right()');await wait(450);
  assert.equal(right.ev(`PROG['${id}'].history.at(-1).rating`),2);
  // Learn keeps the same first-look actions even after a card was marked familiar.
- const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Start learning');
+ const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Start learning');assert(l.$('#learn .stampR').classList.contains('positive'));assert(!right.$('#review .stampR').classList.contains('positive'));assert(l.$('#learn .own-example-dictate svg'));assert.equal(l.$('#learn .own-example-dictate-label').textContent,'Dictate');
 
  // Native details toggles must not be captured by card swipes (especially on Android).
  for(const [x,screen] of [[a,'learn'],[app(seed),'review']]){
