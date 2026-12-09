@@ -1437,7 +1437,7 @@ function bindCardTranslations(root,w){
    try{
     const value=await requestTranslation(task.source);
     if(!await saveMissingTranslation(task,value)&&translationTaskCurrent(task,w))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
-    const current=W.find(x=>x.id===task.id);if(!current)return;
+    const current=W.find(x=>x.id===task.id);if(!current||cardTranslationTask(current,kind,index).source!==task.source)return;
     const saved=kind==='word'?current.ru:kind==='definition'?definitionTranslation(current):current.ex?.[index]?.[3];
     if(!String(saved||'').trim())return;
     // Do not redraw the study card or reset its in-progress answer or example draft.
@@ -2067,7 +2067,7 @@ function drawCardEditor(focusIndex){
  <form id="cardEditorForm" class="editor-card" novalidate>
  <div id="editorImage">${cardImageHTML(ctx.draft)||`<div class="editor-image-empty">${tx('Add an illustration','Добавьте картинку')}</div>`}<button type="button" id="changeCardImage" class="editor-image-pick" title="${tx('Choose image','Выбрать картинку')}" aria-label="${tx('Choose image','Выбрать картинку')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-5 5 6"/><path d="M17 5v6M14 8h6"/></svg></button></div>
  <div class="editor-image-actions"><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
- <div id="editorImageSearch" hidden><div class="editor-image-backdrop" data-image-close></div><section class="editor-image-dialog" role="dialog" aria-modal="true" aria-label="${tx('Choose image','Выбрать картинку')}"><div class="editor-image-dialog-head"><button type="button" class="pill" id="editorImageClose" aria-label="${tx('Close','Закрыть')}">✕</button><span class="mu">${tx('Wikimedia Commons','Wikimedia Commons')}</span><button type="button" class="pill" id="editorImageGallery">${tx('Choose from gallery','Выбрать из галереи')}</button></div><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></section></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
+ <div id="editorImageSearch" hidden><div class="editor-image-backdrop" data-image-close></div><section class="editor-image-dialog" role="dialog" aria-modal="true" aria-label="${tx('Choose image','Выбрать картинку')}"><div class="editor-image-dialog-head"><button type="button" class="pill" id="editorImageClose" aria-label="${tx('Close','Закрыть')}">✕</button><span class="mu">${tx('Wikimedia Commons','Wikimedia Commons')}</span><button type="button" class="pill" id="editorImageGallery">${tx('Choose from gallery','Выбрать из галереи')}</button></div><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><div class="editor-image-query-hints" id="editorImageHints"></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></section></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
  <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorTranslationHTML("definition")}${editorAudioHTML("definition")}<button type="button" class="pill" id="editorFindDefinition">${tx('Find definition','Найти определение')}</button><div id="editorDefinitionStatus" class="mu" role="status">${definitionCreditHTML(ctx.draft.definitionCredit)}</div><div id="editorDefinitionChoices"></div></div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
@@ -2089,9 +2089,9 @@ function drawCardEditor(focusIndex){
  if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
  $('#cardImageFile').onchange=async()=>{
   const file=$('#cardImageFile').files[0];if(!file)return;
-  const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');
+  const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');if(!$('#editorImageSearch').hidden)$('#editorImageSearchStatus').textContent=$('#imageError').textContent;
   try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;delete ctx.draft.imageCredit;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
-  catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){syncEditorAudio();$('#imageError').textContent=e.message}}}
+  catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){syncEditorAudio();$('#imageError').textContent=e.message;if(!$('#editorImageSearch').hidden)$('#editorImageSearchStatus').textContent=e.message}}}
  };
  $('#ovl').classList.add('on');sh.scrollTop=ctx.scroll;
  if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView({block:'nearest'})}
@@ -2130,7 +2130,7 @@ function bindEditorImageSearch(ctx){
   status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
   const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term+' filetype:bitmap -intitle:map -intitle:logo -intitle:coat_of_arms -intitle:diagram',gsrnamespace:'6',gsrlimit:'50',prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiextmetadatafilter:'LicenseShortName|Artist',iiurlwidth:'1280',format:'json',origin:'*',...(append?continuation:{})});
   try{
-   const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params);if(!response.ok)throw new Error('Search failed');
+   const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,{credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw new Error('Search failed');
    const data=await response.json();if(data.error)throw new Error('Search failed');if(!valid()||run!==searchRun)return;
    continuation=data.continue||null;
    const pages=Object.values(data.query?.pages||{}).sort((a,b)=>imageSearchScore(b,term)-imageSearchScore(a,term)||(a.index||0)-(b.index||0));
@@ -2160,7 +2160,12 @@ function bindEditorImageSearch(ctx){
   finally{if(valid()&&run===searchRun){busy=false;go.disabled=false;more.disabled=false;more.hidden=!continuation}}
  }
  const close=()=>{if(ctx.imagePending)return false;panel.hidden=true;toggle.focus({preventScroll:true});return true};panel.closeImagePicker=close;
- const open=()=>{if(ctx.imagePending||ctx.audioBusy||ctx.saving)return;panel.hidden=false;const term=visualImageQuery($('#eEn').value||ctx.word.en,$('#eDef').value);if(!query.value||query.dataset.headword!==$('#eEn').value){query.dataset.headword=$('#eEn').value;query.value=term;search()}else if(!results.childElementCount&&!busy)search()};
+ const open=()=>{
+  if(ctx.imagePending||ctx.audioBusy||ctx.saving)return;panel.hidden=false;
+  const head=($('#eEn').value||ctx.word.en).trim().replace(/^to\s+/i,''),term=visualImageQuery(head,$('#eDef').value),hints=$('#editorImageHints');
+  hints.replaceChildren();for(const candidate of new Set([term,head].filter(Boolean))){const b=document.createElement('button');b.type='button';b.className='pill';b.textContent=candidate;b.onclick=()=>{query.value=candidate;search()};hints.append(b)}
+  if(!query.value||query.dataset.headword!==head){query.dataset.headword=head;query.value=term;search()}else if(!results.childElementCount&&!busy)search();
+ };
  toggle.onclick=open;$('#editorImage').onclick=e=>{if(!e.target.closest('button,a'))open()};$('#editorImageClose').onclick=close;panel.querySelector('[data-image-close]').onclick=close;$('#editorImageGallery').onclick=()=>$('#cardImageFile').click();
  more.onclick=()=>search(true);go.onclick=()=>search();query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
 }
