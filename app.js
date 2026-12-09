@@ -61,7 +61,7 @@ function addDailyWords(){DAILY=dailyState();DAILY.extra+=5;storeJSON('wf_daily_l
 const queueFor=mode=>{const selected=pool();if(mode==='review')return selected.filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const allowed=new Set(selected.map(w=>w.id)),priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w)&&allowed.has(w.id));return [...priority,...selected.filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id,back=false){if(!document.getElementById(id)?.classList.contains('scr'))return;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(!back&&from!==id){if(id==='home')screenTrail.length=0;else if(from){const previous=screenTrail.lastIndexOf(id);if(previous>=0)screenTrail.splice(previous);else{screenTrail.push(from);if(screenTrail.length>20)screenTrail.shift()}}}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function')stopStoryAudio()}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id,back=false){if(!document.getElementById(id)?.classList.contains('scr'))return;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(!back&&from!==id){if(id==='home')screenTrail.length=0;else if(from){const previous=screenTrail.lastIndexOf(id);if(previous>=0)screenTrail.splice(previous);else{screenTrail.push(from);if(screenTrail.length>20)screenTrail.shift()}}}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -945,7 +945,7 @@ function applyStudyControls(){
 }
 function restoreSheet(){const sh=$('#sheet');if(sh.parentElement!==$('#ovl'))$('#ovl').append(sh);sh.classList.remove('card-popover');document.querySelectorAll('[data-edit-card]').forEach(b=>b.setAttribute('aria-expanded','false'))}
 function closeSheet(){
- closeMicTest(); if(DEF_BATCH)stopDefinitionBatch(); if(TRANSLATION_BATCH)stopTranslationBatch();
+ try{$('#stDictate')?.recognizer?.abort()}catch(_){}closeMicTest(); if(DEF_BATCH)stopDefinitionBatch(); if(TRANSLATION_BATCH)stopTranslationBatch();
  if(CARD_EDITOR?.saving||CARD_EDITOR?.audioGenerating)return;
  if(CARD_EDITOR&&!CARD_EDITOR.saved&&[...CARD_EDITOR.audio.values()].some(entry=>entry.generated&&!entry.cacheOnly)&&!confirm(tx('Generated audio is not saved yet. Discard it? Choose Cancel and Save to keep it.','Созданная озвучка ещё не сохранена. Удалить её? Нажмите «Отмена», затем «Сохранить», чтобы оставить аудио.')))return false;
  stopCardRecording();WFSpeech.stop();restoreSheet();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
@@ -1572,7 +1572,7 @@ $('#drvBtn').onclick=()=>{
 
 /* ---------- short stories ---------- */
 
-let stI=0,storyFilter='all',storyList=[],storyBusy=false,storyEpoch=0;
+let stI=0,storyFilter='all',storyList=[],storyBusy=false,storyEpoch=0,storySelected=-1,storySentences=[],storyCapture=null,storyRecording=false,storyPending=false,storyTranscript='',storyRecognition=null,storyDrafts=new Map(),storyAudioMessage='';
 function personalStoryRows(){try{const a=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem('wf_stories')||'[]');return Array.isArray(a)?a.filter(x=>x&&typeof x.text==='string'):[]}catch(e){return []}}
 function appendPersonalStory(text,ids=[],kind='story',translation=''){
  text=String(text||'').trim();if(!text||text.length>12000)return false;
@@ -1606,7 +1606,7 @@ function getPracticeStories(filter=storyFilter,includeUninstalled=false){
  const generated=generatedStoryRows(includeUninstalled),mine=personalStoryRows().map(x=>({...x,id:'mine-'+x.id,kind:'mine',title:x.kind==='example'?tx('My example','Мой пример'):tx('My story','Моя история')}));
  if(filter==='generated')return generated;if(filter==='mine')return mine;const mixed=[];for(let i=0;i<Math.max(generated.length,mine.length);i++){if(generated[i])mixed.push(generated[i]);if(mine[i])mixed.push(mine[i])}return mixed;
 }
-function storyHTML(s){
+function storyInlineHTML(s){
  if(s.en&&!s.text)return esc(s.en).replace(/\{(\w+)\|([^}]+)\}/g,(m,id,sf)=>`<span class="sw" role="button" tabindex="0" data-w="${id}">${sf}</span>`);
  const text=storyPlain(s),words=(s.ids||[]).map(id=>W.find(w=>w.id===id)).filter(Boolean);
  const unique=new Map();for(const w of words){const k=w.stem.toLowerCase();if(unique.has(k))unique.set(k,null);else unique.set(k,w)}
@@ -1617,40 +1617,130 @@ function storyHTML(s){
  return out+esc(text.slice(at));
 }
 function closeWord(){$('#wpanel').classList.remove('on');document.querySelectorAll('.sw.on').forEach(e=>e.classList.remove('on'))}
+
+function storySentenceParts(s){
+ const source=String(s?.text??s?.en??'').trim();
+ // Retain original word markers. Mask them when finding sentence boundaries.
+ const masked=source.replace(/\{[^|{}]+\|[^{}]+\}/g,m=>'x'.repeat(m.length));
+ const result=[];let start=0;
+ const boundary=/[.!?]+(?:["'”’])?(?=\s|$)|\n+/g;
+ for(const m of masked.matchAll(boundary)){
+  const end=m.index+m[0].length,fragment=source.slice(start,end).trim();
+  if(fragment)result.push(fragment);start=end;
+ }
+ const tail=source.slice(start).trim();if(tail)result.push(tail);
+ return result.map(fragment=>({text:storyPlain({text:fragment}),html:storyInlineHTML(s.en&&!s.text?{...s,en:fragment}:{...s,text:fragment})})).filter(x=>x.text);
+}
+function storyHTML(s){storySentences=storySentenceParts(s);return storySentences.map((part,i)=>`<span class="st-sentence" data-story-sentence="${i}" tabindex="0" role="group" aria-label="${tx('Sentence ','Предложение ')}${i+1}">${part.html}</span>`).join(' ')}
+function storyUnlocked(s){return !!s&&(s.kind==='mine'||((s.ids||[]).length>0&&(s.ids||[]).filter(id=>{const w=W.find(x=>x.id===id);return w&&state(w).seen}).length>=(s.required||Math.ceil(s.ids.length*.8))))}
+function storyTarget(){const s=storyList[stI];if(!storyUnlocked(s))return null;const part=storySelected>=0?storySentences[storySelected]:null;return {s,text:part?.text||storyPlain(s),index:part?storySelected:-1}}
+function storyRecordKey(target){return 'story-record:'+JSON.stringify([target.s.id,target.index,target.text])}
+function stopStoryRecognition(abort=true){const r=storyRecognition;if(!r)return;if(abort)storyRecognition=null;try{abort?r.abort():r.stop()}catch(_){}}
+function cancelStoryRecord(){storyCapture?.cancel();storyCapture=null;stopStoryRecognition();storyPending=storyRecording=false;paintStoryControls()}
 function stopStoryAudio(){storyEpoch++;WFSpeech.stop()}
+function paintStoryControls(){
+ const listen=$('#stListen'),record=$('#stRecord'),mine=$('#stMine'),correct=$('#stCorrect');if(!listen||!record||!mine||!correct)return;
+ const target=storyTarget(),cur=WFSpeech.current(),playing=cur?.key?.startsWith('story:'),busy=storyPending||storyRecording;
+ listen.disabled=!target||busy;listen.textContent=playing&&!cur.paused?tx('❚❚ Pause','❚❚ Пауза'):tx('▶ Listen','▶ Слушать');
+ record.disabled=!target||storyPending;record.innerHTML=storyRecording?'■':MIC;record.classList.toggle('on',storyRecording);record.setAttribute('aria-pressed',String(storyRecording));record.title=record.getAttribute('aria-label')||'';record.setAttribute('aria-label',storyRecording?tx('Stop recording','Остановить запись'):tx('Record','Записать'));
+ mine.hidden=!target||!REC[storyRecordKey(target)];mine.disabled=busy;mine.innerHTML=cur?.key==='story:mine'&&!cur.paused?'❚❚':PLAY;mine.setAttribute('aria-label',tx('Listen to my recording','Слушать свою запись'));
+ correct.disabled=!target||busy;correct.textContent=tx('Correct','Проверить');
+ $('#stView').querySelectorAll('[data-story-sentence]').forEach(el=>{const i=Number(el.dataset.storySentence);el.classList.toggle('selected',i===storySelected);el.classList.toggle('playing',cur?.key==='story:sentence:'+i&&!cur.paused)});
+}
 function playStory(s){
  stopStoryAudio();const run=storyEpoch,parts=storyParts(s);let i=0;
- const next=()=>{if(run!==storyEpoch||i>=parts.length)return;WFSpeech.play(parts[i++],{key:'story:'+s.id,onend:next,onerror:speechError})};next();
+ const next=()=>{if(run!==storyEpoch||i>=parts.length)return;WFSpeech.play(parts[i++],{key:'story:full',onend:next,onerror:speechError})};next();
 }
+function selectStorySentence(index){storySelected=index;paintStoryControls()}
+function toggleStorySentence(index){
+ if(storyRecording||storyPending||!storySentences[index])return;
+ const key='story:sentence:'+index,cur=WFSpeech.current();
+ selectStorySentence(index);
+ if(cur?.key===key){cur.paused?WFSpeech.resume():WFSpeech.pause();return}
+ stopStoryAudio();WFSpeech.play(storySentences[index].text,{key,onerror:speechError});
+}
+function toggleStoryListen(){
+ if(storyRecording||storyPending)return;const s=storyList[stI];if(!storyUnlocked(s))return;
+ const cur=WFSpeech.current();
+ if(cur?.key==='story:full'){cur.paused?WFSpeech.resume():WFSpeech.pause();return}
+ if(cur?.key?.startsWith('story:sentence:')){cur.paused?WFSpeech.resume():WFSpeech.pause();return}
+ selectStorySentence(-1);playStory(s);
+}
+function toggleStoryRecord(){
+ if(storyPending)return;if(storyRecording){storyCapture?.toggle();return}
+ const target=storyTarget();if(!target)return;const key=storyRecordKey(target),storyId=target.s.id;
+ storyTranscript='';storyPending=true;stopStoryAudio();paintStoryControls();
+ const valid=()=>PTAB==='stories'&&document.querySelector('#free.scr.on')&&storyList[stI]?.id===storyId;
+ let captured='';
+ const capture=recordingController({valid,
+  onstart:stream=>{
+   storyPending=false;storyRecording=true;paintStoryControls();
+   const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return;
+   try{const r=new R();storyRecognition=r;r.lang='en-US';r.continuous=true;r.interimResults=false;r.onresult=e=>{if(storyRecognition!==r)return;captured=Array.from(e.results||[]).map(x=>x[0]?.transcript||'').join(' ').trim()};r.onend=()=>{if(storyRecognition===r)storyRecognition=null};r.onerror=()=>{};try{const track=stream?.getAudioTracks?.()[0];track?r.start(track):r.start()}catch(_){try{r.start()}catch(_){storyRecognition=null}}}catch(_){}
+  },
+  onidle:session=>{storyRecording=false;storyPending=!!session?.saveRequested&&!session?.cancelled;if(storyPending)stopStoryRecognition(false);else stopStoryRecognition();paintStoryControls()},
+  onstop:async blob=>{
+   try{if(!blob.size)return;await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);storyDrafts.set(key,captured);updateRecordingCount();if(valid())toast(tx('Recording saved','Запись сохранена'))}
+   catch(e){if(valid())toast(tx('Could not save recording','Не удалось сохранить запись'))}
+   finally{if(storyCapture===capture){storyPending=false;storyCapture=null;stopStoryRecognition();paintStoryControls()}}
+  },
+  onerror:()=>{if(storyCapture===capture){storyPending=storyRecording=false;storyCapture=null;stopStoryRecognition();paintStoryControls()}toast(t('recNoMic'))}
+ });
+ storyCapture=capture;capture.toggle();
+}
+function playStoryMine(){if(storyRecording||storyPending)return;const target=storyTarget();if(!target)return;const src=REC[storyRecordKey(target)];if(!src)return;const cur=WFSpeech.current();if(cur?.key==='story:mine'){cur.paused?WFSpeech.resume():WFSpeech.pause();return}stopStoryAudio();WFSpeech.play(target.text,{src,recording:true,key:'story:mine',onerror:speechError})}
+function openStoryCorrection(){
+ const target=storyTarget();if(!target||storyRecording||storyPending)return;stopStoryAudio();restoreSheet();
+ const sh=$('#sheet');sh.innerHTML=`<h2>${tx('Correct','Проверка')}</h2><p class="mu">${tx('Reference text','Исходный текст')}</p><p>${esc(target.text)}</p><label for="stCorrectText" class="mu">${tx('What you said or wrote','Ваше произнесённое или написанное предложение')}</label><textarea id="stCorrectText" rows="4" style="width:100%" maxlength="12000"></textarea><div class="two"><button class="pill" id="stDictate">${tx('Dictate','Продиктовать')}</button><button class="pill" id="stCheck">${tx('Check text','Проверить текст')}</button></div><p class="mu" id="stCheckResult" role="status"></p><button class="btn g" id="stApplyCorrection" hidden>${tx('Apply correction','Принять исправление')}</button><button class="btn g" id="stSaveMine">${tx('+ To my stories','+ В мои истории')}</button><button class="btn" id="sCancel">${tx('Close','Закрыть')}</button><p class="mu">${tx('Limited offline grammar check, not a pronunciation score.','Ограниченная офлайн-проверка грамматики, не оценка произношения.')}</p>`;
+ const input=$('#stCorrectText'),result=$('#stCheckResult'),apply=$('#stApplyCorrection'),dictateButton=$('#stDictate');let suggestion=null,sequence=0;
+ input.value=storyDrafts.get(storyRecordKey(target))||'';
+ const reset=()=>{sequence++;suggestion=null;apply.hidden=true;result.textContent=''};
+ input.oninput=reset;dictateButton.onclick=()=>dictate(dictateButton,text=>{if(input.isConnected){input.value=text;reset()}});
+ $('#stCheck').onclick=async()=>{const before=input.value.trim(),run=++sequence;if(!before||!globalThis.WFGrammar)return;try{const after=await WFGrammar.check(before);if(!input.isConnected||run!==sequence||input.value.trim()!==before)return;suggestion=after!==before?after:null;apply.hidden=suggestion===null;result.textContent=suggestion?tx('Suggested: ','Предлагаемое исправление: ')+suggestion:tx('No common errors found.','Типичных ошибок не найдено.')}catch(e){if(input.isConnected)result.textContent=tx('Check failed','Проверка не удалась')}};
+ apply.onclick=()=>{if(suggestion!==null){input.value=suggestion;reset()}};
+ $('#stSaveMine').onclick=()=>{if(suggestion!==null){result.textContent=tx('Accept the correction first.','Сначала примите исправление.');return}if(appendPersonalStory(input.value,target.s.ids?.filter(Boolean)||[],'example')){toast(tx('Saved in My stories','Сохранено в Моих историях'));closeSheet();renderStory()}};
+ $('#sCancel').onclick=()=>{try{dictateButton.recognizer?.abort()}catch(_){}closeSheet()};$('#ovl').classList.add('on');
+}
+function openStorySettings(){
+ stopStoryAudio();restoreSheet();const sh=$('#sheet'),s=storyList[stI];
+ sh.innerHTML=`<h2>${tx('Short stories settings','Настройки историй')}</h2><label class="mu" for="stFilter">${tx('Stories','Истории')}</label><select id="stFilter"><option value="all">${tx('All stories (mixed)','Все истории (вперемешку)')}</option><option value="generated">${tx('Generated','Готовые истории')}</option><option value="mine">${tx('My stories','Мои истории')}</option></select><label class="mu" for="stPick">${tx('Choose story','Выбрать историю')}</label><select id="stPick"></select><button class="srow link" id="stGenerate">${tx('Generate audio','Создать озвучку')}</button><button class="srow link" id="stGenerateAll">${tx('Generate all story audio','Озвучить все истории')}</button><button class="srow link" id="stCancelGeneration" hidden>${tx('Stop generation','Остановить генерацию')}</button><button class="srow link" id="stAudioSettings">${tx('Audio settings / transfer','Аудио / перенос')}</button><p class="mu" id="stGenerationStatus" role="status"></p><button class="btn" id="sCancel">${tx('Done','Готово')}</button>`;
+ $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');bindStorySettings();
+}
+function bindStorySettings(){
+ const filter=$('#stFilter'),pick=$('#stPick'),gen=$('#stGenerate'),batch=$('#stGenerateAll'),stop=$('#stCancelGeneration'),status=$('#stGenerationStatus'),audio=$('#stAudioSettings');if(!filter||!pick||!gen)return;
+ const s=storyList[stI],api=globalThis.WFKokoro,voice=WFSpeech.settings().kokoroVoice;
+ filter.value=storyFilter;filter.onchange=()=>{stopStoryAudio();storyFilter=filter.value;stI=0;renderStory()};
+ pick.replaceChildren();storyList.forEach((item,i)=>{const opt=document.createElement('option');opt.value=String(i);opt.textContent=(storyUnlocked(item)?'':'🔒 ')+(item.title||tx('Story ','История ')+(i+1));pick.append(opt)});pick.disabled=storyBusy||!storyList.length;pick.value=String(stI);pick.onchange=()=>{stopStoryAudio();stI=Number(pick.value)||0;renderStory()};
+ filter.disabled=storyBusy;gen.disabled=!storyUnlocked(s)||storyBusy||!api;gen.textContent=s&&api&&storyParts(s).every(t=>api.hasCached(t,voice))?tx('✓ Audio ready','✓ Озвучка готова'):tx('Generate audio','Создать озвучку');batch.disabled=storyBusy||!api;stop.hidden=!storyBusy;audio.disabled=storyBusy;audio.onclick=()=>openAudioSettings();
+ status.textContent=storyAudioMessage;stop.onclick=()=>{api?.cancelBatch();api?.cancelPrepare?.()};
+ const generate=async texts=>{
+  if(storyBusy||!api)return;const unsupported=texts.filter(t=>!api.eligible(t)).length;texts=texts.filter(t=>api.eligible(t));if(!texts.length)return;
+  if(!confirm(tx('Generate audio on this device? First use may download Kokoro (~110–150 MB).','Создать озвучку? При первом запуске может потребоваться скачать Kokoro (~110–150 МБ).')))return;
+  storyBusy=true;stopStoryAudio();let cancelled=false;const set=msg=>{storyAudioMessage=msg;const el=$('#stGenerationStatus');if(el)el.textContent=msg;const main=$('#stAudioStatus');if(main)main.textContent=storyBusy?msg:''};bindStorySettings();$('#stCancelGeneration').onclick=()=>{cancelled=true;api.cancelBatch();api.cancelPrepare?.()};
+  const off=api.subscribe(()=>{const b=api.status().batch;if(b)set(b.done+' / '+b.total)});
+  try{if(!api.ready()&&texts.some(t=>!api.hasCached(t,voice)))await api.prepare();if(!cancelled)await api.generateMissing(texts,voice);set(cancelled?tx('Stopped','Остановлено'):tx('Audio ready','Озвучка готова')+(unsupported?' · '+unsupported: ''))}
+  catch(e){set(cancelled?tx('Stopped','Остановлено'):String(e.message||e))}
+  finally{off();storyBusy=false;$('#stAudioStatus').textContent='';bindStorySettings()}
+ };
+ gen.onclick=()=>{if(storyUnlocked(s))generate(storyParts(s))};batch.onclick=()=>generate(getPracticeStories(storyFilter,true).flatMap(storyParts));
+}
+
 function renderStory(dir){
  storyList=getPracticeStories();stI=Math.min(Math.max(0,stI),Math.max(0,storyList.length-1));
- const s=storyList[stI],box=$('#stText'),ids=s?.ids||[],known=ids.filter(id=>{const w=W.find(w=>w.id===id);return w&&state(w).seen}).length;
+ storySelected=-1;storySentences=[];const s=storyList[stI],box=$('#stText'),ids=s?.ids||[],known=ids.filter(id=>{const w=W.find(w=>w.id===id);return w&&state(w).seen}).length;
  const unlocked=!!s&&(s.kind==='mine'||(ids.length>0&&known>=(s.required||Math.ceil(ids.length*.8))));
  $('#storyCoverage').textContent=!s?tx('No stories in this filter','Нет историй в этой подборке'):s.kind==='mine'?tx('Personal text','Личный текст'):tx('Familiar learning words: ','Знакомые учебные слова: ')+known+' / '+ids.length+' · '+(s.required?tx('opens at ','открывается при ')+s.required:tx('opens at 80%','открывается при 80%'));
  $('#stListen').disabled=!unlocked;$('#stTrBtn').disabled=!unlocked||!(s?.ru||s?.translation);$('#stTr').classList.remove('show');$('#stTrBtn').classList.remove('open');
- $('#stHint').hidden=!unlocked;$('#stListen').textContent=tx('Listen to story','Слушать историю');$('#stListen').onclick=()=>{if(unlocked)playStory(s)};$('#stStop').textContent=tx('Stop','Стоп');$('#stStop').onclick=stopStoryAudio;
+ $('#stHint').hidden=!unlocked;$('#stHint').textContent=tx('Tap a sentence to listen · hold to correct. Tap a highlighted word for its card.','Нажмите предложение для озвучки · удерживайте для проверки. Нажмите выделенное слово для карточки.');
  box.innerHTML=unlocked?storyHTML(s):s?tx('Study more of this story’s learning words to open it.','Познакомьтесь с учебными словами этой истории, чтобы открыть её.'):tx('Write and save a story or example first.','Сначала напишите и сохраните историю или пример.');
  box.classList.remove('slide-l','slide-r');if(dir){void box.offsetWidth;box.classList.add(dir>0?'slide-l':'slide-r')}
- $('#stPos').textContent=(storyList.length?stI+1:0)+' / '+storyList.length;$('#stDots').innerHTML=storyList.length<=30?storyList.map((_,k)=>`<i class="${k===stI?'on':''}"></i>`).join(''):'';
+ $('#stPos').textContent=(storyList.length?stI+1:0)+' / '+storyList.length;$('#stDots').replaceChildren();
  $('#stPrev').disabled=stI===0;$('#stNext').disabled=stI>=storyList.length-1;
  $('#stTr').innerHTML=unlocked?md(esc(s.ru||s.translation||'')):'';
- const title=$('#stStoryName');if(title)title.textContent=s?.title||'';const pick=$('#stPick');if(pick){pick.replaceChildren();storyList.forEach((item,i)=>{const opt=document.createElement('option');const available=(item.ids||[]).filter(id=>{const w=W.find(x=>x.id===id);return w&&state(w).seen}).length;const ready=item.kind==='mine'||((item.ids||[]).length>0&&available>=(item.required||Math.ceil(item.ids.length*.8)));opt.value=String(i);opt.textContent=(ready?'':'🔒 ')+(item.title||tx('Story ','История ')+(i+1));pick.append(opt)});pick.disabled=!storyList.length;pick.value=String(stI);pick.onchange=()=>{stopStoryAudio();stI=Number(pick.value)||0;renderStory()}}
- const gen=$('#stGenerate'),batch=$('#stGenerateAll'),filter=$('#stFilter'),stop=$('#stCancelGeneration'),status=$('#stAudioStatus'),audio=$('#stAudioSettings');
- if(filter){filter.options[0].textContent=tx('All stories (mixed)','Все истории (вперемешку)');filter.options[1].textContent=tx('Generated','Готовые истории');filter.options[2].textContent=tx('My stories','Мои истории');filter.value=storyFilter;filter.onchange=()=>{stopStoryAudio();storyFilter=filter.value;stI=0;renderStory()}}
- if(gen){const api=globalThis.WFKokoro,voice=WFSpeech.settings().kokoroVoice;
- gen.disabled=!unlocked||storyBusy||!api;gen.textContent=s&&api&&storyParts(s).every(t=>api.hasCached(t,voice))?tx('✓ Audio ready','✓ Озвучка готова'):tx('Generate audio','Создать озвучку');
- batch.disabled=storyBusy||!api;batch.textContent=tx('Generate all story audio','Озвучить все истории');audio.textContent=tx('Audio settings / transfer','Аудио / перенос');stop.textContent=tx('Stop generation','Остановить генерацию');stop.hidden=!storyBusy;stop.onclick=()=>api?.cancelBatch();audio.onclick=()=>openAudioSettings();
- const generate=async texts=>{if(storyBusy||!api||!texts.length)return;const unsupported=texts.filter(t=>!api.eligible(t)).length;texts=texts.filter(t=>api.eligible(t));if(!texts.length){status.textContent=tx('No supported English text to generate.','Нет подходящего английского текста для озвучки.');return}if(!confirm(tx('Generate audio on this device? The first use may download Kokoro (~110–150 MB).','Создать озвучку на этом устройстве? При первом запуске может потребоваться скачать Kokoro (~110–150 МБ).')))return;
-  storyBusy=true;stopStoryAudio();gen.disabled=batch.disabled=true;stop.hidden=false;let cancelled=false;stop.onclick=()=>{cancelled=true;api.cancelBatch();api.cancelPrepare?.()};
-  const paint=()=>{const b=api.status().batch;if(status.isConnected&&b)status.textContent=b.done+' / '+b.total+' · '+tx('Generated: ','Создано: ')+b.created};const off=api.subscribe(paint);
-  try{if(!api.ready()&&texts.some(t=>!api.hasCached(t,voice)))await api.prepare();if(!cancelled)await api.generateMissing(texts,voice);status.textContent=cancelled?tx('Stopped','Остановлено'):tx('Audio ready · export in Audio settings','Озвучка готова · экспорт в Audio settings')+(unsupported?tx(' · unsupported parts skipped: ',' · пропущено неподдерживаемых частей: ')+unsupported:'')}
-  catch(e){status.textContent=cancelled?tx('Stopped','Остановлено'):String(e.message||e)}finally{off();storyBusy=false;renderStory()}
- };
- gen.onclick=()=>{if(unlocked)generate(storyParts(s))};batch.onclick=()=>generate(getPracticeStories(storyFilter,true).flatMap(storyParts));
- }
+ const title=$('#stStoryName');if(title){title.textContent=s?.title||'';title.hidden=!title.textContent}paintStoryControls();bindStorySettings();
  closeWord();
 }
-function goStory(d){stopStoryAudio();const n=stI+d;if(n<0||n>=storyList.length)return;stI=n;renderStory(d)}
+function goStory(d){if(storyRecording||storyPending)return;stopStoryAudio();const n=stI+d;if(n<0||n>=storyList.length)return;stI=n;renderStory(d)}
 
 function toggleWord(el){
   if(el.classList.contains('on')){closeWord();return}
@@ -1664,19 +1754,25 @@ function toggleWord(el){
   p.querySelector('.wtr').onclick=function(){this.classList.toggle('open');p.querySelector('.trword-box').classList.toggle('show')};
   p.scrollIntoView({block:'nearest',behavior:'smooth'});
 }
+
 (function(){
-  const v=$('#stView');let sx=0,sy=0,tracking=false,swiped=false;
-  v.addEventListener('pointerdown',e=>{tracking=true;swiped=false;sx=e.clientX;sy=e.clientY});
-  v.addEventListener('pointerup',e=>{if(!tracking)return;tracking=false;const dx=e.clientX-sx,dy=e.clientY-sy;
-    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){swiped=true;goStory(dx<0?1:-1)}});
-  v.addEventListener('pointercancel',()=>{tracking=false});
-  v.addEventListener('click',e=>{if(swiped){swiped=false;return}const el=e.target.closest('.sw');if(el)toggleWord(el)});
-  v.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('sw')){e.preventDefault();toggleWord(e.target)}});
-  $('#stPrev').onclick=()=>goStory(-1);$('#stNext').onclick=()=>goStory(1);
-  $('#stTrBtn').onclick=function(){this.classList.toggle('open');$('#stTr').classList.toggle('show')};
+ const v=$('#stView');let gesture=null,timer=null,suppress=0;
+ const clear=()=>{clearTimeout(timer);timer=null};
+ v.addEventListener('pointerdown',e=>{if(e.button>0||storyRecording||storyPending)return;clear();gesture={x:e.clientX,y:e.clientY,id:e.pointerId,index:e.target.closest('[data-story-sentence]')?.dataset.storySentence};if(gesture.index!==undefined)timer=setTimeout(()=>{if(!gesture)return;suppress=Date.now()+1000;selectStorySentence(Number(gesture.index));gesture=null;openStoryCorrection()},550)});
+ v.addEventListener('pointermove',e=>{if(gesture&&e.pointerId===gesture.id&&(Math.abs(e.clientX-gesture.x)>10||Math.abs(e.clientY-gesture.y)>10))clear()});
+ v.addEventListener('pointerup',e=>{clear();const g=gesture;gesture=null;if(!g||e.pointerId!==g.id)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){suppress=Date.now()+500;goStory(dx<0?1:-1)}});
+ v.addEventListener('pointercancel',()=>{clear();gesture=null});
+ v.addEventListener('contextmenu',e=>{if(e.target.closest('[data-story-sentence]'))e.preventDefault()});
+ v.addEventListener('click',e=>{if(Date.now()<suppress)return;const word=e.target.closest('.sw');if(word){stopStoryAudio();toggleWord(word);return}const el=e.target.closest('[data-story-sentence]');if(el)toggleStorySentence(Number(el.dataset.storySentence))});
+ v.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;if(e.target.classList.contains('sw')){e.preventDefault();toggleWord(e.target);return}const el=e.target.closest('[data-story-sentence]');if(el){e.preventDefault();selectStorySentence(Number(el.dataset.storySentence));e.shiftKey?openStoryCorrection():toggleStorySentence(storySelected)}});
+ $('#stPrev').onclick=()=>goStory(-1);$('#stNext').onclick=()=>goStory(1);
+ $('#stTrBtn').onclick=function(){this.classList.toggle('open');$('#stTr').classList.toggle('show')};
+ $('#stListen').onclick=toggleStoryListen;$('#stRecord').onclick=toggleStoryRecord;$('#stMine').onclick=playStoryMine;$('#stCorrect').onclick=openStoryCorrection;$('#stSettings').onclick=()=>{if(!storyRecording&&!storyPending)openStorySettings()};WFSpeech.subscribe(paintStoryControls);
 })();
+
+
 function showTab(k){
-  PTAB=['drive','stories','write'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();
+  if(k!=='stories')cancelStoryRecord();PTAB=['drive','stories','write'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();
   $('#pTabs').hidden=!!PTAB;$('#practiceBack').hidden=!PTAB;
   if(k!=='drive'&&typeof driveStop==='function')driveStop();
   for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',write:'#writeCard'})){const el=$(sel);if(el)el.hidden=n!==PTAB}
@@ -1689,7 +1785,7 @@ function renderFree(){
   for(const [id,title,desc] of [['drive',tx('Drive mode','Голосовая практика'),tx('Listen and answer aloud','Слушайте и отвечайте вслух')],['stories',tx('Short stories','Короткие истории'),tx('Read stories with familiar words','Читайте истории со знакомыми словами')],['write',tx('Write a story','Напишите историю'),tx('Use words you have studied','Используйте изученные слова')]])$('#pTabs [data-tab="'+id+'"]').innerHTML=`<span><b>${title}</b><small>${desc}</small></span><span aria-hidden="true">›</span>`;
   $('#freeTitle').textContent=t('freeTitle');$('#freeSub').textContent=t('freeSub');
   $('#driveHint').textContent=tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass», чтобы услышать ответ.');$('#audioSettingsBtn').textContent=tx('Audio settings','Настройки озвучки');$('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');$('#drvBtn').textContent=drv.on?t('drvStop'):t('drvStart');
-  $('#stTitle').textContent=t('stTitle');$('#stHint').textContent=t('stHint');$('#stTrLbl').textContent=t('trStory');
+  $('#stTitle').textContent=t('stTitle');$('#stTrLbl').textContent=t('trStory');
   $('#stPrev').setAttribute('aria-label',t('stPrev'));$('#stNext').setAttribute('aria-label',t('stNext'));
   renderStory();
 }
