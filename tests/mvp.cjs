@@ -29,7 +29,7 @@ function app(seed={}){
  assert.equal(a.$('#writeFinish').disabled,false); // only 2 familiar words
  const draft=a.snapshot();
  const b=app(draft);assert.equal(b.$('#writeText').value,ta.value);b.click('[data-go="review"]');assert.match(b.$('#review .def').textContent,/locally edited/);
- b.click('[data-go="free"]');b.click('#writeFinish');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_stories')).length,1);b.$('#stFilter').value='mine';b.$('#stFilter').dispatchEvent(new b.w.Event('change'));assert.match(b.$('#stText').textContent,/attempted to maintain/);assert(!b.$('#stListen').disabled);b.$('#stFilter').value='generated';b.$('#stFilter').dispatchEvent(new b.w.Event('change'));
+ b.click('[data-go="free"]');b.click('#writeFinish');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_stories')).length,1);b.click('#stSettings');b.$('#stFilter').value='mine';b.$('#stFilter').dispatchEvent(new b.w.Event('change'));assert.match(b.$('#stText').textContent,/attempted to maintain/);assert(!b.$('#stListen').disabled);b.$('#stFilter').value='generated';b.$('#stFilter').dispatchEvent(new b.w.Event('change'));b.click('#sCancel');
  require('node:vm').runInContext("PROG.persuade=WFStudy.read('learning');renderStory()",b.dom.getInternalVMContext());b.$('#stText .sw').click();const before=b.w.localStorage.getItem('wf_progress');b.$('#wpanel .wtr').click();assert.equal(b.w.localStorage.getItem('wf_progress'),before);
  b.click('.story-forgot');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_progress')).attempt.history.at(-1).rating,1);
  await require('node:vm').runInContext('WFAudio.put("w:attempt",new Blob(["test"],{type:"audio/webm"}))',b.dom.getInternalVMContext());
@@ -163,6 +163,8 @@ function app(seed={}){
  st("storyFilter='generated';renderStory();stI=storyList.findIndex(s=>s.group===g.deck);renderStory()");
  assert(storyApp.$('#stListen').disabled);assert.match(storyApp.$('#storyCoverage').textContent,/19 \/ 20/);
  st("PROG[storyGroupCards(g)[19].id]=WFStudy.read('learning');renderStory()");assert(!storyApp.$('#stListen').disabled);
+ assert.equal(storyApp.$('#stDots').children.length,0);assert(storyApp.$('#stDots').hidden);assert(storyApp.$('#stText [data-story-sentence]'));assert(!storyApp.$('#stGenerateAll'));storyApp.click('#stSettings');assert(storyApp.$('#stGenerateAll'));assert(storyApp.$('#stPick'));storyApp.click('#sCancel');
+ storyApp.click('#stCorrect');assert(storyApp.$('#stCorrectText'));storyApp.$('#stCorrectText').value='I should to attempt it.';await storyApp.$('#stCheck').onclick();assert(!storyApp.$('#stApplyCorrection').hidden);storyApp.click('#stApplyCorrection');assert.equal(storyApp.$('#stCorrectText').value,'I should attempt it.');storyApp.click('#sCancel');
  storyApp.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});
