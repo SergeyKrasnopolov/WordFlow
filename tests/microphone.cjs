@@ -57,7 +57,7 @@ function app({defer=false,permissionQuery=true}={}){
  const e=app();e.failStart=true;const er=e.$('#learn .defaudio .vrec');await er.toggleRecording();assert.equal(e.streams[0].getTracks()[0].enabled,false,'Recorder failure leaves no live audio');assert(!er.classList.contains('on'));
  e.failStart=false;await er.toggleRecording();assert.equal(e.requests,1);const failed=e.recorders.at(-1);failed.state='inactive';failed.onerror(new e.w.Event('error'));failed.ondataavailable({data:new e.w.Blob(['failed'])});await failed.onstop();assert(!er.classList.contains('on'));assert.equal(e.streams[0].getTracks()[0].enabled,false);assert.equal(e.ev('!!REC["d:attempt"]'),false);e.close();
  const m=app();m.$('[data-go="home"]').click();m.$('#settingsBtn').click();m.$('#settingsMicrophone').click();
- assert.equal(m.$('#micMode').value,'enhanced');assert(m.$('[data-mic-pref="noiseSuppression"]').checked);assert(!m.$('[data-mic-pref="trim"]').checked);
+ assert.equal(m.$('#micMode').value,'enhanced');assert(m.$('[data-mic-pref="noiseSuppression"]').checked);assert(!m.$('[data-mic-pref="trim"]').checked);assert(m.$('[data-mic-pref="trimStart"]').checked);
  m.$('#micMode').value='natural';m.$('#micMode').dispatchEvent(new m.w.Event('change'));assert(!m.$('[data-mic-pref="autoGainControl"]').checked);assert.equal(JSON.parse(m.w.localStorage.getItem('wf_microphone_settings')).mode,'natural');
  m.$('#micBitrate').value='96';m.$('#micBitrate').dispatchEvent(new m.w.Event('change'));
  m.w.HTMLMediaElement.prototype.pause=function(){};m.w.HTMLMediaElement.prototype.load=function(){};
@@ -66,6 +66,10 @@ function app({defer=false,permissionQuery=true}={}){
  m.$('[data-mic-pref="noiseSuppression"]').click();assert.equal(m.$('#micMode').value,'custom');assert.equal(m.streams[0].getTracks()[0].readyState,'ended');
  m.$('#settingsBack').click();assert(m.$('#settingsMicrophone'));m.$('#settingsDone').click();assert.equal(m.ev('MIC_TEST'),null);
  const plan=m.ev("(()=>{const a=new Float32Array(4000);a.fill(.2,1000,3000);return voiceEditPlan(a,1000,{trim:true,normalize:true})})()");assert.equal(plan.start,750);assert.equal(plan.end,3250);assert.equal(plan.gain,1.8);
+ const head=m.ev("(()=>{const a=new Float32Array(5000);a.fill(.2,1500,2000);a.fill(.1,2800,3500);return voiceEditPlan(a,1000,{trimStart:true,trim:false,normalize:false})})()");assert.equal(head.start,1250);assert.equal(head.end,5000);assert.equal(head.gain,1);
+ const tail=m.ev("(()=>{const a=new Float32Array(5000);a.fill(.2,1500,3500);return voiceEditPlan(a,1000,{trimStart:false,trim:true})})()");assert.equal(tail.start,0);assert.equal(tail.end,3750);
+ const disabled=m.ev("(()=>{const a=new Float32Array(5000);a.fill(.2,1500,3500);return voiceEditPlan(a,1000,{trimStart:false,trim:false})})()");assert.equal(disabled.start,0);assert.equal(disabled.end,5000);
+ const early=m.ev("(()=>{const a=new Float32Array(2000);a.fill(.2,100,1000);return voiceEditPlan(a,1000,{trimStart:true,trim:false})})()");assert.equal(early.start,0);assert.equal(early.end,2000);
  const silence=m.ev("voiceEditPlan(new Float32Array(1000),1000,{trim:true,normalize:true})");assert.equal(silence.start,0);assert.equal(silence.end,1000);assert.equal(silence.gain,1);
  assert.equal(m.ev("voiceWav(new Float32Array([0,.5,-.5]),24000,{start:0,end:3,gain:1}).size"),50);
  m.close();
