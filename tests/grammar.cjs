@@ -13,6 +13,17 @@ console.log('Grammar diff reconstruction tests passed.');
 
 const {fastCheck,check}=require('../grammar.js');
 const cases=[
+ ["He don't like it.","He doesn't like it."],
+ ["They doesn't have a car.","They don't have a car."],
+ ["She haven't finished.","She hasn't finished."],
+ ["I hasn't finished.","I haven't finished."],
+ ["I live in USA.","I live in the USA."],
+ ["I should is ready.","I should be ready."],
+ ["She doesn't has a car.","She doesn't have a car."],
+ ["I live in the USA.","I live in the USA."],
+ ["I suggest he go home.","I suggest he go home."],
+ ["I should to learn English.","I should learn English."],
+
   [
     "i am considering to move to Norway because I can get better salary.",
     "I am considering moving to Norway because I can get a better salary."
