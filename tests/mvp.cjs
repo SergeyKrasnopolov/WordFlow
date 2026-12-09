@@ -9,7 +9,7 @@ function app(seed={}){
  Object.entries(seed).forEach(([k,v])=>w.localStorage.setItem(k,v));
  w.Audio=class{play(){return Promise.resolve()}pause(){}};w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=indexedDB;w.confirm=()=>true;
  w.URL.createObjectURL=()=>`blob:test-${Math.random()}`;w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
- for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','import-store.js','grammar.js','app.js'])require('node:vm').runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
+ for(const file of ['data.js','practice-stories.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','import-store.js','grammar.js','app.js'])require('node:vm').runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
  const $=q=>w.document.querySelector(q);return {dom,w,$,click:q=>$(q).click(),snapshot:()=>Object.fromEntries(Array.from({length:w.localStorage.length},(_,i)=>{const k=w.localStorage.key(i);return[k,w.localStorage.getItem(k)]}))};
 }
 (async()=>{
@@ -29,7 +29,7 @@ function app(seed={}){
  assert.equal(a.$('#writeFinish').disabled,false); // only 2 familiar words
  const draft=a.snapshot();
  const b=app(draft);assert.equal(b.$('#writeText').value,ta.value);b.click('[data-go="review"]');assert.match(b.$('#review .def').textContent,/locally edited/);
- b.click('[data-go="free"]');b.click('#writeFinish');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_stories')).length,1);
+ b.click('[data-go="free"]');b.click('#writeFinish');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_stories')).length,1);b.$('#stFilter').value='mine';b.$('#stFilter').dispatchEvent(new b.w.Event('change'));assert.match(b.$('#stText').textContent,/attempted to maintain/);assert(!b.$('#stListen').disabled);b.$('#stFilter').value='generated';b.$('#stFilter').dispatchEvent(new b.w.Event('change'));
  require('node:vm').runInContext("PROG.persuade=WFStudy.read('learning');renderStory()",b.dom.getInternalVMContext());b.$('#stText .sw').click();const before=b.w.localStorage.getItem('wf_progress');b.$('#wpanel .wtr').click();assert.equal(b.w.localStorage.getItem('wf_progress'),before);
  b.click('.story-forgot');assert.equal(JSON.parse(b.w.localStorage.getItem('wf_progress')).attempt.history.at(-1).rating,1);
  await require('node:vm').runInContext('WFAudio.put("w:attempt",new Blob(["test"],{type:"audio/webm"}))',b.dom.getInternalVMContext());
@@ -60,14 +60,14 @@ function app(seed={}){
  let recognizer,spoken=[],nextAudio;v.w.SpeechRecognition=class{constructor(){recognizer=this}start(){}abort(){this.onend?.()}};
  const ctx=v.dom.getInternalVMContext();v.w.captureSpeech=(text,options)=>{spoken.push(text);nextAudio=options.onend};
  require('node:vm').runInContext('WFSpeech.play=captureSpeech',ctx);
- v.click('[data-go="free"]');v.click('#drvBtn');nextAudio();
+ require('node:vm').runInContext("PROG.maintain=WFStudy.read('learning');PROG.persuade=WFStudy.read('learning')",ctx);v.click('[data-go="free"]');v.click('#drvBtn');nextAudio();
  const progressBefore=v.w.localStorage.getItem('wf_progress');const firstRecognizer=recognizer;
  firstRecognizer.onresult({results:[[{transcript:"I don’t know."}]]});
  assert.match(spoken.at(-1),/^The word is to attempt/);assert.match(v.$('#ddef').textContent,/to attempt/);assert.equal(v.w.localStorage.getItem('wf_progress'),progressBefore);
  const n=spoken.length;firstRecognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,n);
  nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'PASS!'}]]});assert.match(spoken.at(-1),/^The word is to maintain/);
  assert.equal(require('node:vm').runInContext('isDrivePass("compass")',ctx),false);
- assert.equal(require('node:vm').runInContext('isDrivePass("I do not know")',ctx),true);
+ assert.equal(require('node:vm').runInContext('isDrivePass("I do not know")',ctx),true);assert.equal(require('node:vm').runInContext('driveMatches("The word is look after", "look after")',ctx),true);assert.equal(require('node:vm').runInContext('driveMatches("look at", "look after")',ctx),false);
  nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'persuade'}]]});assert.equal(spoken.at(-1),'Correct!');nextAudio();assert.equal(spoken.at(-1),'to persuade');nextAudio();assert.equal(spoken.at(-1),'For example.');nextAudio();assert.equal(spoken.at(-1),require('node:vm').runInContext("W[2].ex[0].slice(0,3).join('')",ctx));
  v.click('#drvBtn');const stopped=spoken.length;recognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,stopped);
 
@@ -114,7 +114,7 @@ function app(seed={}){
  ownKey(own.w.document.body,'m',{code:'KeyM',altKey:true});assert(own.$('#learn .own-example').open);assert.equal(own.w.document.activeElement,own.$('#learn .own-example-text'));
  const ex=()=>own.$('#learn .own-example-text'),state=()=>own.$('#learn .own-example-input-row').dataset.checkState,wait=ms=>new Promise(r=>setTimeout(r,ms));
  assert.equal(ex().value,'');assert(!own.$('.own-example-save'));assert(own.$('#learn .own-example-input-row .own-example-check'));assert(!own.$('#learn .own-example-input-row .own-example-record'));assert(own.$('#learn .own-example-audio .own-example-record'));assert(own.$('#learn .own-example-audio .own-example-read'));assert(own.$('#learn .own-example-audio .own-example-play'));assert(!own.$('#learn .own-example-actions .own-example-check'));assert(own.$('#learn .own-example-actions .own-example-add'));assert(own.$('#learn .own-example-actions .own-example-clear'));own.$('.own-example').open=true;assert.equal(state(),'unchecked');
- ex().value='I should to attempt it.';ex().dispatchEvent(new own.w.Event('input'));ownKey(ex(),'Enter');await wait(5);assert.equal(state(),'issues');assert(own.$('#learn .own-example-diff del'));ownKey(ex(),'Enter');await wait(5);assert.equal(ex().value,'I should attempt it.');assert.equal(state(),'ok');
+ ex().value='I should to attempt it.';ex().dispatchEvent(new own.w.Event('input'));ownKey(ex(),'Enter');await wait(5);assert.equal(state(),'issues');assert(own.$('#learn .own-example-diff del'));ownKey(ex(),'Enter');await wait(5);assert.equal(ex().value,'I should attempt it.');assert.equal(state(),'ok');own.click('#learn .own-example-story');assert.equal(JSON.parse(own.w.localStorage.getItem('wf_stories'))[0].text,'I should attempt it.');
  ex().value='I attempted to solve the problem.';ex().dispatchEvent(new own.w.Event('input'));assert.equal(state(),'unchecked');
  own.click('[data-go="home"]');own.click('[data-go="learn"]');assert.equal(ex().value,'');assert.equal(state(),'unchecked');
  let ownTrack=new own.w.EventTarget();Object.assign(ownTrack,{kind:'audio',readyState:'live',enabled:true,stop(){this.readyState='ended'}});
@@ -156,6 +156,14 @@ function app(seed={}){
  const choices=app({wf_progress:JSON.stringify({attempt:'learning'})});const ce=code=>require('node:vm').runInContext(code,choices.dom.getInternalVMContext());choices.click('[data-go="review"]');assert.equal(choices.$('#review .wc').dataset.answer,'type');choices.click('[data-answer="choice"]');assert.equal(choices.w.document.querySelectorAll('#review .answer-choice').length,6);assert.equal(ce('studyInput()'),null);const buttons=[...choices.w.document.querySelectorAll('#review .answer-choice')];assert.equal(new Set(buttons.map(b=>b.textContent.replace(/^\d/,''))).size,6);const wrong=buttons.find(b=>!b.textContent.includes('attempt'));wrong.click();assert(wrong.disabled);assert.match(choices.$('#review .attempts').textContent,/2/);choices.click('[data-answer="choice"]');choices.click('[data-answer="choice"]');assert.match(choices.$('#review .attempts').textContent,/2/);const beforeChoices=choices.w.localStorage.getItem('wf_progress');const correct=buttons.find(b=>b.textContent.includes('attempt'));const num=buttons.indexOf(correct)+1;choices.w.document.dispatchEvent(new choices.w.KeyboardEvent('keydown',{key:String(num),code:'Digit'+num,bubbles:true}));await new Promise(r=>setTimeout(r,400));assert(choices.$('#review .wc').classList.contains('open'));assert.equal(choices.w.localStorage.getItem('wf_progress'),beforeChoices);const resumed=app(choices.snapshot());resumed.click('[data-go="review"]');assert.equal(resumed.$('#review .wc').dataset.answer,'choice');
  aud.w.dispatchEvent(new aud.w.Event('pagehide'));assert(trackStopped>0);
  for(const x of [a,b,c,d,u,v,z,k,fresh,aud,mem,nextApp,filtered,addNext,revisit,own,deleteBlockApp,hot,choices,resumed])x.dom.window.close();
+ // Supplied story groups: exact Anki IDs for V2/V3, threshold and own text.
+ const storyApp=app(),st=code=>require('node:vm').runInContext(code,storyApp.dom.getInternalVMContext());
+ assert.equal(st('WFStoryGroups.reduce((n,g)=>n+g.stories.length,0)'),26);assert.equal(st("WFStoryGroups.filter(g=>g.deck.startsWith('WordFlow')).reduce((n,g)=>n+g.words.length,0)"),200);
+ st("const g=WFStoryGroups.find(g=>g.guids);for(let i=0;i<g.words.length;i++){const id='anki-'+Array.from(g.guids[i]).map(c=>c.codePointAt(0).toString(16)).join('-');W.push({id,en:g.words[i],stem:g.words[i],block:0,def:'example',ex:[],syn:[],ankiDeckName:g.deck});if(i<19)PROG[id]=WFStudy.read('learning')}");
+ st("storyFilter='generated';renderStory();stI=storyList.findIndex(s=>s.group===g.deck);renderStory()");
+ assert(storyApp.$('#stListen').disabled);assert.match(storyApp.$('#storyCoverage').textContent,/19 \/ 20/);
+ st("PROG[storyGroupCards(g)[19].id]=WFStudy.read('learning');renderStory()");assert(!storyApp.$('#stListen').disabled);
+ storyApp.dom.window.close();
  console.log('PASS: FSRS migration, favorites/dedup, reset cancel/confirm, card persistence, draft/archive, story recall, audio reload, quota errors');
 })().catch(e=>{console.error(e);process.exitCode=1});
 
