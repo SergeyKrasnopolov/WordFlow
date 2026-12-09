@@ -406,128 +406,84 @@ function applyKeyboardHints(root=document){root.querySelectorAll(STUDY_INPUTS).f
 function keyboardHintAttrs(sentence=false){return `autocomplete="off" autocorrect="${KEYBOARD_HINTS?'on':'off'}" spellcheck="${KEYBOARD_HINTS}" autocapitalize="${KEYBOARD_HINTS&&sentence?'sentences':'off'}"`}
 document.addEventListener('focusin',e=>{if(e.target.matches?.(STUDY_INPUTS))applyKeyboardHints(e.target.parentElement)});
 const OWN_CHECK_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
-function ownExampleHTML(w,mode){return `<details class="own-example" ${OWN_EXAMPLE_VIS==='hidden'||mode==='learn'?'hidden':''} ${OWN_EXAMPLE_VIS==='expanded'?'open':''} data-own-example="${esc(w.id)}"><summary>${tx('My example sentence','Мой пример предложения')}</summary><div class="own-example-input-row" data-check-state="unchecked"><textarea class="own-example-text" style="resize:none" ${keyboardHintAttrs(true)} maxlength="300" aria-label="${tx('Your example','Ваш пример')}" placeholder="${tx('Write or dictate a sentence…','Напишите или продиктуйте…')}"></textarea><div class="own-example-input-tools"><button type="button" class="pill own-example-check" aria-label="${tx('Check sentence','Проверить предложение')}">${OWN_CHECK_ICON}</button><button type="button" class="pill own-example-dictate" aria-label="${tx('Dictate text','Продиктовать текст')}" title="${tx('Dictate text without saving audio','Продиктовать текст без сохранения аудио')}" aria-pressed="false"><span class="own-example-dictate-icon" aria-hidden="true">${DICTATION_WAVE}</span><span class="own-example-dictate-label">${tx('Dictate','Диктовать')}</span></button></div></div><div class="own-example-check-state mu" role="status"></div><div class="own-example-diff" hidden aria-live="polite"></div><details class="own-example-translation-toggle"><summary>${tx('Translation (optional)','Перевод (необязательно)')}</summary><input class="own-example-translation" type="text" maxlength="500" aria-label="${tx('Translation (optional)','Перевод (необязательно)')}" placeholder="${tx('Translation (optional)','Перевод (необязательно)')}"></details><div class="own-example-audio" role="group" aria-label="${tx('Audio','Озвучка')}"><button type="button" class="own-example-record record-dot" aria-label="${tx('Record voice','Записать голос')}">${RECORD_DOT}</button><button type="button" class="pill own-example-read" disabled>${PLAY}<span>${tx('Read text','Озвучить')}</span></button><button type="button" class="pill own-example-play" disabled>${PLAY}<span>${tx('My recording','Моя запись')}</span></button></div><div class="own-example-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}"><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В карточку')}</button><button type="button" class="pill own-example-clear" aria-label="${tx('Clear all','Очистить всё')}" title="${tx('Clear all','Очистить всё')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button></div><p class="mu own-example-status" role="status"></p><p class="mu own-example-keys">${tx('Enter: check / fix · Ctrl + Enter: add · Shift + Space: record · Ctrl + Space: read · Esc: close','Enter: проверить / исправить · Ctrl + Enter: добавить · Shift + Space: запись · Ctrl + Space: озвучить · Esc: свернуть')}</p></details>`}
+function ownExampleHTML(w,mode){return `<details class="own-example" ${OWN_EXAMPLE_VIS==='hidden'||mode==='learn'?'hidden':''} ${OWN_EXAMPLE_VIS==='expanded'?'open':''} data-own-example="${esc(w.id)}"><summary>${tx('My example sentence','Мой пример предложения')}</summary><div class="own-example-input-row" data-check-state="unchecked"><textarea class="own-example-text" style="resize:none" ${keyboardHintAttrs(true)} maxlength="300" aria-label="${tx('Your example','Ваш пример')}" placeholder="${tx('Write or dictate a sentence…','Напишите или продиктуйте…')}"></textarea><div class="own-example-input-tools"><button type="button" class="pill own-example-check" aria-label="${tx('Check sentence','Проверить предложение')}">${OWN_CHECK_ICON}</button><button type="button" class="pill own-example-dictate" aria-label="${tx('Dictate text','Продиктовать текст')}" title="${tx('Dictate text without saving audio','Продиктовать текст без сохранения аудио')}" aria-pressed="false"><span class="own-example-dictate-icon" aria-hidden="true">${DICTATION_WAVE}</span><span class="own-example-dictate-label">${tx('Dictate','Диктовать')}</span></button></div></div><div class="own-example-check-state mu" role="status"></div><div class="own-example-diff" hidden aria-live="polite"></div><div class="own-example-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}"><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В карточку')}</button><button type="button" class="pill own-example-clear" aria-label="${tx('Clear all','Очистить всё')}" title="${tx('Clear all','Очистить всё')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button></div><p class="mu own-example-status" role="status"></p><p class="mu own-example-keys">${tx('Enter: check / fix · Ctrl + Enter: add · Shift + Space: dictate · Esc: close','Enter: проверить / исправить · Ctrl + Enter: добавить · Shift + Space: диктовка · Esc: свернуть')}</p></details>`}
 function bindOwnExample(root,w){
  const box=root.querySelector('.own-example');if(!box)return;
- const q=s=>box.querySelector(s),input=q('.own-example-text'),translation=q('.own-example-translation'),record=q('.own-example-record'),play=q('.own-example-play'),read=q('.own-example-read'),check=q('.own-example-check'),dictation=q('.own-example-dictate'),add=q('.own-example-add'),clear=q('.own-example-clear'),diff=q('.own-example-diff'),statusEl=q('.own-example-status'),stateEl=q('.own-example-check-state'),row=q('.own-example-input-row');
- let suggested=null,checking=false,sequence=0,recording=false,starting=false,finishing=false,writing=false,recordedText='',draftAudio=null,playURL=null,recognizer=null,recognitionDone=null,resolveRecognition=null,recognitionFailed=false,transcript='',stopping=false,epoch=0,checked='unchecked',textRecognition=null,textDictating=false,dictationRun=0,checkedText=null,suggestedFor=null;
+ const q=s=>box.querySelector(s),input=q('.own-example-text'),check=q('.own-example-check'),dictation=q('.own-example-dictate'),add=q('.own-example-add'),clear=q('.own-example-clear'),diff=q('.own-example-diff'),statusEl=q('.own-example-status'),stateEl=q('.own-example-check-state'),row=q('.own-example-input-row');
+ let suggested=null,checking=false,sequence=0,writing=false,checked='unchecked',textRecognition=null,textDictating=false,dictationRun=0,checkedText=null,suggestedFor=null;
  // Drafts are visit-local. Legacy saved drafts are left untouched for backup/recovery,
  // but are never restored into a new exercise.
  const report=(en,ru)=>{if(box.isConnected)statusEl.textContent=tx(en,ru)};
  const text=()=>input.value.trim();
- function stopPreview(){if(playURL){if(WFSpeech.current()?.key==='own-draft:'+w.id)WFSpeech.stop();URL.revokeObjectURL(playURL);playURL=null}}
  function buttons(){
   if((checkedText!==null&&checkedText!==input.value)||(suggestedFor!==null&&suggestedFor!==input.value)){sequence++;checkedText=suggestedFor=null;suggested=null;checked='unchecked';checking=false;diff.hidden=true;diff.replaceChildren()}
-  const busy=starting||recording||finishing||writing||checking||textDictating;
-  dictation.disabled=starting||recording||finishing||writing||checking;dictation.classList.toggle('on',textDictating);dictation.setAttribute('aria-pressed',String(textDictating));dictation.setAttribute('aria-label',textDictating?tx('Stop dictation','Остановить диктовку'):tx('Dictate text','Продиктовать текст'));dictation.querySelector('.own-example-dictate-icon').innerHTML=textDictating?'■':DICTATION_WAVE;dictation.querySelector('.own-example-dictate-label').textContent=textDictating?tx('Stop','Стоп'):tx('Dictate','Диктовать');
-  record.disabled=starting||finishing||writing||checking||textDictating;
-  record.classList.toggle('on',recording);record.setAttribute('aria-pressed',String(recording));
-  const recLabel=recording?tx('Stop recording','Остановить запись'):draftAudio?tx('Re-record voice','Перезаписать голос'):tx('Record voice','Записать голос');
-  record.title=recLabel+' · Shift + Space';record.setAttribute('aria-label',recLabel);record.innerHTML=RECORD_DOT;
-  play.disabled=busy||!draftAudio||editorAudioTextKey(recordedText)!==editorAudioTextKey(text());read.disabled=busy||!text();add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
+  const busy=writing||checking||textDictating;
+  dictation.disabled=writing||checking;dictation.classList.toggle('on',textDictating);dictation.setAttribute('aria-pressed',String(textDictating));dictation.setAttribute('aria-label',textDictating?tx('Stop dictation','Остановить диктовку'):tx('Dictate text','Продиктовать текст'));dictation.querySelector('.own-example-dictate-icon').innerHTML=textDictating?'■':DICTATION_WAVE;dictation.querySelector('.own-example-dictate-label').textContent=textDictating?tx('Stop','Стоп'):tx('Dictate','Диктовать');
+  add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
   check.title=action+' · Enter';check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;check.dataset.checkState=checked;
   row.dataset.checkState=checked;fitTextArea(input);
-  stateEl.textContent=checked==='ok'?tx('Basic check: no issues found (not a full grammar review)','Базовая проверка: ошибок не найдено (не полная проверка)'):checked==='issues'?tx('! Corrections suggested · tap Fix','! Есть исправления · нажмите «Испр.»'):checked==='missing'?tx('! Study word not detected','! Изучаемое слово не обнаружено'):checked==='checking'?tx('Checking…','Проверяем…'):tx('Not checked','Не проверено');
+  stateEl.title=tx('Local check is limited, not a full grammar review','Локальная проверка ограничена, это не полная проверка грамматики');stateEl.textContent=checked==='ok'?tx('Basic check: no issues found','Базовая проверка: ошибок не найдено'):checked==='issues'?tx('! Corrections suggested · tap Fix','! Есть исправления · нажмите «Испр.»'):checked==='missing'?tx('! Study word not detected','! Изучаемое слово не обнаружено'):checked==='checking'?tx('Checking…','Проверяем…'):tx('Not checked','Не проверено');
  }
  function resetSuggestion(){sequence++;checking=false;suggested=null;checkedText=suggestedFor=null;checked='unchecked';diff.hidden=true;diff.replaceChildren();buttons()}
  function drawDiff(before,after){diff.replaceChildren();for(const part of WFGrammar.diff(before,after)){if(part.kind==='same')diff.append(document.createTextNode(part.text));else{const el=document.createElement(part.kind==='delete'?'del':'ins');el.textContent=part.text;diff.append(el)}}diff.hidden=false}
- function stopRecognition(abort=false){const r=recognizer;if(!r)return;try{if(abort)r.abort();else r.stop()}catch(_){}if(abort){recognizer=null;resolveRecognition?.();resolveRecognition=null}}
- function startRecognition(stream){
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;transcript='';recognitionFailed=false;
-  recognitionDone=new Promise(resolve=>{resolveRecognition=resolve});
-  if(!R){recognitionFailed=true;resolveRecognition();report('Recording only — speech recognition unavailable. Type the text manually.','Только запись — распознавание речи недоступно. Введите текст вручную.');return}
-  let r;try{r=new R()}catch(_){recognitionFailed=true;resolveRecognition();return}
-  recognizer=r;const visit=epoch;r.lang='en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
-  r.onresult=e=>{if(visit!==epoch||recognizer!==r||!box.isConnected)return;let all='';for(let i=0;i<e.results.length;i++)all+=e.results[i][0].transcript+' ';transcript=all.trim().slice(0,300);if(transcript){input.value=transcript;resetSuggestion()}};
-  r.onerror=()=>{if(visit!==epoch||recognizer!==r)return;recognitionFailed=true;report('Recognition unavailable; voice recording continues.','Распознавание недоступно; запись голоса продолжается.')};
-  r.onend=()=>{if(visit!==epoch||recognizer!==r)return;recognizer=null;resolveRecognition?.();resolveRecognition=null;if(recording&&!stopping&&!recognitionFailed&&transcript){stopping=true;capture.toggle()}};
-  // Recent browsers accept the same microphone track; older implementations
-  // may use their own microphone session. Recording still works if STT fails.
-  try{const track=stream?.getAudioTracks?.()[0];if(track)r.start(track);else r.start()}catch(_){try{r.start()}catch(e){recognizer=null;recognitionFailed=true;resolveRecognition?.();resolveRecognition=null;report('Recording only — type the text manually.','Только запись — введите текст вручную.')}}
- }
- const capture=recordingController({valid:()=>root.isConnected&&box.isConnected,
-  onstart:stream=>{starting=false;recording=true;stopping=false;report('Speak now · tap the microphone to stop','Говорите · нажмите микрофон для остановки');buttons();startRecognition(stream)},
-  onidle:session=>{starting=false;recording=false;finishing=!!session?.saveRequested&&!session?.cancelled;if(finishing){stopping=true;stopRecognition()}else{stopRecognition(true);stopping=false}buttons()},
-  onstop:async blob=>{
-   const visit=epoch;try{
-    if(recognitionDone){let timer;try{await Promise.race([recognitionDone,new Promise(resolve=>{timer=setTimeout(resolve,900)})])}finally{clearTimeout(timer)}}
-    if(visit!==epoch||!box.isConnected)return;
-    stopRecognition(true);
-    if(!blob.size){report('Empty recording — try again','Пустая запись — попробуйте ещё раз');return}
-    if(transcript){input.value=transcript;resetSuggestion()}
-    stopPreview();draftAudio=blob;recordedText=text();
-    report(transcript?'Recording and text ready. You can listen or re-record.':'Recording ready. Enter or correct the text manually.',transcript?'Текст и запись готовы. Можно прослушать или перезаписать.':'Запись готова. Введите или исправьте текст вручную.');
-   }finally{if(visit===epoch){finishing=false;stopping=false;buttons()}}
-  },
-  onerror:()=>{starting=recording=finishing=stopping=false;stopRecognition(true);report('Microphone unavailable','Микрофон недоступен');buttons()}});
  function cancelTextDictation(){const r=textRecognition;dictationRun++;textRecognition=null;textDictating=false;cardRecorders.delete(cancelTextDictation);try{r?.abort()}catch(_){}buttons()}
  dictation.onclick=()=>{
   if(textDictating){try{textRecognition?.stop()}catch(_){cancelTextDictation()}return}
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){report('Speech recognition unavailable in this browser.','Распознавание речи недоступно в этом браузере.');return}
-  stopCardRecording();stopPreview();WFSpeech.stop();let r;try{r=new R()}catch(_){report('Speech recognition unavailable.','Распознавание речи недоступно.');return}
+  stopCardRecording();WFSpeech.stop();let r;try{r=new R()}catch(_){report('Speech recognition unavailable.','Распознавание речи недоступно.');return}
   const original=input.value,start=input.selectionStart??original.length,end=input.selectionEnd??start,run=++dictationRun;let last=original,received=false,failed=false;
   textRecognition=r;textDictating=true;cardRecorders.add(cancelTextDictation);r.lang='en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
   const valid=()=>run===dictationRun&&textRecognition===r&&root.isConnected&&box.isConnected&&!box.hidden&&box.open;
   const finish=()=>{if(run!==dictationRun)return;textRecognition=null;textDictating=false;cardRecorders.delete(cancelTextDictation);buttons();if(!failed)report(received?'Dictation ready. Check the text before saving.':'No speech recognized. Try again.',received?'Диктовка готова. Проверьте текст перед сохранением.':'Речь не распознана. Попробуйте снова.')};
-  r.onresult=e=>{if(!valid())return;if(input.value!==last){cancelTextDictation();return}const spoken=Array.from(e.results||[]).map(x=>x[0]?.transcript||'').join(' ').trim();if(!spoken)return;received=true;const left=original.slice(0,start),right=original.slice(end),prefix=left&&!/\s$/.test(left)?' ':'',suffix=right&&!/^\s|^[.,!?;:]/.test(right)?' ':'';last=(left+prefix+spoken+suffix+right).slice(0,300);input.value=last;resetSuggestion();if(draftAudio&&editorAudioTextKey(recordedText)!==editorAudioTextKey(text()))report('Text changed. Old audio is detached.','Текст изменился. Прежняя запись отвязана.')};
+  r.onresult=e=>{if(!valid())return;if(input.value!==last){cancelTextDictation();return}const spoken=Array.from(e.results||[]).map(x=>x[0]?.transcript||'').join(' ').trim();if(!spoken)return;received=true;const left=original.slice(0,start),right=original.slice(end),prefix=left&&!/\s$/.test(left)?' ':'',suffix=right&&!/^\s|^[.,!?;:]/.test(right)?' ':'';last=(left+prefix+spoken+suffix+right).slice(0,300);input.value=last;resetSuggestion()};
   r.onerror=e=>{if(!valid())return;failed=true;report('Recognition failed: '+(e.error||'unknown'),'Ошибка распознавания: '+(e.error||'неизвестно'));finish()};
   r.onend=finish;buttons();report('Speak English · tap again to finish.','Говорите по-английски · нажмите ещё раз для завершения.');
   try{r.start()}catch(_){failed=true;finish();report('Could not start dictation.','Не удалось запустить диктовку.')}
  };
  box.addEventListener('toggle',()=>{if(!box.open&&textDictating)cancelTextDictation()});
  function resetDraft(){
-  cancelTextDictation();epoch++;stopRecognition(true);capture.cancel();stopPreview();draftAudio=null;recordedText='';transcript='';recognitionDone=null;starting=recording=finishing=stopping=false;input.value='';translation.value='';q('.own-example-translation-toggle').open=false;resetSuggestion();report('','');
+  cancelTextDictation();input.value='';resetSuggestion();report('','');
  }
  box.resetOwnDraft=resetDraft;
- record.setAttribute('aria-keyshortcuts','Shift+Space');check.setAttribute('aria-keyshortcuts','Enter');add.setAttribute('aria-keyshortcuts','Control+Enter');add.title=tx('Add to card','Добавить в карточку')+' · Ctrl + Enter';read.setAttribute('aria-keyshortcuts','Control+Space');
+ dictation.setAttribute('aria-keyshortcuts','Shift+Space');check.setAttribute('aria-keyshortcuts','Enter');add.setAttribute('aria-keyshortcuts','Control+Enter');add.title=tx('Add to card','Добавить в карточку')+' · Ctrl + Enter';
  box.addEventListener('keydown',e=>{
   if(e.isComposing||e.metaKey||e.altKey||e.defaultPrevented)return;
   const space=e.code==='Space'||e.key===' ';
   let button=null;
-  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(recording){record.click();return}if(textDictating){dictation.click();return}if(starting||finishing||writing)return;box.open=false;root.querySelector('.word-play')?.focus({preventScroll:true});return}
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(textDictating){dictation.click();return}if(writing)return;box.open=false;root.querySelector('.word-play')?.focus({preventScroll:true});return}
   if(e.key==='Enter'&&e.ctrlKey&&!e.shiftKey)button=add;
   else if(e.key==='Enter'&&!e.ctrlKey&&!e.shiftKey&&e.target===input)button=check;
-  else if(space&&e.shiftKey&&!e.ctrlKey)button=record;
-  else if(space&&e.ctrlKey&&!e.shiftKey)button=read;
+  else if(space&&e.shiftKey&&!e.ctrlKey)button=dictation;
   if(button){e.preventDefault();e.stopPropagation();if(!e.repeat&&!button.disabled)button.click()}
  });
  buttons();
- input.addEventListener('compositionend',()=>{resetSuggestion()});input.addEventListener('change',()=>buttons());input.addEventListener('input',()=>{if(textDictating)cancelTextDictation();stopPreview();resetSuggestion();if(draftAudio&&editorAudioTextKey(recordedText)!==editorAudioTextKey(text()))report('Text changed. Old audio is detached.','Текст изменился. Прежняя запись отвязана.');else report('','')});
- record.onclick=()=>{
-  stopPreview();WFSpeech.stop();
-  if(recording){stopping=true;stopRecognition();capture.toggle();return}
-  starting=true;buttons();capture.toggle();
- };
- read.onclick=()=>{if(!text()||read.disabled)return;stopPreview();const key='own-text:'+w.id;if(WFSpeech.current()?.key===key){WFSpeech.stop();return}WFSpeech.play(text(),{key,onerror:()=>toast(t('toastNoTTS'))})};
- play.onclick=()=>{if(!draftAudio||editorAudioTextKey(recordedText)!==editorAudioTextKey(text()))return;if(playURL&&WFSpeech.current()?.key==='own-draft:'+w.id){stopPreview();return}stopPreview();playURL=URL.createObjectURL(draftAudio);const done=()=>{if(playURL){URL.revokeObjectURL(playURL);playURL=null}};WFSpeech.play(text()||w.en,{src:playURL,recording:true,key:'own-draft:'+w.id,onend:done,onerror:()=>{done();toast(t('toastNoTTS'))}})};
+ input.addEventListener('compositionend',()=>{resetSuggestion()});input.addEventListener('change',()=>buttons());input.addEventListener('input',()=>{if(textDictating)cancelTextDictation();resetSuggestion();report('','')});
  check.onclick=async()=>{
   buttons();if(!text()||checking)return;
-  if(suggested!==null){stopPreview();input.value=suggested;resetSuggestion()}
+  if(suggested!==null){input.value=suggested;resetSuggestion()}
   if(!globalThis.WFGrammar){report('Local grammar checker unavailable','Локальная проверка недоступна');return}
   const raw=input.value,before=text(),run=++sequence;checkedText=suggestedFor=null;checking=true;checked='checking';buttons();
   try{
    const result=await WFGrammar.check(before);
    if(run!==sequence||!box.isConnected)return;if(input.value!==raw){resetSuggestion();return}
    checkedText=raw;if(result!==before){suggested=result;suggestedFor=raw;checked='issues';drawDiff(before,result);report('Review suggested changes before accepting.','Проверьте предложенные исправления перед принятием.')}
-   else{suggested=null;suggestedFor=null;checked=WFStudy.containsWord(before,w)?'ok':'missing';report(draftAudio&&recordedText!==text()?'Text changed. Re-record if you want matching audio.':'Limited offline check, not a full grammar review.',draftAudio&&recordedText!==text()?'Текст изменился. При необходимости перезапишите аудио.':'Ограниченная проверка, не полная оценка грамматики.')}
+   else{suggested=null;suggestedFor=null;checked=WFStudy.containsWord(before,w)?'ok':'missing';report('','')}
   }catch(e){if(run===sequence){checked='unchecked';report('Check failed. Try again.','Проверка не удалась. Повторите попытку.')}}
   finally{if(run===sequence){checking=false;buttons()}}
  };
 
- clear.onclick=()=>{if(confirm(tx('Clear this draft text, translation and recording? Existing card examples will stay.','Удалить текст, перевод и запись черновика? Примеры карточки останутся.')))resetDraft()};
+ clear.onclick=()=>{if(confirm(tx('Clear this draft? Existing card examples will stay.','Очистить черновик? Примеры карточки останутся.')))resetDraft()};
  add.onclick=async()=>{
   buttons();const sentence=clean(text()).replace(/\*/g,''),sp=splitSentence(sentence,w.stem);
   if(!sentence||!sp||!WFStudy.containsWord(sentence,w)){report(t('needWordIn',w.stem),t('needWordIn',w.stem));input.focus();return}
   if(suggested!==null){report('Accept the correction or edit the draft first.','Сначала примите исправление или отредактируйте черновик.');return}
   if(w.ex.some(x=>x.slice(0,3).join('').trim()===sentence)){report('This example is already in the card.','Этот пример уже есть в карточке.');return}
-  const dest=newExampleKey(w.id),next={...w,ex:[...w.ex,[...sp,autoBold(clean(translation.value),w),null,dest]]},blob=editorAudioTextKey(recordedText)===editorAudioTextKey(text())?draftAudio:null;
+  const dest=newExampleKey(w.id),next={...w,ex:[...w.ex,[...sp,'',null,dest]]};
   writing=true;buttons();
   try{
-   // Commit audio first, then the card. Never clear a failed save.
-   if(blob)await WFAudio.put(dest,blob);
-   if(!saveUser(next)){if(blob)await WFAudio.remove([dest]);return}
-   Object.assign(w,next);if(blob)REC[dest]=URL.createObjectURL(blob);
+   if(!saveUser(next))return;
+   Object.assign(w,next);
    const desktop=matchMedia('(hover: hover) and (pointer: fine)').matches;
    const active=root.isConnected&&root.closest('.scr')?.classList.contains('on');
    resetDraft();updateRecordingCount();redrawCards();renderHome();renderBlocks();toast(tx('Example added to card','Пример добавлен в карточку'));
@@ -539,7 +495,7 @@ function bindOwnExample(root,w){
 function cardHTML(w,mode){
  const firstLearn=!state(w).seen||!!state(w).deferredUntil;
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
- const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))];const synonymsHTML=synonyms.length?`<p class="card-synonyms hid"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
+ const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${cardTranslationContent(w.ru,!!w.en)}</div></div>`;
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
@@ -992,7 +948,7 @@ function shortcutsBody(){
  ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
   [tx('Next fragment outside the answer field','Следующий фрагмент вне поля ввода'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
  ])}${section(tx('My example sentence','Мой пример предложения'),[
-  [tx('Open and focus example','Открыть поле примера'),['Alt','M']],[tx('Check / apply correction in example field','Проверить / исправить в поле примера'),['Enter']],[tx('Add example to card','Добавить пример в карточку'),['Ctrl','Enter']],[tx('Dictate / re-record in example','Диктовка / перезапись в примере'),['Shift','Space']],[tx('Read written sentence','Озвучить написанный текст'),['Ctrl','Space']],[tx('New line in example','Новая строка в примере'),['Shift','Enter']],[tx('Close example','Свернуть пример'),['Esc']]
+  [tx('Open and focus example','Открыть поле примера'),['Alt','M']],[tx('Check / apply correction in example field','Проверить / исправить в поле примера'),['Enter']],[tx('Add example to card','Добавить пример в карточку'),['Ctrl','Enter']],[tx('Dictate text in example','Диктовка текста в примере'),['Shift','Space']],[tx('New line in example','Новая строка в примере'),['Shift','Enter']],[tx('Close example','Свернуть пример'),['Esc']]
  ])}${section(tx('Navigation','Навигация'),[
   [tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}`}
