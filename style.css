@@ -833,3 +833,13 @@ textarea,.sheet .editor-example textarea,.own-example-input-row .own-example-tex
 .own-example>summary::after{content:'';flex:none;width:9px;height:9px;margin:0 6px 3px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
 .own-example[open]>summary::after{transform:rotate(225deg);margin:3px 6px 0}
 .own-example>summary:focus-visible{outline:2px solid var(--ac);outline-offset:3px;border-radius:4px}
+
+/* Start learning is a positive choice; Show more and Review Hard keep their existing colors. */
+.stampR.positive{color:var(--ok);border-color:var(--ok)}
+/* Distinguish speech-to-text from the red audio recording control. */
+.own-example-input-tools{flex:none;align-items:center}
+.own-example-input-tools .own-example-dictate{display:grid;place-items:center;flex:none;width:40px;height:40px;min-width:40px;min-height:40px;padding:6px;border:1px solid currentColor;border-radius:50%;color:var(--ac);background:var(--s1)}
+.own-example-input-tools .own-example-dictate svg{display:block;width:26px;height:26px;stroke:currentColor;fill:none;overflow:visible}
+.own-example-input-tools .own-example-dictate.on{color:#fff;background:var(--bad);border-color:var(--bad)}
+.own-example-input-tools .own-example-dictate-label{color:var(--mu);font-size:10px;line-height:1;text-align:center;white-space:nowrap;margin-top:-1px}
+.own-example-input-tools .own-example-dictate:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
