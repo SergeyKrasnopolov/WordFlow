@@ -760,3 +760,26 @@ main:has(>.scr.on:is(#learn,#review)){padding:0 10px 10px}
 @media(prefers-reduced-motion:reduce){.vocab-swipe-content{transition:none}}
 
 .moreBtn[hidden]{display:none!important}
+
+/* Short stories: a compact reader with bounded navigation. */
+#stCard{min-width:0;max-width:100%;overflow:hidden}
+#stCard .sthead{align-items:center;gap:12px}
+#stCard .sthead h2{flex:1;min-width:0}
+#stStoryName{font-size:17px;margin:12px 0 4px;overflow-wrap:anywhere}
+.st-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.st-controls .pill{min-height:40px;padding:8px 13px;font-size:14px}
+.st-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border:1px solid var(--ln);border-radius:13px;background:var(--s2);color:var(--tx)}
+.st-icon svg{width:20px;height:20px;fill:currentColor}
+#stSettings svg{fill:none}#stRecord.on{color:#fff;background:#c84250;border-color:#c84250}
+.st-icon[hidden],#stDots[hidden],#stStoryName[hidden],#stCancelGeneration[hidden],#stApplyCorrection[hidden]{display:none!important}
+.st-controls button:disabled{opacity:.45}
+#stAudioStatus:empty{display:none}
+#stView{touch-action:pan-y}
+.st-sentence{cursor:pointer;border-radius:4px;box-decoration-break:clone;-webkit-box-decoration-break:clone;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.st-sentence.selected{background:var(--ac2)}
+.st-sentence.playing{box-shadow:inset 0 -2px var(--ac)}
+.st-sentence:focus-visible{outline:2px solid var(--ac)}
+#stCard .stfoot{gap:12px;min-width:0}
+#stCard .stnav{flex:0 0 38px;width:38px;height:38px}
+.st-position{flex:1;min-width:0;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+#stCorrectText{padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--s2);color:var(--tx);font:inherit;resize:vertical;box-sizing:border-box}
