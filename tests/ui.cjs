@@ -28,6 +28,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  assert.equal(left.$('#review .hint'),null);assert.equal(left.w.document.querySelectorAll('#review .four .nx').length,4);
  const first=left.ev('NAV.review.cur().id'),before=left.ev(`PROG['${first}'].history.length`);
  left.ev('NAV.review.left()');left.ev('NAV.review.right()');await wait(450);assert.equal(left.ev('NAV.review.cur().id'),first);assert.equal(left.ev(`PROG['${first}'].history.length`),before);assert(!left.$('#review .wc').classList.contains('leaving'));
+ const hint=left.$('#review .card-synonyms');assert(hint&&!hint.classList.contains('hid'),'Synonyms visible before recall');
  const card=left.$('#review .wc');for(const type of ['pointerdown','pointermove','pointerup'])card.dispatchEvent(new left.w.MouseEvent(type,{bubbles:true,clientX:type==='pointerdown'?200:30,clientY:100}));await wait(450);assert.equal(left.ev('NAV.review.cur().id'),first);
  left.$('#review .kbinput').value=left.ev('NAV.review.cur().stem');left.click('#review .kbcheck');left.ev('NAV.review.left()');assert(!card.classList.contains('leaving'));await wait(400);assert(card.classList.contains('open'));left.ev('NAV.review.left()');await wait(450);
  assert.equal(left.ev(`PROG['${first}'].history.at(-1).rating`),3);
@@ -42,7 +43,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   if(screen==='review'){x.click('[data-go="review"]');x.click('#review .showbtn')}else {assert(x.$('#learn .own-example').hidden);x.$('#learn .learn-input').value=x.ev('NAV.learn.cur().stem');x.click('#learn .learn-check');assert(!x.$('#learn .own-example').hidden)}
   const root=x.$('#'+screen+' .wc'),panel=root.querySelector('.own-example'),summary=panel.querySelector('summary'),input=panel.querySelector('textarea');let captures=0;root.setPointerCapture=()=>captures++;
   const tap=target=>{for(const type of ['pointerdown','pointerup'])target.dispatchEvent(new x.w.MouseEvent(type,{bubbles:true,clientX:100,clientY:100,button:0}));target.click()};
-  assert.equal(panel.open,false);tap(summary);assert(panel.open,'Own example opens by tapping its header');input.value='My unfinished sentence';tap(panel.querySelector('.own-example-translation-toggle summary'));assert(panel.querySelector('.own-example-translation-toggle').open);
+  assert.equal(panel.open,false);tap(summary);assert(panel.open,'Own example opens by tapping its header');input.value='My unfinished sentence';assert(!panel.querySelector('.own-example-translation-toggle'));assert(!panel.querySelector('.own-example-audio'));
   tap(summary);assert(!panel.open);tap(summary);assert(panel.open);assert.equal(input.value,'My unfinished sentence','Collapsing keeps the draft');assert.equal(captures,0,'Details interactions must not initiate card swipes');
   root.dispatchEvent(new x.w.MouseEvent('pointerdown',{bubbles:true,clientX:100,clientY:100,button:0}));root.dispatchEvent(new x.w.MouseEvent('pointerup',{bubbles:true,clientX:100,clientY:100,button:0}));assert.equal(captures,1,'Ordinary card swipes remain available');
   if(screen==='review')x.dom.window.close();
