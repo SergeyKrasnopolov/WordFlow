@@ -853,3 +853,23 @@ textarea,.sheet .editor-example textarea,.own-example-input-row .own-example-tex
 .own-example-input-row .own-example-dictate.on{color:white;background:transparent;border:0}
 .own-example-dictate.on .own-example-dictate-icon{background:var(--bad);border-color:var(--bad)}
 .own-example-input-row .own-example-text::-webkit-resizer{display:none}
+
+/* Image selection is a separate, dismissible bottom sheet inside the editor. */
+#editorImage{cursor:pointer}
+#editorImageSearch[hidden]{display:none!important}
+#editorImageSearch{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;cursor:auto}
+.editor-image-backdrop{position:absolute;inset:0;background:#0009}
+.editor-image-dialog{position:relative;width:min(100%,640px);max-height:85dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:22px 22px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom,0px));background:var(--s1);box-shadow:0 -8px 32px #0004}
+.editor-image-dialog-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.editor-image-dialog-head #editorImageGallery{margin-left:auto;color:var(--ac);font-weight:600;min-height:36px}
+.editor-image-dialog #editorImageClose{min-width:34px;min-height:34px}
+.editor-image-dialog .two{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+.editor-image-dialog #editorImageGo{min-height:40px}
+.editor-image-dialog .editor-media-results{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.editor-image-dialog .editor-media-results button{padding:0;border-radius:14px;overflow:hidden}
+.editor-image-dialog .editor-media-results img{height:clamp(112px,28vw,180px);object-fit:contain;background:var(--s2)}
+.editor-image-dialog .editor-media-results small{padding:6px;max-height:3.6em;overflow:hidden}
+.card-translation-missing{display:flex;flex-direction:column;align-items:flex-start;gap:6px;font-size:13px;font-weight:400;padding:4px 0}
+.card-translation-missing .pill{color:var(--ac);min-height:34px;padding:7px 12px;border:1px solid var(--ln)}
+.card-translation-missing [role=status]:empty{display:none}
+@media(min-width:700px){.editor-image-dialog .editor-media-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
