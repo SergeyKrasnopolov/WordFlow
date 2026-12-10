@@ -80,14 +80,14 @@
  function drawLibrary(){
   const section=q('[data-library-controls]');if(!section)return;
   const api=root.WFLibrarySync,enabled=!!api?.enabled();
-  section.hidden=!session||!api;
+  section.hidden=!session||!api;if(!api)return;
   q('[data-library-label]').textContent=tr('Sync cards and decks (beta)','Синхронизация карточек и колод (бета)');
   q('[data-library-hint]').textContent=tr('Text only. Audio and images stay on each device. Sync runs on Home and app return.','Только текст. Аудио и картинки остаются на устройстве. Синхронизация на главном экране и при возвращении в приложение.');
   const toggle=q('[data-library-enable]');toggle.checked=enabled;toggle.disabled=busy||reloading||!session;
   q('[data-library-now]').textContent=tr('Sync library','Синхронизировать библиотеку');q('[data-library-now]').hidden=!enabled;q('[data-library-now]').disabled=busy||reloading||!navigator.onLine;
   q('[data-library-local]').textContent=tr('Keep device edits','Сохранить правки устройства');q('[data-library-cloud]').textContent=tr('Keep cloud edits','Сохранить правки облака');
   for(const name of ['local','cloud']){const b=q('[data-library-'+name+']');b.hidden=!enabled||!libraryConflict;b.disabled=busy||reloading}
-  const preview=q('[data-library-conflicts]');if(preview){preview.replaceChildren();if(libraryConflict)for(const item of libraryConflict.conflicts.slice(0,8)){const p=document.createElement('p');p.className='mu';const show=x=>x===null?tr('(deleted)','(удалено)'):(x.en||x.name||'')+(x.def?' — '+x.def.slice(0,100):'');p.textContent=tr('Device: ','Устройство: ')+show(item.local)+' | '+tr('Cloud: ','Облако: ')+show(item.cloud);preview.append(p)}}
+  const preview=q('[data-library-conflicts]');if(preview?.replaceChildren){preview.replaceChildren();if(libraryConflict)for(const item of libraryConflict.conflicts.slice(0,8)){const p=document.createElement('p');p.className='mu';const show=x=>x===null?tr('(deleted)','(удалено)'):(x.en||x.name||'')+(x.def?' — '+x.def.slice(0,100):'');p.textContent=tr('Device: ','Устройство: ')+show(item.local)+' | '+tr('Cloud: ','Облако: ')+show(item.cloud);preview.append(p)}}
   q('[data-library-status]').textContent=enabled?(libraryMessage||tr('Ready to compare libraries.','Готово к сравнению библиотек.')):tr('Off · local library stays unchanged.','Выключено · локальная библиотека без изменений.');
  }
  function scheduleLibrary(){
@@ -122,7 +122,7 @@
   draw();
  };
  if(q('[data-library-now]'))q('[data-library-now]').onclick=()=>{if(libraryConflict){libraryConflict=null}syncLibrary()};
- for(const side of ['local','cloud']){const b=q('[data-library-'+side+']');if(b)b.onclick=()=>{if(!libraryConflict)return;if(root.confirm(tr('Resolve the displayed conflicting items using '+side+' text? Other items will still merge.','Разрешить показанные конфликты в пользу '+(side==='local'?'устройства':'облака')+'? Остальные записи объединятся.')))syncLibrary({side,signature:libraryConflict.signature})}}
+ for(const side of ['local','cloud']){const b=q('[data-library-'+side+']');if(b)b.onclick=()=>{if(!libraryConflict)return;if(root.confirm(tr('Resolve all '+libraryConflict.conflicts.length+' conflicting items using '+side+' text? Other items will still merge.','Разрешить все '+libraryConflict.conflicts.length+' конфликтующих записей в пользу '+(side==='local'?'устройства':'облака')+'? Остальные записи объединятся.')))syncLibrary({side,signature:libraryConflict.signature})}}
  root.addEventListener('wf:sync-idle',()=>{if(libraryWanted&&!libraryBusy&&!libraryConflict&&libraryMessage.indexOf('failed')<0&&libraryMessage.indexOf('Ошибка')<0&&home())scheduleLibrary()});
  function report(m,error=''){message=m;lastError=error;draw()}
  async function request(path,{method='GET',body,token,headers={}}={}){
