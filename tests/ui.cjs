@@ -73,7 +73,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  backApp.click('#settingsBtn');backApp.click('#settingsAudio');assert.equal(back(),true);assert(backApp.$('#settingsDone'));assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),false);
  backApp.click('#settingsBtn');backApp.click('#resetBtn');assert.equal(back(),true);assert(backApp.$('#settingsDone'));back();
  backApp.click('[data-go="free"]');backApp.click('#pTabs [data-tab="drive"]');backApp.click('#audioSettingsBtn');assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),true);assert(!backApp.$('#pTabs').hidden);assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'home');
- backApp.click('[data-go="blocks"]');backApp.click('#nav [data-go="learn"]');backApp.click('#learn .card-edit');assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'blocks');assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'home');assert.equal(back(),false);
+ backApp.click('[data-go="blocks"]');backApp.click('#nav [data-go="learn"]');backApp.click('#learn .card-edit');assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'home');assert.equal(backApp.w.WordFlowCanExit(),true);assert.equal(back(),false);
+ // All navigation modes persist; the collapsed handle always restores navigation.
+ assert.equal(backApp.$('#nav').dataset.style,'compact');assert(backApp.$('#nav .nav-handle').hidden);
+ backApp.click('#settingsBtn');let style=backApp.$('#navStyle');style.value='normal';style.dispatchEvent(new backApp.w.Event('change'));assert.equal(backApp.$('#nav').dataset.style,'normal');
+ style.value='collapsed';style.dispatchEvent(new backApp.w.Event('change'));assert(backApp.$('#nav .nav-items').hidden);assert(!backApp.$('#nav .nav-handle').hidden);assert.equal(JSON.parse(backApp.w.localStorage.getItem('wf_navigation_style')),'collapsed');backApp.click('#settingsDone');
+ backApp.click('#nav .nav-handle');assert(!backApp.$('#nav .nav-items').hidden);backApp.click('#nav [data-go="learn"]');assert(backApp.$('#nav .nav-items').hidden);assert.equal(backApp.$('.scr.on').id,'learn');assert(back());assert.equal(backApp.$('.scr.on').id,'home');assert(!back());
+ const folded=app({wf_navigation_style:JSON.stringify('collapsed')});assert(folded.$('#nav .nav-items').hidden);folded.click('#nav .nav-handle');assert(!folded.$('#nav .nav-items').hidden);folded.dom.window.close();
  backApp.dom.window.close();
  for(const x of [quiet,sess,restored,stories])x.dom.window.close();
  for(const x of [a,left,right,l,p,q])x.dom.window.close();

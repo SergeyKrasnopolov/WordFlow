@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {install}=require('../navigation.js');
+const {install,installViewport,keyboardVisible}=require('../navigation.js');
 let level=3,pushed=0,exits=0;
 const win={history:{state:null,pushState(state){this.state=state;pushed++},back(){exits++}},WordFlowCanExit:()=>level===0,WordFlowHandleBack:()=>{if(level>0){level--;return true}return false},addEventListener(){},removeEventListener(){}};
 const doc={addEventListener(){},removeEventListener(){},body:{}};
@@ -13,3 +13,20 @@ level=1;guard.sync();assert.equal(pushed,4);
 level=0;back();assert.equal(exits,1);
 assert.equal(install({...win,Capacitor:{isNativePlatform:()=>true}},doc),null);
 console.log('PASS: browser history guard walks internal steps, releases at Home, and skips native Android');
+
+assert.equal(keyboardVisible({height:500,baseline:800,editable:true}),true);
+assert.equal(keyboardVisible({height:800,baseline:800,editable:true}),false);
+assert.equal(keyboardVisible({height:720,baseline:800,editable:true}),false);
+assert.equal(keyboardVisible({height:500,baseline:800,editable:false}),false);
+assert.equal(keyboardVisible({height:500,baseline:800,editable:false,wasOpen:true}),true);
+assert.equal(keyboardVisible({height:500,baseline:800,editable:true,scale:1.5}),false);
+let focused=false;const root={dataset:{},style:{setProperty(){},removeProperty(){}}};
+const viewport={height:800,width:400,scale:1,addEventListener(){},removeEventListener(){}};
+const viewWin={visualViewport:viewport,innerWidth:400,addEventListener(){},removeEventListener(){},dispatchEvent(){}};
+const viewDoc={documentElement:root,activeElement:{matches:()=>focused},addEventListener(){},removeEventListener(){}};
+const watcher=installViewport(viewWin,viewDoc);
+focused=true;watcher.update();assert.equal(root.dataset.keyboardOpen,'false');
+viewport.height=480;watcher.update();assert.equal(root.dataset.keyboardOpen,'true');
+focused=false;watcher.update();assert.equal(root.dataset.keyboardOpen,'true');
+viewport.height=800;watcher.update();assert.equal(root.dataset.keyboardOpen,'false');watcher.disconnect();
+console.log('PASS: keyboard viewport detection ignores focus-only and pinch zoom');
