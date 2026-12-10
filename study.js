@@ -7,6 +7,11 @@
  const serialize=v=>JSON.parse(JSON.stringify(v));
  function read(value){
   if(value&&value.version===2&&value.card){
+   // Old Learn ratings were not genuine reviews. Reset only cards with exclusively Learn logs.
+   if(!value.deferredUntil&&!value.introducedAt&&value.history?.length&&value.history.every(log=>log.source==='learn')){
+    const at=Number(value.last)||new Date(value.history[0].review).getTime()||MIGRATION_TIME;
+    return read({...value,introducedAt:at,legacyLearnHistory:value.history,history:[],card:serialize(F.createEmptyCard(new Date(at)))});
+   }
    const card=F.TypeConvert.card(value.card);
    return {...value,card,due:card.due.getTime(),last:card.last_review?.getTime()||0};
   }
@@ -29,16 +34,28 @@
   const card=F.createEmptyCard(new Date(now));card.due=due;
   return {...s,seen:true,deferredUntil:due.getTime(),card:serialize(card),due:due.getTime(),last:now};
  }
+ function introduce(value,now=Date.now()){
+  const s=read(value);
+  if(s.seen&&!s.deferredUntil)return s;
+  const {deferredUntil,...rest}=s;
+  // Introduction alone never modifies FSRS memory or counts as a successful review.
+  const card=F.createEmptyCard(new Date(now));
+  return {...rest,seen:true,introducedAt:now,card:serialize(card),due:now,last:0};
+ }
  function rate(value,rating,now=Date.now(),options={}){
-  const s=read(value),grades={learn:F.Rating.Good,again:F.Rating.Again,forgot:F.Rating.Again,hard:F.Rating.Hard,good:F.Rating.Good,easy:F.Rating.Easy};
-  if(!grades[rating]||(rating==='learn'&&s.seen&&!s.deferredUntil))return s;
+  const s=read(value),source=options.source||(rating==='learn'?'learn':'review');
+  if(rating==='learn'||source==='learn')return introduce(s,now);
+  const grades={again:F.Rating.Again,forgot:F.Rating.Again,hard:F.Rating.Hard,good:F.Rating.Good,easy:F.Rating.Easy};
+  if(!grades[rating])return s;
   if(s.seen&&s.due>now&&!['story','manual'].includes(options.source))return s;
-  if(!s.seen&&!['learn','again'].includes(rating)&&options.source!=='story')return s;
+  if(!s.seen&&!['review','manual','story'].includes(source))return s;
+  // Story exposure before the first actual review cannot initialize FSRS memory.
+  if(source==='story'&&s.card.state===F.State.New&&!s.deferredUntil)return introduce(s,now);
   const baseCard=s.deferredUntil?F.createEmptyCard(new Date(now)):(s.seen?s.card:F.createEmptyCard(new Date(now)));
   const result=scheduler.next(baseCard,new Date(now),grades[rating]);
   const {deferredUntil,...rest}=s;
   return {...rest,seen:true,card:serialize(result.card),due:result.card.due.getTime(),last:now,
-   history:[...(s.history||[]),{...serialize(result.log),source:options.source||(rating==='learn'||rating==='again'?'learn':'review'),scheduler:'ts-fsrs@5.4.2'}]};
+   history:[...(s.history||[]),{...serialize(result.log),source,scheduler:'ts-fsrs@5.4.2'}]};
  }
  function dayLabel(timestamp,locale='en-US',now=Date.now()){
   const date=new Date(timestamp),today=new Date(now),tomorrow=new Date(now);tomorrow.setDate(tomorrow.getDate()+1);
@@ -79,6 +96,6 @@
   return (String(text).match(new RegExp('(^|[^a-z])(?:'+alt+')(?=$|[^a-z])','gi'))||[]).length;
  }
  function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual'].includes(log.source)).length}
- const api={successCount,read,rate,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ const api={successCount,read,rate,introduce,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
