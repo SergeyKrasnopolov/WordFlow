@@ -24,16 +24,18 @@ function validate(kind,id,p){
  if(!validId(p.blockId)||strings.some(k=>typeof p[k]!=='string')||!p.stem||!Array.isArray(p.syn)||p.syn.some(x=>typeof x!=='string')||!Array.isArray(p.ex)||p.ex.some(x=>!Array.isArray(x)||x.length!==6||x.slice(0,4).some(v=>typeof v!=='string')||x[4]!==null||!validId(x[5])))throw Error('Invalid card');
  return cardText({id,...p},p.blockId);
 }
-function snapshot(words,blocks,baseCount){
+function snapshot(words,blocks,baseCount,deleted=[]){
  const m=new Map(),ids=new Map(Array.from({length:baseCount},(_,i)=>[i,'builtin:'+i]));
  for(const b of blocks){ids.set(b.index,b.id);m.set(key('block',b.id),{kind:'block',item_id:b.id,payload:validate('block',b.id,{name:b.name,custom:!!b.custom})})}
  for(const w of words){const id=ids.get(w.block);if(!id)throw Error('Card belongs to an unknown block');m.set(key('card',w.id),{kind:'card',item_id:w.id,payload:validate('card',w.id,cardText(w,id))})}
+ for(const id of deleted)if(!m.has(key('card',id)))m.set(key('card',id),{kind:'card',item_id:id,payload:validate('card',id,null)});
  return m;
 }
 function compare(local,base,remote,choice){
  const push=[],pull=[],conflicts=[];
  for(const k of new Set([...local.keys(),...base.keys(),...remote.keys()])){
   const l=local.get(k),b=base.get(k),r=remote.get(k),v=l?.payload??null,old=b?.payload??null,next=r?.payload??null;
+  if(l&&l.payload===null&&!b&&!r){push.push({kind:l.kind,item_id:l.item_id,payload:null,expected:0});continue}
   if(equal(v,next))continue;
   const localChanged=!equal(v,old),remoteChanged=!equal(next,old)||(!b&&!!r);
   const conflict=(!b&&l&&r)||!!b&&localChanged&&remoteChanged;
@@ -84,7 +86,7 @@ async function run({account,request,choice,canApply,onProgress=()=>{}}){
  if(!canApply()||sig((await root.WordFlowLibrarySnapshot()).rows)!==sig(local))return {waiting:true};
  // Reject orphaned cards before any upload, including a locally added card in a remotely deleted block.
  const final=new Map(local);for(const r of plan.pull){const k=key(r.kind,r.item_id);if(r.payload===null)final.delete(k);else final.set(k,r)}
- for(const r of final.values())if(r.kind==='card'&&!r.payload.blockId.startsWith('builtin:')&&!final.has(key('block',r.payload.blockId)))throw Error('A changed block still has local cards. Move those cards before synchronizing.');
+ for(const r of final.values())if(r.kind==='card'&&r.payload!==null&&!r.payload.blockId.startsWith('builtin:')&&!final.has(key('block',r.payload.blockId)))throw Error('A changed block still has local cards. Move those cards before synchronizing.');
  // Upload only individual changes in bounded batches. Do not advance the pull cursor to push responses.
  const batch=[],committed=new Map();let bytes=0,uploaded=0,safeCursor=cursor;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length});
  const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows)){remote.set(k,r);committed.set(k,r);if(r.revision===safeCursor+1)safeCursor=r.revision}uploaded+=batch.length;batch.length=0;bytes=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length})};
