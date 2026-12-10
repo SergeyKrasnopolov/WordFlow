@@ -751,7 +751,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
   check();
   if(audioKeys.length){const existing=new Map(await WFAudio.all());for(const k of audioKeys){const blob=existing.get(k);if(blob){pairs.push([k,blob]);archive.push(['archive:library:'+stamp+':'+k,blob])}}}
   if(pairs.length)await WFAudio.putMany(archive,pairs.map(x=>x[0]));
-  try{await WFImports.applyLibrary(raw,[...blocks.values()],writes,deletes,()=>{check();set(nextLocal)},()=>set(initial.local))}
+  try{await WFImports.applyLibrary(raw,[...blocks.values()],writes,deletes,()=>set(nextLocal),()=>set(initial.local),check)}
   catch(e){if(pairs.length)await WFAudio.putMany(pairs,archive.map(x=>x[0]));throw e}
   applied=true;window.WordFlowPrepareCloudReload(true);
  }finally{if(!applied)body.inert=wasInert}
