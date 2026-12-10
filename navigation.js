@@ -4,7 +4,7 @@
  // Keyboard detection uses viewport loss AND an editable focus. A focus alone
  // (e.g. desktop hardware keyboard) must never hide navigation.
  function keyboardVisible({height,baseline,scale=1,editable,wasOpen}){
-  return Math.abs(scale-1)<.05&&baseline-height>Math.max(100,baseline*.16)&&(editable||wasOpen);
+  return Math.abs(scale-1)<.05&&baseline-height>Math.max(100,baseline*.16)&&!!(editable||wasOpen);
  }
  function installViewport(win,doc){
   const root=doc.documentElement;if(!root?.dataset)return null;
