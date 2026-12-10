@@ -10,6 +10,7 @@ const a=snap([word('alpha')],[block()]),b=snap([word('alpha',12)],[block(12)]);
 assert(lib.equal(a.get(k).payload,b.get(k).payload),'Local numeric block indices never enter the wire format');
 assert(!JSON.stringify([...a.values()]).includes('wfmedia:'));assert(!JSON.stringify([...a.values()]).includes('data:image'));
 assert.equal(lib.compare(a,new Map(),new Map()).push.length,2);
+const preDeleted=lib.snapshot([],[],3,['attempt']);assert.equal(lib.compare(preDeleted,new Map(),new Map()).push[0].payload,null);
 assert.equal(lib.compare(b,new Map(),withRevision(a)).push.length,0);
 const base=withRevision(a);
 const changed=snap([word('alpha',3,'Edited')],[block()]);
