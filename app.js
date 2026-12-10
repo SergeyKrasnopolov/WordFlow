@@ -707,6 +707,9 @@ window.WordFlowLibrarySnapshot=async()=>{
  const raw=await WFImports.readAll(),storage=globalThis.WFProfiles?.storage??localStorage;
  if(raw.cards.some(c=>!W.some(w=>w.id===c.id)&&!DELETED_WORDS.has(c.id)))throw Error('Local dictionary is not fully loaded; reload before sync.');
  const words=JSON.parse(JSON.stringify(W)),keys=['wf_user_words','wf_deleted_words','wf_blocks'];
+ for(const k of keys){const v=storage.getItem(k);if(v!==null)JSON.parse(v)}
+ const storedUsers=JSON.parse(storage.getItem('wf_user_words')||'{}');
+ if(!storedUsers||typeof storedUsers!=='object'||Array.isArray(storedUsers)||Object.keys(storedUsers).some(id=>!W.some(w=>w.id===id)&&!DELETED_WORDS.has(id)))throw Error('Local edits are not fully loaded; reload before sync.');
  return {raw,words,local:Object.fromEntries(keys.map(k=>[k,storage.getItem(k)])),rows:WFLibrarySync.snapshot(words,raw.blocks,window.WF_IMPORT_BASE_BLOCKS||3)};
 };
 window.WordFlowLibraryApply=async(initial,changes)=>{
