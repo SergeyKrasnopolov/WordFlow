@@ -710,7 +710,7 @@ window.WordFlowLibrarySnapshot=async()=>{
  for(const k of keys){const v=storage.getItem(k);if(v!==null)JSON.parse(v)}
  const storedUsers=JSON.parse(storage.getItem('wf_user_words')||'{}');
  if(!storedUsers||typeof storedUsers!=='object'||Array.isArray(storedUsers)||Object.keys(storedUsers).some(id=>!W.some(w=>w.id===id)&&!DELETED_WORDS.has(id)))throw Error('Local edits are not fully loaded; reload before sync.');
- return {raw,words,local:Object.fromEntries(keys.map(k=>[k,storage.getItem(k)])),rows:WFLibrarySync.snapshot(words,raw.blocks,window.WF_IMPORT_BASE_BLOCKS||3)};
+ return {raw,words,local:Object.fromEntries(keys.map(k=>[k,storage.getItem(k)])),rows:WFLibrarySync.snapshot(words,raw.blocks,window.WF_IMPORT_BASE_BLOCKS||3,DELETED_WORDS)};
 };
 window.WordFlowLibraryApply=async(initial,changes)=>{
  if(!document.querySelector('#home.scr.on')||document.querySelector('#ovl.on,dialog[open],#sheet.card-popover')||restoringBackup||VOCAB_DELETING)throw Error('Return to Home to apply library changes.');
