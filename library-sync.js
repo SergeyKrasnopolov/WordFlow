@@ -86,13 +86,16 @@ async function run({account,request,choice,canApply,onProgress=()=>{}}){
  const final=new Map(local);for(const r of plan.pull){const k=key(r.kind,r.item_id);if(r.payload===null)final.delete(k);else final.set(k,r)}
  for(const r of final.values())if(r.kind==='card'&&!r.payload.blockId.startsWith('builtin:')&&!final.has(key('block',r.payload.blockId)))throw Error('A changed block still has local cards. Move those cards before synchronizing.');
  // Upload only individual changes in bounded batches. Do not advance the pull cursor to push responses.
- const batch=[];let bytes=0,uploaded=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length});
- const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows))remote.set(k,r);uploaded+=batch.length;batch.length=0;bytes=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length})};
- for(const r of plan.push){const n=JSON.stringify(r).length*3;if(batch.length>=100||bytes+n>500000)await flush();batch.push(r);bytes+=n}await flush();
- if(plan.pull.length){
-  if(!canApply()||sig((await root.WordFlowLibrarySnapshot()).rows)!==sig(local))return {waiting:true};
-  await root.WordFlowLibraryApply(initial,plan.pull);
- }
+ const batch=[],committed=new Map();let bytes=0,uploaded=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length});
+ const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows)){remote.set(k,r);committed.set(k,r)}uploaded+=batch.length;batch.length=0;bytes=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length})};
+ const keepOwnWrites=async()=>{if(committed.size)await state(account,{cursor:saved.cursor||0,rows:[...new Map([...base,...committed]).values()]})};
+ try{
+  for(const r of plan.push){const n=JSON.stringify(r).length*3;if(batch.length>=100||bytes+n>500000)await flush();batch.push(r);bytes+=n}await flush();
+  if(plan.pull.length){
+   if(!canApply()||sig((await root.WordFlowLibrarySnapshot()).rows)!==sig(local)){await keepOwnWrites();return {waiting:true}}
+   await root.WordFlowLibraryApply(initial,plan.pull);
+  }
+ }catch(e){try{await keepOwnWrites()}catch(_){}throw e}
  try{await state(account,{cursor,rows:[...remote.values()]})}catch(e){if(plan.pull.length)return {reload:true,checkpointError:String(e.message||e)};throw e}
  return {uploaded:plan.push.length,downloaded:plan.pull.length,reload:plan.pull.length>0};
 }
