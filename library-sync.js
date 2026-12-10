@@ -7,7 +7,7 @@ const equal=(a,b)=>canonical(a??null)===canonical(b??null);
 const strings=['en','stem','tr','ru','def','defRu','ankiSource','ankiDeckName'];
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=512&&!['__proto__','constructor','prototype'].includes(id)&&/^[a-zA-Z0-9:_-]+$/.test(id);
 function cardText(w,blockId){
- const p={blockId};for(const k of strings)p[k]=String(w[k]??'');
+ const p={blockId};for(const k of strings)p[k]=k==='ankiSource'?(w[k]?'anki':''):String(w[k]??'');
  p.syn=(w.syn||[]).map(String);
  p.ex=(w.ex||[]).map((x,i)=>[...Array.from({length:4},(_,j)=>String(x[j]??'')),null,String(x[5]||w.id+':ex'+i)]);
  p.ankiPart=w.ankiPart&&Number.isFinite(Number(w.ankiPart.start))&&Number.isFinite(Number(w.ankiPart.end))?{start:Number(w.ankiPart.start),end:Number(w.ankiPart.end)}:null;
@@ -50,7 +50,7 @@ function mergeCard(old,row,index){
  const p=row.payload,w={...(old||{}),...p,id:row.item_id,block:index};
  delete w.blockId;
  if(p.blockId.startsWith('builtin:'))delete w.importBlock;else w.importBlock=p.blockId;
- if(!p.ankiSource)delete w.ankiSource;
+ if(!p.ankiSource)delete w.ankiSource;else w.ankiSource=old?.ankiSource||'anki';
  if(!p.ankiDeckName)delete w.ankiDeckName;
  const audio={...(old?.importAudio||{})},stale=[],removed=new Set(old?.removedOriginalAudio||[]);
  for(const [field,slot] of [['stem','word'],['def','definition']])if(old&&String(old[field]??'')!==p[field]){delete audio[slot];const k=(slot==='word'?'w:':'d:')+w.id;stale.push(k);removed.add(k)}
