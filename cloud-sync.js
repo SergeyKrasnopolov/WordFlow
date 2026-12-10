@@ -7,7 +7,7 @@
  const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks'];
  function snapshot(storage){return Object.fromEntries(KEYS.map(k=>[k,storage.getItem(k)]))}
  // Typed answers, hint visibility, and other temporary UI state stay local.
- function meaningful(payload){const out={...payload};if(root.WFLibrarySync?.enabled())delete out.wf_blocks;for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
+ function meaningful(payload,ignoreSelection=!!root.WFLibrarySync?.enabled()){const out={...payload};if(ignoreSelection)delete out.wf_blocks;for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
  function fingerprint(payload){return JSON.stringify(meaningful(payload))}
  function shortState({signedIn,online,busy,conflict,message,dirty}){
   if(!signedIn)return message==='error'?'error':'local';
@@ -87,6 +87,7 @@
   q('[data-library-now]').textContent=tr('Sync library','Синхронизировать библиотеку');q('[data-library-now]').hidden=!enabled;q('[data-library-now]').disabled=busy||reloading||!navigator.onLine;
   q('[data-library-local]').textContent=tr('Keep device edits','Сохранить правки устройства');q('[data-library-cloud]').textContent=tr('Keep cloud edits','Сохранить правки облака');
   for(const name of ['local','cloud']){const b=q('[data-library-'+name+']');b.hidden=!enabled||!libraryConflict;b.disabled=busy||reloading}
+  const preview=q('[data-library-conflicts]');if(preview){preview.replaceChildren();if(libraryConflict)for(const item of libraryConflict.conflicts.slice(0,8)){const p=document.createElement('p');p.className='mu';const show=x=>x===null?tr('(deleted)','(удалено)'):(x.en||x.name||'')+(x.def?' — '+x.def.slice(0,100):'');p.textContent=tr('Device: ','Устройство: ')+show(item.local)+' | '+tr('Cloud: ','Облако: ')+show(item.cloud);preview.append(p)}}
   q('[data-library-status]').textContent=enabled?(libraryMessage||tr('Ready to compare libraries.','Готово к сравнению библиотек.')):tr('Off · local library stays unchanged.','Выключено · локальная библиотека без изменений.');
  }
  function scheduleLibrary(){
@@ -112,11 +113,11 @@
   finally{busy=libraryBusy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'))}
  }
  const libraryToggle=q('[data-library-enable]');
- if(libraryToggle)libraryToggle.onchange=()=>{
+ if(libraryToggle)libraryToggle.onchange=async()=>{
   if(!root.WFLibrarySync||busy||!session){drawLibrary();return}
   if(libraryToggle.checked){
    if(!root.confirm(tr('Enable text library sync? Make a backup on both devices first. Media is not uploaded; conflicting card edits require your choice.','Включить синхронизацию текста? Сначала создайте резервные копии на обоих устройствах. Медиа не отправляются; конфликтующие правки требуют вашего выбора.'))){drawLibrary();return}
-   local.setItem('wf_library_sync_enabled','1');libraryConflict=null;libraryMessage='';scheduleLibrary();
+   try{if(local.getItem('wf_library_sync_reset_pending'))await root.WFLibrarySync.reset();local.setItem('wf_library_sync_enabled','1')}catch(e){libraryMessage=tr('Could not initialize library sync','Не удалось подготовить синхронизацию');draw();return}libraryConflict=null;libraryMessage='';scheduleLibrary();
   }else{local.removeItem('wf_library_sync_enabled');clearTimeout(libraryTimer);libraryConflict=null;libraryWanted=false}
   draw();
  };
@@ -196,7 +197,12 @@
   try{
    const access=await token(),row=await remote(access),payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
    const localMeaningful=await hash(meaningful(payload)),remoteMeaningful=row?await hash(meaningful(row.payload)):null;
-   const action=row&&localMeaningful===remoteMeaningful?'equal':base?.meaningfulHash?plan(localMeaningful,remoteMeaningful,{revision:base.revision,hash:base.meaningfulHash},row?.revision??null):plan(localHash,remoteHash,base,row?.revision??null);
+   let baseMeaningful=base?.meaningfulHash;
+   if(baseMeaningful&&root.WFLibrarySync?.enabled()){
+    if(baseMeaningful===await hash(meaningful(payload,false)))baseMeaningful=localMeaningful;
+    else if(row&&baseMeaningful===await hash(meaningful(row.payload,false)))baseMeaningful=remoteMeaningful;
+   }
+   const action=row&&localMeaningful===remoteMeaningful?'equal':baseMeaningful?plan(localMeaningful,remoteMeaningful,{revision:base.revision,hash:baseMeaningful},row?.revision??null):plan(localHash,remoteHash,base,row?.revision??null);
    remoteVersion=row?row.revision+':'+remoteHash:null;
    if(choice&&expected!==remoteVersion){decision=null;conflict=true;report(row?'choice':'first');return}
    if(choice==='local'){
@@ -224,7 +230,7 @@
   }
  }
  login.onclick=()=>authenticate(false);signup.onclick=()=>authenticate(true);authForm.onsubmit=e=>{e.preventDefault();authenticate(false)};
- logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;decision=null;remoteVersion=undefined;busy=false;report('signedout')}};
+ logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;decision=null;remoteVersion=undefined;libraryConflict=null;libraryMessage='';clearTimeout(libraryTimer);libraryWanted=true;busy=false;report('signedout')}};
  now.onclick=async()=>{if(session&&root.WFLibrarySync?.enabled()&&home()&&!busy&&!libraryConflict){await syncLibrary();if(reloading)return}if(!session||conflict||message==='error'){el.open=true;if(!session)email.focus()}if(session){if(conflict&&remoteVersion===null)sync('local');else if(!conflict||message==='error')sync()}};
  up.onclick=()=>sync('local');down.onclick=()=>sync('cloud');
  root.WFCloud={sync,render:draw,isBusy:()=>busy||reloading,libraryChanged:()=>{if(root.WFLibrarySync?.enabled())scheduleLibrary()}};
