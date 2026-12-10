@@ -207,5 +207,6 @@ const WFImports = (() => {
     load(document);
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
-  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, updateSynonyms, updateTranslation, applyLibrary, audioFor, observeImages };
+  const changed=fn=>async(...args)=>{const result=await fn(...args);globalThis.WFCloud?.libraryChanged?.();return result};
+  return { readAll, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
 })();
