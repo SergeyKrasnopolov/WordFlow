@@ -104,7 +104,7 @@ const WFImports = (() => {
   }
   async function createBlock(name,baseBlockCount=3) {
     const db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction('blocks','readwrite'),st=tx.objectStore('blocks'),req=st.getAll();let block;
-      req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+index+':'+Date.now(),index,name,custom:true};st.add(block)};tx.oncomplete=()=>resolve(block);tx.onerror=tx.onabort=()=>reject(tx.error)})
+      req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)),index,name,custom:true};st.add(block)};tx.oncomplete=()=>resolve(block);tx.onerror=tx.onabort=()=>reject(tx.error)})
   }
   async function deleteCards(predicate,explicitBlocks=[],preserveEmpty=false) {
     const db = await open();
@@ -171,6 +171,29 @@ const WFImports = (() => {
       tx.oncomplete=()=>resolve(saved);tx.onerror=tx.onabort=()=>reject(tx.error);
     });
   }
+  // Apply a validated text-only plan in one IndexedDB transaction. Keep media blobs intact.
+  async function applyLibrary(expected, nextBlocks, writes, deletes, commitLocal, rollbackLocal, checkLocal=()=>{}) {
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(['cards','blocks'],'readwrite'),cs=tx.objectStore('cards'),bs=tx.objectStore('blocks'),cr=cs.getAll(),br=bs.getAll();
+      let count=0,localWritten=false,error;
+      const finish=()=>{
+        if(++count!==2)return;
+        try{
+          if(JSON.stringify(cr.result)!==JSON.stringify(expected.cards)||JSON.stringify(br.result)!==JSON.stringify(expected.blocks))throw Error('Local library changed; retry sync');
+          for(const b of br.result)if(!nextBlocks.some(x=>x.id===b.id))bs.delete(b.id);
+          for(const b of nextBlocks)if(!br.result.some(x=>x.id===b.id&&JSON.stringify(x)===JSON.stringify(b)))bs.put(b);
+          for(const id of deletes)cs.delete(id);
+          for(const w of writes)cs.put(w);
+          checkLocal();localWritten=true;commitLocal();
+        }catch(e){error=e;tx.abort()}
+      };
+      cr.onsuccess=br.onsuccess=finish;
+      tx.oncomplete=resolve;
+      tx.onabort=()=>{if(localWritten)try{rollbackLocal()}catch(_){}reject(error||tx.error||Error('Library transaction aborted'))};
+      tx.onerror=()=>{};
+    });
+  }
   function audioFor(key, text) { const a = audio.get(key); return a && a.text === text ? a.src : undefined; }
   function observeImages() {
     const load = root => {
@@ -184,5 +207,6 @@ const WFImports = (() => {
     load(document);
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
-  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, updateSynonyms, updateTranslation, audioFor, observeImages };
+  const changed=fn=>async(...args)=>{const result=await fn(...args);globalThis.WFCloud?.libraryChanged?.();return result};
+  return { readAll, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
 })();

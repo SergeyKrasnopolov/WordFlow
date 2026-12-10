@@ -702,6 +702,60 @@ function deck(steps,box,mode,screenId){
  draw();
 }
 let restoringBackup=false;
+/* Library adapter. Existing media stays on this device. Remote data is applied only on Home. */
+window.WordFlowLibrarySnapshot=async()=>{
+ const raw=await WFImports.readAll(),storage=globalThis.WFProfiles?.storage??localStorage;
+ const liveIds=new Set(W.map(w=>w.id));if(raw.cards.some(c=>!liveIds.has(c.id)&&!DELETED_WORDS.has(c.id)))throw Error('Local dictionary is not fully loaded; reload before sync.');
+ const words=JSON.parse(JSON.stringify(W)),keys=['wf_user_words','wf_deleted_words','wf_blocks'];
+ for(const k of keys){const v=storage.getItem(k);if(v!==null)JSON.parse(v)}
+ const storedUsers=JSON.parse(storage.getItem('wf_user_words')||'{}');
+ if(!storedUsers||typeof storedUsers!=='object'||Array.isArray(storedUsers)||Object.keys(storedUsers).some(id=>!liveIds.has(id)&&!DELETED_WORDS.has(id)))throw Error('Local edits are not fully loaded; reload before sync.');
+ return {raw,words,local:Object.fromEntries(keys.map(k=>[k,storage.getItem(k)])),rows:WFLibrarySync.snapshot(words,raw.blocks,window.WF_IMPORT_BASE_BLOCKS||3,DELETED_WORDS)};
+};
+window.WordFlowLibraryApply=async(initial,changes)=>{
+ if(!document.querySelector('#home.scr.on')||document.querySelector('#ovl.on,dialog[open],#sheet.card-popover')||restoringBackup||VOCAB_DELETING)throw Error('Return to Home to apply library changes.');
+ const storage=globalThis.WFProfiles?.storage??localStorage,baseCount=window.WF_IMPORT_BASE_BLOCKS||3,builtins=window.WF_LIBRARY_BUILTINS||new Map();
+ const raw=initial.raw,blocks=new Map(raw.blocks.map(b=>[b.id,{...b}])),previous=new Map(initial.words.map(w=>[w.id,w]));
+ const users=JSON.parse(initial.local.wf_user_words||'{}'),deleted=new Set(JSON.parse(initial.local.wf_deleted_words||'[]'));
+ let nextIndex=Math.max(baseCount,...raw.blocks.map(b=>b.index+1));
+ for(const r of changes.filter(r=>r.kind==='block')){
+  if(r.payload===null)blocks.delete(r.item_id);
+  else{const before=blocks.get(r.item_id);blocks.set(r.item_id,{...before,id:r.item_id,index:before?.index??nextIndex++,name:r.payload.name,custom:r.payload.custom})}
+ }
+ const indexFor=id=>id.startsWith('builtin:')?Number(id.slice(8)):blocks.get(id)?.index;
+ const writes=[],deletes=[],stale=new Set(),rawIds=new Set(raw.cards.map(c=>c.id));
+ const remoteCardIds=new Set(changes.filter(r=>r.kind==='card').map(r=>r.item_id));
+ for(const r of changes.filter(r=>r.kind==='card')){
+  const id=r.item_id,old=previous.get(id)||builtins.get(id);
+  if(r.payload===null){
+   if(old){for(const k of ['w:'+id,'d:'+id,...(old.ex||[]).map((_,i)=>exampleKey(old,i))])stale.add(k)}
+   delete users[id];if(builtins.has(id))deleted.add(id);
+   deletes.push(id);continue;
+  }
+  const i=indexFor(r.payload.blockId);if(!Number.isSafeInteger(i)||i<0||(r.payload.blockId.startsWith('builtin:')&&i>=baseCount))throw Error('Invalid remote block');
+  const next=WFLibrarySync.mergeCard(old,r,i);for(const k of next.stale)stale.add(k);
+  deleted.delete(id);
+  if(builtins.has(id)||Object.hasOwn(users,id)){users[id]=next.card;if(rawIds.has(id))writes.push(next.card)}
+  else writes.push(next.card);
+ }
+ const removedIndices=new Set(raw.blocks.filter(b=>!blocks.has(b.id)).map(b=>b.index));
+ for(const w of initial.words)if(!remoteCardIds.has(w.id)&&removedIndices.has(w.block))throw Error('Local cards still use a removed block.');
+ const nextLocal={wf_user_words:JSON.stringify(users),wf_deleted_words:JSON.stringify([...deleted]),wf_blocks:initial.local.wf_blocks};
+ if(nextLocal.wf_blocks!==null)nextLocal.wf_blocks=JSON.stringify(JSON.parse(nextLocal.wf_blocks).filter(i=>!removedIndices.has(i)));
+ const check=()=>{for(const [k,v] of Object.entries(initial.local))if(storage.getItem(k)!==v)throw Error('Local text changed; retry sync.')};
+ const set=values=>{for(const [k,v] of Object.entries(values)){if(v===null)storage.removeItem(k);else if(storage.getItem(k)!==v)storage.setItem(k,v)}};
+ // Archive displaced local recordings under unused keys rather than playing them against new text.
+ const pairs=[],archive=[],audioKeys=[...stale].flatMap(k=>[k,generatedKey(k)]),stamp=window.crypto?.randomUUID?.()||Date.now().toString(36);
+ const body=document.body,wasInert=body.inert;let applied=false;body.inert=true;
+ try{
+  check();
+  if(audioKeys.length){const existing=new Map(await WFAudio.all());for(const k of audioKeys){const blob=existing.get(k);if(blob){pairs.push([k,blob]);archive.push(['archive:library:'+stamp+':'+k,blob])}}}
+  if(pairs.length)await WFAudio.putMany(archive,pairs.map(x=>x[0]));
+  try{await WFImports.applyLibrary(raw,[...blocks.values()],writes,deletes,()=>set(nextLocal),()=>set(initial.local),check)}
+  catch(e){if(pairs.length)await WFAudio.putMany(pairs,archive.map(x=>x[0]));throw e}
+  applied=true;window.WordFlowPrepareCloudReload(true);
+ }finally{if(!applied)body.inert=wasInert}
+};
 window.WordFlowPrepareCloudReload=active=>{restoringBackup=!!active;if(active){WFSpeech.stop();resetMicrophone()}};
 window.addEventListener('pagehide',()=>{closeMicTest();if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()});
 window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}});
@@ -813,7 +867,7 @@ function openSettings(){
  ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
- <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
+ <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language tools','Языковые инструменты')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><p class="mu nav-settings-hint">${tx('Hidden while the on-screen keyboard is open.','Скрывается при открытии экранной клавиатуры.')}</p><label class="srow"><span>${tx('My example sentence','Мой пример предложения')}</span><select id="ownExampleVisibility"><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option><option value="hidden" ${OWN_EXAMPLE_VIS==='hidden'?'selected':''}>${tx('Hidden','Скрыто')}</option></select></label><label class="srow"><span>${tx('Keyboard suggestions','Подсказки клавиатуры')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('For study answers and sentences. Depends on your keyboard.','Для учебных ответов и предложений. Зависит от клавиатуры.')}</small></span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${KEYBOARD_HINTS?'checked':''}></label>
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
@@ -824,10 +878,10 @@ function openSettings(){
  <input id="backupFileInput" type="file" accept="application/json,.json" hidden>
  <button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
- if($('#settingsAudio'))$('#settingsAudio').onclick=openAudioSettings;if($('#settingsMicrophone'))$('#settingsMicrophone').onclick=openMicSettings;if($('#settingsMask'))$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
+ if($('#settingsAudio'))$('#settingsAudio').onclick=openAudioSettings;if($('#settingsMicrophone'))$('#settingsMicrophone').onclick=openMicSettings;if($('#settingsMask'))$('#settingsMask').onclick=openMask;$('#settingsLanguageTools').onclick=openLanguageTools;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
  $('#exportBackupBtn').onclick=async()=>{const b=$('#exportBackupBtn');b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
  $('#importBackupBtn').onclick=()=>$('#backupFileInput').click();
- $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Data in the current profile will be replaced.','Восстановить эту копию? Данные текущего профиля будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();restoringBackup=true;const result=await WFBackup.importBackup(file);toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){restoringBackup=false;toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
+ $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Data in the current profile will be replaced.','Восстановить эту копию? Данные текущего профиля будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();restoringBackup=true;const result=await WFBackup.importBackup(file);await window.WFLibrarySync?.reset?.().catch(()=>{});toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){restoringBackup=false;toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
  $('#navStyle').onchange=e=>{const value=e.target.value;if(!['normal','compact','collapsed'].includes(value))return;if(storeJSON(NAV_STYLE_KEY,value)){NAV_STYLE=value;NAV_EXPANDED=false;applyNavStyle()}else e.target.value=NAV_STYLE};
  $('#keyboardHintsToggle').onchange=e=>{if(storeJSON(KEYBOARD_HINTS_KEY,e.target.checked)){KEYBOARD_HINTS=e.target.checked;applyKeyboardHints()}else e.target.checked=KEYBOARD_HINTS};
  $('#ownExampleVisibility').onchange=e=>{const value=e.target.value;if(!['expanded','collapsed','hidden'].includes(value))return;if(storeJSON(OWN_EXAMPLE_VIS_KEY,value)){OWN_EXAMPLE_VIS=value;applyOwnExampleVisibility()}else e.target.value=OWN_EXAMPLE_VIS};
@@ -838,6 +892,13 @@ function openSettings(){
  $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
 }
+
+function openLanguageTools(){
+ closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT='settings';SETTINGS_PAGE='language-tools';
+ $('#sheet').innerHTML=`${settingsHeading(tx('Language tools','Языковые инструменты'),true)}<div class="sbox"><div class="srow col"><b>${tx('Speech recognition','Распознавание речи')}</b><span>${tx('Browser recognition','Распознавание браузера')}</span><small class="mu">${tx('Availability depends on your device. Whisper is not installed yet.','Доступность зависит от устройства. Whisper пока не подключён.')}</small></div><div class="srow col"><b>${tx('Grammar checker','Проверка грамматики')}</b><span>${tx('Basic offline rules','Базовые офлайн-правила')}</span><small class="mu">${tx('Checks common errors, not every possible sentence.','Проверяет типичные ошибки, не гарантирует правильность всего текста.')}</small></div><div class="srow col"><b>${tx('Text to speech','Озвучивание')}</b><span>${WFSpeech.settings().engine==='kokoro'?'Kokoro':tx('System voice','Системный голос')}</span><small class="mu">${tx('Change the voice and engine under Audio.','Изменить голос и движок можно в разделе Audio.')}</small></div><div class="srow col"><b>${tx('Translation','Перевод')}</b><span>MyMemory · English → Russian</span><small class="mu">${tx('Online service with a free quota.','Онлайн-сервис с бесплатным лимитом.')}</small></div></div>${settingsReturn()}`;
+ bindSettingsBack();$('#ovl').classList.add('on');
+}
+
 let MIC_TEST=null;
 function closeMicTest(){const test=MIC_TEST;if(!test)return;MIC_TEST=null;test.capture?.cancel();test.stopMeter?.();clearTimeout(test.timer);if(test.audio){test.audio.pause();test.audio.removeAttribute('src');test.audio.load?.()}if(test.url)URL.revokeObjectURL(test.url)}
 function openMicSettings(){
@@ -1890,7 +1951,7 @@ function wireEx(getW){
 const sheetBtns=()=>`<div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
 function openAddWord(prefill,block){
   const sh=$('#sheet'),last=Number.isInteger(block)&&t('blockNames')[block]?block:Math.max(0,t('blockNames').map((n,i)=>n?i:-1).filter(i=>i>=0).at(-1)??0);
-  sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${tx('Definition translation','Перевод определения')}</label><textarea id="nDefRu"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>n?`<option value="${i}"${i===last?' selected':''}>${n}</option>`:'').join('')}</select>${exFields()}${sheetBtns()}`;
+  sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${tx('Definition translation','Перевод определения')}</label><textarea id="nDefRu"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>n?`<option value="${i}"${i===last?' selected':''}>${esc(n)}</option>`:'').join('')}</select>${exFields()}${sheetBtns()}`;
   const getW=()=>({stem:clean($('#nEn').value).replace(/^to\s+/i,'').toLowerCase(),ru:$('#nRu').value});
   const upd=wireEx(getW);['#nEn','#nRu'].forEach(s=>$(s).addEventListener('input',upd));
   if(prefill){$(/[а-яё]/i.test(prefill)?'#nRu':'#nEn').value=prefill;upd()}
@@ -1899,7 +1960,7 @@ function openAddWord(prefill,block){
     if(!g.stem||!ru||!sent){err(t('errFill'));return}
     if(W.some(x=>x.stem===g.stem)){err(t('errDup'));return}
     const sp=splitSentence(sent,g.stem);if(!sp){err(t('needWordIn',g.stem));return}
-    const w={id:'u'+Date.now().toString(36),block:+$('#nBlock').value,syn:clean($('#nSyn').value).toLowerCase().split(/\s*,\s*/).filter(Boolean),
+    const w={id:'u'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)),block:+$('#nBlock').value,syn:clean($('#nSyn').value).toLowerCase().split(/\s*,\s*/).filter(Boolean),
       en,tr:clean($('#nTr').value),ru,def:clean($('#nDef').value),defRu:clean($('#nDefRu').value),stem:g.stem,ex:[[sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),{ru})]]};
     if(!saveUser(w))return;W.push(w);if(w.block===2){FAV.add(w.id);storeJSON('wf_favorites',[...FAV])}
     if(!SEL.has(w.block)){SEL.add(w.block);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]));window.WFCloud?.changed?.('wf_blocks')}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
@@ -2195,11 +2256,11 @@ function starHTML(w){return `<button class="favorite" data-favorite="${w.id}" ar
 document.addEventListener('click',e=>{const b=e.target.closest('[data-favorite]');if(!b)return;e.stopPropagation();const id=b.dataset.favorite,next=new Set(FAV);next.has(id)?next.delete(id):next.add(id);if(!storeJSON('wf_favorites',[...next]))return;FAV=next;document.querySelectorAll('[data-favorite]').forEach(el=>{const on=FAV.has(el.dataset.favorite);el.textContent=on?'★':'☆';el.setAttribute('aria-pressed',on)});renderHome();renderBlocks()});
 function formatDue(s){return WFStudy.intervalLabel(s.due,LANG==='ru'?'ru-RU':'en-US')}
 function dueText(w){const s=state(w);return !s.seen?tx('New word','Новое слово'):tx('Next review: ','Следующее повторение: ')+new Date(s.due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})+' · '+formatDue(s)}
-function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')&&!k.startsWith('kokoro:')).length;refreshLines()}
+function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')&&!k.startsWith('kokoro:')&&!k.startsWith('archive:library:')).length;refreshLines()}
 function initLocalFeatures(){
  try{const theme=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
  L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
- WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{REC[key]=URL.createObjectURL(blob)});updateRecordingCount();syncEditorAudio();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
+ WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{if(!key.startsWith('archive:library:'))REC[key]=URL.createObjectURL(blob)});updateRecordingCount();syncEditorAudio();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
  initWriting();showTab(PTAB);
 }
 

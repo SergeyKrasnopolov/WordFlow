@@ -13,6 +13,7 @@ window.WFLoadScript = function(path) {
   return promises.get(path);
 };
 window.WF_IMPORT_BASE_BLOCKS = L.en.blockNames.length;
+window.WF_LIBRARY_BUILTINS = new Map(W.map(w=>[w.id,w]));
 (async () => {
   let error;
   try {
@@ -26,6 +27,7 @@ window.WF_IMPORT_BASE_BLOCKS = L.en.blockNames.length;
     await WFLoadScript('anki-import.js');
     await WFLoadScript('import-ui.js');
     window.WFNavigation?.install(window,document);
+    await WFLoadScript('library-sync.js');
     await WFLoadScript('cloud-sync.js');
     window.WFAppReady=true;window.dispatchEvent(new Event('wf:app-ready'));
     if (error) document.dispatchEvent(new CustomEvent('wf:import-storage-error'));

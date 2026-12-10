@@ -7,7 +7,7 @@
  const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks'];
  function snapshot(storage){return Object.fromEntries(KEYS.map(k=>[k,storage.getItem(k)]))}
  // Typed answers, hint visibility, and other temporary UI state stay local.
- function meaningful(payload){const out={...payload};for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
+ function meaningful(payload,ignoreSelection=!!root.WFLibrarySync?.enabled()){const out={...payload};if(ignoreSelection)delete out.wf_blocks;for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
  function fingerprint(payload){return JSON.stringify(meaningful(payload))}
  function shortState({signedIn,online,busy,conflict,message,dirty}){
   if(!signedIn)return message==='error'?'error':'local';
@@ -36,7 +36,7 @@
  }
  function apply(storage,payload){
   const next=normalized(payload),before=snapshot(storage);
-  try{for(const k of KEYS){if(next[k]===null)storage.removeItem(k);else storage.setItem(k,next[k])}}
+  try{for(const k of KEYS){if(k==='wf_blocks'&&root.WFLibrarySync?.enabled())continue;if(next[k]===null)storage.removeItem(k);else storage.setItem(k,next[k])}}
   catch(e){for(const k of KEYS){try{if(before[k]===null)storage.removeItem(k);else storage.setItem(k,before[k])}catch(_){}}throw e}
  }
  if(typeof module!=='undefined')module.exports={KEYS,snapshot,normalized,plan,apply,shortState,meaningful,fingerprint};
@@ -50,8 +50,10 @@
  let session=read('session'),binding=read('binding'),busy=false,conflict=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null,remoteVersion=undefined,decision=null;
  let observed=fingerprint(snapshot(local)),timer=null,queued=false,lastCheck=0,backgrounded=false,retryDelay=30000;
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
+ let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false;
  const hash=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))),b=>b.toString(16).padStart(2,'0')).join('');
  function draw(){
+  drawLibrary();
   q('.wf-sync-title').textContent=tr('Sync','Синхронизация');
   email.placeholder=tr('Email','Электронная почта');password.placeholder=tr('Password (8+ characters)','Пароль (от 8 символов)');
   login.textContent=tr('Sign in','Войти');signup.textContent=tr('Create account','Создать аккаунт');logout.textContent=tr('Sign out','Выйти');
@@ -74,6 +76,54 @@
   summaryState.dataset.syncState=state;summaryState.textContent=labels[state];
   if(message==='ok'&&state==='pending'){status.textContent=tr('Local progress has changed. Sync pending.','Локальный прогресс изменился. Ожидается синхронизация.');status.dataset.state='pending'}
  }
+
+ function drawLibrary(){
+  const section=q('[data-library-controls]');if(!section)return;
+  const api=root.WFLibrarySync,enabled=!!api?.enabled();
+  section.hidden=!session||!api;if(!api)return;
+  q('[data-library-label]').textContent=tr('Sync cards and decks (beta)','Синхронизация карточек и колод (бета)');
+  q('[data-library-hint]').textContent=tr('Text only. Audio and images stay on each device. Sync runs on Home and app return.','Только текст. Аудио и картинки остаются на устройстве. Синхронизация на главном экране и при возвращении в приложение.');
+  const toggle=q('[data-library-enable]');toggle.checked=enabled;toggle.disabled=busy||reloading||!session;
+  q('[data-library-now]').textContent=tr('Sync library','Синхронизировать библиотеку');q('[data-library-now]').hidden=!enabled;q('[data-library-now]').disabled=busy||reloading||!navigator.onLine;
+  q('[data-library-local]').textContent=tr('Keep device edits','Сохранить правки устройства');q('[data-library-cloud]').textContent=tr('Keep cloud edits','Сохранить правки облака');
+  for(const name of ['local','cloud']){const b=q('[data-library-'+name+']');b.hidden=!enabled||!libraryConflict;b.disabled=busy||reloading}
+  const preview=q('[data-library-conflicts]');if(preview?.replaceChildren){preview.replaceChildren();if(libraryConflict)for(const item of libraryConflict.conflicts.slice(0,8)){const p=document.createElement('p');p.className='mu';const show=x=>x===null?tr('(deleted)','(удалено)'):(x.en||x.name||'')+(x.def?' — '+x.def.slice(0,100):'');p.textContent=tr('Device: ','Устройство: ')+show(item.local)+' | '+tr('Cloud: ','Облако: ')+show(item.cloud);preview.append(p)}}
+  q('[data-library-status]').textContent=enabled?(libraryMessage||tr('Ready to compare libraries.','Готово к сравнению библиотек.')):tr('Off · local library stays unchanged.','Выключено · локальная библиотека без изменений.');
+ }
+ function scheduleLibrary(){
+  libraryWanted=true;clearTimeout(libraryTimer);libraryTimer=null;
+  if(!session||!root.WFLibrarySync?.enabled()||busy||reloading||!navigator.onLine||!home()||libraryConflict)return;
+  libraryTimer=setTimeout(()=>{libraryTimer=null;syncLibrary()},1200);
+ }
+ async function syncLibrary(choice){
+  if(!session||!root.WFLibrarySync?.enabled()||reloading||!navigator.onLine)return;
+  if(busy||!home()){libraryWanted=true;libraryMessage=tr('Return to Home to sync safely.','Вернитесь на главный экран для безопасной синхронизации.');drawLibrary();return}
+  if(libraryConflict&&!choice){drawLibrary();return}
+  clearTimeout(libraryTimer);libraryTimer=null;libraryWanted=false;libraryBusy=true;busy=true;libraryLastCheck=Date.now();
+  libraryMessage=tr('Comparing text library…','Сравнение текстовой библиотеки…');draw();
+  try{
+   const access=await token(),accountId=session.user.id;
+   const result=await root.WFLibrarySync.run({account:accountId,request:(path,opts={})=>request(path,{...opts,token:access}),choice,canApply:()=>home()&&!reloading&&session?.user?.id===accountId&&root.WFLibrarySync.enabled(),onProgress:p=>{libraryMessage=tr('Uploading changes: ','Отправка изменений: ')+p.uploaded+' / '+p.total+' · '+tr('incoming: ','входящих: ')+p.downloads;drawLibrary()}});
+   if(result.conflicts){libraryConflict=result;libraryMessage=tr('Conflicting changes: ','Конфликтующих изменений: ')+result.conflicts.length+' · '+tr('Nothing overwritten. Choose only for these items.','Ничего не заменено. Выбор касается только этих записей.');return}
+   libraryConflict=null;
+   if(result.waiting){libraryWanted=true;libraryMessage=tr('Local changes detected; return to Home or tap Sync library.','Обнаружены локальные изменения; вернитесь на главную или нажмите синхронизацию.');return}
+   libraryMessage=tr('Library synced · uploaded ','Библиотека сохранена · отправлено ')+(result.uploaded||0)+' · '+tr('downloaded ','получено ')+(result.downloaded||0);
+   if(result.reload){root.WordFlowPrepareCloudReload?.(true);reloading=true;draw();root.location.reload()}
+  }catch(e){libraryMessage=tr('Library sync failed: ','Ошибка синхронизации библиотеки: ')+String(e.message).slice(0,200);libraryConflict=null}
+  finally{busy=libraryBusy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'))}
+ }
+ const libraryToggle=q('[data-library-enable]');
+ if(libraryToggle)libraryToggle.onchange=async()=>{
+  if(!root.WFLibrarySync||busy||!session){drawLibrary();return}
+  if(libraryToggle.checked){
+   if(!root.confirm(tr('Enable text library sync? Make a backup on both devices first. Media is not uploaded; conflicting card edits require your choice.','Включить синхронизацию текста? Сначала создайте резервные копии на обоих устройствах. Медиа не отправляются; конфликтующие правки требуют вашего выбора.'))){drawLibrary();return}
+   try{if(local.getItem('wf_library_sync_reset_pending'))await root.WFLibrarySync.reset();local.setItem('wf_library_sync_enabled','1')}catch(e){libraryMessage=tr('Could not initialize library sync','Не удалось подготовить синхронизацию');draw();return}libraryConflict=null;libraryMessage='';scheduleLibrary();
+  }else{local.removeItem('wf_library_sync_enabled');clearTimeout(libraryTimer);libraryConflict=null;libraryWanted=false}
+  draw();
+ };
+ if(q('[data-library-now]'))q('[data-library-now]').onclick=()=>{if(libraryConflict){libraryConflict=null}syncLibrary()};
+ for(const side of ['local','cloud']){const b=q('[data-library-'+side+']');if(b)b.onclick=()=>{if(!libraryConflict)return;if(root.confirm(tr('Resolve all '+libraryConflict.conflicts.length+' conflicting items using '+side+' text? Other items will still merge.','Разрешить все '+libraryConflict.conflicts.length+' конфликтующих записей в пользу '+(side==='local'?'устройства':'облака')+'? Остальные записи объединятся.')))syncLibrary({side,signature:libraryConflict.signature})}}
+ root.addEventListener('wf:sync-idle',()=>{if(libraryWanted&&!libraryBusy&&!libraryConflict&&libraryMessage.indexOf('failed')<0&&libraryMessage.indexOf('Ошибка')<0&&home())scheduleLibrary()});
  function report(m,error=''){message=m;lastError=error;draw()}
  async function request(path,{method='GET',body,token,headers={}}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
@@ -109,7 +159,7 @@
    setSession(data);report('signedout');
   }catch(e){report('error',String(e.message).slice(0,180))}
   finally{busy=false;draw()}
-  if(session)sync();
+  if(session){sync();scheduleLibrary()}
  }
  async function remote(tokenValue){
   const rows=await request('/rest/v1/wordflow_progress_v1?select=revision,payload,updated_at&user_id=eq.'+encodeURIComponent(session.user.id),{token:tokenValue});
@@ -147,7 +197,12 @@
   try{
    const access=await token(),row=await remote(access),payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
    const localMeaningful=await hash(meaningful(payload)),remoteMeaningful=row?await hash(meaningful(row.payload)):null;
-   const action=row&&localMeaningful===remoteMeaningful?'equal':base?.meaningfulHash?plan(localMeaningful,remoteMeaningful,{revision:base.revision,hash:base.meaningfulHash},row?.revision??null):plan(localHash,remoteHash,base,row?.revision??null);
+   let baseMeaningful=base?.meaningfulHash;
+   if(baseMeaningful&&root.WFLibrarySync?.enabled()){
+    if(baseMeaningful===await hash(meaningful(payload,false)))baseMeaningful=localMeaningful;
+    else if(row&&baseMeaningful===await hash(meaningful(row.payload,false)))baseMeaningful=remoteMeaningful;
+   }
+   const action=row&&localMeaningful===remoteMeaningful?'equal':baseMeaningful?plan(localMeaningful,remoteMeaningful,{revision:base.revision,hash:baseMeaningful},row?.revision??null):plan(localHash,remoteHash,base,row?.revision??null);
    remoteVersion=row?row.revision+':'+remoteHash:null;
    if(choice&&expected!==remoteVersion){decision=null;conflict=true;report(row?'choice':'first');return}
    if(choice==='local'){
@@ -175,10 +230,10 @@
   }
  }
  login.onclick=()=>authenticate(false);signup.onclick=()=>authenticate(true);authForm.onsubmit=e=>{e.preventDefault();authenticate(false)};
- logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;decision=null;remoteVersion=undefined;busy=false;report('signedout')}};
- now.onclick=()=>{if(!session||conflict||message==='error'){el.open=true;if(!session)email.focus()}if(session){if(conflict&&remoteVersion===null)sync('local');else if(!conflict||message==='error')sync()}};
+ logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;decision=null;remoteVersion=undefined;libraryConflict=null;libraryMessage='';clearTimeout(libraryTimer);libraryWanted=true;busy=false;report('signedout')}};
+ now.onclick=async()=>{if(session&&root.WFLibrarySync?.enabled()&&home()&&!busy&&!libraryConflict){await syncLibrary();if(reloading)return}if(!session||conflict||message==='error'){el.open=true;if(!session)email.focus()}if(session){if(conflict&&remoteVersion===null)sync('local');else if(!conflict||message==='error')sync()}};
  up.onclick=()=>sync('local');down.onclick=()=>sync('cloud');
- root.WFCloud={sync,render:draw,isBusy:()=>busy||reloading};
+ root.WFCloud={sync,render:draw,isBusy:()=>busy||reloading,libraryChanged:()=>{if(root.WFLibrarySync?.enabled())scheduleLibrary()}};
  // No polling while idle. Only substantive changes or a genuine return to the app trigger I/O.
  function dirty(){return verifiedSnapshot!==fingerprint(snapshot(local))}
  function schedule(delay=900){
@@ -192,18 +247,19 @@
   if(busy)return;
   if(force||message==='waiting'||dirty()||Date.now()-lastCheck>=60000)sync();
  }
- root.addEventListener('online',()=>{draw();resume(true)});root.addEventListener('offline',()=>{clearTimeout(timer);timer=null;if(session)report('offline')});
+ root.addEventListener('online',()=>{draw();resume(true);scheduleLibrary()});root.addEventListener('offline',()=>{clearTimeout(timer);timer=null;if(session)report('offline')});
  document.addEventListener('visibilitychange',()=>{
   if(document.hidden){backgrounded=true;if(session&&!conflict&&dirty()&&!busy&&navigator.onLine)sync()}
-  else{const wasHidden=backgrounded;backgrounded=false;resume(wasHidden)}
+  else{const wasHidden=backgrounded;backgrounded=false;resume(wasHidden);if(wasHidden||Date.now()-libraryLastCheck>=60000)scheduleLibrary()}
  });
- root.addEventListener('focus',()=>{if(!document.hidden)resume(false)});
- root.addEventListener('wf:home',()=>{draw();if(message==='waiting')resume(true);else if(dirty())schedule()});
+ root.addEventListener('focus',()=>{if(!document.hidden){resume(false);if(Date.now()-libraryLastCheck>=60000)scheduleLibrary()}});
+ root.addEventListener('wf:home',()=>{draw();if(message==='waiting')resume(true);else if(dirty())schedule();if(libraryWanted||Date.now()-libraryLastCheck>=60000)scheduleLibrary()});
  root.WFCloud.changed=key=>{
+  if(['wf_user_words','wf_deleted_words'].includes(key))root.WFCloud.libraryChanged();
   if(key&&!KEYS.includes(key))return;
   const next=fingerprint(snapshot(local));
   if(next===observed)return;
   observed=next;draw();schedule();
  };
- draw();if(session)sync();
+ draw();if(session){sync();scheduleLibrary()}
 })(typeof globalThis!=='undefined'?globalThis:this);

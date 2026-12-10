@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install test dependencies
+        run: npm install --ignore-scripts
       - name: Validate web source
         run: |
           for f in *.js; do
@@ -31,6 +33,7 @@ jobs:
           node tests/profiles.cjs
           node tests/navigation.cjs
           node tests/cloud-sync.cjs
+          node tests/library-sync.cjs
           node tests/pwa-update.cjs
           node tests/kokoro.cjs
           node tests/audio.cjs
