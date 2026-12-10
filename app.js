@@ -705,6 +705,7 @@ let restoringBackup=false;
 /* Library adapter. Existing media stays on this device. Remote data is applied only on Home. */
 window.WordFlowLibrarySnapshot=async()=>{
  const raw=await WFImports.readAll(),storage=globalThis.WFProfiles?.storage??localStorage;
+ if(raw.cards.some(c=>!W.some(w=>w.id===c.id)&&!DELETED_WORDS.has(c.id)))throw Error('Local dictionary is not fully loaded; reload before sync.');
  const words=JSON.parse(JSON.stringify(W)),keys=['wf_user_words','wf_deleted_words','wf_blocks'];
  return {raw,words,local:Object.fromEntries(keys.map(k=>[k,storage.getItem(k)])),rows:WFLibrarySync.snapshot(words,raw.blocks,window.WF_IMPORT_BASE_BLOCKS||3)};
 };
@@ -719,7 +720,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
   else{const before=blocks.get(r.item_id);blocks.set(r.item_id,{...before,id:r.item_id,index:before?.index??nextIndex++,name:r.payload.name,custom:r.payload.custom})}
  }
  const indexFor=id=>id.startsWith('builtin:')?Number(id.slice(8)):blocks.get(id)?.index;
- const writes=[],deletes=[],stale=new Set();
+ const writes=[],deletes=[],stale=new Set(),rawIds=new Set(raw.cards.map(c=>c.id));
  const remoteCardIds=new Set(changes.filter(r=>r.kind==='card').map(r=>r.item_id));
  for(const r of changes.filter(r=>r.kind==='card')){
   const id=r.item_id,old=previous.get(id)||builtins.get(id);
@@ -731,7 +732,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
   const i=indexFor(r.payload.blockId);if(!Number.isSafeInteger(i)||i<0||(r.payload.blockId.startsWith('builtin:')&&i>=baseCount))throw Error('Invalid remote block');
   const next=WFLibrarySync.mergeCard(old,r,i);for(const k of next.stale)stale.add(k);
   deleted.delete(id);
-  if(builtins.has(id)||Object.hasOwn(users,id)){users[id]=next.card}
+  if(builtins.has(id)||Object.hasOwn(users,id)){users[id]=next.card;if(rawIds.has(id))writes.push(next.card)}
   else writes.push(next.card);
  }
  const removedIndices=new Set(raw.blocks.filter(b=>!blocks.has(b.id)).map(b=>b.index));
@@ -742,14 +743,15 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  const set=values=>{for(const [k,v] of Object.entries(values)){if(v===null)storage.removeItem(k);else if(storage.getItem(k)!==v)storage.setItem(k,v)}};
  // Archive displaced local recordings under unused keys rather than playing them against new text.
  const pairs=[],archive=[],audioKeys=[...stale].flatMap(k=>[k,generatedKey(k)]),stamp=window.crypto?.randomUUID?.()||Date.now().toString(36);
- const body=document.body,wasInert=body.inert;body.inert=true;
+ const body=document.body,wasInert=body.inert;let applied=false;body.inert=true;
  try{
   check();
   for(const k of audioKeys){const blob=await WFAudio.get(k);if(blob){pairs.push([k,blob]);archive.push(['archive:library:'+stamp+':'+k,blob])}}
   if(pairs.length)await WFAudio.putMany(archive,pairs.map(x=>x[0]));
   try{await WFImports.applyLibrary(raw,[...blocks.values()],writes,deletes,()=>{check();set(nextLocal)},()=>set(initial.local))}
   catch(e){if(pairs.length)await WFAudio.putMany(pairs,archive.map(x=>x[0]));throw e}
- }finally{body.inert=wasInert}
+  applied=true;window.WordFlowPrepareCloudReload(true);
+ }finally{if(!applied)body.inert=wasInert}
 };
 window.WordFlowPrepareCloudReload=active=>{restoringBackup=!!active;if(active){WFSpeech.stop();resetMicrophone()}};
 window.addEventListener('pagehide',()=>{closeMicTest();if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()});
@@ -862,7 +864,7 @@ function openSettings(){
  ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
- <button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
+ <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language tools','Языковые инструменты')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><p class="mu nav-settings-hint">${tx('Hidden while the on-screen keyboard is open.','Скрывается при открытии экранной клавиатуры.')}</p><label class="srow"><span>${tx('My example sentence','Мой пример предложения')}</span><select id="ownExampleVisibility"><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option><option value="hidden" ${OWN_EXAMPLE_VIS==='hidden'?'selected':''}>${tx('Hidden','Скрыто')}</option></select></label><label class="srow"><span>${tx('Keyboard suggestions','Подсказки клавиатуры')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('For study answers and sentences. Depends on your keyboard.','Для учебных ответов и предложений. Зависит от клавиатуры.')}</small></span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${KEYBOARD_HINTS?'checked':''}></label>
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
@@ -873,7 +875,7 @@ function openSettings(){
  <input id="backupFileInput" type="file" accept="application/json,.json" hidden>
  <button type="button" class="srow link danger" id="resetBtn"><span>${t('resetProgress')}</span></button></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
- if($('#settingsAudio'))$('#settingsAudio').onclick=openAudioSettings;if($('#settingsMicrophone'))$('#settingsMicrophone').onclick=openMicSettings;if($('#settingsMask'))$('#settingsMask').onclick=openMask;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
+ if($('#settingsAudio'))$('#settingsAudio').onclick=openAudioSettings;if($('#settingsMicrophone'))$('#settingsMicrophone').onclick=openMicSettings;if($('#settingsMask'))$('#settingsMask').onclick=openMask;$('#settingsLanguageTools').onclick=openLanguageTools;$('#settingsKeys').onclick=openShortcuts;$('#resetBtn').onclick=confirmResetProgress;$('#settingsDone').onclick=finishSettings;
  $('#exportBackupBtn').onclick=async()=>{const b=$('#exportBackupBtn');b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
  $('#importBackupBtn').onclick=()=>$('#backupFileInput').click();
  $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const ok=confirm(tx('Restore this backup? Data in the current profile will be replaced.','Восстановить эту копию? Данные текущего профиля будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();restoringBackup=true;const result=await WFBackup.importBackup(file);await window.WFLibrarySync?.reset?.();toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){restoringBackup=false;toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
@@ -887,6 +889,13 @@ function openSettings(){
  $('#sheet').querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{if(cur()!==b.dataset.th)document.querySelector('.themeToggle').click();$('#sheet').querySelectorAll('[data-th]').forEach(x=>x.classList.toggle('on',x.dataset.th===cur()))});
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
 }
+
+function openLanguageTools(){
+ closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT='settings';SETTINGS_PAGE='language-tools';
+ $('#sheet').innerHTML=`${settingsHeading(tx('Language tools','Языковые инструменты'),true)}<div class="sbox"><div class="srow col"><b>${tx('Speech recognition','Распознавание речи')}</b><span>${tx('Browser recognition','Распознавание браузера')}</span><small class="mu">${tx('Availability depends on your device. Whisper is not installed yet.','Доступность зависит от устройства. Whisper пока не подключён.')}</small></div><div class="srow col"><b>${tx('Grammar checker','Проверка грамматики')}</b><span>${tx('Basic offline rules','Базовые офлайн-правила')}</span><small class="mu">${tx('Checks common errors, not every possible sentence.','Проверяет типичные ошибки, не гарантирует правильность всего текста.')}</small></div><div class="srow col"><b>${tx('Text to speech','Озвучивание')}</b><span>${WFSpeech.settings().engine==='kokoro'?'Kokoro':tx('System voice','Системный голос')}</span><small class="mu">${tx('Change the voice and engine under Audio.','Изменить голос и движок можно в разделе Audio.')}</small></div><div class="srow col"><b>${tx('Translation','Перевод')}</b><span>MyMemory · English → Russian</span><small class="mu">${tx('Online service with a free quota.','Онлайн-сервис с бесплатным лимитом.')}</small></div></div>${settingsReturn()}`;
+ bindSettingsBack();$('#ovl').classList.add('on');
+}
+
 let MIC_TEST=null;
 function closeMicTest(){const test=MIC_TEST;if(!test)return;MIC_TEST=null;test.capture?.cancel();test.stopMeter?.();clearTimeout(test.timer);if(test.audio){test.audio.pause();test.audio.removeAttribute('src');test.audio.load?.()}if(test.url)URL.revokeObjectURL(test.url)}
 function openMicSettings(){
