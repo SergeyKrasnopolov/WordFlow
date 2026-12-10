@@ -171,6 +171,29 @@ const WFImports = (() => {
       tx.oncomplete=()=>resolve(saved);tx.onerror=tx.onabort=()=>reject(tx.error);
     });
   }
+  // Apply a validated text-only plan in one IndexedDB transaction. Keep media blobs intact.
+  async function applyLibrary(expected, nextBlocks, writes, deletes, commitLocal, rollbackLocal) {
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(['cards','blocks'],'readwrite'),cs=tx.objectStore('cards'),bs=tx.objectStore('blocks'),cr=cs.getAll(),br=bs.getAll();
+      let count=0,localWritten=false,error;
+      const finish=()=>{
+        if(++count!==2)return;
+        try{
+          if(JSON.stringify(cr.result)!==JSON.stringify(expected.cards)||JSON.stringify(br.result)!==JSON.stringify(expected.blocks))throw Error('Local library changed; retry sync');
+          for(const b of br.result)if(!nextBlocks.some(x=>x.id===b.id))bs.delete(b.id);
+          for(const b of nextBlocks)if(!br.result.some(x=>x.id===b.id&&JSON.stringify(x)===JSON.stringify(b)))bs.put(b);
+          for(const id of deletes)cs.delete(id);
+          for(const w of writes)cs.put(w);
+          localWritten=true;commitLocal();
+        }catch(e){error=e;tx.abort()}
+      };
+      cr.onsuccess=br.onsuccess=finish;
+      tx.oncomplete=resolve;
+      tx.onabort=()=>{if(localWritten)try{rollbackLocal()}catch(_){}reject(error||tx.error||Error('Library transaction aborted'))};
+      tx.onerror=()=>{};
+    });
+  }
   function audioFor(key, text) { const a = audio.get(key); return a && a.text === text ? a.src : undefined; }
   function observeImages() {
     const load = root => {
@@ -184,5 +207,5 @@ const WFImports = (() => {
     load(document);
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
-  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, updateSynonyms, updateTranslation, audioFor, observeImages };
+  return { readAll, stage, discard, commit, createBlock, isMedia, mediaURL, register, unregister, deleteWord, deleteBlock, deleteSelection, updateSynonyms, updateTranslation, applyLibrary, audioFor, observeImages };
 })();
