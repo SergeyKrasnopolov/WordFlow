@@ -5,12 +5,12 @@ const key=(kind,id)=>kind+':'+id;
 const canonical=x=>x===null?'null':Array.isArray(x)?'['+x.map(canonical).join(',')+']':typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}':JSON.stringify(x);
 const equal=(a,b)=>canonical(a??null)===canonical(b??null);
 const strings=['en','stem','tr','ru','def','defRu','ankiSource','ankiDeckName'];
-const validId=id=>typeof id==='string'&&id.length>0&&id.length<=512&&/^[a-zA-Z0-9:_-]+$/.test(id);
+const validId=id=>typeof id==='string'&&id.length>0&&id.length<=512&&!['__proto__','constructor','prototype'].includes(id)&&/^[a-zA-Z0-9:_-]+$/.test(id);
 function cardText(w,blockId){
  const p={blockId};for(const k of strings)p[k]=String(w[k]??'');
  p.syn=(w.syn||[]).map(String);
- p.ex=(w.ex||[]).map((x,i)=>[...x.slice(0,4).map(v=>String(v??'')),null,String(x[5]||w.id+':ex'+i)]);
- p.ankiPart=w.ankiPart?{start:Number(w.ankiPart.start),end:Number(w.ankiPart.end)}:null;
+ p.ex=(w.ex||[]).map((x,i)=>[...Array.from({length:4},(_,j)=>String(x[j]??'')),null,String(x[5]||w.id+':ex'+i)]);
+ p.ankiPart=w.ankiPart&&Number.isFinite(Number(w.ankiPart.start))&&Number.isFinite(Number(w.ankiPart.end))?{start:Number(w.ankiPart.start),end:Number(w.ankiPart.end)}:null;
  return p;
 }
 function validate(kind,id,p){
@@ -69,31 +69,31 @@ async function state(account,value){const d=await db();return new Promise((resol
 async function reset(){storage.removeItem('wf_library_sync_enabled');const d=await db();await new Promise((resolve,reject)=>{const tx=d.transaction('state','readwrite');tx.objectStore('state').clear();tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error)})}
 function mapRows(rows){const m=new Map();for(const r of rows){if(!Number.isSafeInteger(r.revision)||r.revision<1)throw Error('Invalid library revision');m.set(key(r.kind,r.item_id),{kind:r.kind,item_id:r.item_id,revision:r.revision,payload:validate(r.kind,r.item_id,r.payload)})}return m}
 function sig(m){return canonical([...m].sort((a,b)=>a[0].localeCompare(b[0])))}
-async function run({account,request,choice,canApply}){
+async function run({account,request,choice,canApply,onProgress=()=>{}}){
  const saved=await state(account)||{cursor:0,rows:[]},base=mapRows(saved.rows),remote=new Map(base),initial=await root.WordFlowLibrarySnapshot(),local=initial.rows;
  let cursor=saved.cursor||0;
  for(let page=0;;page++){
   if(page>=1000)throw Error('Library page limit');
-  const rows=await request('/rest/v1/wordflow_library_v1?select=kind,item_id,revision,payload&revision=gt.'+cursor+'&order=revision.asc&limit=100');
+  const rows=await request('/rest/v1/wordflow_library_v1?select=kind,item_id,revision,payload&revision=gt.'+cursor+'&order=revision.asc&limit=250');
   if(!Array.isArray(rows))throw Error('Invalid library response');
   for(const r of rows){if(!Number.isSafeInteger(r.revision)||r.revision<=cursor)throw Error('Invalid library cursor');cursor=r.revision;for(const [k,v] of mapRows([r]))remote.set(k,v)}
-  if(rows.length<100)break;
+  if(rows.length<250)break;
  }
- const plan=compare(local,base,remote,choice);
- if(plan.conflicts.length)return {conflicts:plan.conflicts};
+ let plan=compare(local,base,remote);
+ if(plan.conflicts.length){const signature=canonical(plan.conflicts);if(!choice||choice.signature!==signature)return {conflicts:plan.conflicts,signature};plan=compare(local,base,remote,choice.side)}
  if(!canApply()||sig((await root.WordFlowLibrarySnapshot()).rows)!==sig(local))return {waiting:true};
  // Reject orphaned cards before any upload, including a locally added card in a remotely deleted block.
  const final=new Map(local);for(const r of plan.pull){const k=key(r.kind,r.item_id);if(r.payload===null)final.delete(k);else final.set(k,r)}
  for(const r of final.values())if(r.kind==='card'&&!r.payload.blockId.startsWith('builtin:')&&!final.has(key('block',r.payload.blockId)))throw Error('A changed block still has local cards. Move those cards before synchronizing.');
  // Upload only individual changes in bounded batches. Do not advance the pull cursor to push responses.
- const batch=[];let bytes=0;
- const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows))remote.set(k,r);batch.length=0;bytes=0};
- for(const r of plan.push){const n=JSON.stringify(r).length*3;if(batch.length>=50||bytes+n>500000)await flush();batch.push(r);bytes+=n}await flush();
+ const batch=[];let bytes=0,uploaded=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length});
+ const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows))remote.set(k,r);uploaded+=batch.length;batch.length=0;bytes=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length})};
+ for(const r of plan.push){const n=JSON.stringify(r).length*3;if(batch.length>=100||bytes+n>500000)await flush();batch.push(r);bytes+=n}await flush();
  if(plan.pull.length){
   if(!canApply()||sig((await root.WordFlowLibrarySnapshot()).rows)!==sig(local))return {waiting:true};
   await root.WordFlowLibraryApply(initial,plan.pull);
  }
- await state(account,{cursor,rows:[...remote.values()]});
+ try{await state(account,{cursor,rows:[...remote.values()]})}catch(e){if(plan.pull.length)return {reload:true,checkpointError:String(e.message||e)};throw e}
  return {uploaded:plan.push.length,downloaded:plan.pull.length,reload:plan.pull.length>0};
 }
 root.WFLibrarySync={enabled,reset,run,snapshot,mergeCard,key,canonical};
