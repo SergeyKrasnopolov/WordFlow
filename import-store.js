@@ -104,7 +104,7 @@ const WFImports = (() => {
   }
   async function createBlock(name,baseBlockCount=3) {
     const db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction('blocks','readwrite'),st=tx.objectStore('blocks'),req=st.getAll();let block;
-      req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+index+':'+Date.now(),index,name,custom:true};st.add(block)};tx.oncomplete=()=>resolve(block);tx.onerror=tx.onabort=()=>reject(tx.error)})
+      req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)),index,name,custom:true};st.add(block)};tx.oncomplete=()=>resolve(block);tx.onerror=tx.onabort=()=>reject(tx.error)})
   }
   async function deleteCards(predicate,explicitBlocks=[],preserveEmpty=false) {
     const db = await open();
