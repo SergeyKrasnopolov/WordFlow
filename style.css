@@ -891,3 +891,20 @@ textarea,.sheet .editor-example textarea,.own-example-input-row .own-example-tex
 .own-example-actions{margin-top:5px}
 .own-example-status{margin:4px 0 0;line-height:1.35}
 @media(hover:hover) and (pointer:fine){.own-example-input-row .own-example-text{min-height:80px}}
+
+/* Navigation modes: normal, compact, and a small accessible disclosure handle. */
+#nav{flex:0 0 auto;flex-direction:column}
+#nav .nav-items{display:flex;width:100%;min-width:0}
+#nav .nav-items[hidden],#nav .nav-handle[hidden]{display:none!important}
+#nav .nav-items button{min-width:0;white-space:nowrap;line-height:1.15}
+#nav[data-style=compact] .nav-items button,#nav[data-style=collapsed] .nav-items button{min-height:44px;padding:4px 0 5px;gap:2px;font-size:11px}
+#nav[data-style=compact] .nav-items svg,#nav[data-style=collapsed] .nav-items svg{width:20px;height:20px}
+#nav .nav-handle{display:flex;flex:0 0 24px;min-height:24px;width:100%;padding:0 0 3px;gap:0;justify-content:center;align-items:center;color:var(--ac)}
+#nav .nav-handle svg{width:17px;height:15px;flex:none}
+#nav .nav-grip{width:34px;height:3px;border-radius:4px;background:var(--mu);opacity:.55}
+#nav .nav-handle[aria-expanded=true] svg{transform:rotate(180deg)}
+#nav .nav-handle:focus-visible{outline:2px solid var(--ac);outline-offset:-2px}
+html[data-keyboard-open=true] #nav{display:none!important}
+html[data-keyboard-open=true] #app{max-height:var(--wf-keyboard-viewport,100%);min-height:0}
+html[data-keyboard-open=true] main{min-height:0}
+.nav-settings-hint{margin:0 12px 8px;font-size:12px}
