@@ -66,7 +66,7 @@ const storage=root.WFProfiles?.storage??root.localStorage;
 const enabled=()=>storage.getItem('wf_library_sync_enabled')==='1';
 function db(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const r=indexedDB.open(root.WFProfiles?.dbName('wordflow-library-sync')??'wordflow-library-sync',1);r.onupgradeneeded=()=>r.result.createObjectStore('state');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Close other tabs'))});return dbPromise}
 async function state(account,value){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('state',value===undefined?'readonly':'readwrite'),st=tx.objectStore('state'),r=value===undefined?st.get(account):st.put(value,account);tx.oncomplete=()=>resolve(r.result);tx.onabort=tx.onerror=()=>reject(tx.error)})}
-async function reset(){storage.removeItem('wf_library_sync_enabled');const d=await db();await new Promise((resolve,reject)=>{const tx=d.transaction('state','readwrite');tx.objectStore('state').clear();tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error)})}
+async function reset(){storage.removeItem('wf_library_sync_enabled');storage.setItem('wf_library_sync_reset_pending','1');const d=await db();await new Promise((resolve,reject)=>{const tx=d.transaction('state','readwrite');tx.objectStore('state').clear();tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(tx.error)});storage.removeItem('wf_library_sync_reset_pending')}
 function mapRows(rows){const m=new Map();for(const r of rows){if(!Number.isSafeInteger(r.revision)||r.revision<1)throw Error('Invalid library revision');m.set(key(r.kind,r.item_id),{kind:r.kind,item_id:r.item_id,revision:r.revision,payload:validate(r.kind,r.item_id,r.payload)})}return m}
 function sig(m){return canonical([...m].sort((a,b)=>a[0].localeCompare(b[0])))}
 async function run({account,request,choice,canApply,onProgress=()=>{}}){
@@ -86,8 +86,8 @@ async function run({account,request,choice,canApply,onProgress=()=>{}}){
  const final=new Map(local);for(const r of plan.pull){const k=key(r.kind,r.item_id);if(r.payload===null)final.delete(k);else final.set(k,r)}
  for(const r of final.values())if(r.kind==='card'&&!r.payload.blockId.startsWith('builtin:')&&!final.has(key('block',r.payload.blockId)))throw Error('A changed block still has local cards. Move those cards before synchronizing.');
  // Upload only individual changes in bounded batches. Do not advance the pull cursor to push responses.
- const batch=[],committed=new Map();let bytes=0,uploaded=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length});
- const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows)){remote.set(k,r);committed.set(k,r)}uploaded+=batch.length;batch.length=0;bytes=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length})};
+ const batch=[],committed=new Map();let bytes=0,uploaded=0,safeCursor=cursor;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length});
+ const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows)){remote.set(k,r);committed.set(k,r);if(r.revision===safeCursor+1)safeCursor=r.revision}uploaded+=batch.length;batch.length=0;bytes=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length})};
  const keepOwnWrites=async()=>{if(committed.size)await state(account,{cursor:saved.cursor||0,rows:[...new Map([...base,...committed]).values()]})};
  try{
   for(const r of plan.push){const n=JSON.stringify(r).length*3;if(batch.length>=100||bytes+n>500000)await flush();batch.push(r);bytes+=n}await flush();
@@ -96,8 +96,9 @@ async function run({account,request,choice,canApply,onProgress=()=>{}}){
    await root.WordFlowLibraryApply(initial,plan.pull);
   }
  }catch(e){try{await keepOwnWrites()}catch(_){}throw e}
- try{await state(account,{cursor,rows:[...remote.values()]})}catch(e){if(plan.pull.length)return {reload:true,checkpointError:String(e.message||e)};throw e}
+ try{if(safeCursor!==saved.cursor||plan.push.length||plan.pull.length)await state(account,{cursor:safeCursor,rows:[...remote.values()]})}catch(e){if(plan.pull.length)return {reload:true,checkpointError:String(e.message||e)};throw e}
  return {uploaded:plan.push.length,downloaded:plan.pull.length,reload:plan.pull.length>0};
 }
-root.WFLibrarySync={enabled,reset,run,snapshot,mergeCard,key,canonical};
+const lockedRun=opts=>root.navigator?.locks?.request?root.navigator.locks.request('wordflow-library-'+(root.WFProfiles?.id||'default'),{ifAvailable:true},lock=>lock?run(opts):{waiting:true}):run(opts);
+root.WFLibrarySync={enabled,reset,run:lockedRun,snapshot,mergeCard,key,canonical};
 })(typeof globalThis!=='undefined'?globalThis:this);
