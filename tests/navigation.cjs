@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict');
-const {install,installViewport,keyboardVisible}=require('../navigation.js');
+const {install,installViewport,keyboardVisible,keyboardLayoutCap}=require('../navigation.js');
 let level=3,pushed=0,exits=0;
 const win={history:{state:null,pushState(state){this.state=state;pushed++},back(){exits++}},WordFlowCanExit:()=>level===0,WordFlowHandleBack:()=>{if(level>0){level--;return true}return false},addEventListener(){},removeEventListener(){}};
 const doc={addEventListener(){},removeEventListener(){},body:{}};
@@ -30,3 +30,16 @@ viewport.height=480;watcher.update();assert.equal(root.dataset.keyboardOpen,'tru
 focused=false;watcher.update();assert.equal(root.dataset.keyboardOpen,'true');
 viewport.height=800;watcher.update();assert.equal(root.dataset.keyboardOpen,'false');watcher.disconnect();
 console.log('PASS: keyboard viewport detection ignores focus-only and pinch zoom');
+
+ // A focused textarea can pan the visual viewport even without a layout resize.
+ assert.equal(keyboardLayoutCap({height:500,offsetTop:250,layoutHeight:800}),750);
+ assert.equal(keyboardLayoutCap({height:500,offsetTop:300,layoutHeight:800}),null);
+ assert.equal(keyboardLayoutCap({height:500,offsetTop:0,layoutHeight:500}),null);
+ assert.equal(keyboardLayoutCap({height:500,offsetTop:0,layoutHeight:800}),500);
+ let capValue=null;root.clientHeight=800;root.style.setProperty=(k,v)=>{capValue=v};root.style.removeProperty=()=>{capValue=null};
+ focused=true;const pan=installViewport(viewWin,viewDoc);
+ viewport.height=500;viewport.offsetTop=0;pan.update();assert.equal(capValue,'500px');
+ viewport.offsetTop=250;pan.update();assert.equal(capValue,'750px');
+ root.clientHeight=500;viewport.offsetTop=0;pan.update();assert.equal(capValue,null);
+ viewport.height=800;root.clientHeight=800;pan.update();assert.equal(root.dataset.keyboardOpen,'false');assert.equal(capValue,null);pan.disconnect();
+ console.log('PASS: panned and resized keyboard viewports use the correct content bottom');

@@ -6,6 +6,10 @@
  function keyboardVisible({height,baseline,scale=1,editable,wasOpen}){
   return Math.abs(scale-1)<.05&&baseline-height>Math.max(100,baseline*.16)&&!!(editable||wasOpen);
  }
+ function keyboardLayoutCap({height,offsetTop=0,layoutHeight}){
+  const bottom=Math.ceil(height+Math.max(0,offsetTop));
+  return layoutHeight-bottom>2?bottom:null;
+ }
  function installViewport(win,doc){
   const root=doc.documentElement;if(!root?.dataset)return null;
   const vv=win.visualViewport;let baseline=0,width=0,open=false;
@@ -17,11 +21,14 @@
    if(!open&&height>baseline)baseline=height;
    const next=keyboardVisible({height,baseline,scale,editable,wasOpen:open});
    if(next!==open){open=next;root.dataset.keyboardOpen=String(open);win.dispatchEvent(new Event('wf:keyboard'))}
-   if(open)root.style.setProperty('--wf-keyboard-viewport',height+'px');else root.style.removeProperty('--wf-keyboard-viewport');
+   // The visual viewport may be panned upward to reveal a textarea. Its
+   // height alone is not the bottom coordinate of the visible content.
+   const cap=keyboardLayoutCap({height,offsetTop:vv?.offsetTop||0,layoutHeight:root.clientHeight||win.innerHeight||height});
+   if(open&&cap!==null)root.style.setProperty('--wf-keyboard-viewport',cap+'px');else root.style.removeProperty('--wf-keyboard-viewport');
   };
   root.dataset.keyboardOpen='false';update();
-  win.addEventListener('resize',update);vv?.addEventListener('resize',update);doc.addEventListener('focusin',update);doc.addEventListener('focusout',update);
-  return {update,disconnect(){win.removeEventListener('resize',update);vv?.removeEventListener('resize',update);doc.removeEventListener('focusin',update);doc.removeEventListener('focusout',update)}};
+  win.addEventListener('resize',update);vv?.addEventListener('resize',update);vv?.addEventListener('scroll',update);doc.addEventListener('focusin',update);doc.addEventListener('focusout',update);
+  return {update,disconnect(){win.removeEventListener('resize',update);vv?.removeEventListener('resize',update);vv?.removeEventListener('scroll',update);doc.removeEventListener('focusin',update);doc.removeEventListener('focusout',update)}};
  }
  function install(win,doc){
   installViewport(win,doc);
@@ -50,6 +57,6 @@
   sync();
   return {sync,pop,disconnect:()=>{observer?.disconnect();win.removeEventListener('popstate',pop);win.removeEventListener('pageshow',sync);win.removeEventListener('wf:keyboard',sync);doc.removeEventListener('click',sync);doc.removeEventListener('keydown',sync)}};
  }
- root.WFNavigation={install,installViewport,keyboardVisible};
- if(typeof module!=='undefined')module.exports={install,installViewport,keyboardVisible};
+ root.WFNavigation={install,installViewport,keyboardVisible,keyboardLayoutCap};
+ if(typeof module!=='undefined')module.exports={install,installViewport,keyboardVisible,keyboardLayoutCap};
 })(typeof globalThis!=='undefined'?globalThis:this);
