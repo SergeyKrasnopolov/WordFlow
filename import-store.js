@@ -172,7 +172,7 @@ const WFImports = (() => {
     });
   }
   // Apply a validated text-only plan in one IndexedDB transaction. Keep media blobs intact.
-  async function applyLibrary(expected, nextBlocks, writes, deletes, commitLocal, rollbackLocal) {
+  async function applyLibrary(expected, nextBlocks, writes, deletes, commitLocal, rollbackLocal, checkLocal=()=>{}) {
     const db=await open();
     return new Promise((resolve,reject)=>{
       const tx=db.transaction(['cards','blocks'],'readwrite'),cs=tx.objectStore('cards'),bs=tx.objectStore('blocks'),cr=cs.getAll(),br=bs.getAll();
@@ -185,7 +185,7 @@ const WFImports = (() => {
           for(const b of nextBlocks)if(!br.result.some(x=>x.id===b.id&&JSON.stringify(x)===JSON.stringify(b)))bs.put(b);
           for(const id of deletes)cs.delete(id);
           for(const w of writes)cs.put(w);
-          localWritten=true;commitLocal();
+          checkLocal();localWritten=true;commitLocal();
         }catch(e){error=e;tx.abort()}
       };
       cr.onsuccess=br.onsuccess=finish;
