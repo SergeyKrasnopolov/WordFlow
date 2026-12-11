@@ -928,3 +928,11 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .wf-library-controls input.swi:disabled{opacity:.55;cursor:default}
 .wf-library-controls p,.wf-library-controls [data-library-conflicts]{overflow-wrap:anywhere;line-height:1.45}
 .wf-library-controls .wf-cloud-buttons .pill{max-width:100%;white-space:normal}
+
+/* Quiet irregular-form metadata and a consistent study-card text gutter. */
+.definition-form-note{display:block;font-size:11px;font-style:normal;line-height:1.3;margin:0 0 3px;text-align:left;overflow-wrap:anywhere}
+.card.wc .defrow .definition-play .definition-form-note{font-size:11px;font-style:normal;font-weight:400;line-height:1.3}
+.card.wc>.ex{width:100%;padding-inline:0;box-sizing:border-box}
+.card.wc>.ex .exhead{gap:6px}
+.card.wc>.ex .ex-tr{margin-inline:32px 0;padding-inline:0;text-align:left}
+.card.wc .def-translation,.card.wc .word-translation{text-align:left}
