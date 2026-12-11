@@ -81,7 +81,7 @@
    try{
     if(!worker){worker=new Worker(new URL('kokoro-worker.js',document.baseURI),{type:'module'});
      worker.onmessage=({data})=>{if(!pending||data.id!==pending.id)return;if(data.type==='progress'){report(data.stage,data.detail||'',data.percent,data.phase||'');return}
-      const p=pending;pending=null;clearTimeout(p.timer);idle=setTimeout(release,60000);
+      const p=pending;pending=null;clearTimeout(p.timer);idle=setTimeout(release,120000);
       if(data.type==='result')p.resolve(data.blob);else p.reject(Error(data.message||'Kokoro unavailable'));
      };
      worker.onerror=()=>{const p=pending;pending=null;if(p){clearTimeout(p.timer);p.reject(Error('Kokoro worker failed'))}release()};
@@ -160,4 +160,5 @@
  root.WFKokoro={ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verify();refreshKeys();
  root.addEventListener('pagehide',()=>{if(!pending)release()});
+ root.document?.addEventListener('visibilitychange',()=>{if(root.document.hidden&&!pending&&!batch?.running&&!prepareTask&&!transfer)release()});
 })(typeof globalThis!=='undefined'?globalThis:this);
