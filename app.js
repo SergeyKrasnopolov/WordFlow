@@ -61,7 +61,7 @@ function addDailyWords(){DAILY=dailyState();DAILY.extra+=5;storeJSON('wf_daily_l
 const queueFor=mode=>{const selected=pool();if(mode==='review')return selected.filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const allowed=new Set(selected.map(w=>w.id)),priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w)&&allowed.has(w.id));return [...priority,...selected.filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -881,7 +881,7 @@ function renderHome(){
   $('#tileBlocks').textContent=t('tileBlocks');$('#tileFree').textContent=t('tileFree');
   $('#nLearn').textContent=c.nNew;$('#nReview').textContent=c.nRev;$('#nBlocks').textContent=SEL.size;
   $('#progressHeading').textContent=t('progress');$('#wordsLearnedLabel').textContent=t('wordsLearned');$('#ownExLabel').textContent=t('ownEx');
-  const tot=pool().length;$('#learnedFrac').textContent=c.known+' / '+tot;$('#learnedBar').style.width=(tot?c.known/tot*100:0)+'%';$('#settingsBtn').title=tx('Settings','Настройки');
+  const tot=pool().length;$('#learnedFrac').textContent=c.known+' / '+tot;$('#learnedBar').style.width=(tot?c.known/tot*100:0)+'%';$('#settingsBtn').title=tx('Settings','Настройки');const profileButton=$('#wfProfileButton');if(profileButton){profileButton.title=tx('Profile and sync','Профиль и синхронизация');profileButton.setAttribute('aria-label',profileButton.title)}
   if(n===0){$('#dueLabel').textContent=tx('All caught up','На сегодня всё');$('#dueCount').textContent='✓';const upcoming=pool().filter(w=>state(w).seen).sort((a,b)=>state(a).due-state(b).due);$('#estimateLabel').textContent=upcoming.length?dueText(upcoming[0]):tx('Choose another block or practice','Выберите другой блок или практику');hb.textContent=t('navFree');hb.dataset.go='free'}
   const day=new Date().toDateString(),words=pool();$('#learningCount').textContent=words.filter(w=>state(w).seen&&!learned(w)).length;$('#learnedCount').textContent=c.known;$('#todayCount').textContent=words.filter(w=>(state(w).history||[]).some(h=>['review','manual'].includes(h.source)&&new Date(h.review).toDateString()===day)).length;
   $('#learningLabel').textContent=tx('Learning','Изучается');$('#learnedLabel').textContent=tx('Learned','Выучено');$('#todayLabel').textContent=tx('Reviewed today','Повторено сегодня');
@@ -1216,9 +1216,14 @@ function closeMore(){
 for(const scr of ['learn','review']){const button=$('#'+scr[0]+'more');button.hidden=true;button.disabled=true;button.onclick=null}
 document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',()=>{if(MORE)drawMore()}));
 
-$('#settingsBtn').onclick=openSettings;
+const profileMenu=$('#wfCloud');
+function closeProfileMenu(){if(profileMenu?.open)profileMenu.open=false}
+document.addEventListener('pointerdown',e=>{if(profileMenu?.open&&!$('#wfSyncPanel').contains(e.target))closeProfileMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&profileMenu?.open){e.preventDefault();closeProfileMenu();$('#wfProfileButton')?.focus()}});
+profileMenu?.addEventListener('toggle',()=>{if(!profileMenu.open)window.dispatchEvent(new Event('wf:profile-closed'))});
+$('#settingsBtn').onclick=()=>{closeProfileMenu();openSettings()};
 // A single back policy for native Android and browser/PWA history.
-window.WordFlowCanExit=()=>document.documentElement.dataset.keyboardOpen!=='true'&&document.querySelector('.scr.on')?.id==='home'&&!MORE&&!$('#ovl').classList.contains('on')&&!$('#sheet').classList.contains('card-popover')&&!document.querySelector('dialog[open]');
+window.WordFlowCanExit=()=>document.documentElement.dataset.keyboardOpen!=='true'&&document.querySelector('.scr.on')?.id==='home'&&!MORE&&!$('#ovl').classList.contains('on')&&!$('#sheet').classList.contains('card-popover')&&!document.querySelector('dialog[open],#wfCloud[open]');
 // Reserve both Settings and its child in browser history while the user is still inside them.
 window.WordFlowBackDepth=()=>{
  const screen=document.querySelector('.scr.on')?.id;
@@ -1251,6 +1256,7 @@ window.WordFlowHandleBack=()=>{
   if(CARD_EDITOR?.menuBackToEditor){CARD_EDITOR.menuBackToEditor=false;drawCardEditor()}else closeSheet();return true
  }
  if(MORE){closeMore();return true}
+ if(profileMenu?.open){closeProfileMenu();return true}
  const screen=document.querySelector('.scr.on')?.id;
  if(screen==='free'){if($('#wpanel').classList.contains('on')){closeWord();return true}if(PTAB){showTab(null);return true}}
  if(screen==='blocks'){if(VOCAB_DELETING)return true;if(VOCAB_BULK){clearVocabBulk();renderBlocks();return true}const search=$('#bSearch');if(search.value){search.value='';renderSearch();return true}if(VOCAB_BLOCK!==null){closeVocabularyBlock();return true}if(VOCAB_ARCHIVE){VOCAB_ARCHIVE=false;renderBlocks();return true}}
