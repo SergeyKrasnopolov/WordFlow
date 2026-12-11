@@ -35,5 +35,12 @@ console.log('PASS: engine defaults, model choices, long-text segment boundaries 
  const firstWorker=worker;await api.prepare('tiny');assert.equal(worker,firstWorker);
  const reopened=create();await reopened.verifyCache();assert.equal(reopened.modelStatus('tiny').ready,true);
  urls.pop();await reopened.verifyCache();assert.equal(reopened.modelStatus('tiny').ready,false);assert.equal(reopened.modelStatus('tiny').percent,25);
+ const selected=create();selected.configure({grammar:'grammar'});
+ let fallback=null;const correction=selected.grammar('She go to school.',t=>t.replace('She go','She goes'),e=>{fallback=e});
+ worker.emit({type:'error',message:'Model unavailable'});assert.equal(await correction,'She goes to school.');assert.equal(fallback.stage,'fallback');assert.equal(fallback.reason,'Model unavailable');
+ fallback=null;const success=selected.grammar('She go to school.',()=>{throw Error('Unexpected rules fallback')},e=>{fallback=e});
+ worker.emit({type:'result',value:'She goes to school.'});assert.equal(await success,'She goes to school.');assert.equal(fallback,null);
+ selected.configure({grammar:'rules'});assert.equal(await selected.grammar('She go.',()=> 'She goes.'),'She goes.');
+ console.log('PASS: grammar model result, explicit failure fallback, offline rules');
  console.log('PASS: independent weighted download progress, installation persistence and partial cache detection');
 })().catch(e=>{console.error(e);process.exitCode=1});
