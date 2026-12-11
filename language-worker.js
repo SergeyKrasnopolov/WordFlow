@@ -35,7 +35,7 @@ self.onmessage=async({data:d})=>{
    send('result',{value:String(r.text||'').trim()});
   }else if(d.type==='grammar'&&d.model==='grammar'){
    const t=String(d.text||'');if(!t.trim()||t.length>300)throw Error('Use 1–300 characters per segment');
-   const r=await pipe('Correct only grammar and spelling in this English sentence. Preserve its meaning: '+t,{max_new_tokens:160,do_sample:false,num_beams:2});
+   const r=await pipe('Correct only grammar and spelling in this English sentence. Preserve its meaning: '+t,{max_new_tokens:Math.min(96,Math.max(24,Math.ceil(t.length/2)+12)),do_sample:false,num_beams:1});
    const v=String(r?.[0]?.generated_text||'').trim();if(!v||v.length>Math.max(600,t.length*2))throw Error('Invalid correction');
    send('result',{value:v});
   }else throw Error('Unsupported request');
