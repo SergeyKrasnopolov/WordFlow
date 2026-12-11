@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {JSDOM}=require('jsdom'),{IDBFactory}=require('fake-indexeddb');
+const root=path.join(__dirname,'..');
+const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',url:'https://wordflow.test/'}),w=dom.window;
+w.Audio=class{play(){return Promise.resolve()}pause(){}};
+w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=new IDBFactory();w.URL.createObjectURL=()=>'blob:test';w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+try{
+ for(const file of ['profiles.js','data.js','practice-stories.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext(),{filename:file});
+ const $=s=>w.document.querySelector(s),click=s=>{assert($(s),s);$(s).click()};
+ assert($('#wfProfileButton'),'profile icon present on clean installation');
+ click('#settingsBtn');assert($('#settingsDone'),'Home settings opens on empty storage');assert($('#ovl').classList.contains('on'));click('#settingsDone');
+ $('#wfCloud').open=true;assert.equal(w.WordFlowHandleBack(),true);assert.equal($('#wfCloud').open,false);
+ click('[data-go="learn"]');click('#learn .card-edit');click('#menuSettings');assert($('#settingsDone'),'Card settings opens on empty storage');assert($('#ovl').classList.contains('on'));
+ console.log('PASS: clean storage, profile dropdown, Home settings, card settings');
+}finally{w.close()}
