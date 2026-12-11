@@ -62,7 +62,7 @@
 
   return s;
  }
- function check(text,onProgress=()=>{}){return Promise.resolve().then(()=>{onProgress({stage:'checking'});return fastCheck(text)})}
+ function check(text,onProgress=()=>{}){return Promise.resolve().then(()=>{onProgress({stage:'checking'});return root.WFLanguageEngine?root.WFLanguageEngine.grammar(text,fastCheck):fastCheck(text)})}
  const api={diff,check,fastCheck,cancel:()=>{}};root.WFGrammar=api;
  if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
