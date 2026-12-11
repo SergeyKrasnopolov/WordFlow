@@ -966,6 +966,7 @@ function openLanguageTools(){
  bindSettingsBack();$('#ovl').classList.add('on');paint();api.verifyCache();kokoro?.verify?.();
 }
 
+let MIC_TEST=null;
 function closeMicTest(){const test=MIC_TEST;if(!test)return;MIC_TEST=null;test.capture?.cancel();test.stopMeter?.();clearTimeout(test.timer);if(test.audio){test.audio.pause();test.audio.removeAttribute('src');test.audio.load?.()}if(test.url)URL.revokeObjectURL(test.url)}
 function openMicSettings(){
  closeMicTest();SETTINGS_PARENT=settingsSource();SETTINGS_PAGE='microphone';leaveCardEditor();driveStop();stopCardRecording();WFSpeech.stop();
