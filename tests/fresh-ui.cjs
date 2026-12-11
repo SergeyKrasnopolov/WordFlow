@@ -8,9 +8,10 @@ try{
  for(const file of ['profiles.js','data.js','practice-stories.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext(),{filename:file});
  const $=s=>w.document.querySelector(s),click=s=>{assert($(s),s);$(s).click()};
  assert($('#wfProfileButton'),'profile icon present on clean installation');
- click('#settingsBtn');assert($('#settingsDone'),'Home settings opens on empty storage');assert($('#ovl').classList.contains('on'));click('#settingsDone');
+ click('#settingsBtn');assert($('#settingsDone'),'Home settings opens on empty storage');assert($('#ovl').classList.contains('on'));assert(!$('#sheet #resetBtn'));assert(!$('#sheet #exportBackupBtn'));click('#settingsDone');
+ assert($('#wfCloud #exportBackupBtn')&&$('#wfCloud #importBackupBtn')&&$('#wfCloud #resetBtn'));assert.equal(typeof $('#exportBackupBtn').onclick,'function');assert.equal(typeof $('#backupFileInput').onchange,'function');$('#wfCloud').open=true;click('#resetBtn');assert($('#confirmReset'));assert(!$('#wfCloud').open);click('#sCancel');assert($('#wfCloud').open);assert(!$('#ovl').classList.contains('on'));click('#resetBtn');assert.equal(w.WordFlowHandleBack(),true);assert($('#wfCloud').open);
  $('#wfCloud').open=true;assert.equal(w.WordFlowHandleBack(),true);assert.equal($('#wfCloud').open,false);
  click('[data-go="learn"]');click('#learn .card-edit');click('#menuSettings');assert($('#settingsDone'),'Card settings opens on empty storage');assert($('#ovl').classList.contains('on'));
  click('#settingsBack');click('#menuEditCard');assert($('#cardEditorForm'),'Pencil opens the card editor');assert($('#eDef').value.trim(),'Card definition available');assert($('#ovl').classList.contains('on'));
- console.log('PASS: clean storage, profile dropdown, Home settings, card settings and card editor');
+ console.log('PASS: clean storage, profile data, reset cancellation, Home settings, card settings and card editor');
 }finally{w.close()}
