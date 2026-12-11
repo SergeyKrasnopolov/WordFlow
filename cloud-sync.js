@@ -50,7 +50,7 @@
  let session=read('session'),binding=read('binding'),busy=false,conflict=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null,remoteVersion=undefined,decision=null;
  let observed=fingerprint(snapshot(local)),timer=null,queued=false,lastCheck=0,backgrounded=false,retryDelay=30000;
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
- let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false;
+ let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false,libraryDone=0,libraryTotal=null;
  const hash=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))),b=>b.toString(16).padStart(2,'0')).join('');
  function draw(){
   drawLibrary();
@@ -66,14 +66,14 @@
   up.classList.toggle('wf-sync-primary',first||decision==='local');down.classList.toggle('wf-sync-primary',decision==='cloud');
   account.textContent=session?.user?.email||binding?.email||'';
   for(const b of [login,signup,logout,now,up,down])b.disabled=busy||reloading;
-  const lines={offline:tr('Offline · changes stay on this device','Офлайн · изменения остаются на устройстве'),busy:tr('Synchronizing…','Синхронизация…'),ok:tr('Synced','Синхронизировано')+(lastSynced?' · '+new Date(lastSynced).toLocaleTimeString():''),choice:tr('Choose which version to use. No data has been replaced.','Выберите, какую версию использовать. Данные не заменены.'),first:tr('Cloud is empty. Tap Upload to save your current progress. Nothing on this device will be erased.','Облако пустое. Нажмите «Загрузить», чтобы сохранить текущий прогресс. Данные устройства не удаляются.'),waiting:tr('Cloud has newer progress. Return to Home to apply it.','В облаке новый прогресс. Вернитесь на главный экран.'),confirm:tr('Confirm your email, then sign in here.','Подтвердите почту, затем войдите здесь.'),signedout:tr('Local progress is kept on this device.','Локальный прогресс остаётся на устройстве.'),error:lastError};
+  const lines={offline:tr('Offline · changes stay on this device','Офлайн · изменения остаются на устройстве'),busy:tr('Synchronizing…','Синхронизация…'),ok:tr('Progress synced','Прогресс сохранён')+(lastSynced?' · '+new Date(lastSynced).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):''),choice:tr('Choose which version to use. No data has been replaced.','Выберите, какую версию использовать. Данные не заменены.'),first:tr('Cloud is empty. Tap Upload to save your current progress. Nothing on this device will be erased.','Облако пустое. Нажмите «Загрузить», чтобы сохранить текущий прогресс. Данные устройства не удаляются.'),waiting:tr('Cloud has newer progress. Return to Home to apply it.','В облаке новый прогресс. Вернитесь на главный экран.'),confirm:tr('Confirm your email, then sign in here.','Подтвердите почту, затем войдите здесь.'),signedout:tr('Local progress is kept on this device.','Локальный прогресс остаётся на устройстве.'),error:lastError};
   status.textContent=lines[message]||tr('Sign in on both devices to sync learning progress.','Войдите на обоих устройствах для синхронизации прогресса.');
   if(decision==='local')status.textContent=tr('Tap Confirm upload to replace the cloud copy. The local progress stays unchanged.','Нажмите «Подтвердить загрузку», чтобы заменить облачную копию. Локальный прогресс останется.');
   if(decision==='cloud')status.textContent=tr('Tap Confirm download to use the cloud copy. A recovery snapshot is kept before replacing local progress.','Нажмите «Подтвердить загрузку из облака». Перед заменой локального прогресса сохраняется резервный снимок.');
   status.dataset.state=message;
   const state=shortState({signedIn:!!session,online:navigator.onLine,busy,conflict,message,dirty:verifiedSnapshot!==fingerprint(snapshot(local))});
   const labels={local:tr('○ Local','○ Локально'),offline:tr('○ Offline','○ Офлайн'),busy:tr('↻ Syncing','↻ Синхр.'),first:tr('↑ First upload','↑ Первая загрузка'),choice:tr('! Choose version','! Выбор версии'),error:tr('! Sync error','! Ошибка'),waiting:tr('↓ Cloud update','↓ Из облака'),pending:tr('● Sync needed','● Нужна синхр.'),ok:tr('✓ Progress synced','✓ Прогресс сохранён')};
-  summaryState.dataset.syncState=state;summaryState.textContent=labels[state];
+  const combined=libraryConflict?'choice':libraryBusy?'busy':state;summaryState.dataset.syncState=combined;summaryState.textContent=libraryConflict?tr('! Conflicts: ','! Конфликты: ')+libraryConflict.conflicts.length:libraryBusy?tr('↻ Syncing','↻ Синхр.'):labels[state];
   if(message==='ok'&&state==='pending'){status.textContent=tr('Local progress has changed. Sync pending.','Локальный прогресс изменился. Ожидается синхронизация.');status.dataset.state='pending'}
  }
 
@@ -81,14 +81,20 @@
   const section=q('[data-library-controls]');if(!section)return;
   const api=root.WFLibrarySync,enabled=!!api?.enabled();
   section.hidden=!session||!api;if(!api)return;
-  q('[data-library-label]').textContent=tr('Sync cards and decks (beta)','Синхронизация карточек и колод (бета)');
-  q('[data-library-hint]').textContent=tr('Text only. Audio and images stay on each device. Sync runs on Home and app return.','Только текст. Аудио и картинки остаются на устройстве. Синхронизация на главном экране и при возвращении в приложение.');
+  q('[data-library-label]').textContent=tr('Sync cards and decks','Синхронизация карточек и колод');
+  q('[data-library-hint]').hidden=true;
   const toggle=q('[data-library-enable]');toggle.checked=enabled;toggle.disabled=busy||reloading||!session;
-  q('[data-library-now]').textContent=tr('Sync library','Синхронизировать библиотеку');q('[data-library-now]').hidden=!enabled;q('[data-library-now]').disabled=busy||reloading||!navigator.onLine;
-  q('[data-library-local]').textContent=tr('Keep device edits','Сохранить правки устройства');q('[data-library-cloud]').textContent=tr('Keep cloud edits','Сохранить правки облака');
+  q('[data-library-now]').textContent=tr('Sync library','Синхронизировать библиотеку');q('[data-library-now]').hidden=!enabled||!!libraryConflict;q('[data-library-now]').disabled=busy||reloading||!navigator.onLine;
+  q('[data-library-local]').textContent=tr('Keep device','С устройства');q('[data-library-cloud]').textContent=tr('Keep cloud','Из облака');
   for(const name of ['local','cloud']){const b=q('[data-library-'+name+']');b.hidden=!enabled||!libraryConflict;b.disabled=busy||reloading}
-  const preview=q('[data-library-conflicts]');if(preview?.replaceChildren){preview.replaceChildren();if(libraryConflict)for(const item of libraryConflict.conflicts.slice(0,8)){const p=document.createElement('p');p.className='mu';const show=x=>x===null?tr('(deleted)','(удалено)'):(x.en||x.name||'')+(x.def?' — '+x.def.slice(0,100):'');p.textContent=tr('Device: ','Устройство: ')+show(item.local)+' | '+tr('Cloud: ','Облако: ')+show(item.cloud);preview.append(p)}}
-  q('[data-library-status]').textContent=enabled?(libraryMessage||tr('Ready to compare libraries.','Готово к сравнению библиотек.')):tr('Off · local library stays unchanged.','Выключено · локальная библиотека без изменений.');
+  const preview=q('[data-library-conflicts]');if(preview){preview.hidden=true;preview.replaceChildren?.()}
+  const out=q('[data-library-status]'),saved=read('librarySyncSummary'),current=saved?.account===session?.user?.id?saved:null;
+  out.dataset.state=libraryConflict?'choice':libraryBusy?'busy':libraryMessage.startsWith(tr('Library sync failed: ','Ошибка синхронизации библиотеки: '))?'error':enabled&&current&&!libraryWanted?'ok':'';
+  out.textContent=!enabled?'':libraryConflict?tr('Conflicts: ','Конфликты: ')+libraryConflict.conflicts.length:libraryBusy?tr('Syncing','Синхронизация')+(libraryTotal===null?'…':' · '+libraryDone+'/'+libraryTotal):!navigator.onLine?tr('Offline','Офлайн'):out.dataset.state==='error'?tr('Sync failed · retry','Ошибка · повторить'):libraryMessage===tr('Return to Home to sync safely.','Вернитесь на главный экран для безопасной синхронизации.')?tr('Sync on Home','Синхронизация на Home'):current?tr('Synced','Синхронизировано')+' · '+current.count+' · '+new Date(current.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):tr('Not synced yet','Не синхронизировано');
+  out.title=libraryConflict?tr('Choose which version to keep. Only conflicting items are affected.','Выберите версию. Только конфликтующие записи.'):out.dataset.state==='error'?libraryMessage:current?tr('Last successful library sync','Последняя успешная синхронизация библиотеки'):'';
+  out.hidden=!enabled;
+  summaryState.title=libraryConflict?tr('Library conflicts require a choice','Конфликты библиотеки требуют выбора'):'';
+
  }
  function scheduleLibrary(){
   libraryWanted=true;clearTimeout(libraryTimer);libraryTimer=null;
@@ -100,14 +106,14 @@
   if(busy||!home()){libraryWanted=true;libraryMessage=tr('Return to Home to sync safely.','Вернитесь на главный экран для безопасной синхронизации.');drawLibrary();return}
   if(libraryConflict&&!choice){drawLibrary();return}
   clearTimeout(libraryTimer);libraryTimer=null;libraryWanted=false;libraryBusy=true;busy=true;libraryLastCheck=Date.now();
-  libraryMessage=tr('Comparing text library…','Сравнение текстовой библиотеки…');draw();
+  libraryDone=0;libraryTotal=null;libraryMessage=tr('Comparing text library…','Сравнение текстовой библиотеки…');draw();
   try{
    const access=await token(),accountId=session.user.id;
-   const result=await root.WFLibrarySync.run({account:accountId,request:(path,opts={})=>request(path,{...opts,token:access}),choice,canApply:()=>home()&&!reloading&&session?.user?.id===accountId&&root.WFLibrarySync.enabled(),onProgress:p=>{libraryMessage=tr('Uploading changes: ','Отправка изменений: ')+p.uploaded+' / '+p.total+' · '+tr('incoming: ','входящих: ')+p.downloads;drawLibrary()}});
+   const result=await root.WFLibrarySync.run({account:accountId,request:(path,opts={})=>request(path,{...opts,token:access}),choice,canApply:()=>home()&&!reloading&&session?.user?.id===accountId&&root.WFLibrarySync.enabled(),onProgress:p=>{libraryDone=p.uploaded+(p.applied||0);libraryTotal=p.total+p.downloads;drawLibrary()}});
    if(result.conflicts){libraryConflict=result;libraryMessage=tr('Conflicting changes: ','Конфликтующих изменений: ')+result.conflicts.length+' · '+tr('Nothing overwritten. Choose only for these items.','Ничего не заменено. Выбор касается только этих записей.');return}
    libraryConflict=null;
    if(result.waiting){libraryWanted=true;libraryMessage=tr('Local changes detected; return to Home or tap Sync library.','Обнаружены локальные изменения; вернитесь на главную или нажмите синхронизацию.');return}
-   libraryMessage=tr('Library synced · uploaded ','Библиотека сохранена · отправлено ')+(result.uploaded||0)+' · '+tr('downloaded ','получено ')+(result.downloaded||0);
+   if(result.checkpointError){libraryMessage=tr('Library sync failed: ','Ошибка синхронизации библиотеки: ')+result.checkpointError}else{const count=(result.uploaded||0)+(result.downloaded||0),previous=read('librarySyncSummary');write('librarySyncSummary',{account:accountId,at:new Date().toISOString(),count});libraryMessage=tr('Synced','Синхронизировано')}
    if(result.reload){root.WordFlowPrepareCloudReload?.(true);reloading=true;draw();root.location.reload()}
   }catch(e){libraryMessage=tr('Library sync failed: ','Ошибка синхронизации библиотеки: ')+String(e.message).slice(0,200);libraryConflict=null}
   finally{busy=libraryBusy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'))}
