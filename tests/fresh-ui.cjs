@@ -11,5 +11,6 @@ try{
  click('#settingsBtn');assert($('#settingsDone'),'Home settings opens on empty storage');assert($('#ovl').classList.contains('on'));click('#settingsDone');
  $('#wfCloud').open=true;assert.equal(w.WordFlowHandleBack(),true);assert.equal($('#wfCloud').open,false);
  click('[data-go="learn"]');click('#learn .card-edit');click('#menuSettings');assert($('#settingsDone'),'Card settings opens on empty storage');assert($('#ovl').classList.contains('on'));
- console.log('PASS: clean storage, profile dropdown, Home settings, card settings');
+ click('#settingsBack');click('#menuEditCard');assert($('#cardEditorForm'),'Pencil opens the card editor');assert($('#eDef').value.trim(),'Card definition available');assert($('#ovl').classList.contains('on'));
+ console.log('PASS: clean storage, profile dropdown, Home settings, card settings and card editor');
 }finally{w.close()}
