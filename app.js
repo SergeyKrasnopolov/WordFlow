@@ -115,9 +115,11 @@ function originalAudioRemoved(key){
  return originalMuteKeys.has(key)
 }
 function originalAudioSource(key,text,src){
+ if(definitionAudioChanged(key,text))return null;
  return src||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined)||(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS[text]:null)||(typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS[text]:null)||null
 }
 function playbackSource(key,text,src,source){
+ if(definitionAudioChanged(key,text))return {src:undefined,recording:false,preferSrc:false,allowGenerate:true,skipOriginal:false};
  const skipOriginal=originalAudioRemoved(key);
  src=skipOriginal?undefined:src||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined);
  const prefs=WFSpeech.settings();
@@ -130,13 +132,15 @@ function playbackSource(key,text,src,source){
 }
 function playFor(key,text,src,options={}){
  const {source,...rest}=options;
- WFSpeech.play(text,{...playbackSource(key,text,src,source),key,onerror:speechError,...rest});
+ const cleanText=definitionAudioChanged(key,text)?spokenDefinition(text):text;
+ if(definitionAudioChanged(key,text)&&!cleanText){WFSpeech.stop();queueMicrotask(()=>rest.onend?.());return}
+ WFSpeech.play(cleanText,{...playbackSource(key,text,src,source),key,onerror:speechError,...rest});
 }
 /* the underline: left = original, right = my recording (dashed until there is one); it doubles as the progress bar */
 const LINE_MODES=['full','line','off'];let LINE='full';try{const v=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
 function applyLine(){document.documentElement.dataset.line=LINE}applyLine();
 function refreshLines(){document.querySelectorAll('[data-playback-key]').forEach(el=>{const key=el.dataset.playbackKey,has=!!REC[key],part=el.audioPart;el.dataset.mine=has?'1':'0';
- const original=!!(REC[generatedKey(key)]||(part&&((!originalAudioRemoved(key)&&originalAudioSource(key,part.text,part.src))||globalThis.WFKokoro?.hasCached?.(part.text,WFSpeech.settings().kokoroVoice))));el.dataset.original=original?'1':'0';
+ const changed=part&&definitionAudioChanged(key,part.text),original=!!(changed?globalThis.WFKokoro?.hasCached?.(spokenDefinition(part.text),WFSpeech.settings().kokoroVoice):REC[generatedKey(key)]||(part&&((!originalAudioRemoved(key)&&originalAudioSource(key,part.text,part.src))||globalThis.WFKokoro?.hasCached?.(part.text,WFSpeech.settings().kokoroVoice))));el.dataset.original=original?'1':'0';
  const o=el.querySelector('.aho'),m=el.querySelector('.ahm');if(o)o.textContent=original?tx('Original','Оригинал'):tx('Tap to generate','Нажмите для генерации');if(m)m.textContent=has?tx('My recording','Моя запись'):tx('hold to record','удерживайте для записи')})}
 let progressFrame=0;const frame=f=>(window.requestAnimationFrame||(g=>setTimeout(g,60)))(f);
 function trackProgress(){
@@ -370,19 +374,33 @@ function hiddenHTML(root,after,mode=MASK,extra=''){
   if(!HIDE.first&&hide.length>1){pre=hide[0];hide=hide.slice(1)}
   return pre+maskSpan(hide,mode,extra)+rest;
 }
+/* Imported irregular-verb grammar labels are visual hints, not spoken definitions.
+   Keep the source card and existing audio intact; use the cleaned text as the TTS cache key. */
+function irregularDefinitionParts(value){
+ const raw=String(value||'');
+ const note=/(?:\b(?:past participle|past simple|simple past|past tense)\s+)?\(V[23]\)\s+of\s+[A-Za-z]+(?:[-'][A-Za-z]+)*(?:[.!])?/gi;
+ const hasLabel=/(?:\(V[23]\)\s+of\s+[A-Za-z])/i.test(raw);
+ const visible=hasLabel?raw.replace(/\s*Used after have,\s*has,\s*or had\.?(?=\s|$)/gi,' ').replace(/\s{2,}/g,' ').trim():raw;
+ let last=0,parts=[];
+ for(const m of visible.matchAll(note)){parts.push({text:visible.slice(last,m.index),label:false},{text:m[0],label:true});last=m.index+m[0].length}
+ parts.push({text:visible.slice(last),label:false});
+ const spoken=parts.filter(p=>!p.label).map(p=>p.text).join(' ').replace(/\s+([.,;:!?])/g,'$1').replace(/^[\s.,;:!?–—-]+/,'').replace(/\s{2,}/g,' ').trim();
+ return {visible,parts,spoken:hasLabel?spoken:raw,changed:hasLabel&&spoken!==raw};
+}
+function spokenDefinition(value){return irregularDefinitionParts(value).spoken}
+function displayDefinition(value,render=esc){return irregularDefinitionParts(value).parts.map(p=>p.label?'<span class="definition-form-note" style="color:var(--mu);font-weight:400">'+render(p.text)+'</span>':render(p.text)).join('')}
+function definitionAudioChanged(key,text){return typeof key==='string'&&key.startsWith('d:')&&irregularDefinitionParts(text).changed}
 function definitionHasWord(w){
  const word=(w.stem||w.en.replace(/^to\s+/i,'')).trim();
  if(!word)return false;
- return new RegExp('(?<![A-Za-z])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z])','i').test(w.def);
+ return new RegExp('(?<![A-Za-z])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z])','i').test(spokenDefinition(w.def));
 }
 function definitionHTML(w){
  const word=(w.stem||w.en.replace(/^to\s+/i,'')).trim();
- if(!word)return esc(w.def);
+ if(!word)return displayDefinition(w.def);
  const pattern=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const re=new RegExp('(?<![A-Za-z])'+pattern+'(?![A-Za-z])','gi');
- let out='',last=0;
- for(const m of w.def.matchAll(re)){out+=esc(w.def.slice(last,m.index))+hiddenHTML(esc(m[0]),'');last=m.index+m[0].length}
- return out+esc(w.def.slice(last));
+ return displayDefinition(w.def,text=>{let out='',last=0;for(const m of text.matchAll(re)){out+=esc(text.slice(last,m.index))+hiddenHTML(esc(m[0]),'');last=m.index+m[0].length}return out+esc(text.slice(last))});
 }
 function exampleHTML(x,idx){
  const dialogue=/^\s*A\s*:/i.test(x.slice(0,3).join(''))&&/\s+B\s*:/i.test(x.slice(0,3).join(''));
@@ -964,9 +982,11 @@ function missingKokoroTexts(words){
  const out=[],seen=new Set(),api=globalThis.WFKokoro;
  for(const w of words){const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...(w.ex||[]).map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
   for(const p of parts){const text=String(p.text||'').trim();if(!api?.eligible(text)||seen.has(text))continue;
+   const changed=definitionAudioChanged(p.key,p.text),spoken=changed?spokenDefinition(p.text):text;
+   if(!spoken||seen.has(spoken)||!api?.eligible(spoken))continue;
    const src=originalAudioRemoved(p.key)?null:originalAudioSource(p.key,p.text,p.src);
-   if(REC[p.key]||REC[generatedKey(p.key)]||src)continue;
-   seen.add(text);out.push(text)
+   if(!changed&&(REC[p.key]||REC[generatedKey(p.key)]||src))continue;
+   seen.add(spoken);out.push(spoken)
   }
  }return out
 }
@@ -1090,7 +1110,7 @@ function openMask(){
  SETTINGS_PARENT=settingsSource();SETTINGS_PAGE="mask";leaveCardEditor();applyStudyControls();const sh=$('#sheet'),active=document.querySelector('.scr.on')?.id,w=NAV[active]?.cur?.()||W[0],example=w.ex[0];
  const sw=(k,label)=>`<button class="swrow" data-k="${k}" role="switch" aria-checked="${HIDE[k]}"><span>${label}</span><i class="sw2${HIDE[k]?' on':''}"></i></button>`;
  const draw=()=>{
-  sh.innerHTML=`${settingsHeading(t('maskTitle'),true)}<div class="mask-preview" aria-live="polite"><p class="mask-caption">${tx('Definition','Определение')}</p><p class="mask-definition">${esc(w.def)}</p>${example?`<p class="mask-caption">${tx('Example','Пример')}</p><div class="mask-example">${esc(example[0])}${hiddenHTML(esc(example[1]),esc(example[2]))}</div>`:''}</div><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}" aria-pressed="${m===MASK}"><span class="mline">${hiddenHTML('attempt','ing',m,' sample')}</span><small>${t('mask_'+m)}</small></button>`).join('')}</div>${sw('suffix',t('hideSuffix'))}${sw('first',t('hideFirst'))}<button class="btn" id="sCancel">${t('maskDone')}</button>${settingsReturn()}`;
+  sh.innerHTML=`${settingsHeading(t('maskTitle'),true)}<div class="mask-preview" aria-live="polite"><p class="mask-caption">${tx('Definition','Определение')}</p><p class="mask-definition">${displayDefinition(w.def)}</p>${example?`<p class="mask-caption">${tx('Example','Пример')}</p><div class="mask-example">${esc(example[0])}${hiddenHTML(esc(example[1]),esc(example[2]))}</div>`:''}</div><div class="mopts">${MASKS.map(m=>`<button class="mopt${m===MASK?' on':''}" data-m="${m}" aria-pressed="${m===MASK}"><span class="mline">${hiddenHTML('attempt','ing',m,' sample')}</span><small>${t('mask_'+m)}</small></button>`).join('')}</div>${sw('suffix',t('hideSuffix'))}${sw('first',t('hideFirst'))}<button class="btn" id="sCancel">${t('maskDone')}</button>${settingsReturn()}`;
   sh.querySelectorAll('.mopt').forEach(b=>b.onclick=()=>{MASK=b.dataset.m;saveMask();draw();redrawCards()});
   sh.querySelectorAll('.swrow').forEach(b=>b.onclick=()=>{HIDE[b.dataset.k]=!HIDE[b.dataset.k];saveMask();draw();redrawCards()});
   $('#sCancel').onclick=finishSettings;bindSettingsBack();
@@ -1226,7 +1246,7 @@ window.WordFlowHandleBack=()=>{
 };
 function openWordInfo(w){
  const sh=$('#sheet');WFSpeech.stop();
- sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${esc(t('blockNames')[w.block]||'')}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2><div class="vocab-example"><p class="wdef">${esc(w.def)}</p><button class="round o" id="wiDef" aria-label="${t('defListen')}">${PLAY}</button></div>${definitionCreditHTML(w.definitionCredit)}${w.defRu?`<p class="mu">${esc(w.defRu)}</p>`:''}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
+ sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${esc(t('blockNames')[w.block]||'')}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2><div class="vocab-example"><p class="wdef">${displayDefinition(w.def)}</p><button class="round o" id="wiDef" aria-label="${t('defListen')}">${PLAY}</button></div>${definitionCreditHTML(w.definitionCredit)}${w.defRu?`<p class="mu">${esc(w.defRu)}</p>`:''}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
  <div class="sbox vocab-word-actions">${status(w)!=='known'?`<button class="srow link" id="wiKnown">${tx('Mark as already known','Отметить как знакомое')}</button>`:''}<button class="srow link" id="wiStudy">${tx('Start learning','Начать изучение')}</button>${!learned(w)?`<button class="srow link" id="learnNext">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Learn next','Учить следующим')}</button>`:''}<button class="srow link" id="wiFavorite">${FAV.has(w.id)?tx('Remove from My words','Убрать из Моих слов'):tx('Add to My words','Добавить в Мои слова')}</button><button class="srow link" id="wiEdit">${tx('Edit','Редактировать')}</button><button class="srow link danger" id="wiDelete">${tx('Remove word','Удалить слово')}</button></div>`;
  $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#wiDef').onclick=()=>playFor('d:'+w.id,w.def);
  sh.querySelectorAll('[data-wi-example]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wiExample,x=w.ex[i];playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4])});
@@ -1702,7 +1722,7 @@ function say(text,cb,key){const run=drv.run;playFor(key,text,undefined,{onend:()
 function driveStop(){if(!drv.on)return;drv.on=false;drv.run++;const rec=drv.rec;drv.rec=null;try{rec&&rec.abort()}catch(e){}WFSpeech.stop();
   $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
 function driveNext(){if(!drv.on)return;drv.k++;if(drv.k>=drv.words.length){driveStop();toast(tx('Practice complete','Практика завершена'));return}drv.tries=0;driveAsk()}
-function driveAsk(){if(!drv.on)return;const dw=drv.words[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').textContent=dw.def;$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen,'d:'+dw.id)}
+function driveAsk(){if(!drv.on)return;const dw=drv.words[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').innerHTML=displayDefinition(dw.def);$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen,'d:'+dw.id)}
 function driveMatches(answer,word){const normalize=v=>String(v||'').toLowerCase().replace(/[^a-z0-9'’]+/g,' ').replace(/[’']/g,'').trim();const a=normalize(answer),w=normalize(word).replace(/^to /,'');return !!w&&(a===w||a==='to '+w||a==='the word is '+w||a==='i think it is '+w)}
 function isDrivePass(text){return /^(i dont know|i do not know|dont know|pass)$/.test(text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim())}
 function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;REC['w:'+w.id]||(typeof WFImports!=='undefined'&&WFImports.audioFor('w:'+w.id,w.stem))?say(w.stem,driveNext,'w:'+w.id):say('The word is '+w.en+'. Next one.',driveNext)}
@@ -1912,9 +1932,9 @@ function toggleWord(el){
   const w=W.find(x=>x.id===el.dataset.w);if(!w)return;
   closeWord();el.classList.add('on');
   const p=$('#wpanel');
-  p.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o wplay" aria-label="${t('defListen')}">${PLAY}</button><button class="wclose" aria-label="${t('wordClose')}">✕</button></div><p class="wdef">${esc(w.def)}</p>${starHTML(w)}<button class="pill story-forgot">${tx('I did not remember','Не вспомнил')}</button><div class="trrow"><button class="arrow wtr" aria-label="${t('translation')}">▾</button><span class="mu">${t('translation')}</span></div><div class="trword-box">${esc(w.ru)}</div>`;
+  p.innerHTML=`<div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o wplay" aria-label="${t('defListen')}">${PLAY}</button><button class="wclose" aria-label="${t('wordClose')}">✕</button></div><p class="wdef">${displayDefinition(w.def)}</p>${starHTML(w)}<button class="pill story-forgot">${tx('I did not remember','Не вспомнил')}</button><div class="trrow"><button class="arrow wtr" aria-label="${t('translation')}">▾</button><span class="mu">${t('translation')}</span></div><div class="trword-box">${esc(w.ru)}</div>`;
   p.classList.add('on');
-  p.querySelector('.wplay').onclick=()=>speak(w.en.replace(/^to\s+/,'')+'. '+w.def);
+  p.querySelector('.wplay').onclick=()=>speak(w.en.replace(/^to\s+/,'')+'. '+spokenDefinition(w.def));
   p.querySelector('.wclose').onclick=closeWord;p.querySelector('.story-forgot').onclick=e=>{if(setStatus(w,'forgot','story')){e.target.disabled=true;toast(dueText(w))}};
   p.querySelector('.wtr').onclick=function(){this.classList.toggle('open');p.querySelector('.trword-box').classList.toggle('show')};
   p.scrollIntoView({block:'nearest',behavior:'smooth'});
@@ -2015,7 +2035,7 @@ function openAddWord(prefill,block){
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
-function editorKokoroText(ctx,slot){const index=ctx.examples.findIndex(x=>x.key===slot);return clean(slot==='word'?($('#eEn')?.value??ctx.draft.en).replace(/^to\s+/i,'').toLowerCase():slot==='definition'?($('#eDef')?.value??ctx.draft.def):($('#eSent'+index)?.value??ctx.examples[index]?.sentence??''))}
+function editorKokoroText(ctx,slot){const index=ctx.examples.findIndex(x=>x.key===slot);return clean(slot==='word'?($('#eEn')?.value??ctx.draft.en).replace(/^to\s+/i,'').toLowerCase():slot==='definition'?spokenDefinition($('#eDef')?.value??ctx.draft.def):($('#eSent'+index)?.value??ctx.examples[index]?.sentence??''))}
 function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate audio','Создать озвучку')}</button><button type="button" class="pill" data-editor-restore-original="${slot}">${tx('Restore original audio','Восстановить оригинальную озвучку')}</button><span class="editor-audio-state" role="status"></span></div>`}
 function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?'d:'+ctx.word.id:slot}
 function editorOriginalSource(ctx,slot){
@@ -2025,16 +2045,16 @@ function editorOriginalSource(ctx,slot){
 }
 const editorAudioTextKey=text=>String(text||'').trim().replace(/\s+/g,' ');
 function editorPreviousText(ctx,slot){return slot==='word'?ctx.word.stem:slot==='definition'?ctx.word.def:ctx.examples.find(row=>row.key===slot)?.original?.slice(0,3).join('')||''}
-function editorTextChanged(ctx,slot){return editorAudioTextKey(editorPreviousText(ctx,slot))!==editorAudioTextKey(editorKokoroText(ctx,slot))}
+function editorTextChanged(ctx,slot){if(slot==='definition')return editorAudioTextKey(irregularDefinitionParts(ctx.word.def).visible)!==editorAudioTextKey(irregularDefinitionParts($('#eDef')?.value??ctx.draft.def).visible);return editorAudioTextKey(editorPreviousText(ctx,slot))!==editorAudioTextKey(editorKokoroText(ctx,slot))}
 function editorStagedAudio(ctx,slot){const entry=ctx.audio.get(slot);return entry&&editorAudioTextKey(entry.text)===editorAudioTextKey(editorKokoroText(ctx,slot))?entry:null}
-function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=editorStagedAudio(ctx,slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||(!editorTextChanged(ctx,slot)?(!ctx.restoredOriginalAudio.has(key)?REC[generatedKey(key)]:null)||(!removed?REC[key]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null):null)}
+function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=editorStagedAudio(ctx,slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||(!editorTextChanged(ctx,slot)&&!definitionAudioChanged(key,editorPreviousText(ctx,slot))?(!ctx.restoredOriginalAudio.has(key)?REC[generatedKey(key)]:null)||(!removed?REC[key]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null):null)}
 function syncEditorAudio(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
  const current=WFSpeech.current();
  $('#sheet').querySelectorAll('[data-editor-audio]').forEach(row=>{
   const slot=row.dataset.editorAudio,active=ctx.audioBusy&&ctx.audioSlot===slot;
   const key=editorAudioKey(ctx,slot),changed=editorTextChanged(ctx,slot),restored=ctx.restoredOriginalAudio.has(key),staged=editorStagedAudio(ctx,slot);
-  const api=globalThis.WFKokoro,text=editorKokoroText(ctx,slot),cached=!!(api?.hasCached?.(text,WFSpeech.settings().kokoroVoice)||(!changed&&!restored&&REC[generatedKey(key)])||staged?.generated),gen=row.querySelector('[data-editor-kokoro]');
+  const api=globalThis.WFKokoro,text=editorKokoroText(ctx,slot),cached=!!(api?.hasCached?.(text,WFSpeech.settings().kokoroVoice)||(!changed&&!restored&&!definitionAudioChanged(key,editorPreviousText(ctx,slot))&&REC[generatedKey(key)])||staged?.generated),gen=row.querySelector('[data-editor-kokoro]');
   gen.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!text;gen.dataset.generated=String(cached);gen.textContent=active&&ctx.audioGenerating?tx('↻ Generating audio…','↻ Создаём озвучку…'):cached?tx('✓ Generate audio','✓ Создать озвучку'):tx('Generate audio','Создать озвучку');gen.title=tx('First use may require a model download (~110–150 MB).','При первом использовании может понадобиться загрузка модели (~110–150 МБ).');
   const restore=row.querySelector('[data-editor-restore-original]'),original=!changed&&editorOriginalSource(ctx,slot);
   restore.disabled=ctx.audioBusy||ctx.imagePending||ctx.saving||!original||restored||(!ctx.removedOriginalAudio.has(key)&&!REC[generatedKey(key)]&&!staged?.generated);
@@ -2123,7 +2143,7 @@ function openCardEditor(scr,word=null){
  if(CARD_EDITOR&&CARD_EDITOR.scr!==scr&&closeSheet()===false)return;
  const w=word||NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
  stopCardRecording();WFSpeech.stop();
- CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedPersonalAudio:new Set(),restoredOriginalAudio:new Set(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
+ CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,def:irregularDefinitionParts(w.def).visible,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedPersonalAudio:new Set(),restoredOriginalAudio:new Set(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
  drawCardEditor();
 }
 function drawCardEditor(focusIndex){
