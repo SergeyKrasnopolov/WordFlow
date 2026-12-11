@@ -3,10 +3,14 @@ window.WFLoadScript = function(path) {
   const promises = window.WFLoadScript.promises ||= new Map();
   if (!promises.has(path)) promises.set(path, new Promise((resolve, reject) => {
     const script = document.createElement('script');
+    let failure=null;
+    const capture=event=>{const filename=String(event.filename||'');if(filename.endsWith('/'+path)||filename.endsWith('/'+path+'?'+new URL(script.src||document.baseURI,document.baseURI).searchParams.toString())||window.WF_BUNDLED_SCRIPTS?.[path])failure=event.error||new Error(event.message||'Script initialization failed')};
+    const finish=()=>{window.removeEventListener('error',capture);if(failure)reject(failure);else resolve()};
+    window.addEventListener('error',capture);
     if (window.WF_BUNDLED_SCRIPTS?.[path]) {
-      script.textContent = window.WF_BUNDLED_SCRIPTS[path]; document.body.append(script); resolve();
+      script.textContent = window.WF_BUNDLED_SCRIPTS[path]; document.body.append(script); finish();
     } else {
-      script.src = path; script.onload = resolve; script.onerror = () => { promises.delete(path); script.remove(); reject(new Error('Could not load ' + path)); };
+      script.src = path; script.onload = finish; script.onerror = () => { window.removeEventListener('error',capture); promises.delete(path); script.remove(); reject(new Error('Could not load ' + path)); };
       document.body.append(script);
     }
   }));
@@ -24,6 +28,7 @@ window.WF_LIBRARY_BUILTINS = new Map(W.map(w=>[w.id,w]));
   } catch (e) { error = e; }
   try {
     await WFLoadScript('app.js');
+    if(typeof window.WordFlowCanExit!=='function'||typeof document.getElementById('settingsBtn')?.onclick!=='function')throw new Error('Settings failed to initialize');
     await WFLoadScript('anki-import.js');
     await WFLoadScript('import-ui.js');
     window.WFNavigation?.install(window,document);
@@ -32,6 +37,8 @@ window.WF_LIBRARY_BUILTINS = new Map(W.map(w=>[w.id,w]));
     window.WFAppReady=true;window.dispatchEvent(new Event('wf:app-ready'));
     if (error) document.dispatchEvent(new CustomEvent('wf:import-storage-error'));
   } catch (e) {
-    const message = document.createElement('p'); message.textContent = 'WordFlow could not finish loading. Please reload. ' + e.message; document.body.append(message);
+    console.error('WordFlow startup:',e);
+    const notice=document.createElement('aside');notice.className='wf-update-banner';notice.setAttribute('role','alert');
+    const message=document.createElement('p'),reload=document.createElement('button');const ru=document.documentElement.lang==='ru';message.textContent=(ru?'Не удалось запустить WordFlow. Перезагрузите страницу без очистки данных.':'WordFlow failed to start. Reload without clearing site data.')+' '+String(e.message||e).slice(0,160);reload.type='button';reload.className='pill';reload.textContent=ru?'Перезагрузить':'Reload';reload.onclick=()=>location.reload();notice.append(message,reload);document.getElementById('app')?.prepend(notice);
   }
 })();
