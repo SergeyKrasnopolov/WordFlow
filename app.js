@@ -872,7 +872,7 @@ function confirmResetProgress(){SETTINGS_PAGE='reset';SETTINGS_PARENT='settings'
 function settingsHeading(title,back=false,backLabel=CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${backLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
 function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')}</button>`}
 function settingsSource(){if($('#ovl').classList.contains('on')&&$('#settingsDone'))return 'settings';if($('#sheet').classList.contains('card-popover')&&CARD_MENU)return 'menu';return 'close'}
-function backFromSettings(){closeMicTest();WFSpeech.stop();if(SETTINGS_PARENT==='settings')openSettings();else if(SETTINGS_PARENT==='menu'&&CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
+function backFromSettings(){closeMicTest();WFSpeech.stop();if(SETTINGS_PARENT==='language-engine')openLanguageTools();else if(SETTINGS_PARENT==='settings')openSettings();else if(SETTINGS_PARENT==='menu'&&CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
 function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=backFromSettings}$('#sheet').scrollTop=0}
 function openSettings(){
  closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
@@ -909,7 +909,7 @@ function openSettings(){
 
 
 function openLanguageTools(){
- closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT=settingsSource();SETTINGS_PAGE='language-tools';
+ closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT='settings';SETTINGS_PAGE='language-tools';
  const api=globalThis.WFLanguageEngine,sh=$('#sheet');
  if(!api){sh.innerHTML=settingsHeading(tx('Language engine','Языковой движок'),true)+settingsReturn();bindSettingsBack();$('#ovl').classList.add('on');return}
  const p=api.settings(),option=(v,label)=>`<option value="${v}">${label}</option>`;
@@ -926,7 +926,7 @@ function openLanguageTools(){
  speech.onchange=()=>select('speech',speech.value);grammar.onchange=()=>select('grammar',grammar.value);
  const prepare=async id=>{if(!api.models[id])return;if(!confirm(tx('Download and test '+api.models[id].name+'? Approx. '+api.models[id].mb+'.','Скачать и проверить '+api.models[id].name+'? Около '+api.models[id].mb+'.')))return;try{await api.prepare(id)}catch(_){}paint()};
  sd.onclick=()=>prepare(speech.value);gd.onclick=()=>prepare(grammar.value);cancel.onclick=()=>api.cancel();
- $('#langAudio').onclick=()=>openAudioSettings();bindSettingsBack();$('#ovl').classList.add('on');paint();
+ $('#langAudio').onclick=()=>{openAudioSettings();SETTINGS_PARENT='language-engine'};bindSettingsBack();$('#ovl').classList.add('on');paint();
 }
 
 
@@ -1189,7 +1189,7 @@ window.WordFlowBackDepth=()=>{
  let depth=screen&&screen!=='home'?1:0;
  if($('#ovl').classList.contains('on')){
   depth++;
-  if(['audio','microphone','mask','shortcuts','reset','language-tools'].includes(SETTINGS_PAGE)&&SETTINGS_PARENT==='settings')depth++;
+  if(['audio','microphone','mask','shortcuts','reset','language-tools'].includes(SETTINGS_PAGE)&&SETTINGS_PARENT==='settings')depth++;if(SETTINGS_PARENT==='language-engine')depth+=2;
   if(CARD_MENU)depth++;
  }else if($('#sheet').classList.contains('card-popover')||MORE)depth++;
  if(document.querySelector('dialog[open]'))depth++;
