@@ -9,3 +9,29 @@ for(const s of ['I like English.','  Hello.  How are you?  ','This is a sentence
 }
 assert.throws(()=>chunks(''));assert.throws(()=>chunks('x'.repeat(12001)));
 console.log('PASS: engine defaults, model choices, long-text segment boundaries and preservation');
+
+/* Simulate download progress and cached files without network or a real model. */
+(async()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const source=fs.readFileSync(path.join(__dirname,'../language-engine.js'),'utf8');
+ const storage=new Map(),urls=[];let worker;
+ class FakeWorker{
+  constructor(){worker=this}
+  postMessage(message){this.message=message}
+  terminate(){}
+  emit(value){this.onmessage({data:{id:this.message.id,...value}})}
+ }
+ const caches={keys:async()=>['transformers-cache'],open:async()=>({keys:async()=>urls.map(url=>({url}))})};
+ const create=()=>{const context={document:{baseURI:'https://example.test/'},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},caches,Worker:FakeWorker,URL,setTimeout:()=>1,clearTimeout:()=>{}};vm.runInNewContext(source,context);return context.WFLanguageEngine};
+ const api=create();await api.verifyCache();
+ const task=api.prepare('tiny');
+ worker.emit({type:'progress',file:'onnx/encoder.onnx',event:'progress',loaded:50,total:100,percent:50});
+ assert.equal(api.modelStatus('tiny').transferPercent,50);assert.equal(api.modelStatus('base').active,false);
+ worker.emit({type:'progress',file:'onnx/decoder.onnx',event:'progress',loaded:50,total:300,percent:16.7});
+ assert.equal(api.modelStatus('tiny').transferPercent,25);
+ for(const file of ['onnx/encoder.onnx','onnx/decoder.onnx']){worker.emit({type:'progress',file,event:'done'});urls.push('https://huggingface.co/onnx-community/whisper-tiny.en/resolve/main/'+file)}
+ worker.emit({type:'result',value:true});await task;await api.verifyCache();assert.equal(api.modelStatus('tiny').ready,true);
+ const reopened=create();await reopened.verifyCache();assert.equal(reopened.modelStatus('tiny').ready,true);
+ urls.pop();await reopened.verifyCache();assert.equal(reopened.modelStatus('tiny').ready,false);assert.equal(reopened.modelStatus('tiny').percent,25);
+ console.log('PASS: independent weighted download progress, installation persistence and partial cache detection');
+})().catch(e=>{console.error(e);process.exitCode=1});
