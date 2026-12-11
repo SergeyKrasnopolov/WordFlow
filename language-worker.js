@@ -9,14 +9,23 @@ self.onmessage=async({data:d})=>{
   if(loaded!==d.model){
    if(pipe)await pipe.dispose();pipe=null;loaded=null;
    send('progress',{detail:'Loading runtime'});
+   if(d.type==='prepare'&&navigator.onLine!==false){
+    // Establish the denominator before model downloads, not one file at a time.
+    try{
+     const response=await fetch('https://huggingface.co/api/models/'+m.repo+'/tree/main/onnx',{signal:AbortSignal.timeout(6000)});
+     if(response.ok){const rows=await response.json(),wanted=['onnx/encoder_model_quantized.onnx','onnx/decoder_model_merged_quantized.onnx'],files=rows.filter(x=>wanted.includes(x.path)&&Number.isFinite(x.size)&&x.size>0);
+      if(files.length===wanted.length)send('progress',{event:'manifest',files:files.map(x=>({file:x.path,total:x.size}))});
+     }
+    }catch(_){}
+   }
    const {pipeline,env}=await import(RUNTIME);
    env.allowLocalModels=false;env.useBrowserCache=true;
    env.backends.onnx.wasm.numThreads=1;
    pipe=await pipeline(m.task,m.repo,{device:'wasm',dtype:'q8',progress_callback:p=>send('progress',{detail:String(p.file||p.status||''),file:p.file,event:p.status,loaded:p.loaded,total:p.total,percent:p.progress})});
    loaded=d.model;
   }
-  send('progress',{detail:'Testing model',event:'testing'});
   if(d.type==='prepare'){
+   send('progress',{detail:'Testing model',event:'testing'});
    if(d.model==='grammar'){const r=await pipe('Correct the grammar of this English sentence: She go to school.',{max_new_tokens:32,do_sample:false});if(!r?.[0]?.generated_text?.trim())throw Error('Model test returned no text')}
    else{await pipe(new Float32Array(16000),{max_new_tokens:8})}
    send('result',{value:true});
