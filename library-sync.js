@@ -96,6 +96,7 @@ async function run({account,request,choice,canApply,onProgress=()=>{}}){
   if(plan.pull.length){
    if(!canApply()||sig((await root.WordFlowLibrarySnapshot()).rows)!==sig(local)){await keepOwnWrites();return {waiting:true}}
    await root.WordFlowLibraryApply(initial,plan.pull);
+   onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length,applied:plan.pull.length});
   }
  }catch(e){try{await keepOwnWrites()}catch(_){}throw e}
  try{if(safeCursor!==saved.cursor||plan.push.length||plan.pull.length)await state(account,{cursor:safeCursor,rows:[...remote.values()]})}catch(e){if(plan.pull.length)return {reload:true,checkpointError:String(e.message||e)};throw e}
