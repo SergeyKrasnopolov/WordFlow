@@ -33,7 +33,7 @@
    try{
     if(!worker){worker=new Worker(new URL('language-worker.js',document.baseURI),{type:'module'});
      worker.onmessage=({data})=>{if(!pending||data.id!==pending.id)return;const p=pending;if(data.type==='progress'){track(p.model,data);publish({model:p.model,stage:data.event==='testing'?'testing':'loading',detail:data.detail,percent:Number.isFinite(data.percent)?data.percent:null});return}
-      pending=null;clearTimeout(p.timer);idle=setTimeout(release,30000);
+      pending=null;clearTimeout(p.timer);idle=setTimeout(release,90000);
       if(data.type==='result'){verified.add(p.model);const files=tracked[p.model]||{};if(Object.keys(files).length){manifests[p.model]={tested:true,files:{...manifests[p.model]?.files,...files}};saveManifest()}publish({model:p.model,stage:'ready',detail:'Ready',percent:100});verifyCache();p.resolve(data.value)}
       else{publish({model:p.model,stage:'error',detail:data.message,percent:null});p.reject(Error(data.message))}
      };
@@ -73,7 +73,7 @@
   abort(){this.epoch++;if(this.inference){this.inference=false;cancel()}const r=this.rec;if(r){r.onstop=null;try{if(r.state!=='inactive')r.stop()}catch(_){}}this.cleanup();this.running=false}
  }
  function recognition(){return prefs.speech==='browser'?(root.SpeechRecognition||root.webkitSpeechRecognition):LocalRecognition}
- async function grammar(text,baseline){const parts=chunks(text),out=[],selected=prefs.grammar,deadline=Date.now()+9000;for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];if(selected==='grammar'&&body){const remaining=deadline-Date.now();if(remaining<=0){const e=Error('Grammar check timed out');e.name='TimeoutError';throw e}out.push(m[1]+await run('grammar','grammar',{text:body},remaining)+m[3])}else out.push(m[1]+(body?baseline(body):body)+m[3])}return out.join('')}
+ async function grammar(text,baseline,onFallback=()=>{}){const parts=chunks(text),out=[],selected=prefs.grammar,deadline=Date.now()+9000;const basic=part=>{const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/);return m[1]+(m[2]?baseline(m[2]):'')+m[3]};if(selected!=='grammar')return parts.map(basic).join('');try{for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];if(!body){out.push(part);continue}const remaining=deadline-Date.now();if(remaining<=0)throw Error('Grammar check timed out');out.push(m[1]+await run('grammar','grammar',{text:body},remaining)+m[3])}return out.join('')}catch(e){if(e.message==='Cancelled')throw e;onFallback({stage:'fallback',reason:String(e.message||e)});return parts.map(basic).join('')}}
  root.WFLanguageEngine={models,settings:()=>({...prefs}),configure,recognition,grammar,prepare:model=>inventory[model]?.complete?Promise.resolve(true):run(model,'prepare'),cancel,cancelGrammar:()=>{if(pending?.type==='grammar')cancel()},status:()=>({...status,busy:!!pending}),verified:model=>verified.has(model),modelStatus,verifyCache,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verifyCache();
 })(typeof globalThis!=='undefined'?globalThis:this);
