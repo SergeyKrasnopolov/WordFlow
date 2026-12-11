@@ -1,6 +1,6 @@
 /* Optional local inference. No speech or text is uploaded to an inference service. */
 const MODELS={tiny:{repo:'onnx-community/whisper-tiny.en',task:'automatic-speech-recognition'},base:{repo:'onnx-community/whisper-base.en',task:'automatic-speech-recognition'},grammar:{repo:'Xenova/flan-t5-small',task:'text2text-generation'}};
-const RUNTIME='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/+esm';
+const RUNTIME='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 let pipe=null,loaded=null,busy=false;
 self.onmessage=async({data:d})=>{
  if(busy)return;busy=true;const send=(type,extra={})=>self.postMessage({id:d.id,type,...extra});
