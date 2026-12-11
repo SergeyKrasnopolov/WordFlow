@@ -46,7 +46,7 @@
    recorder.onstop=async()=>{this.cleanup();if(epoch!==this.epoch)return;try{
     const audio=await pcm(new Blob(parts,{type:recorder.mimeType||'audio/webm'}));if(epoch!==this.epoch)return;
     let peak=0;for(const x of audio)peak=Math.max(peak,Math.abs(x));if(peak<.004){this.fail(epoch,'no-speech');return}
-    const text=await run(this.model,'speech',{samples:audio});if(epoch!==this.epoch)return;
+    this.inference=true;let text;try{text=await run(this.model,'speech',{samples:audio})}finally{this.inference=false}if(epoch!==this.epoch)return;
     if(text)this.onresult?.({results:[[{transcript:text,confidence:1}]]});else this.onerror?.({error:'no-speech'});
     this.end(epoch);
    }catch(e){this.fail(epoch,'recognition-failed: '+String(e.message||e))}};
@@ -56,9 +56,9 @@
   end(epoch){if(epoch!==this.epoch)return;this.running=false;this.onend?.()}
   fail(epoch,error){if(epoch!==this.epoch)return;this.cleanup();this.running=false;this.onerror?.({error});this.onend?.()}
   stop(){this.stopping=true;if(this.rec?.state==='recording')this.rec.stop()}
-  abort(){this.epoch++;const r=this.rec;if(r){r.onstop=null;try{if(r.state!=='inactive')r.stop()}catch(_){}}this.cleanup();this.running=false}
+  abort(){this.epoch++;if(this.inference){this.inference=false;cancel()}const r=this.rec;if(r){r.onstop=null;try{if(r.state!=='inactive')r.stop()}catch(_){}}this.cleanup();this.running=false}
  }
  function recognition(){return prefs.speech==='browser'?(root.SpeechRecognition||root.webkitSpeechRecognition):LocalRecognition}
- async function grammar(text,baseline){const parts=chunks(text),out=[];for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];out.push(m[1]+(body?(prefs.grammar==='grammar'?await run('grammar','grammar',{text:body}):baseline(body)):body)+m[3])}return out.join('')}
+ async function grammar(text,baseline){const parts=chunks(text),out=[],selected=prefs.grammar;for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];out.push(m[1]+(body?(selected==='grammar'?await run('grammar','grammar',{text:body}):baseline(body)):body)+m[3])}return out.join('')}
  root.WFLanguageEngine={models,settings:()=>({...prefs}),configure,recognition,grammar,prepare:model=>run(model,'prepare'),cancel,status:()=>({...status,busy:!!pending}),verified:model=>verified.has(model),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
 })(typeof globalThis!=='undefined'?globalThis:this);
