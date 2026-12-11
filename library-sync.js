@@ -40,12 +40,18 @@ function compare(local,base,remote,choice){
   const localChanged=!equal(v,old),remoteChanged=!equal(next,old)||(!b&&!!r);
   const conflict=(!b&&l&&r)||!!b&&localChanged&&remoteChanged;
   const row=l||r||b;
-  if(conflict&&!choice){conflicts.push({kind:row.kind,item_id:row.item_id,local:v,cloud:next});continue}
-  if((conflict&&choice==='local')||(!conflict&&localChanged&&!remoteChanged))push.push({kind:row.kind,item_id:row.item_id,payload:v,expected:r?.revision??0});
-  else if((conflict&&choice==='cloud')||(!conflict&&remoteChanged))pull.push({kind:row.kind,item_id:row.item_id,payload:next});
+  // Card policy: a changed local card with an acknowledged baseline is the
+  // next revision. Without a baseline prefer the existing cloud card rather
+  // than letting a newly connected device overwrite it with an old import.
+  // Block conflicts still require a decision because deletion can orphan cards.
+  const side=typeof choice==='function'?choice({row,l,b,r,localChanged,remoteChanged}):choice;
+  if(conflict&&!side){conflicts.push({kind:row.kind,item_id:row.item_id,local:v,cloud:next});continue}
+  if((conflict&&side==='local')||(!conflict&&localChanged&&!remoteChanged))push.push({kind:row.kind,item_id:row.item_id,payload:v,expected:r?.revision??0});
+  else if((conflict&&side==='cloud')||(!conflict&&remoteChanged))pull.push({kind:row.kind,item_id:row.item_id,payload:next});
  }
  return {push,pull,conflicts};
 }
+function cardConflictSide({row,b}){return row.kind==='card'?(b?'local':'cloud'):undefined}
 function mergeCard(old,row,index){
  const p=row.payload,w={...(old||{}),...p,id:row.item_id,block:index};
  delete w.blockId;
@@ -61,7 +67,7 @@ function mergeCard(old,row,index){
  for(const k of previous.keys())stale.push(k);
  w.removedOriginalAudio=[...removed];return {card:w,stale};
 }
-if(typeof module!=='undefined')module.exports={key,canonical,equal,cardText,validate,snapshot,compare,mergeCard};
+if(typeof module!=='undefined')module.exports={key,canonical,equal,cardText,validate,snapshot,compare,cardConflictSide,mergeCard};
 if(typeof document==='undefined')return;
 let dbPromise;
 const storage=root.WFProfiles?.storage??root.localStorage;
@@ -81,8 +87,8 @@ async function run({account,request,choice,canApply,onProgress=()=>{}}){
   for(const r of rows){if(!Number.isSafeInteger(r.revision)||r.revision<=cursor)throw Error('Invalid library cursor');cursor=r.revision;for(const [k,v] of mapRows([r]))remote.set(k,v)}
   if(rows.length<250)break;
  }
- let plan=compare(local,base,remote);
- if(plan.conflicts.length){const signature=canonical(plan.conflicts);if(!choice||choice.signature!==signature)return {conflicts:plan.conflicts,signature};plan=compare(local,base,remote,choice.side)}
+ let plan=compare(local,base,remote,cardConflictSide);
+ if(plan.conflicts.length){const signature=canonical(plan.conflicts);if(!choice||choice.signature!==signature)return {conflicts:plan.conflicts,signature};plan=compare(local,base,remote,ctx=>cardConflictSide(ctx)||choice.side)}
  if(!canApply()||sig((await root.WordFlowLibrarySnapshot()).rows)!==sig(local))return {waiting:true};
  // Reject orphaned cards before any upload, including a locally added card in a remotely deleted block.
  const final=new Map(local);for(const r of plan.pull){const k=key(r.kind,r.item_id);if(r.payload===null)final.delete(k);else final.set(k,r)}
