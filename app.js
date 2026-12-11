@@ -950,7 +950,7 @@ function openLanguageTools(){
    const pct=active?(isK?m?.percent:m?.transferPercent??m?.percent):ready?100:isK?null:m?.percent;
    const hasPct=Number.isFinite(pct);
    label.dataset.state=active?'loading':ready?'ready':partial?'partial':'missing';
-   label.textContent=active?(checking?tx('Testing…','Проверка…'):tx('Downloading','Загрузка')+(hasPct?' · '+Math.round(pct)+'%':'…')):ready?tx('✓ Installed','✓ Установлено'):m?.sessionReady?tx('Tested · cache unverified','Проверено · кэш не подтверждён'):partial?tx('Partially cached','Частично в кэше')+(hasPct?' · '+Math.round(pct)+'%':''):m?.stage==='error'?tx('Error · retry','Ошибка · повторить'):!m?tx('Unavailable','Недоступно'):tx('Not installed / unverified','Не установлено / не проверено');
+   label.textContent=active?(checking?tx('Testing…','Проверка…'):tx('Downloading','Загрузка')+(hasPct?' · '+Math.round(pct)+'%':'…')):ready?tx('✓ Installed','✓ Установлено'):m?.sessionReady?tx('Tested · cache unverified','Проверено · кэш не подтверждён'):partial?tx('Cached · verify','В кэше · проверить')+(hasPct?' · '+Math.round(pct)+'%':isK?' · '+[m.inventory.model,m.inventory.michael,m.inventory.heart].filter(Boolean).length+'/3':m.count?' · '+m.count+' '+tx('files','файлов'):''):m?.stage==='error'?tx('Error · retry','Ошибка · повторить'):!m?tx('Unavailable','Недоступно'):tx('Not installed / unverified','Не установлено / не проверено');
    btn.textContent=active?tx('Cancel','Отмена'):ready?tx('Verify','Проверить'):partial?tx('Resume / verify','Продолжить / проверить'):tx('Download','Скачать');
    btn.disabled=!m||(!active&&(busy||!!kokoro?.isBusy?.()));
    bar.hidden=!(active||(!ready&&partial&&hasPct));if(hasPct)bar.value=pct;else bar.removeAttribute('value');
@@ -961,7 +961,7 @@ function openLanguageTools(){
  const select=(kind,value)=>{try{api.configure({[kind]:value})}catch(e){toast(String(e.message||e))}paint()};
  speech.onchange=()=>select('speech',speech.value);grammar.onchange=()=>select('grammar',grammar.value);
  audio.onchange=()=>{WFSpeech.configure({engine:audio.value});paint()};voice.onchange=()=>{WFSpeech.configure({kokoroVoice:voice.value});paint()};
- for(const row of rows)row.querySelector('[data-download]').onclick=async()=>{const id=row.dataset.model,isK=id==='kokoro';if(isK?kokoro?.status().installing:api.modelStatus(id).active){isK?kokoro.cancelPrepare():api.cancel();return}if(!confirm(tx('Download / test '+(isK?'Kokoro':api.models[id].name)+'?','Скачать / проверить '+(isK?'Kokoro':api.models[id].name)+'?')))return;try{if(isK)await kokoro.prepare();else await api.prepare(id)}catch(_){}paint()};
+ for(const row of rows)row.querySelector('[data-download]').onclick=async()=>{const id=row.dataset.model,isK=id==='kokoro';if(isK?kokoro?.status().installing:api.modelStatus(id).active){isK?kokoro.cancelPrepare():api.cancel();return}if(!confirm(tx('Download / test '+(isK?'Kokoro':api.models[id].name)+'?','Скачать / проверить '+(isK?'Kokoro':api.models[id].name)+'?')))return;try{if(isK)await kokoro.prepare();else await api.prepare(id)}catch(_){}finally{if(isK)kokoro?.verify?.();else api.verifyCache();paint()}};
  let off,offK;const refresh=()=>{if(!speech.isConnected){off?.();offK?.();return}paint()};off=api.subscribe(refresh);offK=kokoro?.subscribe(refresh);
  bindSettingsBack();$('#ovl').classList.add('on');paint();api.verifyCache();kokoro?.verify?.();
 }
