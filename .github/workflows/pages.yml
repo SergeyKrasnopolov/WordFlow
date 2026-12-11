@@ -30,6 +30,7 @@ jobs:
           done
           node tests/fsrs.cjs
           node tests/grammar.cjs
+          node tests/language-engine.cjs
           node tests/profiles.cjs
           node tests/navigation.cjs
           node tests/cloud-sync.cjs
