@@ -122,7 +122,7 @@
  if(libraryToggle)libraryToggle.onchange=async()=>{
   if(!root.WFLibrarySync||busy||!session){drawLibrary();return}
   if(libraryToggle.checked){
-   if(!root.confirm(tr('Enable text library sync? Make a backup on both devices first. Media is not uploaded; conflicting card edits require your choice.','Включить синхронизацию текста? Сначала создайте резервные копии на обоих устройствах. Медиа не отправляются; конфликтующие правки требуют вашего выбора.'))){drawLibrary();return}
+   if(!root.confirm(tr('Enable text library sync? The last successfully synchronized card edit wins. Audio and images stay on each device.','Включить синхронизацию текста? Сохраняется последняя успешно синхронизированная правка карточки. Аудио и картинки остаются на устройстве.'))){drawLibrary();return}
    try{if(local.getItem('wf_library_sync_reset_pending'))await root.WFLibrarySync.reset();local.setItem('wf_library_sync_enabled','1')}catch(e){libraryMessage=tr('Could not initialize library sync','Не удалось подготовить синхронизацию');draw();return}libraryConflict=null;libraryMessage='';scheduleLibrary();
   }else{local.removeItem('wf_library_sync_enabled');clearTimeout(libraryTimer);libraryConflict=null;libraryWanted=false}
   draw();
