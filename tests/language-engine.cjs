@@ -25,12 +25,14 @@ console.log('PASS: engine defaults, model choices, long-text segment boundaries 
  const create=()=>{const context={document:{baseURI:'https://example.test/'},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},caches,Worker:FakeWorker,URL,setTimeout:()=>1,clearTimeout:()=>{}};vm.runInNewContext(source,context);return context.WFLanguageEngine};
  const api=create();await api.verifyCache();
  const task=api.prepare('tiny');
+ worker.emit({type:'progress',event:'manifest',files:[{file:'onnx/encoder.onnx',total:100},{file:'onnx/decoder.onnx',total:300}]});
  worker.emit({type:'progress',file:'onnx/encoder.onnx',event:'progress',loaded:50,total:100,percent:50});
- assert.equal(api.modelStatus('tiny').transferPercent,50);assert.equal(api.modelStatus('base').active,false);
+ assert.equal(api.modelStatus('tiny').transferPercent,13);assert.equal(api.modelStatus('base').active,false);
  worker.emit({type:'progress',file:'onnx/decoder.onnx',event:'progress',loaded:50,total:300,percent:16.7});
  assert.equal(api.modelStatus('tiny').transferPercent,25);
  for(const file of ['onnx/encoder.onnx','onnx/decoder.onnx']){worker.emit({type:'progress',file,event:'done'});urls.push('https://huggingface.co/onnx-community/whisper-tiny.en/resolve/main/'+file)}
  worker.emit({type:'result',value:true});await task;await api.verifyCache();assert.equal(api.modelStatus('tiny').ready,true);
+ const firstWorker=worker;await api.prepare('tiny');assert.equal(worker,firstWorker);
  const reopened=create();await reopened.verifyCache();assert.equal(reopened.modelStatus('tiny').ready,true);
  urls.pop();await reopened.verifyCache();assert.equal(reopened.modelStatus('tiny').ready,false);assert.equal(reopened.modelStatus('tiny').percent,25);
  console.log('PASS: independent weighted download progress, installation persistence and partial cache detection');
