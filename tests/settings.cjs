@@ -34,7 +34,8 @@ function app(seed={}){
  assert.equal(a.ev('WFSpeech.settings().speed'),2);assert.equal(a.ev('WFSpeech.settings().pauseMs'),600);assert.equal(a.ev('WFSpeech.settings().myVoice'),true);
  const saved=JSON.parse(a.w.localStorage.getItem('wf_audio_settings'));assert.equal(saved.speed,2);assert.equal(saved.pauseMs,600);
  a.click('#showRecordButtons');assert.equal(a.w.document.documentElement.dataset.recordButtons,'hide');
- a.click('[data-line="line"]');assert.equal(a.w.document.documentElement.dataset.line,'line');a.click('[data-line="off"]');assert.equal(a.w.document.documentElement.dataset.line,'off');a.click('[data-line="full"]');assert.equal(a.w.document.documentElement.dataset.line,'full');
+ assert(!a.$('#sheet [data-line]'));a.click('#settingsBack');a.click('#menuSettings');
+ const line=a.$('#sentenceLine');for(const mode of ['line','off','full']){line.value=mode;line.dispatchEvent(new a.w.Event('change',{bubbles:true}));assert.equal(a.w.document.documentElement.dataset.line,mode);assert.equal(a.w.localStorage.getItem('wf_line'),mode)}
  a.click('#settingsBack');assert(a.$('#menuAudio'));assert(a.$('#menuEditCard'));a.click('#menuEditCard');assert(a.$('#cardEditorForm'));a.click('#sCancel');assert.equal(a.$('#learn .learn-input').value,'atte');assert(a.$('#learn .wc').classList.contains('practicing'));
  assert.equal(a.w.document.querySelectorAll('#learn .aline').length,a.w.document.querySelectorAll('#learn .example-play').length+2);assert(a.$('#learn .word-play .aline'));
  const key=a.$('#learn .example-play').dataset.playbackKey;a.ev(`REC['${key}']='blob:mine';updateRecordingCount()`);assert.equal(a.$('#learn .example-play').dataset.mine,'1');assert.match(a.$('#learn .example-play .ahm').textContent,/My recording/);
