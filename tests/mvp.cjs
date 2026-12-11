@@ -104,6 +104,24 @@ function app(seed={}){
  const ownPanel=cont.$('#learn .own-example');assert(cont.$('#learn .learn-entry').compareDocumentPosition(ownPanel)&4);assert(!ownPanel.open&&ownPanel.hidden);cont.$('#learn .learn-input').value='attempt';cont.click('#learn .learn-check');assert(!ownPanel.hidden);
  cont.click('[data-go="home"]');cont.click('#settingsBtn');let pref=cont.$('#ownExampleVisibility');pref.value='expanded';pref.dispatchEvent(new cont.w.Event('change'));assert(ownPanel.open);pref.value='hidden';pref.dispatchEvent(new cont.w.Event('change'));assert(ownPanel.hidden);assert.equal(JSON.parse(cont.w.localStorage.getItem('wf_own_example_visibility')),'hidden');pref.value='collapsed';pref.dispatchEvent(new cont.w.Event('change'));assert(!ownPanel.open&&!ownPanel.hidden);cont.click('#settingsDone');cont.dom.window.close();
  }
+ // Focus follows a successful recall only when the personal example is expanded.
+ {
+  for(const mode of ['learn','review']){
+   for(const visibility of ['expanded','collapsed','hidden']){
+    const seed={wf_own_example_visibility:JSON.stringify(visibility),wf_audio_settings:JSON.stringify({autoplayLevel:'off'})};
+    if(mode==='review')seed.wf_progress=JSON.stringify({attempt:'learning'});
+    const focusApp=app(seed),root=()=>focusApp.$('#'+mode+' .wc');
+    focusApp.click('[data-go="'+mode+'"]');
+    const input=root().querySelector(mode==='learn'?'.learn-input':'.kbinput'),check=root().querySelector(mode==='learn'?'.learn-check':'.kbcheck'),own=root().querySelector('.own-example'),example=own.querySelector('.own-example-text');
+    input.focus();input.value='wrong';input.dispatchEvent(new focusApp.w.Event('input',{bubbles:true}));check.click();assert.notEqual(focusApp.w.document.activeElement,example);
+    input.value='attempt';input.dispatchEvent(new focusApp.w.Event('input',{bubbles:true}));check.click();
+    if(visibility==='expanded'){assert(own.open);assert.equal(focusApp.w.document.activeElement,example)}
+    else{await new Promise(r=>setTimeout(r,370));assert.notEqual(focusApp.w.document.activeElement,example);focusApp.w.document.dispatchEvent(new focusApp.w.KeyboardEvent('keydown',{key:'m',code:'KeyM',altKey:true,bubbles:true,cancelable:true}));if(visibility==='collapsed'){assert(own.open);assert.equal(focusApp.w.document.activeElement,example)}else{assert(own.hidden);assert.notEqual(focusApp.w.document.activeElement,example)}}
+    focusApp.dom.window.close();
+   }
+  }
+  const shown=app({wf_own_example_visibility:'"expanded"',wf_progress:JSON.stringify({attempt:'learning'})});shown.click('[data-go="review"]');shown.click('#review .showbtn');assert.notEqual(shown.w.document.activeElement,shown.$('#review .own-example-text'));shown.dom.window.close();
+ }
  const mem=app();const me=code=>require('node:vm').runInContext(code,mem.dom.getInternalVMContext());mem.click('[data-go="learn"]');const untouched=mem.w.localStorage.getItem('wf_progress');
  const heardCorrect=[];mem.w.heardCorrect=heardCorrect;me('WFSpeech.configure({autoplayLevel:"off"});WFSpeech.play=(text)=>heardCorrect.push(text)');
  const memory=mem.$('#learn .learn-input');memory.value='atte';memory.dispatchEvent(new mem.w.Event('input'));assert(mem.$('#learn .wc').classList.contains('practicing'));mem.click('#learn .learn-check');assert(mem.$('#learn .wc').classList.contains('practicing'));assert(mem.$('#learn .own-example').hidden);assert.equal(mem.w.localStorage.getItem('wf_progress'),untouched);
