@@ -74,16 +74,18 @@ const MIC='<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5
 const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
 
 function dictate(btn,onText){
-  const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!R){toast(t('toastNoSpeech'));return}
-  if(btn.recognizer){try{btn.recognizer.stop()}catch(e){}return}   // a second press ends the listening
-  const r=new R();r.lang='en-US';r.interimResults=false;r.maxAlternatives=5;
-  const end=()=>{btn.recognizer=null;btn.classList.remove('on')};
-  r.onresult=e=>onText(e.results[0][0].transcript,Array.from(e.results[0]).map(a=>a.transcript));
-  r.onerror=()=>{end();toast(t('toastNoRecognize'))};
-  r.onend=end;
-  btn.recognizer=r;btn.classList.add('on');
-  try{r.start()}catch(e){end();toast(t('toastNoRecognize'))}
+ const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){toast(t('toastNoSpeech'));return}
+ if(btn.recognizer){try{btn.recognizer.stop()}catch(e){}return}
+ stopCardRecording();WFSpeech.stop();let r;try{r=new R()}catch(_){toast(t('toastNoSpeech'));return}
+ r.lang='en-US';r.interimResults=false;r.maxAlternatives=5;
+ const valid=()=>btn.recognizer===r&&btn.isConnected;
+ const end=()=>{cardRecorders.delete(cancel);if(btn.recognizer===r){btn.recognizer=null;btn.classList.remove('on')}};
+ const cancel=()=>{end();try{r.abort()}catch(_){}};
+ r.onresult=e=>{if(valid()&&e.results?.[0]?.[0])onText(e.results[0][0].transcript,Array.from(e.results[0]).map(a=>a.transcript))};
+ r.onerror=()=>{if(valid())toast(t('toastNoRecognize'));end()};
+ r.onend=end;btn.recognizer=r;btn.classList.add('on');cardRecorders.add(cancel);
+ try{r.start()}catch(e){end();toast(t('toastNoRecognize'))}
 }
 
 function recorder(box,label,onSave){
