@@ -14,6 +14,24 @@ level=0;back();assert.equal(exits,1);
 assert.equal(install({...win,Capacitor:{isNativePlatform:()=>true}},doc),null);
 console.log('PASS: browser history guard walks internal steps, releases at Home, and skips native Android');
 
+// Settings -> Audio reserves two entries before the first Android Back gesture.
+{
+ let ui=0,exited=0,afterBack=false;
+ const stack=[null];let pointer=0;
+ const hist={get state(){return stack[pointer]},pushState(state){assert(!afterBack,'Nested Back must not rely on pushing a new entry during popstate');stack.splice(pointer+1);stack.push(state);pointer++},back(){if(pointer===0){exited++;return}pointer--;guard2.pop({state:this.state})},go(delta){const next=pointer+delta;if(next<0){exited++;return}pointer=next;guard2.pop({state:this.state})}};
+ const w={history:hist,WordFlowCanExit:()=>ui===0,WordFlowBackDepth:()=>ui,WordFlowHandleBack:()=>{if(ui===0)return false;ui--;return true},addEventListener(){},removeEventListener(){}};
+ const guard2=install(w,doc);
+ ui=1;guard2.sync();assert.equal(pointer,1);
+ ui=2;guard2.sync();assert.equal(pointer,2);
+ afterBack=true;hist.back();assert.equal(ui,1);assert.equal(pointer,1);assert.equal(exited,0);
+ hist.back();assert.equal(ui,0);assert.equal(pointer,0);assert.equal(exited,0);
+ hist.back();assert.equal(exited,1);
+ // Closing the sheet with Done leaves no extra visible Back steps.
+ afterBack=false;ui=2;guard2.sync();ui=0;afterBack=true;hist.back();assert.equal(exited,2);
+ guard2.disconnect();
+}
+console.log('PASS: nested Settings -> Audio -> Settings -> Home without rearming on popstate');
+
 assert.equal(keyboardVisible({height:500,baseline:800,editable:true}),true);
 assert.equal(keyboardVisible({height:800,baseline:800,editable:true}),false);
 assert.equal(keyboardVisible({height:720,baseline:800,editable:true}),false);
