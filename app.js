@@ -74,16 +74,18 @@ const MIC='<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5
 const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
 
 function dictate(btn,onText){
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!R){toast(t('toastNoSpeech'));return}
-  if(btn.recognizer){try{btn.recognizer.stop()}catch(e){}return}   // a second press ends the listening
-  const r=new R();r.lang='en-US';r.interimResults=false;r.maxAlternatives=5;
-  const end=()=>{btn.recognizer=null;btn.classList.remove('on')};
-  r.onresult=e=>onText(e.results[0][0].transcript,Array.from(e.results[0]).map(a=>a.transcript));
-  r.onerror=()=>{end();toast(t('toastNoRecognize'))};
-  r.onend=end;
-  btn.recognizer=r;btn.classList.add('on');
-  try{r.start()}catch(e){end();toast(t('toastNoRecognize'))}
+ const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){toast(t('toastNoSpeech'));return}
+ if(btn.recognizer){try{btn.recognizer.stop()}catch(e){}return}
+ stopCardRecording();WFSpeech.stop();let r;try{r=new R()}catch(_){toast(t('toastNoSpeech'));return}
+ r.lang='en-US';r.interimResults=false;r.maxAlternatives=5;
+ const valid=()=>btn.recognizer===r&&btn.isConnected;
+ const end=()=>{cardRecorders.delete(cancel);if(btn.recognizer===r){btn.recognizer=null;btn.classList.remove('on')}};
+ const cancel=()=>{end();try{r.abort()}catch(_){}};
+ r.onresult=e=>{if(valid()&&e.results?.[0]?.[0])onText(e.results[0][0].transcript,Array.from(e.results[0]).map(a=>a.transcript))};
+ r.onerror=()=>{if(valid())toast(t('toastNoRecognize'));end()};
+ r.onend=end;btn.recognizer=r;btn.classList.add('on');cardRecorders.add(cancel);
+ try{r.start()}catch(e){end();toast(t('toastNoRecognize'))}
 }
 
 function recorder(box,label,onSave){
@@ -429,14 +431,14 @@ function bindOwnExample(root,w){
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
   check.title=action+' · Enter';check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;check.dataset.checkState=checked;
   row.dataset.checkState=checked;fitTextArea(input);
-  stateEl.title=tx('Local check is limited, not a full grammar review','Локальная проверка ограничена, это не полная проверка грамматики');stateEl.textContent=checked==='ok'?tx('Basic check: no issues found','Базовая проверка: ошибок не найдено'):checked==='issues'?tx('! Corrections suggested · tap Fix','! Есть исправления · нажмите «Испр.»'):checked==='missing'?tx('! Study word not detected','! Изучаемое слово не обнаружено'):checked==='checking'?tx('Checking…','Проверяем…'):tx('Not checked','Не проверено');
+  stateEl.title=tx('Local check is limited, not a full grammar review','Локальная проверка ограничена, это не полная проверка грамматики');stateEl.textContent=checked==='ok'?(globalThis.WFLanguageEngine?.settings().grammar==='grammar'?tx('Model: no correction suggested','Модель: исправлений не предложено'):tx('Basic check: no issues found','Базовая проверка: ошибок не найдено')):checked==='issues'?tx('! Corrections suggested · tap Fix','! Есть исправления · нажмите «Испр.»'):checked==='missing'?tx('! Study word not detected','! Изучаемое слово не обнаружено'):checked==='checking'?tx('Checking…','Проверяем…'):tx('Not checked','Не проверено');
  }
  function resetSuggestion(){sequence++;checking=false;suggested=null;checkedText=suggestedFor=null;checked='unchecked';diff.hidden=true;diff.replaceChildren();buttons()}
  function drawDiff(before,after){diff.replaceChildren();for(const part of WFGrammar.diff(before,after)){if(part.kind==='same')diff.append(document.createTextNode(part.text));else{const el=document.createElement(part.kind==='delete'?'del':'ins');el.textContent=part.text;diff.append(el)}}diff.hidden=false}
  function cancelTextDictation(){const r=textRecognition;dictationRun++;textRecognition=null;textDictating=false;cardRecorders.delete(cancelTextDictation);try{r?.abort()}catch(_){}buttons()}
  dictation.onclick=()=>{
   if(textDictating){try{textRecognition?.stop()}catch(_){cancelTextDictation()}return}
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){report('Speech recognition unavailable in this browser.','Распознавание речи недоступно в этом браузере.');return}
+  const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){report('Speech recognition unavailable in this browser.','Распознавание речи недоступно в этом браузере.');return}
   stopCardRecording();WFSpeech.stop();let r;try{r=new R()}catch(_){report('Speech recognition unavailable.','Распознавание речи недоступно.');return}
   const original=input.value,start=input.selectionStart??original.length,end=input.selectionEnd??start,run=++dictationRun;let last=original,received=false,failed=false;
   textRecognition=r;textDictating=true;cardRecorders.add(cancelTextDictation);r.lang='en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
@@ -872,7 +874,7 @@ function confirmResetProgress(){SETTINGS_PAGE='reset';SETTINGS_PARENT='settings'
 function settingsHeading(title,back=false,backLabel=CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')){return `<div class="settings-heading">${back?`<button type="button" class="settings-back" id="settingsBack" aria-label="${backLabel}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button>`:''}<h2>${title}</h2></div>`}
 function settingsReturn(){return `<button type="button" class="btn g" id="settingsReturn">${CARD_MENU&&CARD_SECTION_PARENT==='menu'?tx('Back to menu','Назад в меню'):tx('Back to settings','Назад к настройкам')}</button>`}
 function settingsSource(){if($('#ovl').classList.contains('on')&&$('#settingsDone'))return 'settings';if($('#sheet').classList.contains('card-popover')&&CARD_MENU)return 'menu';return 'close'}
-function backFromSettings(){closeMicTest();WFSpeech.stop();if(SETTINGS_PARENT==='settings')openSettings();else if(SETTINGS_PARENT==='menu'&&CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
+function backFromSettings(){closeMicTest();WFSpeech.stop();if(SETTINGS_PARENT==='language-engine')openLanguageTools();else if(SETTINGS_PARENT==='settings')openSettings();else if(SETTINGS_PARENT==='menu'&&CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet()}
 function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=backFromSettings}$('#sheet').scrollTop=0}
 function openSettings(){
  closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
@@ -881,7 +883,7 @@ function openSettings(){
  ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
- <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language tools','Языковые инструменты')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
+ <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language engine','Языковой движок')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('Daily new-word goal','Дневная цель новых слов')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Familiar words do not count','Уже знакомые слова не учитываются')}</small></span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words from study','Не показывать выученные слова в занятиях')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('Learned words stay in your library','Слова останутся в библиотеке')}</small></span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><p class="mu nav-settings-hint">${tx('Hidden while the on-screen keyboard is open.','Скрывается при открытии экранной клавиатуры.')}</p><label class="srow"><span>${tx('My example sentence','Мой пример предложения')}</span><select id="ownExampleVisibility"><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option><option value="hidden" ${OWN_EXAMPLE_VIS==='hidden'?'selected':''}>${tx('Hidden','Скрыто')}</option></select></label><label class="srow"><span>${tx('Keyboard suggestions','Подсказки клавиатуры')}<small class="mu" style="display:block;font-size:12px;margin-top:3px">${tx('For study answers and sentences. Depends on your keyboard.','Для учебных ответов и предложений. Зависит от клавиатуры.')}</small></span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${KEYBOARD_HINTS?'checked':''}></label>
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
@@ -907,11 +909,28 @@ function openSettings(){
  $('#sheet').scrollTop=0;$('#ovl').classList.add('on');
 }
 
+
 function openLanguageTools(){
  closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT='settings';SETTINGS_PAGE='language-tools';
- $('#sheet').innerHTML=`${settingsHeading(tx('Language tools','Языковые инструменты'),true)}<div class="sbox"><div class="srow col"><b>${tx('Speech recognition','Распознавание речи')}</b><span>${tx('Browser recognition','Распознавание браузера')}</span><small class="mu">${tx('Availability depends on your device. Whisper is not installed yet.','Доступность зависит от устройства. Whisper пока не подключён.')}</small></div><div class="srow col"><b>${tx('Grammar checker','Проверка грамматики')}</b><span>${tx('Basic offline rules','Базовые офлайн-правила')}</span><small class="mu">${tx('Checks common errors, not every possible sentence.','Проверяет типичные ошибки, не гарантирует правильность всего текста.')}</small></div><div class="srow col"><b>${tx('Text to speech','Озвучивание')}</b><span>${WFSpeech.settings().engine==='kokoro'?'Kokoro':tx('System voice','Системный голос')}</span><small class="mu">${tx('Change the voice and engine under Audio.','Изменить голос и движок можно в разделе Audio.')}</small></div><div class="srow col"><b>${tx('Translation','Перевод')}</b><span>MyMemory · English → Russian</span><small class="mu">${tx('Online service with a free quota.','Онлайн-сервис с бесплатным лимитом.')}</small></div></div>${settingsReturn()}`;
- bindSettingsBack();$('#ovl').classList.add('on');
+ const api=globalThis.WFLanguageEngine,sh=$('#sheet');
+ if(!api){sh.innerHTML=settingsHeading(tx('Language engine','Языковой движок'),true)+settingsReturn();bindSettingsBack();$('#ovl').classList.add('on');return}
+ const p=api.settings(),option=(v,label)=>`<option value="${v}">${label}</option>`;
+ sh.innerHTML=`${settingsHeading(tx('Language engine','Языковой движок'),true)}
+ <div class="sgroup">${tx('Speech recognition','Распознавание речи')}</div><div class="sbox"><div class="srow col"><select id="langSpeech">${option('browser',tx('Browser recognition','Распознавание браузера'))}${option('tiny','Whisper Tiny EN · '+api.models.tiny.mb)}${option('base','Whisper Base EN · '+api.models.base.mb)}</select><small class="mu">${tx('Whisper is experimental: tap to start, tap again to transcribe. Available in My example and text dictation. Drive still uses browser recognition.','Whisper экспериментальный: нажмите для записи, ещё раз для распознавания. Доступен в My example и диктовке текста. Drive пока использует браузер.')}</small><button class="pill" id="langSpeechDownload">${tx('Download / test model','Скачать / проверить модель')}</button></div></div>
+ <div class="sgroup">${tx('Grammar checker','Проверка грамматики')}</div><div class="sbox"><div class="srow col"><select id="langGrammar">${option('rules',tx('Basic offline rules','Базовые офлайн-правила'))}${option('grammar',api.models.grammar.name+' · '+api.models.grammar.mb)}</select><small class="mu">${tx('Experimental general-purpose model: review every proposed correction. Basic rules remain available.','Экспериментальная универсальная модель: проверяйте каждое исправление. Базовые правила остаются доступны.')}</small><button class="pill" id="langGrammarDownload">${tx('Download / test model','Скачать / проверить модель')}</button></div></div>
+ <div class="sbox"><div class="srow col"><p class="mu" id="langStatus" role="status"></p><progress id="langProgress" max="100" hidden></progress><button class="pill" id="langCancel" hidden>${tx('Cancel model operation','Отменить операцию')}</button><small class="mu">${tx('Downloads from Hugging Face / jsDelivr. Model files are cached on this device when supported; first use needs internet. No paid inference API.','Загрузка с Hugging Face / jsDelivr. Модели кэшируются на устройстве, если это поддерживается. Первый запуск требует интернета. Без платного API.')}</small></div></div>
+ <div class="sgroup">${tx('Other engines','Другие движки')}</div><div class="sbox"><button class="srow link" id="langAudio"><span>${tx('Text to speech','Озвучивание')} · ${WFSpeech.settings().engine==='kokoro'?'Kokoro':tx('System','Системный')}</span><span class="v">›</span></button><div class="srow col"><b>${tx('Translation','Перевод')}</b><span>MyMemory · English → Russian</span></div></div>${settingsReturn()}`;
+ const speech=$('#langSpeech'),grammar=$('#langGrammar'),status=$('#langStatus'),progress=$('#langProgress'),cancel=$('#langCancel'),sd=$('#langSpeechDownload'),gd=$('#langGrammarDownload');
+ speech.value=p.speech;grammar.value=p.grammar;
+ const paint=()=>{if(!status.isConnected)return;const s=api.status(),prefs=api.settings();speech.value=prefs.speech;grammar.value=prefs.grammar;sd.hidden=speech.value==='browser';gd.hidden=grammar.value==='rules';speech.disabled=grammar.disabled=sd.disabled=gd.disabled=s.busy;cancel.hidden=!s.busy;progress.hidden=!s.busy;if(s.percent===null)progress.removeAttribute('value');else progress.value=s.percent;status.textContent=s.stage==='idle'?tx('Choose a model to download and test.','Выберите модель для загрузки и проверки.'):((api.models[s.model]?.name||'')+' · '+s.stage+(s.detail?' · '+s.detail:''));};
+ let off;off=api.subscribe(()=>{if(!status.isConnected){off();return}paint()});
+ const select=(kind,value)=>{try{api.configure({[kind]:value})}catch(e){toast(String(e.message||e))}paint()};
+ speech.onchange=()=>select('speech',speech.value);grammar.onchange=()=>select('grammar',grammar.value);
+ const prepare=async id=>{if(!api.models[id])return;if(!confirm(tx('Download and test '+api.models[id].name+'? Approx. '+api.models[id].mb+'.','Скачать и проверить '+api.models[id].name+'? Около '+api.models[id].mb+'.')))return;try{await api.prepare(id)}catch(_){}paint()};
+ sd.onclick=()=>prepare(speech.value);gd.onclick=()=>prepare(grammar.value);cancel.onclick=()=>api.cancel();
+ $('#langAudio').onclick=()=>{openAudioSettings();SETTINGS_PARENT='language-engine'};bindSettingsBack();$('#ovl').classList.add('on');paint();
 }
+
 
 let MIC_TEST=null;
 function closeMicTest(){const test=MIC_TEST;if(!test)return;MIC_TEST=null;test.capture?.cancel();test.stopMeter?.();clearTimeout(test.timer);if(test.audio){test.audio.pause();test.audio.removeAttribute('src');test.audio.load?.()}if(test.url)URL.revokeObjectURL(test.url)}
@@ -1172,7 +1191,7 @@ window.WordFlowBackDepth=()=>{
  let depth=screen&&screen!=='home'?1:0;
  if($('#ovl').classList.contains('on')){
   depth++;
-  if(['audio','microphone','mask','shortcuts','reset','language-tools'].includes(SETTINGS_PAGE)&&SETTINGS_PARENT==='settings')depth++;
+  if(['audio','microphone','mask','shortcuts','reset','language-tools'].includes(SETTINGS_PAGE)&&SETTINGS_PARENT==='settings')depth++;if(SETTINGS_PARENT==='language-engine')depth+=2;
   if(CARD_MENU)depth++;
  }else if($('#sheet').classList.contains('card-popover')||MORE)depth++;
  if(document.querySelector('dialog[open]'))depth++;
@@ -2309,7 +2328,7 @@ function initWriting(){
  function draw(){writeRun++;writeSuggestion=null;box.innerHTML=`<h2 style="margin-top:0">${tx('Write a story','Напиши историю')}</h2><p class="mu">${tx('Use the suggested words. New words appear as you write; up to 6 per story.','Используйте предложенные слова. По мере написания появляются следующие; до 6 слов на историю.')}</p><p class="mu" id="writeAvailable"></p><div class="write-words" id="writeWords"></div><label for="writeText" class="mu">${tx('Your story','Ваша история')}</label><textarea id="writeText" ${keyboardHintAttrs(true)}></textarea><p class="write-used" id="writeUsed"></p><p class="mu" id="writeProgress"></p><p class="write-status" id="writeSaved"></p><button class="pill" id="writeCheck" type="button">${tx('Check text','Проверить текст')}</button><button class="pill" id="writeApply" type="button" hidden>${tx('Apply correction','Принять исправление')}</button><p class="mu" id="writeCheckStatus" role="status"></p><div class="two"><button class="btn g" id="writeNew">${tx('New task','Новое задание')}</button><button class="btn" id="writeFinish">${tx('Save story','Сохранить историю')}</button></div><div id="writeArchive"></div>`;
  $('#writeText').value=draft.text;
  $('#writeText').oninput=()=>{draft.text=$('#writeText').value;writeRun++;writeSuggestion=null;$('#writeApply').hidden=true;$('#writeCheckStatus').textContent='';persist();paint()};
- $('#writeCheck').onclick=async()=>{const text=draft.text.trim(),run=++writeRun,el=$('#writeCheckStatus');if(!text||!globalThis.WFGrammar)return;try{const result=await WFGrammar.check(text);if(run!==writeRun||!el.isConnected||draft.text.trim()!==text)return;writeSuggestion=result===text?null:result;$('#writeApply').hidden=!writeSuggestion;el.textContent=writeSuggestion?tx('Suggested: ','Предлагаемое исправление: ')+result:tx('No issues found by the limited offline checker.','Ограниченная офлайн-проверка не нашла ошибок.')}catch(e){if(el.isConnected)el.textContent=tx('Check failed','Проверка не удалась')}};
+ $('#writeCheck').onclick=async()=>{const text=draft.text.trim(),run=++writeRun,el=$('#writeCheckStatus');if(!text||!globalThis.WFGrammar)return;try{const result=await WFGrammar.check(text);if(run!==writeRun||!el.isConnected||draft.text.trim()!==text)return;writeSuggestion=result===text?null:result;$('#writeApply').hidden=!writeSuggestion;el.textContent=writeSuggestion?tx('Suggested: ','Предлагаемое исправление: ')+result:tx('No correction suggested. Review the text yourself.','Исправлений не предложено. Проверьте текст самостоятельно.')}catch(e){if(el.isConnected)el.textContent=tx('Check failed','Проверка не удалась')}};
  $('#writeApply').onclick=()=>{if(writeSuggestion===null)return;$('#writeText').value=writeSuggestion;$('#writeText').dispatchEvent(new Event('input'))};
  $('#writeNew').onclick=()=>{if(draft.text.trim()&&!confirm(tx('Replace this draft? Saved stories will remain.','Заменить этот черновик? Сохранённые истории останутся.')))return;draft={text:'',ids:select()};persist();draw()};
  $('#writeFinish').onclick=()=>{const used=usedIds();if(!draft.text.trim())return;if(writeSuggestion!==null&&!confirm(tx('Save without accepting the correction?','Сохранить без принятия исправления?')))return;if(!appendPersonalStory(draft.text,used))return;archive=personalStoryRows();draft={text:'',ids:select()};persist();draw();toast(tx('Story saved in My stories','История сохранена в Моих историях'))};
