@@ -60,7 +60,7 @@
     bannerSkip.textContent=tr('Skip update','Пропустить');
     bannerUpdate.disabled=offer.accepted;
   }
-  function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!document.hidden)}
+  function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!root.WFLanguageEngine?.status?.()?.busy&&!document.hidden)}
   function draw(){
     section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');
     autoLabel.textContent=tr('Auto-update on Home','Автообновление на главной');
@@ -71,7 +71,7 @@
     update.hidden=!waiting&&!externalChange;update.disabled=reloading||requested||!safeHome();refresh.disabled=checking||reloading||!reg;
     drawBanner();
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
-    status.textContent=message==='ready'?tr(auto?'Update ready · applies on Home':'Update ready · tap Update now',auto?'Обновление готово · применится на главной':'Обновление готово · нажмите «Обновить»'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('App is up to date','Приложение актуально'):message==='offline'?tr('Offline mode is ready','Офлайн-режим готов'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):'';
+    status.textContent=message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='offline'?tr('Offline mode is ready','Офлайн-режим готов'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):'';
   }
   function reload(){if(reloading)return;reloading=true;location.reload()}
   function activate(){
@@ -91,7 +91,7 @@
     if(!reg||!navigator.onLine||checking||reloading||requested)return;
     if(showUpdate()&&auto)return;
     checking=true;if(manual)message='checking';draw();
-    try{await reg.update();if(!showUpdate()&&manual&&!reg.installing)message='current'}catch(_){if(manual)message='error'}
+    try{await reg.update();if(!showUpdate()&&!reg.installing&&!externalChange&&!requested&&navigator.serviceWorker.controller)message='current'}catch(_){if(manual)message='error'}
     finally{checking=false;draw()}
   }
   toggle.onchange=()=>{auto=toggle.checked;offer.clear();try{localStorage.setItem(AUTO_KEY,auto?'1':'0')}catch(_){}draw();if(auto){maybeApply();checkUpdates()}};
