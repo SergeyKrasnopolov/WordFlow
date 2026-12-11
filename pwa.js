@@ -15,7 +15,9 @@
       get accepted(){return !!current&&accepted===current}
     };
   }
-  if(typeof module!=='undefined')module.exports={canAutoUpdate,createUpdateOffer};
+  const AUTO_NOTICE_MS=4000;
+  function autoNoticeReady({auto,visible,elapsed}){return !!(auto&&visible&&elapsed>=AUTO_NOTICE_MS)}
+  if(typeof module!=='undefined')module.exports={canAutoUpdate,createUpdateOffer,autoNoticeReady};
   if(typeof document==='undefined')return;
   const section=document.getElementById('wfUpdateSection'),box=document.getElementById('wfUpdateControls'),badge=document.querySelector('.wf-sync-update');
   if(!section||!box)return;
@@ -47,17 +49,19 @@
   bannerActions.append(bannerUpdate,bannerSkip);banner.append(bannerTitle,bannerDetail,bannerActions);document.getElementById('app').prepend(banner);
   let promptEvent=null,reg=null,reloading=false,requested=false,message='',checking=false,externalChange=false;
   const offeredWorker=()=>reg?.waiting||(externalChange?navigator.serviceWorker.controller:null);
+  let observedWorker=null,offeredSince=0;
+  function observeOffer(){const worker=offeredWorker();if(worker!==observedWorker){observedWorker=worker;offeredSince=Date.now()}offer.observe(worker)}
   function drawBanner(){
-    offer.observe(offeredWorker());
-    const show=!auto&&offer.visible&&!reloading&&!requested;
+    observeOffer();
+    const show=offer.visible&&!reloading&&!requested;
     if(banner.hidden===show)banner.hidden=!show;
     banner.setAttribute('aria-label',tr('App update','Обновление приложения'));
     const title=offer.accepted?tr('Update scheduled','Обновление запланировано'):tr('New update available','Доступна новая версия');
-    const detail=offer.accepted?tr('Return to Home to apply safely.','Вернитесь на Home, чтобы применить обновление.'):tr('Update WordFlow or keep studying.','Обновите WordFlow или продолжайте занятие.');
+    const detail=offer.accepted?tr('Applies on Home','Применится на главной'):auto?tr('Auto-update on Home','Автообновление на главной'):'';
     if(bannerTitle.textContent!==title)bannerTitle.textContent=title;
     if(bannerDetail.textContent!==detail)bannerDetail.textContent=detail;
     bannerUpdate.textContent=tr('Update app','Обновить приложение');
-    bannerSkip.textContent=tr('Skip update','Пропустить');
+    bannerSkip.textContent=tr('Later','Позже');
     bannerUpdate.disabled=offer.accepted;
   }
   function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!root.WFLanguageEngine?.status?.()?.busy&&!document.hidden)}
@@ -68,7 +72,7 @@
     install.textContent=tr('Install WordFlow','Установить WordFlow');
     update.textContent=tr('Update now','Обновить');
     const waiting=!!reg?.waiting;
-    update.hidden=!waiting&&!externalChange;update.disabled=reloading||requested||!safeHome();refresh.disabled=checking||reloading||!reg;
+    update.hidden=!waiting&&!externalChange;update.disabled=reloading||requested||offer.accepted;refresh.disabled=checking||reloading||!reg;
     drawBanner();
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
     status.textContent=message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='offline'?tr('Offline mode is ready','Офлайн-режим готов'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):'';
@@ -81,10 +85,11 @@
     requested=true;message='applying';draw();reg.waiting.postMessage({type:'WF_ACTIVATE'});
   }
   function maybeApply(){
-    offer.observe(offeredWorker());
-    if(!auto&&offer.accepted&&safeHome()){activate();return}
-    if(externalChange&&auto&&safeHome()){reload();return}
-    if(canAutoUpdate({enabled:auto,ready:root.WFAppReady,home:safeHome(),busy:root.WFCloud?.isBusy?.(),visible:!document.hidden,online:navigator.onLine,waiting:!!reg?.waiting,reloading:reloading||requested}))activate();
+    observeOffer();
+    if(offer.accepted&&safeHome()){activate();return}
+    const automatic=autoNoticeReady({auto,visible:offer.visible,elapsed:Date.now()-offeredSince});
+    if(externalChange&&automatic&&safeHome()){reload();return}
+    if(canAutoUpdate({enabled:automatic,ready:root.WFAppReady,home:safeHome(),busy:root.WFCloud?.isBusy?.(),visible:!document.hidden,online:navigator.onLine,waiting:!!reg?.waiting,reloading:reloading||requested}))activate();
   }
   function showUpdate(){if(!reg?.waiting)return false;message='ready';draw();maybeApply();return true}
   async function checkUpdates(manual=false){
@@ -95,8 +100,9 @@
     finally{checking=false;draw()}
   }
   toggle.onchange=()=>{auto=toggle.checked;offer.clear();try{localStorage.setItem(AUTO_KEY,auto?'1':'0')}catch(_){}draw();if(auto){maybeApply();checkUpdates()}};
-  refresh.onclick=()=>checkUpdates(true);update.onclick=activate;
-  bannerUpdate.onclick=()=>{offer.observe(offeredWorker());if(!offer.visible||auto)return;offer.accept();draw();maybeApply()};
+  function acceptUpdate(){observeOffer();if(!offeredWorker())return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;draw();maybeApply()}
+  refresh.onclick=()=>checkUpdates(true);update.onclick=acceptUpdate;
+  bannerUpdate.onclick=acceptUpdate;
   bannerSkip.onclick=()=>{offer.skip();draw()};
   root.WFPWA={render:draw};
   root.addEventListener('beforeinstallprompt',event=>{event.preventDefault();promptEvent=event;install.hidden=false;draw()});
@@ -111,7 +117,7 @@
     else{hadController=true;message='offline';draw()}
   });
   const reconsider=()=>{draw();maybeApply()};
-  root.addEventListener('wf:app-ready',reconsider);root.addEventListener('wf:sync-idle',reconsider);
+  root.addEventListener('wf:app-ready',reconsider);root.addEventListener('wf:sync-idle',reconsider);root.addEventListener('wf:profile-closed',reconsider);
   root.addEventListener('wf:home',()=>{reconsider();checkUpdates()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){reconsider();checkUpdates()}});
   root.addEventListener('online',()=>checkUpdates());root.addEventListener('pageshow',()=>checkUpdates());
