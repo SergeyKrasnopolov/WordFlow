@@ -58,8 +58,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const q=app({wf_practice_tab:'write'});assert.equal(['#drvCard','#stCard','#writeCard'].map(s=>!q.$(s).hidden).join(),'false,false,false');
  assert(!q.$('#pTabs').hidden);
  assert.equal(q.$('#drvDesc').textContent.length<70,true);
- // Autoplay off still allows manual audio; reset is only inside Settings.
- const quiet=app({wf_audio_settings:JSON.stringify({autoplay:false})});let played=[];quiet.w.capture=t=>played.push(t);quiet.ev('WFSpeech.play=capture');quiet.click('[data-go="learn"]');await wait(10);assert.equal(played.length,0);quiet.click('#learn .example-play');assert.equal(played.length,1);assert(quiet.$('#learn .ex-audio .vplay').hidden);assert.equal(quiet.$('#home #resetBtn'),null);quiet.click('#settingsBtn');quiet.click('#resetBtn');assert(quiet.$('#confirmReset'));quiet.click('#sCancel');
+ // Autoplay off still allows manual audio; reset is only inside Profile.
+ const quiet=app({wf_audio_settings:JSON.stringify({autoplay:false})});let played=[];quiet.w.capture=t=>played.push(t);quiet.ev('WFSpeech.play=capture');quiet.click('[data-go="learn"]');await wait(10);assert.equal(played.length,0);quiet.click('#learn .example-play');assert.equal(played.length,1);assert(quiet.$('#learn .ex-audio .vplay').hidden);assert(quiet.$('#wfCloud #resetBtn'));quiet.click('[data-go="home"]');quiet.$('#wfCloud').open=true;quiet.click('#resetBtn');assert(quiet.$('#confirmReset'));quiet.click('#sCancel');
  // Preserve card, entered answer, attempts and reveal across navigation and reload.
  const sess=app(seed);sess.click('[data-go="review"]');sess.$('#review .kbinput').value='wrong';sess.click('#review .kbcheck');sess.click('[data-go="home"]');assert(!sess.$('#continueBtn').hidden);sess.click('#continueBtn');assert.equal(sess.$('#review .kbinput').value,'wrong');assert.equal(sess.$('#review .attempts').textContent,'Attempts: 2');sess.ev('NAV.review.save()');
  const snapshot=Object.fromEntries(Array.from({length:sess.w.localStorage.length},(_,i)=>{const k=sess.w.localStorage.key(i);return[k,sess.w.localStorage.getItem(k)]}));const restored=app(snapshot);restored.click('#continueBtn');assert.equal(restored.$('#review .kbinput').value,'wrong');assert.equal(restored.$('#review .attempts').textContent,'Attempts: 2');assert.equal(restored.ev('NAV.review.cur().id'),sess.ev('NAV.review.cur().id'));
@@ -71,7 +71,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const back=()=>backApp.w.WordFlowHandleBack();
  assert.equal(backApp.w.WordFlowCanExit(),true);
  backApp.click('#settingsBtn');backApp.click('#settingsAudio');assert.equal(back(),true);assert(backApp.$('#settingsDone'));assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),false);
- backApp.click('#settingsBtn');backApp.click('#resetBtn');assert.equal(back(),true);assert(backApp.$('#settingsDone'));back();
+ backApp.$('#wfCloud').open=true;backApp.click('#resetBtn');assert.equal(back(),true);assert(backApp.$('#wfCloud').open);back();
  backApp.click('[data-go="free"]');backApp.click('#pTabs [data-tab="drive"]');backApp.click('#audioSettingsBtn');assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),true);assert(!backApp.$('#pTabs').hidden);assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'home');
  backApp.click('[data-go="blocks"]');backApp.click('#nav [data-go="learn"]');backApp.click('#learn .card-edit');assert.equal(back(),true);assert(!backApp.$('#ovl').classList.contains('on'));assert.equal(back(),true);assert.equal(backApp.$('.scr.on').id,'home');assert.equal(backApp.w.WordFlowCanExit(),true);assert.equal(back(),false);
  // All navigation modes persist; the collapsed handle always restores navigation.
