@@ -10,18 +10,18 @@
  const listeners=new Set(),verified=new Set(),records={};let worker=null,pending=null,seq=0,idle=null,status={model:'',stage:'idle',detail:'',percent:null};
  const manifestKey='wf_language_model_files_v1';
  let manifests={};try{manifests=JSON.parse(localStorage.getItem(manifestKey)||'{}')||{}}catch(_){}
- const tracked={};let inventory={};let scanSeq=0;
+ const tracked={},expected={};let inventory={};let scanSeq=0;
  function notify(){for(const cb of listeners)try{cb()}catch(_){}}
  function saveManifest(){try{localStorage.setItem(manifestKey,JSON.stringify(manifests))}catch(_){}}
  function aggregate(files){const all=Object.values(files||{}),known=all.filter(f=>f.total>0);const total=known.reduce((n,f)=>n+f.total,0),loaded=known.reduce((n,f)=>n+Math.min(f.total,f.loaded||0),0);return {percent:total?Math.round(100*loaded/total):null,loaded,total,files:all.length}}
- function track(model,d){if(!d.file)return;const files=tracked[model]||(tracked[model]={}),f=files[d.file]||(files[d.file]={loaded:0,total:0,done:false});if(Number.isFinite(d.total)&&d.total>0)f.total=d.total;if(Number.isFinite(d.loaded)&&d.loaded>=0)f.loaded=d.loaded;if(d.event==='done'){f.done=true;f.loaded=f.total||f.loaded;if(!manifests[model]?.tested){manifests[model]={tested:false,files:{...manifests[model]?.files,...files}};saveManifest()}}if(d.event==='progress'&&Number.isFinite(d.percent)&&f.total&&!Number.isFinite(d.loaded))f.loaded=f.total*d.percent/100;}
+ function track(model,d){if(d.event==='manifest'&&Array.isArray(d.files)){expected[model]=new Set(d.files.map(x=>x.file));const files=tracked[model]||(tracked[model]={});for(const x of d.files){if(Number.isFinite(x.total)&&x.total>0)files[x.file]={loaded:0,total:x.total,done:false}}return}if(!d.file)return;const files=tracked[model]||(tracked[model]={}),f=files[d.file]||(files[d.file]={loaded:0,total:0,done:false});if(Number.isFinite(d.total)&&d.total>0)f.total=d.total;if(Number.isFinite(d.loaded)&&d.loaded>=0)f.loaded=d.loaded;if(d.event==='done'){f.done=true;f.loaded=f.total||f.loaded;if(!manifests[model]?.tested){manifests[model]={tested:false,files:{...manifests[model]?.files,...files}};saveManifest()}}if(d.event==='progress'&&Number.isFinite(d.percent)&&f.total&&!Number.isFinite(d.loaded))f.loaded=f.total*d.percent/100;}
  function publish(next){status=next;if(next.model)records[next.model]={...next};if(['cancelled','error'].includes(next.stage)){const files=tracked[next.model];if(files&&Object.keys(files).length&&!manifests[next.model]?.tested){manifests[next.model]={tested:false,files:{...manifests[next.model]?.files,...files}};saveManifest()}verifyCache()}notify()}
  function fileInCache(urls,model,file){return urls.some(u=>u.includes('/'+models[model].repo+'/')&&u.split(/[?#]/)[0].endsWith('/'+file))}
  async function verifyCache(){const token=++scanSeq;let urls=[];try{for(const name of await caches.keys()){const cache=await caches.open(name);for(const r of await cache.keys())urls.push(r.url)}}catch(_){if(token===scanSeq){inventory={};notify()}return}
   if(token!==scanSeq)return;
   for(const id of Object.keys(models)){const manifest=manifests[id],files=manifest?.files||{},names=Object.keys(files),matching=urls.filter(u=>u.includes('/'+models[id].repo+'/'));const found=names.filter(file=>fileInCache(urls,id,file));const complete=!!manifest?.tested&&names.length>0&&found.length===names.length;const known=aggregate(Object.fromEntries(names.map(file=>[file,{total:files[file].total||0,loaded:found.includes(file)?files[file].total||0:0}])));inventory[id]={checked:true,complete,count:matching.length,percent:known.percent};}notify();
  }
- function modelStatus(id){const r=records[id],cache=inventory[id]||{},active=pending?.model===id,stats=aggregate(tracked[id]);return {...cache,active,stage:active?status.stage:r?.stage||'idle',detail:active?status.detail:r?.detail||'',percent:active?status.percent:cache.complete?100:cache.percent??null,transferPercent:active?stats.percent:null,loaded:stats.loaded,total:stats.total,verified:verified.has(id),ready:!!cache.complete,sessionReady:verified.has(id)}}
+ function modelStatus(id){const r=records[id],cache=inventory[id]||{},active=pending?.model===id,stats=aggregate(expected[id]?.size?Object.fromEntries(Object.entries(tracked[id]||{}).filter(([file])=>expected[id].has(file))):tracked[id]);return {...cache,active,stage:active?status.stage:r?.stage||'idle',detail:active?status.detail:r?.detail||'',percent:active?status.percent:cache.complete?100:cache.percent??null,transferPercent:active?stats.percent:null,totalKnown:!!expected[id]?.size,loaded:stats.loaded,total:stats.total,verified:verified.has(id),ready:!!cache.complete,sessionReady:verified.has(id)}}
 
  function release(){clearTimeout(idle);worker?.terminate();worker=null}
  function cancel(){if(pending){const p=pending;pending=null;clearTimeout(p.timer);release();publish({model:p.model,stage:'cancelled',detail:'Cancelled',percent:null});p.reject(Error('Cancelled'));verifyCache()}else release()}
@@ -39,7 +39,7 @@
      };
      worker.onerror=()=>{if(!pending)return;const p=pending;pending=null;clearTimeout(p.timer);release();publish({model:p.model,stage:'error',detail:'Worker failed',percent:null});p.reject(Error('Language worker failed'))};
     }
-    tracked[model]={};const id=++seq,timer=setTimeout(()=>{if(pending?.id===id)cancel()},type==='prepare'?600000:180000);
+    tracked[model]={};delete expected[model];const id=++seq,timer=setTimeout(()=>{if(pending?.id===id)cancel()},type==='prepare'?600000:180000);
     pending={id,model,resolve,reject,timer};publish({model,stage:type==='prepare'?'loading':'running',detail:'',percent:null});worker.postMessage({id,model,type,...extra},extra.samples?[extra.samples.buffer]:[]);
    }catch(e){if(pending){clearTimeout(pending.timer);pending=null}release();publish({model,stage:'error',detail:String(e.message||e),percent:null});reject(e)}
   });
@@ -74,6 +74,6 @@
  }
  function recognition(){return prefs.speech==='browser'?(root.SpeechRecognition||root.webkitSpeechRecognition):LocalRecognition}
  async function grammar(text,baseline){const parts=chunks(text),out=[],selected=prefs.grammar;for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];out.push(m[1]+(body?(selected==='grammar'?await run('grammar','grammar',{text:body}):baseline(body)):body)+m[3])}return out.join('')}
- root.WFLanguageEngine={models,settings:()=>({...prefs}),configure,recognition,grammar,prepare:model=>run(model,'prepare'),cancel,status:()=>({...status,busy:!!pending}),verified:model=>verified.has(model),modelStatus,verifyCache,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
+ root.WFLanguageEngine={models,settings:()=>({...prefs}),configure,recognition,grammar,prepare:model=>inventory[model]?.complete?Promise.resolve(true):run(model,'prepare'),cancel,status:()=>({...status,busy:!!pending}),verified:model=>verified.has(model),modelStatus,verifyCache,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verifyCache();
 })(typeof globalThis!=='undefined'?globalThis:this);
