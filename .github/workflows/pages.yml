@@ -36,6 +36,7 @@ jobs:
           node tests/cloud-sync.cjs
           node tests/library-sync.cjs
           node tests/pwa-update.cjs
+          node tests/fresh-ui.cjs
           node tests/kokoro.cjs
           node tests/audio.cjs
       - name: Set up Python for icon generation
@@ -61,6 +62,7 @@ jobs:
           index = site / 'index.html'
           html = index.read_text()
           html = html.replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" type="image/png" href="pwa-icons/icon-192.png">\n<link rel="apple-touch-icon" href="pwa-icons/icon-192.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n</head>', 1)
+          html = html.replace('</head>', '<meta name="wordflow-release" content="' + os.environ['WF_RELEASE'] + '">\n</head>', 1)
           index.write_text(html)
           (site / '.nojekyll').touch()
           files = sorted(p.relative_to(site).as_posix() for p in site.rglob('*') if p.is_file() and p.name not in ('sw.js', '.nojekyll'))
