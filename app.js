@@ -1158,6 +1158,18 @@ document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',(
 $('#settingsBtn').onclick=openSettings;
 // A single back policy for native Android and browser/PWA history.
 window.WordFlowCanExit=()=>document.documentElement.dataset.keyboardOpen!=='true'&&document.querySelector('.scr.on')?.id==='home'&&!MORE&&!$('#ovl').classList.contains('on')&&!$('#sheet').classList.contains('card-popover')&&!document.querySelector('dialog[open]');
+// Reserve both Settings and its child in browser history while the user is still inside them.
+window.WordFlowBackDepth=()=>{
+ const screen=document.querySelector('.scr.on')?.id;
+ let depth=screen&&screen!=='home'?1:0;
+ if($('#ovl').classList.contains('on')){
+  depth++;
+  if(['audio','microphone','mask','shortcuts','reset','language-tools'].includes(SETTINGS_PAGE)&&SETTINGS_PARENT==='settings')depth++;
+  if(CARD_MENU)depth++;
+ }else if($('#sheet').classList.contains('card-popover')||MORE)depth++;
+ if(document.querySelector('dialog[open]'))depth++;
+ return Math.max(window.WordFlowCanExit()?0:1,depth);
+};
 window.WordFlowHandleBack=()=>{
  if(document.documentElement.dataset.keyboardOpen==='true'&&document.activeElement?.matches('input,textarea,[contenteditable=true]')){document.activeElement.blur();return true}
  const picker=$('#editorImageSearch');if(picker&&!picker.hidden){picker.closeImagePicker?.();return true}
@@ -1170,7 +1182,7 @@ window.WordFlowHandleBack=()=>{
    if(confirmDelete){confirmDelete.querySelector('[data-cancel-delete]')?.click();return true}
    if(CARD_EDITOR?.backToMenu&&CARD_MENU){CARD_EDITOR.menuBackToEditor=false;openCardMenu(CARD_MENU,true)}else closeSheet();return true;
   }
-  if(['audio','microphone','mask','shortcuts','reset'].includes(SETTINGS_PAGE)){backFromSettings();return true}
+  if(['audio','microphone','mask','shortcuts','reset','language-tools'].includes(SETTINGS_PAGE)){backFromSettings();return true}
   if($('#settingsDone')&&CARD_MENU){openCardMenu(CARD_MENU,true);return true}
   closeSheet();return true;
  }
