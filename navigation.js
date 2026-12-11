@@ -1,5 +1,5 @@
-/* Browser/PWA hardware Back: add one history guard while inside WordFlow.
-   Re-arm after each internal return, never trap the root Home screen. */
+/* Browser/PWA hardware Back: reserve history guards for internal navigation.
+   Re-arm as needed, never trap the root Home screen. */
 (function(root){
  // Keyboard detection uses viewport loss AND an editable focus. A focus alone
  // (e.g. desktop hardware keyboard) must never hide navigation.
@@ -34,19 +34,31 @@
   installViewport(win,doc);
   if(win.Capacitor?.isNativePlatform?.()||!win.history?.pushState||typeof win.WordFlowHandleBack!=='function')return null;
   const history=win.history,marker='wordflowBackGuard';
-  let armed=history.state?.[marker]===true;
+  // Older releases stored a boolean guard. Keep those history entries usable.
+  const readDepth=state=>state?.[marker]===true?1:Number.isSafeInteger(state?.[marker])?Math.max(0,state[marker]):0;
+  let depth=readDepth(history.state);
+  function wanted(){
+   if(win.WordFlowCanExit?.()!==false)return 0;
+   const n=win.WordFlowBackDepth?.();return Number.isSafeInteger(n)?Math.max(1,Math.min(8,n)):1;
+  }
   function sync(){
-   if(armed||win.WordFlowCanExit?.()!==false)return;
-   try{history.pushState({...history.state,[marker]:true},'');armed=true}catch(_){}
+   const target=wanted();
+   // Reserve nested entries when the user opens a screen, not just after a
+   // popstate. Chrome can skip history entries pushed without user activation.
+   while(depth<target){
+    try{history.pushState({...history.state,[marker]:depth+1},'');depth++}catch(_){break}
+   }
   }
   function pop(event){
-   const had=armed;armed=event.state?.[marker]===true;
-   if(armed)return;
-   if(!had){sync();return}
+   const previous=depth;depth=readDepth(event.state);
+   if(depth>=previous){sync();return}
    if(win.WordFlowHandleBack()){sync();return}
-   // A manually selected Home may still have the single guard entry.
-   // Consume it, then let the browser navigate normally out of WordFlow.
-   if(win.WordFlowCanExit?.())history.back();
+   // UI buttons may already have returned to Home. Discard unused guards
+   // in the same gesture rather than making the user press Back repeatedly.
+   if(win.WordFlowCanExit?.()){
+    if(depth>0&&typeof history.go==='function')history.go(-depth-1);
+    else history.back();
+   }
   }
   win.addEventListener('popstate',pop);
   win.addEventListener('pageshow',sync);win.addEventListener('wf:keyboard',sync);
