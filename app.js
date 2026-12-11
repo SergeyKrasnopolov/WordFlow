@@ -930,27 +930,42 @@ function openSettings(){
 
 function openLanguageTools(){
  closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT='settings';SETTINGS_PAGE='language-tools';
- const api=globalThis.WFLanguageEngine,sh=$('#sheet');
+ const api=globalThis.WFLanguageEngine,kokoro=globalThis.WFKokoro,sh=$('#sheet');
  if(!api){sh.innerHTML=settingsHeading(tx('Language engine','Языковой движок'),true)+settingsReturn();bindSettingsBack();$('#ovl').classList.add('on');return}
- const p=api.settings(),option=(v,label)=>`<option value="${v}">${label}</option>`;
+ const option=(v,label)=>'<option value="'+v+'">'+label+'</option>';
+ const modelRow=(id,name,size)=>`<div class="language-model" data-model="${id}"><div class="language-model-head"><span>${name}</span><small class="mu">${size}</small></div><div class="language-model-state"><span data-state role="status"></span><button type="button" class="pill" data-download></button></div><progress max="100" data-progress hidden></progress><small class="mu" data-detail hidden></small></div>`;
  sh.innerHTML=`${settingsHeading(tx('Language engine','Языковой движок'),true)}
- <div class="sgroup">${tx('Speech recognition','Распознавание речи')}</div><div class="sbox"><div class="srow col"><select id="langSpeech">${option('browser',tx('Browser recognition','Распознавание браузера'))}${option('tiny','Whisper Tiny EN · '+api.models.tiny.mb)}${option('base','Whisper Base EN · '+api.models.base.mb)}</select><small class="mu">${tx('Whisper is experimental: tap to start, tap again to transcribe. Available in My example and text dictation. Drive still uses browser recognition.','Whisper экспериментальный: нажмите для записи, ещё раз для распознавания. Доступен в My example и диктовке текста. Drive пока использует браузер.')}</small><button class="pill" id="langSpeechDownload">${tx('Download / test model','Скачать / проверить модель')}</button></div></div>
- <div class="sgroup">${tx('Grammar checker','Проверка грамматики')}</div><div class="sbox"><div class="srow col"><select id="langGrammar">${option('rules',tx('Basic offline rules','Базовые офлайн-правила'))}${option('grammar',api.models.grammar.name+' · '+api.models.grammar.mb)}</select><small class="mu">${tx('Experimental general-purpose model: review every proposed correction. Basic rules remain available.','Экспериментальная универсальная модель: проверяйте каждое исправление. Базовые правила остаются доступны.')}</small><button class="pill" id="langGrammarDownload">${tx('Download / test model','Скачать / проверить модель')}</button></div></div>
- <div class="sbox"><div class="srow col"><p class="mu" id="langStatus" role="status"></p><progress id="langProgress" max="100" hidden></progress><button class="pill" id="langCancel" hidden>${tx('Cancel model operation','Отменить операцию')}</button><small class="mu">${tx('Downloads from Hugging Face / jsDelivr. Model files are cached on this device when supported; first use needs internet. No paid inference API.','Загрузка с Hugging Face / jsDelivr. Модели кэшируются на устройстве, если это поддерживается. Первый запуск требует интернета. Без платного API.')}</small></div></div>
- <div class="sgroup">${tx('Other engines','Другие движки')}</div><div class="sbox"><button class="srow link" id="langAudio"><span>${tx('Text to speech','Озвучивание')} · ${WFSpeech.settings().engine==='kokoro'?'Kokoro':tx('System','Системный')}</span><span class="v">›</span></button><div class="srow col"><b>${tx('Translation','Перевод')}</b><span>MyMemory · English → Russian</span></div></div>${settingsReturn()}`;
- const speech=$('#langSpeech'),grammar=$('#langGrammar'),status=$('#langStatus'),progress=$('#langProgress'),cancel=$('#langCancel'),sd=$('#langSpeechDownload'),gd=$('#langGrammarDownload');
- speech.value=p.speech;grammar.value=p.grammar;
- const paint=()=>{if(!status.isConnected)return;const s=api.status(),prefs=api.settings();speech.value=prefs.speech;grammar.value=prefs.grammar;sd.hidden=speech.value==='browser';gd.hidden=grammar.value==='rules';speech.disabled=grammar.disabled=sd.disabled=gd.disabled=s.busy;cancel.hidden=!s.busy;progress.hidden=!s.busy;if(s.percent===null)progress.removeAttribute('value');else progress.value=s.percent;status.textContent=s.stage==='idle'?tx('Choose a model to download and test.','Выберите модель для загрузки и проверки.'):((api.models[s.model]?.name||'')+' · '+s.stage+(s.detail?' · '+s.detail:''));};
- let off;off=api.subscribe(()=>{if(!status.isConnected){off();return}paint()});
+ <p class="mu language-intro">${tx('Local models need a one-time download. Whisper and grammar correction are experimental; Drive uses browser recognition.','Локальным моделям нужна однократная загрузка. Whisper и проверка грамматики экспериментальные; Drive использует браузер.')}</p>
+ <div class="sgroup">${tx('Speech recognition','Распознавание речи')}</div><div class="sbox language-section"><select id="langSpeech" aria-label="${tx('Speech recognition','Распознавание речи')}">${option('browser',tx('Browser recognition','Распознавание браузера'))}${option('tiny','Whisper Tiny EN')}${option('base','Whisper Base EN')}</select>${modelRow('tiny',api.models.tiny.name,api.models.tiny.mb)}${modelRow('base',api.models.base.name,api.models.base.mb)}</div>
+ <div class="sgroup">${tx('Grammar checker','Проверка грамматики')}</div><div class="sbox language-section"><select id="langGrammar" aria-label="${tx('Grammar checker','Проверка грамматики')}">${option('rules',tx('Basic offline rules','Базовые офлайн-правила'))}${option('grammar','FLAN-T5 Small')}</select>${modelRow('grammar','FLAN-T5 Small',api.models.grammar.mb)}</div>
+ <div class="sgroup">${tx('Text to speech','Озвучивание')}</div><div class="sbox language-section"><select id="langAudio" aria-label="${tx('Text to speech','Озвучивание')}">${option('system',tx('System TTS','Системная озвучка'))}${option('kokoro','Kokoro')}</select><select id="langKokoroVoice" aria-label="${tx('Voice','Голос')}">${option('am_michael',tx('Male','Мужской'))}${option('af_heart',tx('Female','Женский'))}${option('alternate',tx('Male / Female (mixed)','Мужской / женский'))}</select>${modelRow('kokoro','Kokoro','~110–150 MB')}</div>
+ <div class="sgroup">${tx('Translation','Перевод')}</div><div class="sbox"><div class="srow"><span>MyMemory</span><small class="mu">EN → RU · ${tx('Online','Онлайн')}</small></div></div>${settingsReturn()}`;
+ const speech=$('#langSpeech'),grammar=$('#langGrammar'),audio=$('#langAudio'),voice=$('#langKokoroVoice');
+ const rows=[...sh.querySelectorAll('.language-model')];
+ const paint=()=>{if(!speech.isConnected)return;const prefs=api.settings(),ap=WFSpeech.settings(),busy=api.status().busy,k=kokoro?.status();
+  speech.value=prefs.speech;grammar.value=prefs.grammar;audio.value=ap.engine;voice.value=ap.kokoroVoice;voice.hidden=ap.engine!=='kokoro';
+  for(const row of rows){const id=row.dataset.model,btn=row.querySelector('[data-download]'),bar=row.querySelector('[data-progress]'),detail=row.querySelector('[data-detail]'),label=row.querySelector('[data-state]'),isK=id==='kokoro',m=isK?k:api.modelStatus(id);
+   const active=isK?!!k?.installing:!!m?.active,ready=!!m?.ready,checking=active&&(isK?['initializing','voice'].includes(k.phase):m.stage==='testing');
+   const partial=isK?m?.inventory&&[m.inventory.model,m.inventory.michael,m.inventory.heart].some(Boolean):!!m?.count;
+   const pct=active?(isK?m?.percent:m?.transferPercent??m?.percent):ready?100:isK?null:m?.percent;
+   const hasPct=Number.isFinite(pct);
+   label.dataset.state=active?'loading':ready?'ready':partial?'partial':'missing';
+   label.textContent=active?(checking?tx('Testing…','Проверка…'):tx('Downloading','Загрузка')+(hasPct?' · '+Math.round(pct)+'%':'…')):ready?tx('✓ Installed','✓ Установлено'):m?.sessionReady?tx('Tested · cache unverified','Проверено · кэш не подтверждён'):partial?tx('Partially cached','Частично в кэше')+(hasPct?' · '+Math.round(pct)+'%':''):m?.stage==='error'?tx('Error · retry','Ошибка · повторить'):!m?tx('Unavailable','Недоступно'):tx('Not installed / unverified','Не установлено / не проверено');
+   btn.textContent=active?tx('Cancel','Отмена'):ready?tx('Verify','Проверить'):partial?tx('Resume / verify','Продолжить / проверить'):tx('Download','Скачать');
+   btn.disabled=!m||(!active&&(busy||!!kokoro?.isBusy?.()));
+   bar.hidden=!(active||(!ready&&partial&&hasPct));if(hasPct)bar.value=pct;else bar.removeAttribute('value');
+   detail.hidden=!(active||m?.stage==='error'||m?.stage==='cancelled');
+   detail.textContent=active?(checking?tx('Initializing and testing model','Инициализация и проверка модели'):(isK?tx('Model file','Файл модели'):tx('Known download files','Обнаруженные файлы загрузки'))+(m?.detail?' · '+m.detail:'')):m?.stage==='error'?m.detail||'':tx('Stopped; cached files are retained','Остановлено; файлы в кэше сохранены');
+  }
+ };
  const select=(kind,value)=>{try{api.configure({[kind]:value})}catch(e){toast(String(e.message||e))}paint()};
  speech.onchange=()=>select('speech',speech.value);grammar.onchange=()=>select('grammar',grammar.value);
- const prepare=async id=>{if(!api.models[id])return;if(!confirm(tx('Download and test '+api.models[id].name+'? Approx. '+api.models[id].mb+'.','Скачать и проверить '+api.models[id].name+'? Около '+api.models[id].mb+'.')))return;try{await api.prepare(id)}catch(_){}paint()};
- sd.onclick=()=>prepare(speech.value);gd.onclick=()=>prepare(grammar.value);cancel.onclick=()=>api.cancel();
- $('#langAudio').onclick=()=>{openAudioSettings();SETTINGS_PARENT='language-engine'};bindSettingsBack();$('#ovl').classList.add('on');paint();
+ audio.onchange=()=>{WFSpeech.configure({engine:audio.value});paint()};voice.onchange=()=>{WFSpeech.configure({kokoroVoice:voice.value});paint()};
+ for(const row of rows)row.querySelector('[data-download]').onclick=async()=>{const id=row.dataset.model,isK=id==='kokoro';if(isK?kokoro?.status().installing:api.modelStatus(id).active){isK?kokoro.cancelPrepare():api.cancel();return}if(!confirm(tx('Download / test '+(isK?'Kokoro':api.models[id].name)+'?','Скачать / проверить '+(isK?'Kokoro':api.models[id].name)+'?')))return;try{if(isK)await kokoro.prepare();else await api.prepare(id)}catch(_){}paint()};
+ let off,offK;const refresh=()=>{if(!speech.isConnected){off?.();offK?.();return}paint()};off=api.subscribe(refresh);offK=kokoro?.subscribe(refresh);
+ bindSettingsBack();$('#ovl').classList.add('on');paint();api.verifyCache();kokoro?.verify?.();
 }
 
-
-let MIC_TEST=null;
 function closeMicTest(){const test=MIC_TEST;if(!test)return;MIC_TEST=null;test.capture?.cancel();test.stopMeter?.();clearTimeout(test.timer);if(test.audio){test.audio.pause();test.audio.removeAttribute('src');test.audio.load?.()}if(test.url)URL.revokeObjectURL(test.url)}
 function openMicSettings(){
  closeMicTest();SETTINGS_PARENT=settingsSource();SETTINGS_PAGE='microphone';leaveCardEditor();driveStop();stopCardRecording();WFSpeech.stop();
