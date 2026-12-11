@@ -12,9 +12,10 @@ self.onmessage=async({data:d})=>{
    const {pipeline,env}=await import(RUNTIME);
    env.allowLocalModels=false;env.useBrowserCache=true;
    env.backends.onnx.wasm.numThreads=1;
-   pipe=await pipeline(m.task,m.repo,{device:'wasm',dtype:'q8',progress_callback:p=>send('progress',{detail:String(p.file||p.status||''),percent:p.progress})});
+   pipe=await pipeline(m.task,m.repo,{device:'wasm',dtype:'q8',progress_callback:p=>send('progress',{detail:String(p.file||p.status||''),file:p.file,event:p.status,loaded:p.loaded,total:p.total,percent:p.progress})});
    loaded=d.model;
   }
+  send('progress',{detail:'Testing model',event:'testing'});
   if(d.type==='prepare'){
    if(d.model==='grammar'){const r=await pipe('Correct the grammar of this English sentence: She go to school.',{max_new_tokens:32,do_sample:false});if(!r?.[0]?.generated_text?.trim())throw Error('Model test returned no text')}
    else{await pipe(new Float32Array(16000),{max_new_tokens:8})}
