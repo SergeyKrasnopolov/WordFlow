@@ -982,3 +982,26 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .wf-update-banner{margin:0 0 10px;padding:9px 11px}
 .wf-update-banner p:empty{display:none}
 .wf-update-banner-actions{margin-top:7px;grid-template-columns:1fr 1fr}
+
+/* Profile: compact rows, accessible backup actions, separate destructive action. */
+#home .wf-sync-body{padding:10px 12px}
+.wf-sync-body .wf-profiles{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px 0}
+.wf-sync-body .wf-profiles label{grid-column:1/-1;font-size:12px}
+.wf-sync-body .wf-profiles select{grid-column:1/-1;width:100%;min-width:0;padding:6px 9px}
+.wf-sync-body .wf-profiles button{min-height:30px;font-size:12px;justify-self:start}
+.wf-sync-body .wf-profiles .wf-profile-rename{justify-self:end}
+.wf-sync-body .wf-profiles p{grid-column:1/-1}
+.wf-sync-body .wf-sync-account,.wf-sync-body .wf-sync-updates,.wf-profile-data{border-top:1px solid var(--ln);margin-top:5px;padding-top:8px}
+.wf-sync-body .wf-cloud-buttons{margin-top:4px;gap:5px}
+.wf-sync-body .wf-cloud-buttons .pill{min-height:30px;padding:5px 9px}
+.wf-sync-body [data-cloud-account]:empty{display:none}
+.wf-sync-body .wf-cloud-controls:has([data-cloud-logout]){margin:0}
+.wf-sync-body .wf-library-controls>.srow{min-height:36px;padding:5px 0;font-size:13px}
+.wf-sync-body .wf-library-controls{margin-top:6px;padding-top:3px}
+.wf-sync-body p{margin:4px 0}
+.wf-profile-data h3,.wf-sync-updates h3{font-size:13px;font-weight:650;margin:0 0 6px}
+.wf-data-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.wf-data-actions .pill{min-height:38px;display:flex;justify-content:center;align-items:center;gap:5px;padding:6px;white-space:normal;text-align:center;color:var(--tx);font-size:12px;border-radius:10px}
+.wf-data-actions svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.wf-data-reset{display:block;color:var(--bad);font-size:12px;padding:6px 0;min-height:30px;margin-top:3px;text-align:left}
+.wf-sync-body .wf-auto-update{margin:0 0 4px;font-size:12px}
