@@ -378,7 +378,7 @@ function hiddenHTML(root,after,mode=MASK,extra=''){
    Keep the source card and existing audio intact; use the cleaned text as the TTS cache key. */
 function irregularDefinitionParts(value){
  const raw=String(value||'');
- const note=/(?:\b(?:past participle|past simple|simple past|past tense)\s+)?\(V[23]\)\s+of\s+[A-Za-z]+(?:[-'][A-Za-z]+)*(?:[.!])?/gi;
+ const note=/(?:\b(?:past participle|past simple|simple past|past tense)\s+)?\(V[23]\)\s+of\s+[A-Za-z]+(?:[-'][A-Za-z]+)*(?:[.!:;])?/gi;
  const hasLabel=/(?:\(V[23]\)\s+of\s+[A-Za-z])/i.test(raw);
  const visible=hasLabel?raw.replace(/\s*Used after have,\s*has,\s*or had\.?(?=\s|$)/gi,' ').replace(/\s{2,}/g,' ').trim():raw;
  let last=0,parts=[];
