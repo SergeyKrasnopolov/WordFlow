@@ -31,6 +31,7 @@
   let auto=true;try{auto=localStorage.getItem(AUTO_KEY)!=='0'}catch(_){}
   box.className='wf-pwa-actions';box.replaceChildren();
   const status=document.createElement('span');status.setAttribute('role','status');
+  const release=document.querySelector('meta[name="wordflow-release"]')?.content;const build=document.createElement('small');build.className='mu';build.style.display='block';build.textContent=release?'Build '+release.slice(0,8):'';build.hidden=!release;
   const install=document.createElement('button');install.type='button';install.className='pill';install.hidden=true;
   const update=document.createElement('button');update.type='button';update.className='pill';update.hidden=true;
   const refresh=document.createElement('button');refresh.type='button';refresh.className='pill wf-update-check';
@@ -38,7 +39,7 @@
   const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=auto;
   const autoLabel=document.createElement('span');setting.append(toggle,autoLabel);
   const buttons=document.createElement('div');buttons.className='wf-cloud-buttons';buttons.append(install,update,refresh);
-  box.append(setting,status,buttons);
+  box.append(setting,status,buttons,build);
   const offer=createUpdateOffer();
   const banner=document.createElement('aside');banner.id='wfUpdateBanner';banner.className='wf-update-banner';banner.hidden=true;banner.setAttribute('aria-label',tr('App update','Обновление приложения'));
   const bannerTitle=document.createElement('strong');bannerTitle.setAttribute('role','status');
