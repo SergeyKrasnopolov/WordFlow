@@ -1005,3 +1005,13 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .wf-data-actions svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .wf-data-reset{display:block;color:var(--bad);font-size:12px;padding:6px 0;min-height:30px;margin-top:3px;text-align:left}
 .wf-sync-body .wf-auto-update{margin:0 0 4px;font-size:12px}
+
+/* Compact priority preview in audio generation settings. */
+.audio-priority-preview{width:100%;border:1px solid var(--ln);border-radius:10px;padding:0 9px;color:var(--mu);font-size:12px}
+.audio-priority-preview summary{display:flex;align-items:center;gap:6px;min-height:32px;cursor:pointer;list-style:none}
+.audio-priority-preview summary::-webkit-details-marker{display:none}
+.audio-priority-preview summary::after{content:'⌄';margin-left:auto;font-size:15px}
+.audio-priority-preview[open] summary::after{content:'⌃'}
+.audio-priority-preview #kokoroPriorityWords{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;line-height:1.55;padding:0 0 8px}
+.audio-priority-preview p{margin:0;padding:0 0 8px}
+#kokoroScopeCount{margin:0;font-size:12px}
