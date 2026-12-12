@@ -449,7 +449,7 @@ function bindOwnExample(root,w){
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
   check.title=action+' · Enter';check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;check.dataset.checkState=checked;
   row.dataset.checkState=checked;fitTextArea(input);
-  stateEl.title=tx('Local check is limited, not a full grammar review','Локальная проверка ограничена, это не полная проверка грамматики');stateEl.textContent=checked==='ok'?(globalThis.WFLanguageEngine?.settings().grammar==='grammar'&&!usedBasicFallback?tx('Model: no correction suggested','Модель: исправлений не предложено'):tx('Basic check: no issues found','Базовая проверка: ошибок не найдено')):checked==='issues'?tx('! Corrections suggested · tap Fix','! Есть исправления · нажмите «Испр.»'):checked==='missing'?tx('! Study word not detected','! Изучаемое слово не обнаружено'):checked==='checking'?tx('Checking…','Проверяем…'):tx('Not checked','Не проверено');
+  stateEl.title=tx('Local check is limited, not a full grammar review','Локальная проверка ограничена, это не полная проверка грамматики');stateEl.textContent=checked==='ok'?(globalThis.WFLanguageEngine?.settings().grammar==='grammar'&&!usedBasicFallback?tx('AI suggested no changes · not proof of correctness','ИИ не предложил изменений · это не гарантия правильности'):tx('Basic check: no issues found','Базовая проверка: ошибок не найдено')):checked==='issues'?tx('! Corrections suggested · tap Fix','! Есть исправления · нажмите «Испр.»'):checked==='missing'?tx('! Study word not detected','! Изучаемое слово не обнаружено'):checked==='checking'?tx('Checking…','Проверяем…'):tx('Not checked','Не проверено');
  }
  function resetSuggestion(){sequence++;checking=false;suggested=null;checkedText=suggestedFor=null;checked='unchecked';diff.hidden=true;diff.replaceChildren();buttons()}
  function drawDiff(before,after){diff.replaceChildren();for(const part of WFGrammar.diff(before,after)){if(part.kind==='same')diff.append(document.createTextNode(part.text));else{const el=document.createElement(part.kind==='delete'?'del':'ins');el.textContent=part.text;diff.append(el)}}diff.hidden=false}
@@ -495,15 +495,16 @@ function bindOwnExample(root,w){
  input.addEventListener('compositionend',()=>{resetSuggestion()});input.addEventListener('change',()=>buttons());input.addEventListener('input',()=>{if(textDictating)cancelTextDictation();resetSuggestion();report('','')});
  check.onclick=async()=>{
   buttons();if(!text()||checking)return;
-  if(suggested!==null){input.value=suggested;resetSuggestion()}
+  if(suggested!==null){const next=suggested;if(!next.trim()||!/[a-z]/i.test(next)||!globalThis.WFLanguageEngine?.validCorrection?.(text(),next)&&globalThis.WFLanguageEngine?.validCorrection){resetSuggestion();report('Unsafe correction rejected. Original kept.','Небезопасное исправление отклонено. Исходный текст сохранён.');return}input.value=next;resetSuggestion();report('Suggestion applied. Check again if needed.','Исправление принято. При необходимости проверьте снова.');return}
   if(!globalThis.WFGrammar){report('Local grammar checker unavailable','Локальная проверка недоступна');return}
   const raw=input.value,before=text(),run=++sequence;checkedText=suggestedFor=null;checking=true;checked='checking';buttons();
   try{
    usedBasicFallback=false;let fallback=false;
-   const result=await WFGrammar.check(before,event=>{if(event.stage==='fallback')fallback=true});
+   let reason='';let result=await WFGrammar.check(before,event=>{if(event.stage==='fallback'){fallback=true;reason=event.reason||''}});
+   if(WFStudy.containsWord(before,w)&&!WFStudy.containsWord(result,w)){result=before;fallback=true;reason='Unsafe grammar correction rejected'}
    if(run!==sequence||!box.isConnected)return;if(input.value!==raw){resetSuggestion();return}
-   checkedText=raw;usedBasicFallback=fallback;if(result!==before){suggested=result;suggestedFor=raw;checked='issues';drawDiff(before,result);if(fallback)report('AI unavailable · basic rules used.','ИИ недоступен · применены базовые правила.');else report('Review suggested changes before accepting.','Проверьте предложенные исправления перед принятием.')}
-   else{suggested=null;suggestedFor=null;checked=WFStudy.containsWord(before,w)?'ok':'missing';if(fallback)report('AI unavailable · basic rules used.','ИИ недоступен · применены базовые правила.');else report('','')}
+   checkedText=raw;usedBasicFallback=fallback;const unsafe=reason==='Unsafe grammar correction rejected';if(result!==before){suggested=result;suggestedFor=raw;checked='issues';drawDiff(before,result);if(unsafe)report('AI correction rejected · basic rules used.','Ответ ИИ отклонён · применены базовые правила.');else if(fallback)report('AI unavailable · basic rules used.','ИИ недоступен · применены базовые правила.');else report('Suggested edit: '+result,'Предлагаемое исправление: '+result)}
+   else{suggested=null;suggestedFor=null;checked=WFStudy.containsWord(before,w)?'ok':'missing';if(unsafe){checked='unchecked';report('Unsafe AI correction rejected. Original kept.','Некорректный ответ ИИ отклонён. Исходный текст сохранён.')}else if(fallback)report('AI unavailable · basic rules used.','ИИ недоступен · применены базовые правила.');else report('','')}
   }catch(e){if(run===sequence){checked='unchecked';e?.name==='TimeoutError'?report('29 s limit reached. Try Basic offline rules.','Лимит 29 с. Попробуйте Basic offline rules.'):report('Check failed. Try again.','Проверка не удалась. Повторите попытку.')}}
   finally{if(run===sequence){checking=false;buttons()}}
  };
