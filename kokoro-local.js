@@ -134,10 +134,10 @@
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
  async function generateMissing(texts,voice){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
-  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))];batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:''};notify();
-  try{for(const text of list){if(batch.cancel)break;const existing=await find(text,voice);if(existing){await pin(existing.key);batch.reused++}else{await get(text,voice,()=>!batch.cancel,true);batch.created++}batch.done++;notify()}}
+  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))];batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:''};notify();
+  try{for(const text of list){if(batch.cancel)break;batch.current=text;notify();const existing=await find(text,voice);if(existing){await pin(existing.key);batch.reused++}else{await get(text,voice,()=>!batch.cancel,true);batch.created++}batch.done++;notify()}}
   catch(e){if(!batch.cancel)batch.error=String(e.message||e);throw e}
-  finally{batch.running=false;notify()}
+  finally{batch.running=false;batch.current='';notify()}
   return {...batch}
  }
  function cancelBatch(){if(batch?.running){batch.cancel=true;notify()}}
