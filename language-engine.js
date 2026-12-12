@@ -4,7 +4,21 @@
  const key='wf_language_engine_v1';
  function clean(v){return {speech:['tiny','base'].includes(v?.speech)?v.speech:'browser',grammar:v?.grammar==='grammar'?'grammar':'rules'}}
  function chunks(text){const s=String(text);if(!s.trim()||s.length>12000)throw Error('Use 1–12000 characters');const parts=[];let rest=s;while(rest.length>300){let n=300;const prefix=rest.slice(0,n),sentence=[...prefix.matchAll(/[.!?]\s+/g)].at(-1);if(sentence&&sentence.index>60)n=sentence.index+1;else {const i=prefix.lastIndexOf(' ');if(i>0)n=i}parts.push(rest.slice(0,n));rest=rest.slice(n)}if(rest)parts.push(rest);return parts}
- if(typeof module!=='undefined')module.exports={clean,chunks,models};
+ // A grammar correction must remain recognizably the same text.
+ function validCorrection(before,after){
+  if(typeof after!=='string'||!after.trim())return false;
+  const src=String(before).trim(),dst=after.trim(),words=t=>t.toLowerCase().match(/[a-z]+(?:['’][a-z]+)*/g)||[];
+  const x=words(src),y=words(dst);if(!x.length||!y.length)return false;
+  if(src===dst)return true;
+  if(/^(?:[-–—•.*\s]+|(?:yes|no|correct|incorrect|none|n\/a|ok|okay|true|false)[.!]?|(?:no (?:correction|errors|changes)(?: needed| found| necessary| suggested)?)[.!]?)$/i.test(dst))return false;
+  if(y.length<Math.ceil(x.length*.65)||y.length>Math.max(x.length+4,Math.ceil(x.length*1.6)))return false;
+  if(dst.length<Math.max(1,src.length*.5)||dst.length>Math.max(src.length+30,src.length*1.8))return false;
+  // Match exact words and modest inflections/typos in order; reject unrelated rewrites.
+  const norm=t=>t.replace(/’/g,"'"),near=(a,b)=>{a=norm(a);b=norm(b);if(a===b)return true;if(Math.min(a.length,b.length)<3)return false;if(Math.abs(a.length-b.length)>3)return false;if(a.length>=4&&b.length>=4&&a.slice(0,4)===b.slice(0,4))return true;let i=0,j=0,d=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++d>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return d+a.length-i+b.length-j<=1};
+  const dp=new Uint16Array(y.length+1);for(const w of x){let prev=0;for(let j=1;j<=y.length;j++){const old=dp[j];dp[j]=near(w,y[j-1])?prev+1:Math.max(dp[j],dp[j-1]);prev=old}}
+  return dp[y.length]>=Math.max(1,Math.ceil(x.length*.55));
+ }
+ if(typeof module!=='undefined')module.exports={clean,chunks,models,validCorrection};
  if(typeof document==='undefined')return;
  let prefs=clean(null);try{prefs=clean(JSON.parse(localStorage.getItem(key)))}catch(_){}
  const listeners=new Set(),verified=new Set(),records={};let worker=null,pending=null,seq=0,idle=null,status={model:'',stage:'idle',detail:'',percent:null};
@@ -73,7 +87,7 @@
   abort(){this.epoch++;if(this.inference){this.inference=false;cancel()}const r=this.rec;if(r){r.onstop=null;try{if(r.state!=='inactive')r.stop()}catch(_){}}this.cleanup();this.running=false}
  }
  function recognition(){return prefs.speech==='browser'?(root.SpeechRecognition||root.webkitSpeechRecognition):LocalRecognition}
- async function grammar(text,baseline,onFallback=()=>{}){const parts=chunks(text),out=[],selected=prefs.grammar,deadline=Date.now()+29000;const basic=part=>{const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/);return m[1]+(m[2]?baseline(m[2]):'')+m[3]};if(selected!=='grammar')return parts.map(basic).join('');try{for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];if(!body){out.push(part);continue}const remaining=deadline-Date.now();if(remaining<=0)throw Error('Grammar check timed out');out.push(m[1]+await run('grammar','grammar',{text:body},remaining)+m[3])}return out.join('')}catch(e){if(e.message==='Cancelled')throw e;onFallback({stage:'fallback',reason:String(e.message||e)});return parts.map(basic).join('')}}
+ async function grammar(text,baseline,onFallback=()=>{}){const parts=chunks(text),out=[],selected=prefs.grammar,deadline=Date.now()+29000;const basic=part=>{const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/);return m[1]+(m[2]?baseline(m[2]):'')+m[3]};if(selected!=='grammar')return parts.map(basic).join('');try{for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];if(!body){out.push(part);continue}const remaining=deadline-Date.now();if(remaining<=0)throw Error('Grammar check timed out');const corrected=await run('grammar','grammar',{text:body},remaining);if(!validCorrection(body,corrected))throw Error('Unsafe grammar correction rejected');out.push(m[1]+corrected.trim()+m[3])}return out.join('')}catch(e){if(e.message==='Cancelled')throw e;onFallback({stage:'fallback',reason:String(e.message||e)});return parts.map(basic).join('')}}
  root.WFLanguageEngine={models,settings:()=>({...prefs}),configure,recognition,grammar,prepare:model=>inventory[model]?.complete?Promise.resolve(true):run(model,'prepare'),cancel,cancelGrammar:()=>{if(pending?.type==='grammar')cancel()},status:()=>({...status,busy:!!pending}),verified:model=>verified.has(model),modelStatus,verifyCache,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verifyCache();
 })(typeof globalThis!=='undefined'?globalThis:this);
