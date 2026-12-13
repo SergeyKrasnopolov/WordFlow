@@ -3,7 +3,7 @@ const {clean,chunks,models,validCorrection}=require('../language-engine.js');
 assert.deepEqual(clean(null),{speech:'browser',grammar:'rules'});
 assert.deepEqual(clean({speech:'base',grammar:'grammar'}),{speech:'base',grammar:'grammar'});
 assert.deepEqual(clean({speech:'unknown',grammar:'unknown'}),clean(null));
-assert.equal(Object.keys(models).length,3);
+assert.equal(Object.keys(models).length,4);assert.equal(clean({grammar:'gec'}).grammar,'gec');assert.equal(validCorrection('I have 3 cats.','I have 5 cats.'),false);assert.equal(validCorrection("I don't like it.",'I like it.'),false);
 for(const s of ['I like English.','  Hello.  How are you?  ','This is a sentence. '.repeat(60),'x'.repeat(650),'A long paragraph\n'+('test '.repeat(200))]){
  const parts=chunks(s);assert.equal(parts.join(''),s);assert(parts.every(p=>p.length<=300));
 }
@@ -47,6 +47,7 @@ assert(validCorrection('I has a car.','I have a car.'));
  fallback=null;const success=selected.grammar('She go to school.',()=>{throw Error('Unexpected rules fallback')},e=>{fallback=e});
  worker.emit({type:'result',value:'She goes to school.'});assert.equal(await success,'She goes to school.');assert.equal(fallback,null);
  fallback=null;const unsafe=selected.grammar('She go to school.',()=> 'She goes to school.',e=>{fallback=e});worker.emit({type:'result',value:'—'});assert.equal(await unsafe,'She goes to school.');assert.equal(fallback.reason,'Unsafe grammar correction rejected');
+ selected.configure({grammar:'gec'});fallback=null;assert.equal(await selected.grammar('She go to school.',t=>t.replace('She go','She goes'),e=>fallback=e),'She goes to school.');assert.match(fallback.reason,/Install GEC/);const install=selected.prepare('gec');assert.equal(worker.message.model,'gec');worker.emit({type:'result',value:true});await install;const gec=selected.grammar('She go to school.',()=>{throw Error('unexpected fallback')});assert.equal(worker.message.model,'gec');worker.emit({type:'result',value:'She goes to school.'});assert.equal(await gec,'She goes to school.');
  selected.configure({grammar:'rules'});assert.equal(await selected.grammar('She go.',()=> 'She goes.'),'She goes.');
  console.log('PASS: grammar model result, explicit failure fallback, offline rules');
  console.log('PASS: independent weighted download progress, installation persistence and partial cache detection');
