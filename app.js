@@ -1062,8 +1062,9 @@ function openAudioSettings(block=null){
   scope.disabled=parallel.disabled=working||installing;stopBatch.hidden=!batch?.running;stopBatch.disabled=!!batch?.cancel;batchBar.hidden=!batch;
   batchStatus.hidden=!batch;batchStatus.dataset.state=batch?.running?'loading':batch?.error?'error':batch?.cancel?'partial':'ready';
   batchStatus.title=batch?.error||'';
-  if(batch){batchBar.max=Math.max(1,batch.total);batchBar.value=batch.done;const pct=batch.total?Math.round(batch.done*100/batch.total):100,elapsed=Math.max(1,((batch.finished||Date.now())-batch.started)/1000),rate=batch.created&&Number.isFinite(elapsed)?' · '+(batch.created*60/elapsed).toFixed(1)+' '+tx('/min','/мин'):'';
-   batchStatus.textContent=(batch.running?tx('Generating','Генерация'):batch.error?tx('Error','Ошибка'):batch.cancel?tx('Stopped','Остановлено'):tx('✓ Complete','✓ Готово'))+' · '+batch.done+'/'+batch.total+rate+' · '+pct+'%';
+  if(batch){const cardMode=Number.isInteger(batch.cardsTotal),total=cardMode?batch.cardsTotal:batch.total,done=cardMode?batch.cardsDone:batch.done,created=cardMode?batch.cardsCreated:batch.created;
+   batchBar.max=Math.max(1,total);batchBar.value=total?done:1;const pct=total?Math.round(done*100/total):100,elapsed=Math.max(1,((batch.finished||Date.now())-batch.started)/1000),rate=created&&Number.isFinite(elapsed)?' · '+(created*60/elapsed).toFixed(1)+' '+(cardMode?tx('cards/min','карт/мин'):tx('clips/min','зап./мин')):'';
+   batchStatus.textContent=(batch.running?tx('Generating','Генерация'):batch.error?tx('Error','Ошибка'):batch.cancel?tx('Stopped','Остановлено'):tx('✓ Complete','✓ Готово'))+' · '+done+'/'+total+rate+' · '+pct+'%';
   }else batchStatus.textContent='';
   exportPack.disabled=!api||working||installing;importPack.disabled=!api||working||installing;
   download.disabled=!api||loading||working||state?.ready||state?.stage==='generating';cancel.hidden=!installing;bar.hidden=!loading||!Number.isFinite(state?.percent);bar.value=Number.isFinite(state?.percent)?state.percent:0;
@@ -1073,7 +1074,7 @@ function openAudioSettings(block=null){
   ks.hidden=state?.stage!=='error'&&state?.stage!=='uncached';ks.textContent=state?.stage==='error'?state.detail:state?.stage==='uncached'?tx('Cache write failed','Ошибка сохранения'):'';
 
  };
- const coverage=()=>{const el=$('#kokoroCoverage');if(!el||!api?.cacheKnown?.())return;const texts=missingKokoroTexts(scopeWords()),voice=WFSpeech.settings().kokoroVoice,n=texts.filter(t=>api.hasCached(t,voice)).length;el.textContent=tx('Ready: ','Готово: ')+n+'/'+texts.length;if(n===texts.length&&!api.status().batch?.running)generate.textContent=tx('✓ All audio ready','✓ Вся озвучка готова');else if(!api.status().batch?.running)generate.textContent=tx('Generate missing audio','Сгенерировать недостающую озвучку')};
+ const coverage=()=>{const el=$('#kokoroCoverage');if(!el||!api?.cacheKnown?.())return;const words=scopeWords(),voice=WFSpeech.settings().kokoroVoice,n=words.filter(w=>missingKokoroTexts([w]).every(t=>api.hasCached(t,voice))).length;el.textContent=tx('Ready: ','Готово: ')+n+'/'+words.length+' '+tx('cards','карт.');if(n===words.length&&!api.status().batch?.running)generate.textContent=tx('✓ All audio ready','✓ Вся озвучка готова');else if(!api.status().batch?.running)generate.textContent=tx('Generate missing audio','Сгенерировать озвучку')};
  const measure=()=>coverage();
  let unsubscribe;const refresh=()=>{if(!ks.isConnected){unsubscribe?.();return}paint();if(!api?.isBusy?.())measure()};
  unsubscribe=api?.subscribe(refresh);const heartbeat=setInterval(()=>{if(!ks.isConnected){clearInterval(heartbeat);unsubscribe?.();return}if(api?.status().installing||api?.status().batch?.running)paint()},1000);
@@ -1082,9 +1083,9 @@ function openAudioSettings(block=null){
  scope.onchange=()=>{describeScope();coverage()};cancel.onclick=()=>api?.cancelPrepare();
  generate.onclick=async()=>{
   WFSpeech.stop();const voice=WFSpeech.settings().kokoroVoice,words=scopeWords();
-  const texts=missingKokoroTexts(words);if(!texts.length){batchStatus.hidden=false;batchStatus.dataset.state='ready';batchStatus.textContent=tx('✓ Ready · 100%','✓ Готово · 100%');return}
+  const cardRequirements=words.map(w=>missingKokoroTexts([w])),texts=[...new Set(cardRequirements.flat())];if(!texts.length){batchStatus.hidden=false;batchStatus.dataset.state='ready';batchStatus.textContent=tx('✓ Ready','✓ Готово')+' · '+words.length+'/'+words.length+' · 100%';return}
   const install=!api.ready()&&texts.some(text=>!api.hasCached?.(text,voice));if(engineSelect.value!=='kokoro')return;if(!confirm(tx('Generate audio for '+words.length+' cards? '+(install?'Download Kokoro (~110–150 MB).':'Keep the app open.'),'Озвучить '+words.length+' карточек? '+(install?'Скачать Kokoro (~110–150 МБ).':'Не закрывайте приложение.'))))return;
-  try{if(install)await api.prepare();await api.generateMissing(texts,voice,Number(parallel.value));if(ks.isConnected){engineSelect.value='kokoro';update();paint()}}catch(e){paint();if(batchStatus.isConnected){batchStatus.hidden=false;batchStatus.dataset.state='error';batchStatus.textContent=tx('Error: ','Ошибка: ')+String(e.message||e)}}finally{measure()}
+  try{if(install)await api.prepare();await api.generateMissing(texts,voice,Number(parallel.value),cardRequirements);if(ks.isConnected){engineSelect.value='kokoro';update();paint()}}catch(e){paint();if(batchStatus.isConnected){batchStatus.hidden=false;batchStatus.dataset.state='error';batchStatus.textContent=tx('Error: ','Ошибка: ')+String(e.message||e)}}finally{measure()}
  };
  stopBatch.onclick=()=>api?.cancelBatch();
  exportPack.onclick=async()=>{try{packStatus.textContent=tx('Preparing audio file…','Подготовка файла аудио…');const blob=await api.exportPack();const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='WordFlow-audio-'+new Date().toISOString().slice(0,10)+'.wfaudio';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);if(packStatus.isConnected)packStatus.textContent=tx('Audio package prepared: ','Пакет подготовлен: ')+(blob.size/1048576).toFixed(1)+' MB'}catch(e){if(packStatus.isConnected)packStatus.textContent=tx('Export failed: ','Ошибка экспорта: ')+e.message}};
