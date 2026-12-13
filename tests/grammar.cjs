@@ -114,3 +114,5 @@ const cases=[
   ]
 ];
 (async()=>{for(const [input,expected] of cases){assert.equal(fastCheck(input),expected,input);assert.equal(await check(input),expected,input);assert.equal(fastCheck(expected),expected,'idempotence: '+expected)}assert.throws(()=>fastCheck('x'.repeat(301)));console.log('PASS: offline grammar rules, async interface, conservative no-op cases and idempotence')})().catch(error=>{console.error(error);process.exitCode=1});
+
+const {explain}=require('../grammar.js');assert(explain('She go to school.','She goes to school.').some(x=>x.en.includes('he/she/it')));assert(explain('I should to learn English.','I should learn English.').some(x=>x.en.includes('modal')));assert.deepEqual(explain('She go.','She went.'),[]);console.log('PASS: verified grammar explanations only');
