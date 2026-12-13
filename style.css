@@ -1070,3 +1070,6 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .own-example-explanation p{margin:4px 0;overflow-wrap:anywhere}
 .own-example-undo{font-size:12px;color:var(--ac);padding:5px 8px;align-self:flex-start}
 .own-example-explanation[hidden],.own-example-undo[hidden]{display:none!important}
+
+.card-history-entry{padding:8px 0;border-top:1px solid var(--ln);font-size:12px;display:grid;gap:4px}.card-history-entry small{color:var(--mu)}.card-history-entry p{margin:0;overflow-wrap:anywhere}.card-history-entry button{justify-self:start}.editor-extra[hidden]{display:none!important}
+#kokoroParallel{width:78px;min-width:78px;max-width:92px}
