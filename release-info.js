@@ -1,6 +1,10 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.1',date:'2026-12-13',changes:[
+   {en:'Manual audio generation starts at the selected hardware-bounded task count; Auto starts with multiple workers.',ru:'Ручная генерация запускает выбранное число задач в пределах ресурсов; Auto начинает с нескольких задач.'},
+   {en:'Highlighted audio selection lists whole decks without subblocks.',ru:'Выделенный выбор озвучки показывает целые колоды без подблоков.'}
+  ]},
   {version:'2.6.0',date:'2026-12-13',changes:[
    {en:'Desktop Kokoro supports up to 16 tasks with adaptive hardware limits.',ru:'Kokoro на компьютере: до 16 задач с адаптивным ограничением по ресурсам.'},
    {en:'Separate computer and phone engine and interface settings; shared learning data.',ru:'Отдельные настройки компьютера и телефона, общие карточки и прогресс.'},
