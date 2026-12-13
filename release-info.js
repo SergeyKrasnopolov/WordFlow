@@ -1,0 +1,16 @@
+/* Single source of truth for public version and release notes. */
+(function(root){
+ const releases=[
+  {version:'2.5.0',date:'2026-12-13',changes:[
+   {en:'Compact Audio and Language engine settings; progress in completed cards.',ru:'Компактные настройки озвучки и движков; прогресс в готовых карточках.'},
+   {en:'Kokoro: automatic parallelism, priority for Review and the next 10 cards.',ru:'Kokoro: автоматический выбор нагрузки, приоритет Review и следующих 10 карточек.'},
+   {en:'GEC-T5 Beta, grammar explanations and Undo fix.',ru:'GEC-T5 Beta, пояснения грамматики и отмена исправлений.'},
+   {en:'Local text history, backup recovery and verified audio pack imports.',ru:'История текста, восстановление резервных копий и проверка аудиопакетов.'},
+   {en:'Update retry and improved sync status.',ru:'Повторная попытка обновления и улучшенные статусы синхронизации.'}
+  ]}
+ ];
+ function displayVersion(version){return /^\d+\.\d+\.0$/.test(version)?'v'+version.slice(0,-2):'v'+version}
+ const current=releases[0],api={version:current.version,label:displayVersion(current.version),releases,displayVersion};
+ if(typeof module!=='undefined')module.exports=api;
+ root.WFReleaseInfo=api;
+})(typeof globalThis!=='undefined'?globalThis:this);
