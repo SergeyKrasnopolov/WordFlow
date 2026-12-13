@@ -22,16 +22,25 @@
   const section=document.getElementById('wfUpdateSection'),box=document.getElementById('wfUpdateControls'),badge=document.querySelector('.wf-sync-update');
   if(!section||!box)return;
   const tr=(en,ru)=>document.documentElement.lang==='ru'?ru:en;
+  const release=document.querySelector('meta[name="wordflow-release"]')?.content;
+  function renderRelease(){
+    const info=root.WFReleaseInfo,version=document.getElementById('wfVersionLabel'),notes=document.getElementById('wfReleaseNotes'),entries=document.getElementById('wfReleaseEntries'),summary=document.getElementById('wfReleaseSummary'),build=document.getElementById('wfTechnicalBuild');
+    if(!version||!notes||!entries||!summary||!build)return;
+    version.textContent=info?.label||'';version.hidden=!info?.label;
+    notes.hidden=!info?.releases?.length;summary.textContent=tr('What’s new','Что нового');
+    const lang=document.documentElement.lang==='ru'?'ru':'en';
+    if(entries.dataset.lang!==lang){entries.dataset.lang=lang;entries.replaceChildren();for(const item of info?.releases||[]){const title=document.createElement('div');title.className='wf-release-title';title.textContent=info.displayVersion(item.version)+' · '+item.date;const list=document.createElement('ul');for(const change of item.changes){const li=document.createElement('li');li.textContent=change[lang];list.append(li)}entries.append(title,list)}}
+    build.hidden=!release;build.textContent=release?tr('Build','Сборка')+' '+release.slice(0,8):'';
+  }
   const native=root.Capacitor?.isNativePlatform?.()===true;
   if(native||location.protocol!=='https:'||location.hostname==='localhost'||!('serviceWorker' in navigator)){
-    const render=()=>{section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');box.querySelector('[data-update-native]').textContent=native?tr('APK updates require installing a new APK.','Для обновления APK установите новую версию.'):tr('Web updates are unavailable in this browser.','Веб-обновления недоступны в этом браузере.')};
+    const render=()=>{renderRelease();section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');box.querySelector('[data-update-native]').textContent=native?tr('APK updates require installing a new APK.','Для обновления APK установите новую версию.'):tr('Web updates are unavailable in this browser.','Веб-обновления недоступны в этом браузере.')};
     root.WFPWA={render};render();return;
   }
   const AUTO_KEY='wordflow.pwa.autoUpdate.v1';
   let auto=true;try{auto=localStorage.getItem(AUTO_KEY)!=='0'}catch(_){}
   box.className='wf-pwa-actions';box.replaceChildren();
   const status=document.createElement('span');status.setAttribute('role','status');
-  const release=document.querySelector('meta[name="wordflow-release"]')?.content;const build=document.createElement('small');build.className='mu';build.style.display='block';build.textContent=release?'Build '+release.slice(0,8):'';build.hidden=!release;
   const install=document.createElement('button');install.type='button';install.className='pill';install.hidden=true;
   const update=document.createElement('button');update.type='button';update.className='pill';update.hidden=true;
   const refresh=document.createElement('button');refresh.type='button';refresh.className='pill wf-update-check';
@@ -39,7 +48,7 @@
   const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=auto;
   const autoLabel=document.createElement('span');setting.append(toggle,autoLabel);
   const buttons=document.createElement('div');buttons.className='wf-cloud-buttons';buttons.append(install,update,refresh);
-  box.append(setting,status,buttons,build);
+  box.append(setting,status,buttons);
   const offer=createUpdateOffer();
   const banner=document.createElement('aside');banner.id='wfUpdateBanner';banner.className='wf-update-banner';banner.hidden=true;banner.setAttribute('aria-label',tr('App update','Обновление приложения'));
   const bannerTitle=document.createElement('strong');bannerTitle.setAttribute('role','status');
@@ -67,6 +76,7 @@
   }
   function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!root.WFLanguageEngine?.status?.()?.busy&&!document.hidden)}
   function draw(){
+    renderRelease();
     section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');
     autoLabel.textContent=tr('Auto-update on Home','Автообновление на главной');
     refresh.textContent=tr('Check for updates','Проверить обновления');
