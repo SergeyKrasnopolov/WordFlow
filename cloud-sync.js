@@ -50,7 +50,7 @@
  let session=read('session'),binding=read('binding'),busy=false,conflict=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null,remoteVersion=undefined,decision=null;
  let observed=fingerprint(snapshot(local)),timer=null,queued=false,lastCheck=0,backgrounded=false,retryDelay=30000;
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
- let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false,libraryDone=0,libraryTotal=null;
+ let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false,libraryDone=0,libraryTotal=null,libraryStarted=0;
  const hash=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))),b=>b.toString(16).padStart(2,'0')).join('');
  function draw(){
   drawLibrary();
@@ -90,7 +90,7 @@
   const preview=q('[data-library-conflicts]');if(preview){preview.hidden=true;preview.replaceChildren?.()}
   const out=q('[data-library-status]'),saved=read('librarySyncSummary'),current=saved?.account===session?.user?.id?saved:null;
   out.dataset.state=libraryConflict?'choice':libraryBusy?'busy':libraryMessage.startsWith(tr('Library sync failed: ','Ошибка синхронизации библиотеки: '))?'error':enabled&&current&&!libraryWanted?'ok':'';
-  out.textContent=!enabled?'':libraryConflict?tr('Conflicts: ','Конфликты: ')+libraryConflict.conflicts.length:libraryBusy?tr('Syncing','Синхронизация')+(libraryTotal===null?'…':' · '+libraryDone+'/'+libraryTotal):!navigator.onLine?tr('Offline','Офлайн'):out.dataset.state==='error'?tr('Sync failed · retry','Ошибка · повторить'):libraryMessage===tr('Return to Home to sync safely.','Вернитесь на главный экран для безопасной синхронизации.')?tr('Sync on Home','Синхронизация на Home'):current?tr(libraryWanted?'Last sync':'Synced',libraryWanted?'Последняя синхронизация':'Синхронизировано')+' · '+current.count+' · '+new Date(current.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):tr('Not synced yet','Не синхронизировано');
+  out.textContent=!enabled?'':libraryConflict?tr('Conflicts: ','Конфликты: ')+libraryConflict.conflicts.length:libraryBusy?tr('Syncing','Синхронизация')+(libraryTotal===null?'…':' · '+libraryDone+'/'+libraryTotal+(libraryDone>0&&libraryDone<libraryTotal&&Date.now()-libraryStarted>1500?' · ~'+Math.ceil((Date.now()-libraryStarted)/1000*(libraryTotal-libraryDone)/libraryDone)+tr(' s',' с'):'')+' · '+(libraryTotal?Math.min(libraryDone>=libraryTotal?100:99,Math.floor(libraryDone/libraryTotal*100)):100)+'%'):!navigator.onLine?tr('Offline','Офлайн'):out.dataset.state==='error'?tr('Sync failed · retry','Ошибка · повторить'):libraryMessage===tr('Return to Home to sync safely.','Вернитесь на главный экран для безопасной синхронизации.')?tr('Sync on Home','Синхронизация на Home'):current?tr(libraryWanted?'Last sync':'Synced',libraryWanted?'Последняя синхронизация':'Синхронизировано')+' · '+current.count+' · '+new Date(current.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):tr('Not synced yet','Не синхронизировано');
   out.title=libraryConflict?tr('Choose which version to keep. Only conflicting items are affected.','Выберите версию. Только конфликтующие записи.'):out.dataset.state==='error'?libraryMessage:current?tr('Last successful library sync','Последняя успешная синхронизация библиотеки'):'';
   out.hidden=!enabled;
   summaryState.title=libraryConflict?tr('Library conflicts require a choice','Конфликты библиотеки требуют выбора'):'';
@@ -106,7 +106,7 @@
   if(busy||!home()){libraryWanted=true;libraryMessage=tr('Return to Home to sync safely.','Вернитесь на главный экран для безопасной синхронизации.');drawLibrary();return}
   if(libraryConflict&&!choice){drawLibrary();return}
   clearTimeout(libraryTimer);libraryTimer=null;libraryWanted=false;libraryBusy=true;busy=true;libraryLastCheck=Date.now();
-  libraryDone=0;libraryTotal=null;libraryMessage=tr('Comparing text library…','Сравнение текстовой библиотеки…');draw();
+  libraryDone=0;libraryTotal=null;libraryStarted=Date.now();libraryMessage=tr('Comparing text library…','Сравнение текстовой библиотеки…');draw();
   try{
    const access=await token(),accountId=session.user.id;
    const result=await root.WFLibrarySync.run({account:accountId,request:(path,opts={})=>request(path,{...opts,token:access}),choice,canApply:()=>home()&&!reloading&&session?.user?.id===accountId&&root.WFLibrarySync.enabled(),onProgress:p=>{libraryDone=p.uploaded+(p.applied||0);libraryTotal=p.total+p.downloads;drawLibrary()}});
