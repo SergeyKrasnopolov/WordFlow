@@ -1,6 +1,11 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.0',date:'2026-12-13',changes:[
+   {en:'Desktop Kokoro supports up to 16 tasks with adaptive hardware limits.',ru:'Kokoro на компьютере: до 16 задач с адаптивным ограничением по ресурсам.'},
+   {en:'Separate computer and phone engine and interface settings; shared learning data.',ru:'Отдельные настройки компьютера и телефона, общие карточки и прогресс.'},
+   {en:'Optional keyboard shortcut hints on desktop hover.',ru:'Подсказки горячих клавиш при наведении на компьютере.'}
+  ]},
   {version:'2.5.0',date:'2026-12-13',changes:[
    {en:'Compact Audio and Language engine settings; progress in completed cards.',ru:'Компактные настройки озвучки и движков; прогресс в готовых карточках.'},
    {en:'Kokoro: automatic parallelism, priority for Review and the next 10 cards.',ru:'Kokoro: автоматический выбор нагрузки, приоритет Review и следующих 10 карточек.'},
