@@ -1015,3 +1015,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .audio-priority-preview #kokoroPriorityWords{white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;line-height:1.55;padding:0 0 8px}
 .audio-priority-preview p{margin:0;padding:0 0 8px}
 #kokoroScopeCount{margin:0;font-size:12px}
+
+.audio-parallel-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;width:100%}
+.audio-parallel-row select{min-width:76px;max-width:60%;padding:7px 10px}
+#kokoroParallelHint{font-size:11px;line-height:1.4;margin:0;color:var(--mu)}
