@@ -17,7 +17,7 @@ self.addEventListener('activate',event=>{
     await self.clients.claim();
   })());
 });
-self.addEventListener('message',event=>{if(event.data?.type==='WF_ACTIVATE')self.skipWaiting()});
+self.addEventListener('message',event=>{if(event.data?.type==='WF_ACTIVATE')event.waitUntil(self.skipWaiting());else if(event.data?.type==='WF_RELEASE')event.source?.postMessage({type:'WF_RELEASE',release:'__WF_RELEASE__'})});
 self.addEventListener('fetch',event=>{
   const request=event.request;
   if(request.method!=='GET')return;
