@@ -66,8 +66,9 @@
  }
  function hardwareLimit(){const nav=root.navigator||{},actual=root.WFDeviceSettings?.detected||(/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent||'')?'phone':'desktop');return autoParallelCap(nav.hardwareConcurrency,nav.deviceMemory,actual==='desktop')}
  function allowedParallel(value){const max=hardwareLimit(),requested=value==='auto'?max:parallelLimit(value);return Math.max(1,Math.min(max,requested))}
- function createAutoTuner(cap){
-  cap=laneCount(cap);const steps=[...new Set([1,2,3,4,6,8,12,16].filter(n=>n<cap).concat(cap))];let best=1,bestRate=0,next=1,testing=cap>1,warm=true,slow=0;
+ function batchConcurrency(request,max,desktop){const auto=request==='auto';return {auto,start:auto?Math.min(max,desktop?4:2):max}}
+ function createAutoTuner(cap,start=1){
+  cap=laneCount(cap);start=Math.min(cap,laneCount(start));const steps=[...new Set([1,2,3,4,6,8,12,16].filter(n=>n<cap).concat(cap,start))].sort((a,b)=>a-b);let best=start,bestRate=0,next=start,testing=start<cap,warm=true,slow=0;
   return {get limit(){return next},sample(characters,seconds){
    if(!(characters>0&&seconds>0))return next;
    const rate=characters/seconds;if(warm){warm=false;return next}
@@ -82,7 +83,7 @@
   let done=0,created=0;for(const card of cards){if(!card.remaining.size)done++;for(const text of card.remaining){if(!byText.has(text))byText.set(text,[]);byText.get(text).push(card)}}
   return {complete(text,isNew=false){const affected=byText.get(text)||[];byText.delete(text);for(const card of affected){card.remaining.delete(text);card.created||=isNew;if(!card.remaining.size){done++;if(card.created)created++}}},snapshot:()=>({cardsTotal:cards.length,cardsDone:done,cardsCreated:created})};
  }
- if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel,createCardProgress,autoParallelCap,createAutoTuner,allowedParallel};
+ if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel,createCardProgress,autoParallelCap,createAutoTuner,allowedParallel,batchConcurrency};
  if(typeof document==='undefined')return;
  let worker=null,dbPromise=null,idle=null,pending=null,tail=Promise.resolve(),count=0,seq=0,stage='idle',detail='',prepareTask=null,failedAt=0,inventory=null,percent=null,phase='',installEpoch=0,startedAt=0,batch=null,transfer=false;
  const inflight=new Map(),listeners=new Set();let cachedKeys=new Set(),cacheKnown=false;
@@ -172,7 +173,7 @@
   if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
   if(prepareTask)await prepareTask;else if(!ready()&&inventory===null)await verify();
   if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
-  if(!ready()||Date.now()-failedAt<15000)throw Error('Download or retry Kokoro in Audio settings');
+  if(!ready()||(!batch?.running&&Date.now()-failedAt<15000))throw Error('Download or retry Kokoro in Audio settings');
   const execute=async()=>{
    if(!valid())throw Error('Playback cancelled');
    const existing=await find(text,voice);if(existing){if(pinned)await pin(existing.key);return existing.blob}
@@ -188,7 +189,7 @@
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
  async function generateMissing(texts,voice,parallel=1,cardRequirements=null){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
-  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],max=allowedParallel(parallel),auto=parallel==='auto'||parallelLimit(parallel)>=8,tuner=auto?createAutoTuner(max):null,limit=Math.min(list.length,auto?tuner.limit:max),lanes=new Map(),active=new Map(),completed=new Set();
+  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],max=allowedParallel(parallel),policy=batchConcurrency(parallel,max,(root.WFDeviceSettings?.detected||'desktop')==='desktop'),auto=policy.auto,tuner=auto?createAutoTuner(max,policy.start):null,limit=Math.min(list.length,policy.start),lanes=new Map(),active=new Map(),completed=new Set();
   const tracker=Array.isArray(cardRequirements)?createCardProgress(cardRequirements):null;
   batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,requested:parallel,max,auto,active:0,started:Date.now(),finished:0,...tracker?.snapshot()};notify();
   const update=()=>{batch.active=active.size;batch.current=[...active.values()].join(' · ');notify()};
@@ -203,7 +204,7 @@
    }catch(e){if(!batch.cancel)batch.error=String(e.message||e);throw e}
    finally{active.delete(index);update()}
   };
-  try{if(!auto)await runParallel(list,max,work,()=>batch.cancel||!!batch.error);else{
+  try{if(!auto){let n=max;while(!batch.cancel){batch.parallel=Math.min(n,list.length-completed.size);notify();try{await runParallel(list.filter(t=>!completed.has(t)),n,work,()=>batch.cancel||!!batch.error);break}catch(e){if(batch.cancel)break;if(n<=1||!/worker failed|worker timed out|out of memory|allocation failed/i.test(String(e.message||e)))throw e;n=Math.max(1,Math.floor(n/2));for(const lane of lanes.values())lane.close();lanes.clear();failedAt=0;batch.error='';notify()}}}else{
    let cursor=0,retried=false;while(cursor<list.length&&!batch.cancel){
     const n=tuner.limit;batch.parallel=Math.min(n,list.length-cursor);for(const [i,lane] of lanes)if(i>=n){lane.close();lanes.delete(i)}
     const group=list.slice(cursor,cursor+Math.max(4,n*3)).filter(t=>!completed.has(t)),started=Date.now();let chars=0;
