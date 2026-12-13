@@ -29,3 +29,17 @@ assert(cacheKeys('Hello','am_michael').includes(cacheKey('Hello','alternate')));
  await assert.rejects(parsePack(new Blob(['bad'])));await assert.rejects(parsePack(pack.slice(0,pack.size-1)));await assert.rejects(makePack([[key,{blob:wav}],[key,{blob:wav}]]));
  console.log('PASS: alternate voice cache lookup and audio-only package round trip/validation');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+/* Check the bounded scheduler, including stopping without abandoning active jobs. */
+(async()=>{
+ const {runParallel,parallelLimit}=require('../kokoro-local.js');
+ assert.equal(parallelLimit(6),6);assert.equal(parallelLimit(99),2);
+ let running=0,peak=0;const done=[];
+ await runParallel(Array.from({length:15},(_,i)=>i),6,async(i)=>{running++;peak=Math.max(peak,running);await Promise.resolve();done.push(i);running--});
+ assert.equal(peak,6);assert.equal(done.length,15);assert.equal(new Set(done).size,15);
+ let stop=false,started=0,finished=0;
+ await runParallel(Array.from({length:12},(_,i)=>i),3,async()=>{started++;await Promise.resolve();stop=true;finished++},()=>stop);
+ assert.equal(started,3);assert.equal(finished,3);
+ let settled=0;await assert.rejects(runParallel([0,1,2,3],2,async i=>{await Promise.resolve();settled++;if(i===0)throw Error('test failure')}),/test failure/);assert(settled>=2);
+ console.log('PASS: bounded six-task scheduler, cancellation, failure drain');
+})().catch(e=>{console.error(e);process.exitCode=1});
