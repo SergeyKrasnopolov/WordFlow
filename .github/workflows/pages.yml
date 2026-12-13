@@ -56,6 +56,7 @@ jobs:
           cp -R audio images vendor pwa-icons site/
           python3 branding/generate_icons.py --web site/pwa-icons
           printf '// Android-only back handler is not required in the browser.\n' > site/back-handler.bundle.js
+          export WF_VERSION="$(node -p "require('./release-info.js').version")"
           python3 - <<'PY'
           import json, os
           from pathlib import Path
@@ -65,7 +66,7 @@ jobs:
           html = html.replace('</head>', '<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" type="image/png" href="pwa-icons/icon-192.png">\n<link rel="apple-touch-icon" href="pwa-icons/icon-192.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n</head>', 1)
           html = html.replace('</head>', '<meta name="wordflow-release" content="' + os.environ['WF_RELEASE'] + '">\n</head>', 1)
           index.write_text(html)
-          (site / 'release.json').write_text(json.dumps({'release': os.environ['WF_RELEASE']}))
+          (site / 'release.json').write_text(json.dumps({'release': os.environ['WF_RELEASE'], 'version': os.environ['WF_VERSION']}))
           (site / '.nojekyll').touch()
           files = sorted(p.relative_to(site).as_posix() for p in site.rglob('*') if p.is_file() and p.name not in ('sw.js', '.nojekyll'))
           worker = site / 'sw.js'
