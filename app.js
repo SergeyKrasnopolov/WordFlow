@@ -4,7 +4,8 @@ function esc(s){return s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 function md(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1800)}
 const tx=(en,ru)=>LANG==='ru'?ru:en;
-function storeJSON(key,value){try{const storage=globalThis.WFProfiles?.storage ?? localStorage,next=JSON.stringify(value);if(storage.getItem(key)===next)return true;storage.setItem(key,next);window.WFCloud?.changed?.(key);return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
+function devicePrefStorage(){return globalThis.WFDeviceSettings?.storage??globalThis.WFProfiles?.storage??localStorage}
+function storeJSON(key,value){try{const storage=globalThis.WFDeviceSettings?.isPreference(key)?devicePrefStorage():(globalThis.WFProfiles?.storage ?? localStorage),next=JSON.stringify(value);if(storage.getItem(key)===next)return true;storage.setItem(key,next);window.WFCloud?.changed?.(key);return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
 let saved=[];
 /* progress: word status new -> learning (swiped left / "show again") -> known (swiped right / "got it") */
 const PKEY='wf_progress';
@@ -27,7 +28,7 @@ function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
 let CARD_EDITOR=null,CARD_MENU=null,CARD_SECTION_PARENT="settings",SETTINGS_PAGE="root",SETTINGS_PARENT="close";
-const NAV_STYLE_KEY='wf_navigation_style';let NAV_STYLE='compact',NAV_EXPANDED=false;try{const v=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(NAV_STYLE_KEY)||'null');if(['normal','compact','collapsed'].includes(v))NAV_STYLE=v}catch(_){}
+const NAV_STYLE_KEY='wf_navigation_style';let NAV_STYLE='compact',NAV_EXPANDED=false;try{const v=JSON.parse(devicePrefStorage().getItem(NAV_STYLE_KEY)||'null');if(['normal','compact','collapsed'].includes(v))NAV_STYLE=v}catch(_){}
 let USERW={};try{USERW=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(UKEY)||'{}')}catch(e){}
 const OWN_EX_KEY='wf_own_examples';let OWN_EX={};try{OWN_EX=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(OWN_EX_KEY)||'{}')}catch(e){}
 const CARD_HISTORY_KEY='wf_card_history',CARD_HISTORY_MAX=200,CARD_HISTORY_BYTES=500000;
@@ -62,8 +63,8 @@ let SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));try{const a=JSON
 const MASKS=['blur','bar','blank','dots'];
 let MORE=null,MORE_OPEN='audio',KEEP_MORE=false;   // the ⋮ menu of the study screens (declared early: cards are drawn before the menu code is reached)
 let MASK='blur',HIDE={suffix:false,first:true};   // HIDE.suffix: also hide the ending (-ed, -ing); HIDE.first: hide the first letter too
-try{let m=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=false}   // the old "first letter + blanks" style = blanks with the first letter shown
-  if(MASKS.includes(m))MASK=m;const h=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_hide')||'null');if(h&&typeof h==='object')HIDE={suffix:!!h.suffix,first:h.first!==false}}catch(e){}
+try{let m=devicePrefStorage().getItem('wf_mask');if(m==='first'){m='blank';HIDE.first=false}   // the old "first letter + blanks" style = blanks with the first letter shown
+  if(MASKS.includes(m))MASK=m;const h=JSON.parse(devicePrefStorage().getItem('wf_hide')||'null');if(h&&typeof h==='object')HIDE={suffix:!!h.suffix,first:h.first!==false}}catch(e){}
 const pool=()=>W.filter(w=>[...SEL].some(i=>inBlock(w,i)));          // words of the selected blocks
 let HIDE_LEARNED=false;try{HIDE_LEARNED=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_hide_learned')==='1'}catch(e){}
 function showTranscription(){try{return (globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_show_transcription')!=='0'}catch(e){return true}}
@@ -153,7 +154,7 @@ function playFor(key,text,src,options={}){
  WFSpeech.play(cleanText,{...playbackSource(key,text,src,source),key,onerror:speechError,...rest});
 }
 /* the underline: left = original, right = my recording (dashed until there is one); it doubles as the progress bar */
-const LINE_MODES=['full','line','off'];let LINE='full';try{const v=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
+const LINE_MODES=['full','line','off'];let LINE='full';try{const v=devicePrefStorage().getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
 function applyLine(){document.documentElement.dataset.line=LINE}applyLine();
 function refreshLines(){document.querySelectorAll('[data-playback-key]').forEach(el=>{const key=el.dataset.playbackKey,has=!!REC[key],part=el.audioPart;el.dataset.mine=has?'1':'0';
  const changed=part&&definitionAudioChanged(key,part.text),original=!!(changed?globalThis.WFKokoro?.hasCached?.(spokenDefinition(part.text),WFSpeech.settings().kokoroVoice):REC[generatedKey(key)]||(part&&((!originalAudioRemoved(key)&&originalAudioSource(key,part.text,part.src))||globalThis.WFKokoro?.hasCached?.(part.text,WFSpeech.settings().kokoroVoice))));el.dataset.original=original?'1':'0';
@@ -211,7 +212,7 @@ function bindAudioText(button,container,key,split=true){
 const MIC_KEY='wf_microphone_settings';
 const MIC_PRESETS={enhanced:{noiseSuppression:true,autoGainControl:true,echoCancellation:true,trimStart:true,trim:false,normalize:false},natural:{noiseSuppression:false,autoGainControl:false,echoCancellation:false,trimStart:true,trim:false,normalize:false}};
 let MIC_PREFS={mode:'enhanced',...MIC_PRESETS.enhanced,bitrate:128};
-try{const p=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(MIC_KEY)||'null');if(p&&typeof p==='object'){const mode=p.mode==='natural'?'natural':p.mode==='custom'?'custom':'enhanced';MIC_PREFS={mode,...MIC_PRESETS[mode==='natural'?'natural':'enhanced'],bitrate:[64,96,128,160].includes(p.bitrate)?p.bitrate:128};for(const key of Object.keys(MIC_PRESETS.enhanced))if(typeof p[key]==='boolean')MIC_PREFS[key]=p[key]}}catch(_){}
+try{const p=JSON.parse(devicePrefStorage().getItem(MIC_KEY)||'null');if(p&&typeof p==='object'){const mode=p.mode==='natural'?'natural':p.mode==='custom'?'custom':'enhanced';MIC_PREFS={mode,...MIC_PRESETS[mode==='natural'?'natural':'enhanced'],bitrate:[64,96,128,160].includes(p.bitrate)?p.bitrate:128};for(const key of Object.keys(MIC_PRESETS.enhanced))if(typeof p[key]==='boolean')MIC_PREFS[key]=p[key]}}catch(_){}
 function micConstraints(p=MIC_PREFS){
  const supported=navigator.mediaDevices?.getSupportedConstraints?.(),audio={};
  for(const [key,value] of Object.entries({noiseSuppression:p.noiseSuppression,autoGainControl:p.autoGainControl,echoCancellation:p.echoCancellation,channelCount:1}))if(!supported||supported[key])audio[key]={ideal:value};
@@ -428,7 +429,7 @@ function exampleHTML(x,idx){
 }
 
 function definitionTranslation(w){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};return w.defRu||m[w.id]||''}
-const OWN_EXAMPLE_VIS_KEY='wf_own_example_visibility';let OWN_EXAMPLE_VIS='collapsed';try{const v=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(OWN_EXAMPLE_VIS_KEY)||'null');if(['expanded','collapsed','hidden'].includes(v))OWN_EXAMPLE_VIS=v}catch(_){}
+const OWN_EXAMPLE_VIS_KEY='wf_own_example_visibility';let OWN_EXAMPLE_VIS='collapsed';try{const v=JSON.parse(devicePrefStorage().getItem(OWN_EXAMPLE_VIS_KEY)||'null');if(['expanded','collapsed','hidden'].includes(v))OWN_EXAMPLE_VIS=v}catch(_){}
 function syncOwnExampleVisibility(root){const el=root?.querySelector('.own-example');if(el)el.hidden=OWN_EXAMPLE_VIS==='hidden'||(!!root.querySelector('.learn-entry')&&!root.classList.contains('answered-correctly'))}
 function focusOwnExample(root,automatic=false){
  if(!root?.isConnected||!root.closest('.scr')?.classList.contains('on')||!root.classList.contains('open')||root.classList.contains('practicing')||root.classList.contains('leaving')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover')||OWN_EXAMPLE_VIS==='hidden'||(automatic&&OWN_EXAMPLE_VIS!=='expanded'))return false;
@@ -437,7 +438,7 @@ function focusOwnExample(root,automatic=false){
  own.open=true;input.focus();return document.activeElement===input;
 }
 function applyOwnExampleVisibility(){document.querySelectorAll('.own-example').forEach(el=>{el.open=OWN_EXAMPLE_VIS==='expanded';syncOwnExampleVisibility(el.closest('.wc'))})}
-const KEYBOARD_HINTS_KEY='wf_keyboard_hints';let KEYBOARD_HINTS=false;try{KEYBOARD_HINTS=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(KEYBOARD_HINTS_KEY)||'false')===true}catch(_){}
+const KEYBOARD_HINTS_KEY='wf_keyboard_hints';let KEYBOARD_HINTS=false;try{KEYBOARD_HINTS=JSON.parse(devicePrefStorage().getItem(KEYBOARD_HINTS_KEY)||'false')===true}catch(_){}
 const STUDY_INPUTS='.kbinput,.learn-input,.own-example-text,#writeText,#stCorrectText';
 const AUTO_GROW_NATIVE=globalThis.CSS?.supports?.('field-sizing','content')===true;
 function fitTextArea(el){if(AUTO_GROW_NATIVE||!el?.isConnected||!el.getClientRects().length)return;const cs=getComputedStyle(el);el.style.height='auto';el.style.height=Math.ceil(el.scrollHeight+(parseFloat(cs.borderTopWidth)||0)+(parseFloat(cs.borderBottomWidth)||0))+'px'}
@@ -709,12 +710,12 @@ function deck(steps,box,mode,screenId){
     grid.hidden=selected!=='choice';kbfield.hidden=selected==='choice';kbcheck.hidden=selected==='choice';note.hidden=selected!=='choice';note.textContent=tx('Choose an answer · keys 1–6','Выберите ответ · клавиши 1–6');
     root.querySelectorAll('[data-answer]').forEach(b=>{b.classList.toggle('on',b.dataset.answer===selected);b.setAttribute('aria-pressed',b.dataset.answer===selected);b.textContent=selected==='choice'?tx('Type','Ввести'):tx('Choose','Выбрать');b.title=selected==='choice'?tx('Return to keyboard input','Вернуться к вводу с клавиатуры'):tx('Choose from six answers','Выбрать из шести вариантов')});
     if(selected==='choice'&&document.activeElement===kbinput)kbinput.blur();
-    try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_answer_mode',selected)}catch(e){}
+    try{devicePrefStorage().setItem('wf_answer_mode',selected)}catch(e){}
     if(mode==='choice'&&!available)toast(tx('Six distinct options are not available. Use typing.','Недостаточно разных вариантов. Используйте ввод.'));
    };
    resetAnswerMode=()=>switchAnswer('type');
    root.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{switchAnswer(root.dataset.answer==='choice'?'type':'choice');if(root.dataset.answer==='type')kbinput.focus({preventScroll:true})});
-   let savedMode='type';try{savedMode=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_answer_mode')||'type'}catch(e){}switchAnswer(savedMode);
+   let savedMode='type';try{savedMode=devicePrefStorage().getItem('wf_answer_mode')||'type'}catch(e){}switchAnswer(savedMode);
   }
 
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
@@ -923,13 +924,17 @@ function openSettings(){
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
  <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language engine','Языковой движок')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
+${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device settings','Настройки устройства')}</div><div class="sbox"><label class="srow"><span>${tx('Device','Устройство')}</span><select id="deviceMode"><option value="auto">Auto · ${globalThis.WFDeviceSettings.detected==='desktop'?tx('Computer','Компьютер'):tx('Phone','Телефон')}</option><option value="desktop">${tx('Computer','Компьютер')}</option><option value="phone">${tx('Phone','Телефон')}</option></select></label></div>`:''}
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('New words / day','Новых слов в день')}</span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words','Скрыть выученные слова')}</span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><div class="srow"><label for="sentenceLine">${tx('Line under sentences','Линия под предложением')}</label><select id="sentenceLine">${[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]].map(([v,label])=>`<option value="${v}" ${LINE===v?'selected':''}>${label}</option>`).join('')}</select></div><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><label class="srow"><span>${tx('My example sentence','Мой пример предложения')}</span><select id="ownExampleVisibility"><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option><option value="hidden" ${OWN_EXAMPLE_VIS==='hidden'?'selected':''}>${tx('Hidden','Скрыто')}</option></select></label><label class="srow"><span>${tx('Keyboard suggestions','Подсказки клавиатуры')}</span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${KEYBOARD_HINTS?'checked':''}></label>
+ ${globalThis.WFDeviceSettings?.mode==='desktop'?`<label class="srow"><span>${tx('Shortcut hints on hover','Горячие клавиши при наведении')}</span><input type="checkbox" class="swi" id="shortcutHoverToggle" ${shortcutHintsEnabled()?'checked':''}></label>`:''}
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
+ const modeSelect=$('#deviceMode');if(modeSelect){modeSelect.value=globalThis.WFDeviceSettings.choice;modeSelect.onchange=()=>{if(restoringBackup||window.WFKokoro?.isBusy?.()||window.WFLanguageEngine?.status?.()?.busy||window.WFCloud?.isBusy?.()){modeSelect.value=globalThis.WFDeviceSettings.choice;toast(tx('Finish active work first','Сначала завершите активные операции'));return}if(!confirm(tx('Switch device settings and reload?','Переключить настройки устройства и перезагрузить?'))){modeSelect.value=globalThis.WFDeviceSettings.choice;return}try{globalThis.WFDeviceSettings.setMode(modeSelect.value);location.reload()}catch(_){modeSelect.value=globalThis.WFDeviceSettings.choice;toast(tx('Could not save on this device','Не удалось сохранить на устройстве'))}}}
+ const hoverToggle=$('#shortcutHoverToggle');if(hoverToggle)hoverToggle.onchange=()=>{if(!storeJSON('wf_shortcut_hints',hoverToggle.checked))hoverToggle.checked=shortcutHintsEnabled();};
  if($('#settingsAudio'))$('#settingsAudio').onclick=openAudioSettings;if($('#settingsMicrophone'))$('#settingsMicrophone').onclick=openMicSettings;if($('#settingsMask'))$('#settingsMask').onclick=openMask;$('#settingsLanguageTools').onclick=openLanguageTools;$('#settingsKeys').onclick=openShortcuts;$('#settingsDone').onclick=finishSettings;
- $('#sentenceLine').onchange=e=>{const v=e.target.value;if(!LINE_MODES.includes(v))return;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_line',v);LINE=v;applyLine()}catch(_){e.target.value=LINE;toast(tx('Could not save on this device','Не удалось сохранить на устройстве'))}};
+ $('#sentenceLine').onchange=e=>{const v=e.target.value;if(!LINE_MODES.includes(v))return;try{devicePrefStorage().setItem('wf_line',v);LINE=v;applyLine()}catch(_){e.target.value=LINE;toast(tx('Could not save on this device','Не удалось сохранить на устройстве'))}};
  $('#navStyle').onchange=e=>{const value=e.target.value;if(!['normal','compact','collapsed'].includes(value))return;if(storeJSON(NAV_STYLE_KEY,value)){NAV_STYLE=value;NAV_EXPANDED=false;applyNavStyle()}else e.target.value=NAV_STYLE};
  $('#keyboardHintsToggle').onchange=e=>{if(storeJSON(KEYBOARD_HINTS_KEY,e.target.checked)){KEYBOARD_HINTS=e.target.checked;applyKeyboardHints()}else e.target.checked=KEYBOARD_HINTS};
  $('#ownExampleVisibility').onchange=e=>{const value=e.target.value;if(!['expanded','collapsed','hidden'].includes(value))return;if(storeJSON(OWN_EXAMPLE_VIS_KEY,value)){OWN_EXAMPLE_VIS=value;applyOwnExampleVisibility()}else e.target.value=OWN_EXAMPLE_VIS};
@@ -1064,7 +1069,7 @@ function openAudioSettings(block=null){
  const download=$('#kokoroDownload'),cancel=$('#kokoroCancel'),ks=$('#kokoroStatus'),engineSelect=$('#speechEngine'),bar=$('#kokoroProgress'),installState=$('#kokoroInstallState'),installPanel=$('#kokoroInstall'),voicePanel=$('#kokoroOptions');
  const api=globalThis.WFKokoro;
  const generate=$('#kokoroGenerateMissing'),scope=$('#kokoroScope'),stopBatch=$('#kokoroStopBatch'),batchBar=$('#kokoroBatchProgress'),batchStatus=$('#kokoroBatchStatus'),exportPack=$('#kokoroExportPack'),importPack=$('#kokoroImportPack'),packFile=$('#kokoroPackFile'),packStatus=$('#kokoroPackStatus');
- const parallel=$('#kokoroParallel'),parallelHint=$('#kokoroParallelHint'),parallelStorage=globalThis.WFProfiles?.storage??localStorage;
+ const parallel=$('#kokoroParallel'),parallelHint=$('#kokoroParallelHint'),parallelStorage=devicePrefStorage();
  try{const saved=parallelStorage.getItem('wf_audio_parallel');parallel.value=['auto','1','2','3','4','6'].includes(saved)?saved:'auto'}catch(_){parallel.value='auto'}
  const showParallelHint=()=>{parallelHint.hidden=Number(parallel.value)<4;parallelHint.textContent=tx('High memory use and heating possible. Reduce tasks if slower or unstable.','Возможны нагрев и высокий расход ОЗУ. Уменьшите число задач при замедлении или сбоях.')};
  parallel.onchange=()=>{try{parallelStorage.setItem('wf_audio_parallel',parallel.value)}catch(_){}showParallelHint()};showParallelHint();
@@ -1128,6 +1133,22 @@ function shortcutsBody(){
  ])}${section(tx('Navigation','Навигация'),[
   [tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}`}
+function shortcutHintsEnabled(){try{return globalThis.WFDeviceSettings?.mode==='desktop'&&devicePrefStorage().getItem('wf_shortcut_hints')==='true'}catch(_){return false}}
+function shortcutFor(el){
+ const own=el.getAttribute('aria-keyshortcuts');if(own)return own.replaceAll('Control','Ctrl').replaceAll('ArrowLeft','←').replaceAll('ArrowRight','→');
+ const nav={learn:'Alt+1',review:'Alt+2',free:'Alt+3',blocks:'Alt+4'};if(nav[el.dataset.go])return nav[el.dataset.go];
+ if(el.matches('.learn-check,.kbcheck'))return 'Enter';
+ if(el.matches('.answer-choice'))return String([...el.parentElement.querySelectorAll('.answer-choice')].indexOf(el)+1);
+ if(el.matches('.nx')){const buttons=[...el.closest('.wc').querySelectorAll('.nx')],i=buttons.indexOf(el);return el.closest('#review')?'Shift+'+(i+1)+(i===1?' / Enter':''):['←','→'][i]||''}
+ return '';
+}
+document.addEventListener('pointerover',e=>{
+ if(e.pointerType==='touch')return;const el=e.target.closest?.('button,summary,[aria-keyshortcuts]');if(!el||el.contains(e.relatedTarget))return;const shortcut=shortcutFor(el);if(!shortcut)return;
+ const original=el.getAttribute('title');el.dataset.wfOriginalTitle=original??'';el.dataset.wfHadTitle=String(original!==null);
+ const label=el.getAttribute('aria-label')||el.textContent.trim()||original?.split(' · ')[0]||'';
+ if(shortcutHintsEnabled())el.title=(label?label+' · ':'')+shortcut;else if(original&&/Ctrl|Shift|Alt|Enter|Space|←|→/.test(original))el.title=label;
+});
+document.addEventListener('pointerout',e=>{const el=e.target.closest?.('[data-wf-had-title]');if(!el||el.contains(e.relatedTarget))return;if(el.dataset.wfHadTitle==='true')el.title=el.dataset.wfOriginalTitle;else el.removeAttribute('title');delete el.dataset.wfOriginalTitle;delete el.dataset.wfHadTitle});
 function openShortcuts(){
  SETTINGS_PARENT=settingsSource();SETTINGS_PAGE="shortcuts";leaveCardEditor();applyStudyControls();
  $('#sheet').innerHTML=`${settingsHeading(tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)'),true)}${shortcutsBody()}<button type="button" class="btn" id="shortcutDone">${tx('Done','Готово')}</button>${settingsReturn()}`;
@@ -1164,7 +1185,7 @@ function openCardMenu(scr,preserve=false){
  $('#sheet').querySelectorAll('.srow').forEach(b=>b.setAttribute('role','menuitem'));root.querySelector('.card-edit').setAttribute('aria-expanded','true');$('#menuEditCard').focus({preventScroll:true});
 }
 function redrawCards(){NAV.learn&&NAV.learn.redraw();NAV.review&&NAV.review.redraw();renderFree()}
-function saveMask(){try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_mask',MASK);(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
+function saveMask(){try{devicePrefStorage().setItem('wf_mask',MASK);devicePrefStorage().setItem('wf_hide',JSON.stringify(HIDE))}catch(e){}}
 function openMask(){
  SETTINGS_PARENT=settingsSource();SETTINGS_PAGE="mask";leaveCardEditor();applyStudyControls();const sh=$('#sheet'),active=document.querySelector('.scr.on')?.id,w=NAV[active]?.cur?.()||W[0],example=w.ex[0];
  const sw=(k,label)=>`<button class="swrow" data-k="${k}" role="switch" aria-checked="${HIDE[k]}"><span>${label}</span><i class="sw2${HIDE[k]?' on':''}"></i></button>`;
@@ -1228,7 +1249,7 @@ function moreClick(e){
  else if(k==='pause')WFSpeech.configure({pauseMs:+v});
  else if(k==='speed')WFSpeech.configure({speed:+v});
  else if(k==='kokoroVoice')WFSpeech.configure({kokoroVoice:v});
- else if(k==='line'){LINE=v;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_line',LINE)}catch(_){}applyLine()}
+ else if(k==='line'){LINE=v;try{devicePrefStorage().setItem('wf_line',LINE)}catch(_){}applyLine()}
  else if(k==='mask'){MASK=v;saveMask();keepMore(redrawCards)}
  else if(k==='theme'){if(curTheme()!==v)keepMore(()=>document.querySelector('.themeToggle').click())}
  else if(k==='lang'){if(LANG!==v)keepMore(()=>document.querySelector('.langToggle').click())}
@@ -2400,7 +2421,7 @@ function formatDue(s){return WFStudy.intervalLabel(s.due,LANG==='ru'?'ru-RU':'en
 function dueText(w){const s=state(w);return !s.seen?tx('New word','Новое слово'):tx('Next review: ','Следующее повторение: ')+new Date(s.due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})+' · '+formatDue(s)}
 function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')&&!k.startsWith('kokoro:')&&!k.startsWith('archive:library:')).length;refreshLines()}
 function initLocalFeatures(){
- try{const theme=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
+ try{const theme=JSON.parse(devicePrefStorage().getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
  L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
  WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{if(!key.startsWith('archive:library:'))REC[key]=URL.createObjectURL(blob)});updateRecordingCount();syncEditorAudio();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
  initWriting();showTab(PTAB);
