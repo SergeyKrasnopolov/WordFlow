@@ -1019,3 +1019,26 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .audio-parallel-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;width:100%}
 .audio-parallel-row select{min-width:76px;max-width:60%;padding:7px 10px}
 #kokoroParallelHint{font-size:11px;line-height:1.4;margin:0;color:var(--mu)}
+
+/* Audio scope: a single collapsed selector with expandable deck groups. */
+#kokoroScope[hidden]{display:none!important}
+.audio-scope-picker{width:100%;border:1px solid var(--ln);border-radius:11px;min-width:0}
+.audio-scope-picker summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;min-height:36px;padding:7px 10px;font-size:13px}
+.audio-scope-picker summary::-webkit-details-marker{display:none}
+.audio-scope-picker summary::after{content:'⌄';margin-left:auto;flex:none;color:var(--mu);font-size:15px}
+.audio-scope-picker[open]>summary::after,.audio-scope-group[open]>summary::after{content:'⌃'}
+.audio-scope-picker>summary>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.audio-scope-picker>summary[aria-disabled=true]{opacity:.55;pointer-events:none}
+.audio-scope-list{border-top:1px solid var(--ln);max-height:min(42dvh,310px);overflow:auto;overscroll-behavior:contain;padding:3px 5px}
+.audio-scope-option{display:flex;align-items:center;gap:8px;justify-content:space-between;width:100%;text-align:left;padding:7px 8px;min-height:34px;border-radius:6px;color:var(--tx);font-size:13px}
+.audio-scope-option>span:first-child{min-width:0;overflow-wrap:anywhere}
+.audio-scope-option[aria-pressed=true]{background:var(--s2);color:var(--ac)}
+.audio-scope-mark{visibility:hidden;flex:none;color:var(--ac)}
+.audio-scope-option[aria-pressed=true] .audio-scope-mark{visibility:visible}
+.audio-scope-group{border-top:1px solid var(--ln);margin-top:2px}
+.audio-scope-group>summary{padding:7px 8px}
+.audio-scope-group>summary>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.audio-scope-group>summary>small{font-size:11px;color:var(--mu)}
+.audio-scope-group.has-selection>summary>span{color:var(--ac)}
+.audio-scope-children{padding:0 0 3px 11px;border-left:1px solid var(--ln);margin-left:9px}
+.audio-scope-children .audio-scope-option{font-size:12px}
