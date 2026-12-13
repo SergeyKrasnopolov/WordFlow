@@ -27,9 +27,9 @@
    h.length>=12&&String.fromCharCode(...h.slice(0,4))==='RIFF'&&String.fromCharCode(...h.slice(8,12))==='WAVE';
  }
  async function audioDigest(blob){const subtle=globalThis.crypto?.subtle;if(!subtle)return null;const digest=await subtle.digest('SHA-256',await blob.arrayBuffer());return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')}
- async function makePack(rows){
+ async function makePack(rows,onProgress=()=>{}){
   const seen=new Set(),items=[],blobs=[];let total=0;
-  for(const [key,row] of rows){const blob=row?.blob;if(!validKey(key)||seen.has(key)||!await checkAudio(blob))throw Error('Invalid cached audio');seen.add(key);total+=blob.size;if(total>PACK_LIMIT)throw Error('Audio package exceeds 1 GiB');const sha256=await audioDigest(blob);items.push({key,size:blob.size,type:blob.type,...(sha256?{sha256}:{})});blobs.push(blob)}
+  for(const [key,row] of rows){const blob=row?.blob;if(!validKey(key)||seen.has(key)||!await checkAudio(blob))throw Error('Invalid cached audio');seen.add(key);total+=blob.size;if(total>PACK_LIMIT)throw Error('Audio package exceeds 1 GiB');const sha256=await audioDigest(blob);items.push({key,size:blob.size,type:blob.type,...(sha256?{sha256}:{})});blobs.push(blob);if(items.length%32===0||items.length===rows.length)onProgress({stage:'exporting',done:items.length,total:rows.length})}
   if(!items.length)throw Error('No generated audio to export');
   const manifest=new TextEncoder().encode(JSON.stringify({version:1,items}));
   if(manifest.length>MANIFEST_LIMIT||total+manifest.length+12>PACK_LIMIT)throw Error('Audio package exceeds 1 GiB');
@@ -187,11 +187,11 @@
   };const promise=(lane?Promise.resolve().then(execute):enqueue(execute)).finally(()=>inflight.delete(key));inflight.set(key,promise);return promise
  }
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
- async function generateMissing(texts,voice,parallel=1,cardRequirements=null){
+ async function generateMissing(texts,voice,parallel=1,cardRequirements=null,scopeKey=null){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
   const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],max=allowedParallel(parallel),policy=batchConcurrency(parallel,max,(root.WFDeviceSettings?.detected||'desktop')==='desktop'),auto=policy.auto,tuner=auto?createAutoTuner(max,policy.start):null,limit=Math.min(list.length,policy.start),lanes=new Map(),active=new Map(),completed=new Set();
   const tracker=Array.isArray(cardRequirements)?createCardProgress(cardRequirements):null;
-  batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,requested:parallel,max,auto,active:0,started:Date.now(),finished:0,...tracker?.snapshot()};notify();
+  batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,requested:parallel,max,auto,scopeKey,active:0,started:Date.now(),finished:0,...tracker?.snapshot()};notify();
   const update=()=>{batch.active=active.size;batch.current=[...active.values()].join(' · ');notify()};
   const work=async(text,index)=>{
    active.set(index,text);update();
@@ -222,9 +222,9 @@
  }
  function cancelBatch(){if(batch?.running){batch.cancel=true;notify()}}
  async function rows(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('audio'),r=tx.objectStore('audio').openCursor(),out=[];r.onsuccess=()=>{const c=r.result;if(c){out.push([c.key,c.value]);c.continue()}};tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
- async function exportPack(){
+ async function exportPack(onProgress=()=>{}){
   if(transfer||batch?.running||prepareTask)throw Error('Another audio operation is active');transfer=true;notify();
-  try{return await makePack(await rows())}finally{transfer=false;notify()}
+  try{return await makePack(await rows(),onProgress)}finally{transfer=false;notify()}
  }
  async function importPack(file,onProgress=()=>{}){
   if(transfer||batch?.running||prepareTask)throw Error('Another audio operation is active');transfer=true;notify();
@@ -239,7 +239,7 @@
   }finally{transfer=false;notify()}
  }
  async function size(){try{const d=await db();return await new Promise((resolve,reject)=>{let n=0;const r=d.transaction('audio').objectStore('audio').openCursor();r.onsuccess=()=>{const c=r.result;if(c){n+=c.value.size||0;c.continue()}else resolve(n)};r.onerror=()=>reject(r.error)})}catch(_){return 0}}
- root.WFKokoro={hardwareLimit,allowedParallel,ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
+ root.WFKokoro={hardwareLimit,allowedParallel,ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,startedAt,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verify();refreshKeys();
  root.addEventListener('pagehide',()=>{if(!pending)release()});
  root.document?.addEventListener('visibilitychange',()=>{if(root.document.hidden&&!pending&&!batch?.running&&!prepareTask&&!transfer)release()});
