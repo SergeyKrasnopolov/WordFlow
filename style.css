@@ -1081,3 +1081,20 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .audio-block-selection{display:grid;gap:6px;padding:9px 10px;border:1px solid var(--ln);border-radius:10px;width:100%;min-width:0;background:var(--s2)}
 .audio-block-selection label{font-size:12px;font-weight:600;color:var(--ac)}
 .audio-block-selection select{width:100%;max-width:100%;min-width:0;font-size:14px}
+
+/* Compact audio controls; override earlier full-width select rules. */
+#kokoroBatch .audio-parallel-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#kokoroBatch .audio-parallel-row>label{white-space:nowrap;flex:0 1 auto}
+#kokoroBatch #kokoroParallel{width:78px;min-width:78px;max-width:90px;flex:0 0 78px;padding:7px 10px;margin-left:auto}
+#kokoroBatch .audio-block-selection{padding:0;border:0;background:transparent;gap:5px}
+#kokoroBatch .audio-generation-controls{gap:9px}
+#kokoroBatch .audio-priority-preview{border:0;background:transparent;padding:0}
+#kokoroBatch .audio-priority-preview summary{padding:3px 0}
+#kokoroBatch #kokoroBatchProgress{height:6px;accent-color:var(--ac)}
+#kokoroBatch #kokoroGenerateMissing[hidden]{display:none!important}
+#kokoroBatch #kokoroGenerateMissing{background:var(--ac);color:#fff;border:0;min-height:40px}
+#kokoroBatch #kokoroPackStatus[data-state=loading]{color:var(--wa)}
+#kokoroBatch #kokoroPackStatus[data-state=ready],#kokoroCoverage[data-state=ready]{color:var(--ok)}
+#kokoroBatch #kokoroPackStatus[data-state=error]{color:var(--bad)}
+#kokoroBatch .two{margin-top:5px}
+#kokoroBatch .two .btn{font-weight:500;min-height:32px}
