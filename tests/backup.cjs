@@ -23,5 +23,23 @@ function read(db,name,key){return new Promise((resolve,reject)=>{const q=db.tran
  const ar=await open(idb,'wordflow-audio',['recordings']);const voice=await read(ar,'recordings','d:attempt');assert(voice);ar.close();
  const ir=await open(idb,'wordflow-imports',['cards','blocks','media']);assert.equal((await read(ir,'cards','anki-1')).en,'hello');assert.equal((await read(ir,'blocks','deck-1')).name,'Deck');const restoredImage=await read(ir,'media','wfmedia:img1');assert(restoredImage);ir.close();
  await assert.rejects(()=>w.WFBackup.importBackup(new Blob(['{}'])),/supported WordFlow backup/);
+ // Reject invalid keys before touching current data.
+ const bad=JSON.parse(json);bad.databases.find(d=>d.name==='wordflow-imports').stores.cards[0][1].id='other-id';
+ await assert.rejects(()=>w.WFBackup.importBackup(new Blob([JSON.stringify(bad)])),/Invalid card or block ID/);
+ assert.equal(w.localStorage.getItem('wf_progress'),'{"attempt":{"seen":true}}');
+ // A failure in local storage after both databases have been written must roll back.
+ const changed=JSON.parse(json);changed.localStorage.wf_progress='{"changed":true}';changed.databases.find(d=>d.name==='wordflow-imports').stores.cards[0][1].en='changed';
+ const setItem=w.Storage.prototype.setItem;let failOnce=true;w.Storage.prototype.setItem=function(k,v){if(failOnce&&k==='wf_progress'&&v==='{"changed":true}'){failOnce=false;throw Error('simulated quota')}return setItem.call(this,k,v)};
+ try{await assert.rejects(()=>w.WFBackup.importBackup(new Blob([JSON.stringify(changed)])),/original data restored/)}finally{w.Storage.prototype.setItem=setItem}
+ assert.equal(w.localStorage.getItem('wf_progress'),'{"attempt":{"seen":true}}');
+ const check=await open(idb,'wordflow-imports',['cards','blocks','media']);assert.equal((await read(check,'cards','anki-1')).en,'hello');check.close();
+ // Emulate termination after a journal was committed, then verify recovery on next launch.
+ const journal=await open(idb,'wordflow-restore-journal',['state']);
+ await write(journal,'state',st=>st.put({localStorage:{wf_progress:'{"recovered":true}'},databases:[{name:'wordflow-audio',stores:{recordings:[]}},{name:'wordflow-imports',stores:{cards:[['anki-1',{id:'anki-1',en:'recovered',block:0}]],blocks:[],media:[]}}]},'pending'));journal.close();
+ assert.equal(await w.WFBackup.recoverPending(),true);assert.equal(await w.WFBackup.recoverPending(),false);
+ assert.equal(w.localStorage.getItem('wf_progress'),'{"recovered":true}');
+ const recovered=await open(idb,'wordflow-imports',['cards','blocks','media']);assert.equal((await read(recovered,'cards','anki-1')).en,'recovered');recovered.close();
+ console.log('PASS: rollback after failed storage write and interrupted restore recovery');
+
  dom.window.close();console.log('PASS: WordFlow backup exports/restores localStorage, personal audio, imported cards, blocks and media; rejects invalid files');
 })().catch(e=>{console.error(e);process.exitCode=1});
