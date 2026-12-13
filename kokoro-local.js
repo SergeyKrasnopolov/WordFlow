@@ -55,7 +55,13 @@
   })()));
   if(error)throw error;
  }
- if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel};
+ // Count a card only when every required clip has been confirmed in storage.
+ function createCardProgress(requirements){
+  const cards=requirements.map(items=>({remaining:new Set(items),created:false})),byText=new Map();
+  let done=0,created=0;for(const card of cards){if(!card.remaining.size)done++;for(const text of card.remaining){if(!byText.has(text))byText.set(text,[]);byText.get(text).push(card)}}
+  return {complete(text,isNew=false){const affected=byText.get(text)||[];byText.delete(text);for(const card of affected){card.remaining.delete(text);card.created||=isNew;if(!card.remaining.size){done++;if(card.created)created++}}},snapshot:()=>({cardsTotal:cards.length,cardsDone:done,cardsCreated:created})};
+ }
+ if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel,createCardProgress};
  if(typeof document==='undefined')return;
  let worker=null,dbPromise=null,idle=null,pending=null,tail=Promise.resolve(),count=0,seq=0,stage='idle',detail='',prepareTask=null,failedAt=0,inventory=null,percent=null,phase='',installEpoch=0,startedAt=0,batch=null,transfer=false;
  const inflight=new Map(),listeners=new Set();let cachedKeys=new Set(),cacheKnown=false;
@@ -159,19 +165,20 @@
   };const promise=(lane?Promise.resolve().then(execute):enqueue(execute)).finally(()=>inflight.delete(key));inflight.set(key,promise);return promise
  }
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
- async function generateMissing(texts,voice,parallel=1){
+ async function generateMissing(texts,voice,parallel=1,cardRequirements=null){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
   const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],limit=Math.min(list.length,parallelLimit(parallel)),lanes=new Map(),active=new Map();
-  batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,active:0,started:Date.now(),finished:0};notify();
+  const tracker=Array.isArray(cardRequirements)?createCardProgress(cardRequirements):null;
+  batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,active:0,started:Date.now(),finished:0,...tracker?.snapshot()};notify();
   const update=()=>{batch.active=active.size;batch.current=[...active.values()].join(' · ');notify()};
   try{await runParallel(list,parallel,async(text,index)=>{
    active.set(index,text);update();
-   try{const existing=await find(text,voice);if(existing){await pin(existing.key);batch.reused++}else{
+   try{let created=false;const existing=await find(text,voice);if(existing){await pin(existing.key);batch.reused++}else{
      if(batch.cancel||batch.error)return;
      // Keep the first worker on the normal queue; extra lanes have independent sessions.
      if(index&&!lanes.has(index))lanes.set(index,batchLane());
-     await get(text,voice,()=>true,true,lanes.get(index)||null);batch.created++;
-    }batch.done++;
+     await get(text,voice,()=>true,true,lanes.get(index)||null);batch.created++;created=true;
+    }batch.done++;if(tracker){tracker.complete(text,created);Object.assign(batch,tracker.snapshot())}
    }catch(e){if(!batch.cancel)batch.error=String(e.message||e);throw e}
    finally{active.delete(index);update()}
   },()=>batch.cancel||!!batch.error)}
