@@ -84,8 +84,8 @@
     if(externalChange){reload();return}
     if(!reg?.waiting)return;
     requested=true;message='applying';activationWorker=reg.waiting;draw();
-    clearTimeout(activationTimer);activationTimer=setTimeout(()=>{if(!requested||reloading)return;if(navigator.serviceWorker.controller===activationWorker){reload();return}requested=false;activationWorker=null;offer.clear();message='retry';draw()},20000);
-    try{activationWorker.postMessage({type:'WF_ACTIVATE'})}catch(_){clearTimeout(activationTimer);requested=false;activationWorker=null;offer.clear();message='retry';draw()}
+    clearTimeout(activationTimer);activationTimer=setTimeout(()=>{if(!requested||reloading)return;if(navigator.serviceWorker.controller===activationWorker){reload();return}requested=false;activationWorker=null;offer.skip();message='retry';draw()},20000);
+    try{activationWorker.postMessage({type:'WF_ACTIVATE'})}catch(_){clearTimeout(activationTimer);requested=false;activationWorker=null;offer.skip();message='retry';draw()}
   }
   function maybeApply(){
     observeOffer();
@@ -97,7 +97,7 @@
   function showUpdate(){if(!reg?.waiting)return false;message='ready';draw();maybeApply();return true}
   async function checkUpdates(manual=false){
     if(!reg||!navigator.onLine||checking||reloading||requested)return;
-    if(showUpdate())return;
+    if(reg.waiting){showUpdate();if(manual){offer.clear();draw()}return}
     checking=true;if(manual)message='checking';draw();
     try{
       if(manual){try{const response=await fetch('./release.json?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});if(response.ok){const info=await response.json();if(typeof info.release==='string')remoteRelease=info.release}}catch(_){}}
