@@ -130,35 +130,56 @@
     }
     return data;
   }
-  async function writeStore(db, name, rows) {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(name, 'readwrite'), store = tx.objectStore(name);
-      store.clear();
-      for (const [key, value] of rows) {
-        const k = decode(key), v = decode(value);
-        if (store.keyPath == null) store.put(v, k); else store.put(v);
-      }
-      tx.oncomplete = resolve;
-      tx.onerror = tx.onabort = () => reject(tx.error);
+  // A durable pre-import snapshot survives a crash or a failed write.
+  // Stored as structured clones, not base64, to avoid duplicating large media strings.
+  const JOURNAL={name:'wordflow-restore-journal',version:1,stores:['state']};
+  async function journal(write,value){
+    const db=await openDatabase(JOURNAL);
+    try{return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('state',write?'readwrite':'readonly'),store=tx.objectStore('state');
+      let result;const r=write?(value===null?store.delete('pending'):store.put(value,'pending')):store.get('pending');
+      r.onsuccess=()=>{result=r.result};tx.oncomplete=()=>resolve(result);tx.onerror=tx.onabort=()=>reject(tx.error||Error('Restore journal failed'));
+    })}finally{db.close()}
+  }
+  function localSnapshot(){const data={};for(let i=0;i<profileStorage.length;i++){const key=profileStorage.key(i);if(key?.startsWith('wf_'))data[key]=profileStorage.getItem(key)}return data}
+  function writeLocal(data){for(const key of Object.keys(localSnapshot()))profileStorage.removeItem(key);for(const [key,value] of Object.entries(data))if(key.startsWith('wf_'))profileStorage.setItem(key,value)}
+  async function snapshot(){
+    const databases=[];for(const spec of DATABASES){const db=await openDatabase(spec),stores={};try{for(const name of spec.stores)stores[name]=await readStore(db,name)}finally{db.close()}databases.push({name:spec.name,stores})}
+    return {localStorage:localSnapshot(),databases};
+  }
+  async function writeDatabase(db,spec,stores){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(spec.stores,'readwrite');
+      tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||Error('Restore transaction failed'));
+      try{for(const name of spec.stores){const store=tx.objectStore(name);store.clear();for(const [key,value] of stores[name]){if(store.keyPath==null)store.put(value,key);else store.put(value)}}}catch(e){try{tx.abort()}catch(_){}reject(e)}
     });
   }
-  async function importBackup(file) {
-    const data = validate(JSON.parse(await file.text()));
-    // Decode every value before replacing current data, so malformed backups fail safely.
-    for (const spec of DATABASES) {
-      const dbData = data.databases.find(item => item.name === spec.name);
-      for (const name of spec.stores) for (const row of dbData.stores[name]) { decode(row[0]); decode(row[1]); }
-    }
-    for (const spec of DATABASES) {
-      const db = await openDatabase(spec);
-      try {
-        const source = data.databases.find(item => item.name === spec.name);
-        for (const name of spec.stores) await writeStore(db, name, source.stores[name]);
-      } finally { db.close(); }
-    }
-    profileStorage.clear();
-    for (const [key, value] of Object.entries(data.localStorage)) if (key.startsWith('wf_')) profileStorage.setItem(key, value);
-    return { createdAt: data.createdAt, keys: Object.keys(data.localStorage).length };
+  async function apply(data){
+    for(const spec of DATABASES){const db=await openDatabase(spec);try{await writeDatabase(db,spec,data.databases.find(item=>item.name===spec.name).stores)}finally{db.close()}}
+    writeLocal(data.localStorage);
   }
-  window.WFBackup = { exportBackup, importBackup };
+  async function recoverUnlocked(){const pending=await journal(false);if(!pending)return false;await apply(pending);await journal(true,null);return true}
+  let busy=false;
+  async function exclusive(fn){
+    if(busy)throw Error('Backup operation already running');
+    busy=true;try{const locks=globalThis.navigator?.locks;return await (locks?locks.request('wordflow-backup-'+(globalThis.WFProfiles?.id||'default'),fn):fn())}finally{busy=false}
+  }
+  function recoverPending(){return exclusive(recoverUnlocked)}
+  async function importBackup(file){return exclusive(async()=>{
+    await recoverUnlocked();
+    const data=validate(JSON.parse(await file.text()));
+    const next={localStorage:{},databases:[]};
+    for(const [key,value] of Object.entries(data.localStorage)){if(!key.startsWith('wf_'))continue;if(typeof value!=='string')throw Error('Invalid settings in backup');next.localStorage[key]=value}
+    // Decode and validate the entire incoming backup before writing anything.
+    for(const spec of DATABASES){const source=data.databases.find(item=>item.name===spec.name),stores={};for(const name of spec.stores)stores[name]=source.stores[name].map(row=>{
+      if(!Array.isArray(row)||row.length!==2)throw Error('Invalid backup row');
+      const key=decode(row[0]),value=decode(row[1]);if(key===undefined||value===undefined)throw Error('Invalid backup entry');
+      if((name==='cards'||name==='blocks')&&(!value||typeof value.id!=='string'||value.id!==key))throw Error('Invalid card or block ID');return [key,value]
+    });next.databases.push({name:spec.name,stores})}
+    const previous=await snapshot();await journal(true,previous);
+    try{await apply(next);await journal(true,null)}
+    catch(error){try{await recoverUnlocked()}catch(rollback){throw Error('Restore interrupted. Recovery required; reload without clearing data. '+String(rollback.message||rollback))}throw Error('Restore failed; original data restored. '+String(error.message||error))}
+    return {createdAt:data.createdAt,keys:Object.keys(next.localStorage).length};
+  })}
+  window.WFBackup = { exportBackup, importBackup, recoverPending, isBusy:()=>busy };
 })();
