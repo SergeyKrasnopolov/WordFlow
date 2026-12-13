@@ -20,7 +20,7 @@ self.onmessage=async({data:d})=>{
    }
    const {pipeline,env}=await import(RUNTIME);
    env.allowLocalModels=false;env.useBrowserCache=true;
-   env.backends.onnx.wasm.numThreads=1;
+   env.backends.onnx.wasm.numThreads=self.crossOriginIsolated&&typeof SharedArrayBuffer!=='undefined'?Math.max(1,Math.min(4,Math.floor((navigator.hardwareConcurrency||2)/2))):1;
    pipe=await pipeline(m.task,m.repo,{device:'wasm',dtype:'q8',progress_callback:p=>send('progress',{detail:String(p.file||p.status||''),file:p.file,event:p.status,loaded:p.loaded,total:p.total,percent:p.progress})});
    loaded=d.model;
   }
