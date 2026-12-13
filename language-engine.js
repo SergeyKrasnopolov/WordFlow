@@ -39,7 +39,7 @@
   if(token!==scanSeq)return;
   for(const id of Object.keys(models)){const manifest=manifests[id],files=manifest?.files||{},names=Object.keys(files),matching=urls.filter(u=>u.includes('/'+models[id].repo+'/'));const found=names.filter(file=>fileInCache(urls,id,file));const complete=!!manifest?.tested&&names.length>0&&found.length===names.length;const known=aggregate(Object.fromEntries(names.map(file=>[file,{total:files[file].total||0,loaded:found.includes(file)?files[file].total||0:0}])));inventory[id]={checked:true,complete,count:matching.length,percent:known.percent};}notify();
  }
- function modelStatus(id){const r=records[id],cache=inventory[id]||{},active=pending?.model===id,stats=aggregate(expected[id]?.size?Object.fromEntries(Object.entries(tracked[id]||{}).filter(([file])=>expected[id].has(file))):tracked[id]);return {...cache,active,stage:active?status.stage:r?.stage||'idle',detail:active?status.detail:r?.detail||'',percent:active?status.percent:cache.complete?100:cache.percent??null,transferPercent:active?stats.percent:null,totalKnown:!!expected[id]?.size,loaded:stats.loaded,total:stats.total,verified:verified.has(id),ready:!!cache.complete,sessionReady:verified.has(id)}}
+ function modelStatus(id){const r=records[id],cache=inventory[id]||{},active=pending?.model===id,stats=aggregate(expected[id]?.size?Object.fromEntries(Object.entries(tracked[id]||{}).filter(([file])=>expected[id].has(file))):tracked[id]);return {...cache,active,startTime:active?pending.startedAt:null,stage:active?status.stage:r?.stage||'idle',detail:active?status.detail:r?.detail||'',percent:active?status.percent:cache.complete?100:cache.percent??null,transferPercent:active?stats.percent:null,totalKnown:!!expected[id]?.size,loaded:stats.loaded,total:stats.total,verified:verified.has(id),ready:!!cache.complete,sessionReady:verified.has(id)}}
 
  function release(){clearTimeout(idle);worker?.terminate();worker=null}
  function cancel(reason='Cancelled'){if(pending){const p=pending;pending=null;clearTimeout(p.timer);release();publish({model:p.model,stage:'cancelled',detail:reason,percent:null});const e=Error(reason);if(reason==='Grammar check timed out')e.name='TimeoutError';p.reject(e);verifyCache()}else release()}
@@ -58,7 +58,7 @@
      worker.onerror=()=>{if(!pending)return;const p=pending;pending=null;clearTimeout(p.timer);release();publish({model:p.model,stage:'error',detail:'Worker failed',percent:null});p.reject(Error('Language worker failed'))};
     }
     tracked[model]={};delete expected[model];const id=++seq,timer=setTimeout(()=>{if(pending?.id===id)cancel(type==='grammar'?'Grammar check timed out':'Cancelled')},timeout);
-    pending={id,model,type,resolve,reject,timer};publish({model,stage:type==='prepare'?'loading':'running',detail:'',percent:null});worker.postMessage({id,model,type,...extra},extra.samples?[extra.samples.buffer]:[]);
+    pending={id,model,type,resolve,reject,timer,startedAt:Date.now()};publish({model,stage:type==='prepare'?'loading':'running',detail:'',percent:null});worker.postMessage({id,model,type,...extra},extra.samples?[extra.samples.buffer]:[]);
    }catch(e){if(pending){clearTimeout(pending.timer);pending=null}release();publish({model,stage:'error',detail:String(e.message||e),percent:null});reject(e)}
   });
  }
