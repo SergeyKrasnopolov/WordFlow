@@ -1045,3 +1045,15 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .audio-scope-group.has-selection>.audio-scope-group-head>.audio-scope-option{color:var(--ac)}
 .audio-scope-children{padding:0 0 3px 11px;border-left:1px solid var(--ln);margin-left:17px}
 .audio-scope-children .audio-scope-option{font-size:12px}
+
+/* Compact engine settings: only the selected model and meaningful status. */
+.language-model[hidden],#kokoroOptions[hidden],#kokoroInstall[hidden],#kokoroBatchStatus[hidden],#kokoroStatus[hidden]{display:none!important}
+.language-section{gap:5px;padding:8px 10px}
+.language-model{gap:4px;padding-top:5px}
+.language-model-state>span[data-state="loading"],#kokoroInstallState[data-state="loading"],#kokoroBatchStatus[data-state="loading"]{color:var(--wa)}
+.language-model-state>span[data-state="ready"],#kokoroInstallState[data-state="ready"],#kokoroBatchStatus[data-state="ready"]{color:var(--ok)}
+.language-model-state>span[data-state="error"],#kokoroInstallState[data-state="error"],#kokoroBatchStatus[data-state="error"]{color:var(--bad)}
+#kokoroBatchStatus{font-size:12px;font-weight:600;margin:0;font-variant-numeric:tabular-nums}
+#kokoroInstall .two:has(>button):not(:has(>button:not([hidden]))){display:none}
+#kokoroInstallState{font-size:12px}
+#kokoroBatch .audio-priority-preview{font-size:12px}
