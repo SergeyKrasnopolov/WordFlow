@@ -1057,3 +1057,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 #kokoroInstall .two:has(>button):not(:has(>button:not([hidden]))){display:none}
 #kokoroInstallState{font-size:12px}
 #kokoroBatch .audio-priority-preview{font-size:12px}
+
+.audio-generation-controls{display:grid;gap:6px;min-width:0;width:100%}
+.audio-generation-controls[hidden],#kokoroCoverage[hidden]{display:none!important}
+.audio-generation-controls>progress{width:100%}
