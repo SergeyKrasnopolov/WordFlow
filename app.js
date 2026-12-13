@@ -90,19 +90,30 @@ const RECORD_DOT='<i aria-hidden="true"></i>';
 const MIC='<svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 003-3V6a3 3 0 00-6 0v5a3 3 0 003 3z"/><path d="M6 11a6 6 0 0012 0M12 19v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>';
 const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
 
+// Bound the lifetime of recognizers even when Android/Web Speech never emits onend.
+const DICTATION_LIMITS={start:15000,listen:65000,browserStop:5000,localStop:45000};
 function dictate(btn,onText){
+ if(btn.recognizer){btn.stopDictation?.();return}
  const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R){toast(t('toastNoSpeech'));return}
- if(btn.recognizer){try{btn.recognizer.stop()}catch(e){}return}
- stopCardRecording();WFSpeech.stop();let r;try{r=new R()}catch(_){toast(t('toastNoSpeech'));return}
+ stopCardRecording();Microphone.reset();WFSpeech.stop();let r;try{r=new R()}catch(_){toast(t('toastNoSpeech'));return}
  r.lang='en-US';r.interimResults=false;r.maxAlternatives=5;
+ let timer=null,stopping=false;
  const valid=()=>btn.recognizer===r&&btn.isConnected;
- const end=()=>{cardRecorders.delete(cancel);if(btn.recognizer===r){btn.recognizer=null;btn.classList.remove('on')}};
+ const end=()=>{clearTimeout(timer);cardRecorders.delete(cancel);if(btn.recognizer===r){btn.recognizer=null;btn.stopDictation=null;btn.classList.remove('on');btn.removeAttribute('aria-busy')}};
  const cancel=()=>{end();try{r.abort()}catch(_){}};
- r.onresult=e=>{if(valid()&&e.results?.[0]?.[0])onText(e.results[0][0].transcript,Array.from(e.results[0]).map(a=>a.transcript))};
- r.onerror=()=>{if(valid())toast(t('toastNoRecognize'));end()};
- r.onend=end;btn.recognizer=r;btn.classList.add('on');cardRecorders.add(cancel);
- try{r.start()}catch(e){end();toast(t('toastNoRecognize'))}
+ const fail=()=>{if(valid())toast(t('toastNoRecognize'));cancel()};
+ const arm=(ms,fn)=>{clearTimeout(timer);timer=setTimeout(fn,ms)};
+ const processing=()=>{if(!valid()||stopping)return;stopping=true;btn.setAttribute('aria-busy','true');arm(r.isLocal?DICTATION_LIMITS.localStop:DICTATION_LIMITS.browserStop,fail)};
+ const stop=()=>{if(!valid()){cancel();return}if(stopping){cancel();return}processing();try{r.stop()}catch(_){fail()}};
+ r.onstart=()=>{if(valid()&&!stopping)arm(DICTATION_LIMITS.listen,stop)};
+ r.onprocessing=processing;
+ r.onresult=e=>{if(!valid())return;const result=e.results?.[0];if(!result?.[0]||result.isFinal===false)return;const tr=result[0].transcript,alts=Array.from(result).map(a=>a.transcript);cancel();if(tr.trim())onText(tr,alts);else toast(t('toastNoRecognize'))};
+ r.onerror=()=>{if(valid())fail()};
+ r.onend=()=>{if(valid())fail();else end()};
+ btn.recognizer=r;btn.stopDictation=stop;btn.classList.add('on');cardRecorders.add(cancel);
+ arm(DICTATION_LIMITS.start,fail);
+ try{r.start()}catch(e){fail()}
 }
 
 function recorder(box,label,onSave){
@@ -453,7 +464,7 @@ function ownExampleHTML(w,mode){return `<details class="own-example" ${OWN_EXAMP
 function bindOwnExample(root,w){
  const box=root.querySelector('.own-example');if(!box)return;
  const q=s=>box.querySelector(s),input=q('.own-example-text'),check=q('.own-example-check'),dictation=q('.own-example-dictate'),add=q('.own-example-add'),clear=q('.own-example-clear'),diff=q('.own-example-diff'),statusEl=q('.own-example-status'),stateEl=q('.own-example-check-state'),row=q('.own-example-input-row'),explanation=q('.own-example-explanation'),why=q('.own-example-explanation-body'),undo=q('.own-example-undo');
- let suggested=null,checking=false,sequence=0,writing=false,checked='unchecked',textRecognition=null,textDictating=false,dictationRun=0,checkedText=null,suggestedFor=null,usedBasicFallback=false,undoValue=null;
+ let suggested=null,checking=false,sequence=0,writing=false,checked='unchecked',textRecognition=null,textDictating=false,textDictationStopping=false,dictationTimer=null,requestTextStop=null,dictationRun=0,checkedText=null,suggestedFor=null,usedBasicFallback=false,undoValue=null;
  // Drafts are visit-local. Legacy saved drafts are left untouched for backup/recovery,
  // but are never restored into a new exercise.
  const report=(en,ru)=>{if(box.isConnected)statusEl.textContent=tx(en,ru)};
@@ -461,7 +472,7 @@ function bindOwnExample(root,w){
  function buttons(){
   if((checkedText!==null&&checkedText!==input.value)||(suggestedFor!==null&&suggestedFor!==input.value)){sequence++;checkedText=suggestedFor=null;suggested=null;checked='unchecked';checking=false;diff.hidden=true;diff.replaceChildren()}
   const busy=writing||checking||textDictating;
-  dictation.disabled=writing||checking;dictation.classList.toggle('on',textDictating);dictation.setAttribute('aria-pressed',String(textDictating));dictation.setAttribute('aria-label',textDictating?tx('Stop dictation','Остановить диктовку'):tx('Dictate text','Продиктовать текст'));dictation.querySelector('.own-example-dictate-icon').innerHTML=textDictating?'■':DICTATION_WAVE;dictation.querySelector('.own-example-dictate-label').textContent=textDictating?tx('Stop','Стоп'):tx('Dictate','Диктовать');
+  dictation.disabled=writing||checking;dictation.classList.toggle('on',textDictating);dictation.setAttribute('aria-pressed',String(textDictating));dictation.setAttribute('aria-label',textDictationStopping?tx('Cancel recognition','Отменить распознавание'):textDictating?tx('Stop dictation','Остановить диктовку'):tx('Dictate text','Продиктовать текст'));dictation.setAttribute('aria-busy',String(textDictationStopping));dictation.querySelector('.own-example-dictate-icon').innerHTML=textDictating?'■':DICTATION_WAVE;dictation.querySelector('.own-example-dictate-label').textContent=textDictationStopping?tx('Cancel','Отмена'):textDictating?tx('Stop','Стоп'):tx('Dictate','Диктовать');
   add.disabled=busy||!text();clear.disabled=busy;check.disabled=busy||!text();
   const action=suggested!==null?tx('Correct','Исправить'):tx('Check sentence','Проверить предложение');
   check.title=action+' · Enter';check.setAttribute('aria-label',action);check.innerHTML=suggested!==null?tx('Fix','Испр.'):OWN_CHECK_ICON;check.dataset.checkState=checked;
@@ -470,19 +481,27 @@ function bindOwnExample(root,w){
  }
  function resetSuggestion(){sequence++;checking=false;suggested=null;checkedText=suggestedFor=null;checked='unchecked';diff.hidden=true;diff.replaceChildren();explanation.hidden=true;explanation.open=false;why.replaceChildren();undoValue=null;undo.hidden=true;buttons()}
  function drawDiff(before,after){diff.replaceChildren();for(const part of WFGrammar.diff(before,after)){if(part.kind==='same')diff.append(document.createTextNode(part.text));else{const el=document.createElement(part.kind==='delete'?'del':'ins');el.textContent=part.text;diff.append(el)}}diff.hidden=false;why.replaceChildren();const notes=WFGrammar.explain?.(before,after)||[];const addNote=(text)=>{const p=document.createElement('p');p.textContent=text;why.append(p)};for(const n of notes){addNote(tx(n.en,n.ru));const p=document.createElement('p');for(const part of WFGrammar.diff(n.before,n.after)){if(part.kind==='same')p.append(document.createTextNode(part.text));else{const el=document.createElement(part.kind==='delete'?'del':'ins');el.textContent=part.text;p.append(el)}}why.append(p)}if(!notes.length)addNote(tx('AI suggestion. No verified grammar explanation is available; compare the texts before applying.','Предложение ИИ. Проверенного объяснения правила нет; сравните тексты перед исправлением.'));explanation.hidden=false;explanation.open=false}
- function cancelTextDictation(){const r=textRecognition;dictationRun++;textRecognition=null;textDictating=false;cardRecorders.delete(cancelTextDictation);try{r?.abort()}catch(_){}buttons()}
+ function cancelTextDictation(){const r=textRecognition;clearTimeout(dictationTimer);dictationRun++;textRecognition=null;textDictating=textDictationStopping=false;requestTextStop=null;cardRecorders.delete(cancelTextDictation);try{r?.abort()}catch(_){}buttons()}
  dictation.onclick=()=>{
-  if(textDictating){try{textRecognition?.stop()}catch(_){cancelTextDictation()}return}
+  if(textDictating){requestTextStop?.();return}
   const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){report('Speech recognition unavailable in this browser.','Распознавание речи недоступно в этом браузере.');return}
-  stopCardRecording();WFSpeech.stop();let r;try{r=new R()}catch(_){report('Speech recognition unavailable.','Распознавание речи недоступно.');return}
-  const original=input.value,start=input.selectionStart??original.length,end=input.selectionEnd??start,run=++dictationRun;let last=original,received=false,failed=false;
-  textRecognition=r;textDictating=true;cardRecorders.add(cancelTextDictation);r.lang='en-US';r.continuous=true;r.interimResults=true;r.maxAlternatives=3;
+  stopCardRecording();Microphone.reset();WFSpeech.stop();let r;try{r=new R()}catch(_){report('Speech recognition unavailable.','Распознавание речи недоступно.');return}
+  const original=input.value,start=input.selectionStart??original.length,end=input.selectionEnd??start,run=++dictationRun;let last=original,received=false;
+  textRecognition=r;textDictating=true;textDictationStopping=false;cardRecorders.add(cancelTextDictation);r.lang='en-US';r.continuous=!/Android/i.test(navigator.userAgent||'');r.interimResults=true;r.maxAlternatives=1;
   const valid=()=>run===dictationRun&&textRecognition===r&&root.isConnected&&box.isConnected&&!box.hidden&&box.open;
-  const finish=()=>{if(run!==dictationRun)return;textRecognition=null;textDictating=false;cardRecorders.delete(cancelTextDictation);buttons();if(!failed)report(received?'Dictation ready. Check the text before saving.':'No speech recognized. Try again.',received?'Диктовка готова. Проверьте текст перед сохранением.':'Речь не распознана. Попробуйте снова.')};
-  r.onresult=e=>{if(!valid())return;if(input.value!==last){cancelTextDictation();return}const spoken=Array.from(e.results||[]).map(x=>x[0]?.transcript||'').join(' ').trim();if(!spoken)return;received=true;const left=original.slice(0,start),right=original.slice(end),prefix=left&&!/\s$/.test(left)?' ':'',suffix=right&&!/^\s|^[.,!?;:]/.test(right)?' ':'';last=(left+prefix+spoken+suffix+right).slice(0,300);input.value=last;resetSuggestion()};
-  r.onerror=e=>{if(!valid())return;failed=true;report('Recognition failed: '+(e.error||'unknown'),'Ошибка распознавания: '+(e.error||'неизвестно'));finish()};
-  r.onend=finish;buttons();report('Speak English · tap again to finish.','Говорите по-английски · нажмите ещё раз для завершения.');
-  try{r.start()}catch(_){failed=true;finish();report('Could not start dictation.','Не удалось запустить диктовку.')}
+  const finish=(en,ru,abort=false)=>{if(run!==dictationRun||textRecognition!==r)return;clearTimeout(dictationTimer);textRecognition=null;textDictating=textDictationStopping=false;requestTextStop=null;cardRecorders.delete(cancelTextDictation);if(abort)try{r.abort()}catch(_){}buttons();report(en,ru)};
+  const ready=()=>finish(received?'Dictation ready. Check the text before saving.':'No speech recognized. Try again.',received?'Диктовка готова. Проверьте текст перед сохранением.':'Речь не распознана. Попробуйте снова.');
+  const timeout=()=>finish(received?'Recognition timed out. Recognized text was kept.':'Recognition timed out. Try again or check Language engine.',received?'Время ожидания истекло. Распознанный текст сохранён в поле.':'Распознавание не ответило. Повторите или проверьте Language engine.',true);
+  const arm=(ms,fn)=>{clearTimeout(dictationTimer);dictationTimer=setTimeout(fn,ms)};
+  const processing=()=>{if(!valid()||textDictationStopping)return;textDictationStopping=true;buttons();report('Recognizing… · tap Cancel to stop waiting.','Распознаём… · нажмите «Отмена», чтобы прекратить ожидание.');arm(r.isLocal?DICTATION_LIMITS.localStop:DICTATION_LIMITS.browserStop,timeout)};
+  requestTextStop=()=>{if(!valid()){cancelTextDictation();return}if(textDictationStopping){finish('Cancelled. Recognized text was kept.','Отменено. Распознанный текст сохранён в поле.',true);return}processing();try{r.stop()}catch(_){timeout()}};
+  r.onstart=()=>{if(!valid()||textDictationStopping)return;report(r.isLocal?'Recording locally · tap Stop to recognize.':'Speak English · tap again to finish.',r.isLocal?'Локальная запись · нажмите «Стоп» для распознавания.':'Говорите по-английски · нажмите ещё раз для завершения.');arm(DICTATION_LIMITS.listen,requestTextStop)};
+  r.onprocessing=processing;
+  r.onresult=e=>{if(!valid())return;if(input.value!==last){cancelTextDictation();return}const spoken=Array.from(e.results||[]).map(x=>x[0]?.transcript||'').join(' ').trim();if(!spoken)return;received=true;const left=original.slice(0,start),right=original.slice(end),prefix=left&&!/\s$/.test(left)?' ':'',suffix=right&&!/^\s|^[.,!?;:]/.test(right)?' ':'';last=(left+prefix+spoken+suffix+right).slice(0,300);input.value=last;resetSuggestion();if(!textDictationStopping)report('Listening…','Слушаю…')};
+  r.onerror=e=>{if(!valid())return;finish('Recognition failed: '+(e.error||'unknown'),'Ошибка распознавания: '+(e.error||'неизвестно'),true)};
+  r.onend=()=>{if(valid())ready();else if(textRecognition===r)cancelTextDictation()};
+  buttons();report('Connecting microphone…','Подключение микрофона…');arm(DICTATION_LIMITS.start,timeout);
+  try{r.start()}catch(_){finish('Could not start dictation.','Не удалось запустить диктовку.',true)}
  };
  box.addEventListener('toggle',()=>{if(!box.open&&textDictating)cancelTextDictation()});
  function resetDraft(){
@@ -666,7 +685,7 @@ function deck(steps,box,mode,screenId){
   kbinput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();doCheck()}});
   mic.onclick=()=>{
     if(done)return;
-    WFSpeech.stop();stopCardRecording();                    // speaker audio would otherwise reach the microphone
+    // dictate() owns the current session; do not cancel it before a second tap.
     if(mode==='review'&&root.dataset.answer==='choice')resetAnswerMode();   // the dictated word goes into the (hidden) typing field
     dictate(mic,(tr,alts=[])=>{
       if(mode!=='review'){kbinput.value=tr.trim();kbinput.dispatchEvent(new Event('input'));return}

@@ -64,31 +64,33 @@
  }
  function configure(next){const p=clean({...prefs,...next});preferenceStorage.setItem(key,JSON.stringify(p));prefs=p;for(const cb of listeners)try{cb()}catch(_){}}
  async function pcm(blob){const C=root.AudioContext||root.webkitAudioContext;if(!C)throw Error('Audio decoding unavailable');const c=new C();try{const b=await c.decodeAudioData(await blob.arrayBuffer());if(!b.length||b.duration>60)throw Error('Record up to 60 seconds');const n=Math.max(1,Math.round(b.duration*16000));const off=new OfflineAudioContext(1,n,16000),source=off.createBufferSource();source.buffer=b;source.connect(off.destination);source.start();const rendered=await off.startRendering();return rendered.getChannelData(0).slice()}finally{await c.close().catch(()=>{})}}
- // SpeechRecognition-compatible, explicitly tap-to-stop. No automatic VAD.
+ // Local Whisper is batch recognition; keep recording/processing distinct and cancellable.
  class LocalRecognition{
-  constructor(){this.model=prefs.speech;this.epoch=0;this.rec=null;this.stream=null;this.timer=null;this.stopping=false;this.running=false}
-  start(){if(this.running)throw Error('Already recording');this.running=true;this.stopping=false;const epoch=++this.epoch;this.capture(epoch)}
+  constructor(){this.model=prefs.speech;this.isLocal=true;this.epoch=0;this.rec=null;this.stream=null;this.timer=null;this.stopping=false;this.running=false;this.inferenceId=null}
+  start(){if(this.running)throw Error('Already recording');this.running=true;this.stopping=false;const epoch=++this.epoch;this.timer=setTimeout(()=>this.fail(epoch,'microphone-timeout'),15000);this.capture(epoch)}
   async capture(epoch){let stream;try{
    if(!navigator.mediaDevices?.getUserMedia||!root.MediaRecorder)throw Error('audio-capture');
    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
-   if(epoch!==this.epoch){stream.getTracks().forEach(t=>t.stop());return}
-   this.stream=stream;const recorder=new MediaRecorder(stream),parts=[];this.rec=recorder;
-   recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
+   if(epoch!==this.epoch||!this.running){stream.getTracks().forEach(t=>t.stop());return}
+   clearTimeout(this.timer);this.stream=stream;const recorder=new MediaRecorder(stream),parts=[];this.rec=recorder;
+   recorder.ondataavailable=e=>{if(epoch===this.epoch&&this.running&&e.data.size)parts.push(e.data)};
    recorder.onerror=()=>this.fail(epoch,'audio-capture');
-   recorder.onstop=async()=>{this.cleanup();if(epoch!==this.epoch)return;try{
-    const audio=await pcm(new Blob(parts,{type:recorder.mimeType||'audio/webm'}));if(epoch!==this.epoch)return;
+   recorder.onstop=async()=>{if(epoch!==this.epoch||!this.running)return;this.cleanup();this.stopping=true;this.onprocessing?.();this.timer=setTimeout(()=>this.fail(epoch,'recognition-timeout'),40000);try{
+    if(!parts.length){this.fail(epoch,'no-speech');return}
+    const audio=await pcm(new Blob(parts,{type:recorder.mimeType||'audio/webm'}));if(epoch!==this.epoch||!this.running)return;
     let peak=0;for(const x of audio)peak=Math.max(peak,Math.abs(x));if(peak<.004){this.fail(epoch,'no-speech');return}
-    this.inference=true;let text;try{text=await run(this.model,'speech',{samples:audio})}finally{this.inference=false}if(epoch!==this.epoch)return;
-    if(text)this.onresult?.({results:[[{transcript:text,confidence:1}]]});else this.onerror?.({error:'no-speech'});
-    this.end(epoch);
+    if(pending)throw Error('Language engine busy');
+    const task=run(this.model,'speech',{samples:audio},35000);this.inferenceId=pending?.id??null;let text;try{text=await task}finally{if(epoch===this.epoch)this.inferenceId=null}if(epoch!==this.epoch||!this.running)return;
+    if(!text){this.fail(epoch,'no-speech');return}
+    const result=[{transcript:text,confidence:1}];result.isFinal=true;this.onresult?.({resultIndex:0,results:[result]});this.end(epoch);
    }catch(e){this.fail(epoch,'recognition-failed: '+String(e.message||e))}};
-   recorder.start();this.onstart?.();this.timer=setTimeout(()=>this.stop(),59000);if(this.stopping)this.stop();
+   recorder.start();this.timer=setTimeout(()=>this.stop(),59000);this.onstart?.();
   }catch(e){stream?.getTracks().forEach(t=>t.stop());this.fail(epoch,e.name==='NotAllowedError'?'not-allowed':'audio-capture')}}
   cleanup(){clearTimeout(this.timer);this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.rec=null}
-  end(epoch){if(epoch!==this.epoch)return;this.running=false;this.onend?.()}
-  fail(epoch,error){if(epoch!==this.epoch)return;this.cleanup();this.running=false;this.onerror?.({error});this.onend?.()}
-  stop(){this.stopping=true;if(this.rec?.state==='recording')this.rec.stop()}
-  abort(){this.epoch++;if(this.inference){this.inference=false;cancel()}const r=this.rec;if(r){r.onstop=null;try{if(r.state!=='inactive')r.stop()}catch(_){}}this.cleanup();this.running=false}
+  end(epoch){if(epoch!==this.epoch||!this.running)return;clearTimeout(this.timer);this.running=false;this.stopping=false;this.onend?.()}
+  fail(epoch,error){if(epoch!==this.epoch||!this.running)return;this.abort();try{this.onerror?.({error})}finally{this.onend?.()}}
+  stop(){if(!this.running||this.stopping)return;this.stopping=true;const epoch=this.epoch;if(!this.rec){this.abort();this.onend?.();return}this.onprocessing?.();clearTimeout(this.timer);this.timer=setTimeout(()=>this.fail(epoch,'recorder-stop-timeout'),5000);try{if(this.rec.state!=='inactive')this.rec.stop();else this.fail(epoch,'audio-capture')}catch(_){this.fail(epoch,'audio-capture')}}
+  abort(){this.epoch++;if(this.inferenceId!==null&&pending?.id===this.inferenceId&&pending?.type==='speech')cancel();this.inferenceId=null;const r=this.rec;if(r){r.onstop=r.onerror=r.ondataavailable=null;try{if(r.state!=='inactive')r.stop()}catch(_){}}this.cleanup();this.running=this.stopping=false}
  }
  function recognition(){return prefs.speech==='browser'?(root.SpeechRecognition||root.webkitSpeechRecognition):LocalRecognition}
  async function grammar(text,baseline,onFallback=()=>{}){const parts=chunks(text),out=[],selected=prefs.grammar,deadline=Date.now()+29000;const basic=part=>{const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/);return m[1]+(m[2]?baseline(m[2]):'')+m[3]};if(selected==='rules')return parts.map(basic).join('');try{if(selected==='gec'&&!inventory.gec?.complete&&!verified.has('gec'))throw Error('Install GEC-T5 in Language engine first');for(const part of parts){const m=part.match(/^(\s*)([\s\S]*?)(\s*)$/),body=m[2];if(!body){out.push(part);continue}const remaining=deadline-Date.now();if(remaining<=0)throw Error('Grammar check timed out');const corrected=await run(selected,'grammar',{text:body},remaining);if(!validCorrection(body,corrected))throw Error('Unsafe grammar correction rejected');out.push(m[1]+corrected.trim()+m[3])}return out.join('')}catch(e){if(e.message==='Cancelled')throw e;onFallback({stage:'fallback',reason:String(e.message||e)});return parts.map(basic).join('')}}

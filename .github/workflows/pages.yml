@@ -32,6 +32,7 @@ jobs:
           node tests/grammar.cjs
           node tests/backup.cjs
           node tests/language-engine.cjs
+          node tests/dictation.cjs
           node tests/profiles.cjs
           node tests/navigation.cjs
           node tests/cloud-sync.cjs
