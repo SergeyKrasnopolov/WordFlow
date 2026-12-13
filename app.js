@@ -959,7 +959,7 @@ function progressEstimator(){
   return Math.max(1,(total-done)/rate);
  };
 }
-function etaText(seconds){if(!Number.isFinite(seconds)||seconds<=0)return '';const sec=Math.ceil(seconds);return ' · ~'+(sec>=3600?Math.floor(sec/3600)+tx('h ','ч ')+Math.ceil(sec%3600/60)+tx('m','м'):sec>=60?Math.ceil(sec/60)+tx(' min',' мин'):sec+tx(' s',' с'))}
+function etaText(seconds){if(!Number.isFinite(seconds)||seconds<=0)return '';const sec=Math.ceil(seconds);return ' · ~'+(sec>=3600?Math.floor(Math.ceil(sec/60)/60)+tx('h ','ч ')+(Math.ceil(sec/60)%60)+tx('m','м'):sec>=60?Math.ceil(sec/60)+tx(' min',' мин'):sec+tx(' s',' с'))}
 function progressPercent(done,total){return total>0?Math.max(0,Math.min(done>=total?100:99,Math.floor(done/total*100))):0}
 function openLanguageTools(){
  closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT='settings';SETTINGS_PAGE='language-tools';
@@ -1089,7 +1089,7 @@ function openAudioSettings(block=null){
  const generate=$('#kokoroGenerateMissing'),scope=$('#kokoroScope'),stopBatch=$('#kokoroStopBatch'),batchBar=$('#kokoroBatchProgress'),batchStatus=$('#kokoroBatchStatus'),exportPack=$('#kokoroExportPack'),importPack=$('#kokoroImportPack'),packFile=$('#kokoroPackFile'),packStatus=$('#kokoroPackStatus');
  const parallel=$('#kokoroParallel'),parallelHint=$('#kokoroParallelHint'),parallelStorage=devicePrefStorage();
  try{const saved=parallelStorage.getItem('wf_audio_parallel');parallel.value=[...parallel.options].some(o=>o.value===saved)?saved:'auto'}catch(_){parallel.value='auto'}
- const showParallelHint=()=>{const max=globalThis.WFKokoro?.allowedParallel?.(parallel.value);parallelHint.hidden=!Number.isFinite(max)||parallel.value!=='auto'&&Number(parallel.value)<=max;parallelHint.textContent=Number.isFinite(max)?tx('Device limit: ','Лимит устройства: ')+max:'';};
+ const showParallelHint=()=>{const max=globalThis.WFKokoro?.allowedParallel?.(parallel.value);parallelHint.hidden=!Number.isFinite(max)||parallel.value!=='auto'&&Number(parallel.value)<=max;parallelHint.textContent=Number.isFinite(max)?tx('Up to ','До ')+max+tx(' tasks on this device',' задач на устройстве'):'';};
  parallel.onchange=()=>{try{parallelStorage.setItem('wf_audio_parallel',parallel.value)}catch(_){}showParallelHint()};showParallelHint();
  const choices=audioScopeOptions(),modelETA=progressEstimator(),batchETA=progressEstimator(),transferETA=progressEstimator();let coverageInfo=null,transferRun=0;for(const item of choices){const option=document.createElement('option');option.value=item.value;option.textContent=item.label;scope.append(option)}scope.value=choices.find(x=>x.indices?.includes(block))?.value||'priority';
  const scopeWords=()=>{const p=audioPriorityWords(),value=scope.value,ids=choices.find(x=>x.value===value)?.indices;const selected=value==='priority'?p.words:ids?W.filter(w=>ids.some(i=>inBlock(w,i))):value==='selected'?pool():W.filter(w=>w.block>=3||FAV.has(w.id));return prioritizeAudioWords(selected,p.words)};
@@ -1118,7 +1118,7 @@ function openAudioSettings(block=null){
   ks.hidden=state?.stage!=='error'&&state?.stage!=='uncached';ks.textContent=state?.stage==='error'?state.detail:state?.stage==='uncached'?tx('Cache write failed','Ошибка сохранения'):'';
 
  };
- const coverage=()=>{const el=$('#kokoroCoverage');if(!el||!api?.cacheKnown?.())return;const words=scopeWords(),voice=WFSpeech.settings().kokoroVoice,n=words.filter(w=>missingKokoroTexts([w]).every(t=>api.hasCached(t,voice))).length;coverageInfo={done:n,total:words.length};el.textContent=(n===words.length?'✓ ':'')+tx('Ready: ','Готово: ')+n+'/'+words.length+' '+tx('cards','карт.')+' · '+(words.length?progressPercent(n,words.length):100)+'%';el.dataset.state=n===words.length?'ready':'partial';if(!api.status().batch?.running)generate.hidden=n===words.length};
+ const coverage=()=>{const el=$('#kokoroCoverage');if(!el||!api?.cacheKnown?.())return;const words=scopeWords(),voice=WFSpeech.settings().kokoroVoice,n=words.filter(w=>missingKokoroTexts([w]).every(t=>api.hasCached(t,voice))).length;coverageInfo={done:n,total:words.length};el.textContent=(n===words.length?'✓ ':'')+tx('Ready: ','Готово: ')+n+'/'+words.length+' '+tx('cards','карт.')+' · '+(words.length?progressPercent(n,words.length):100)+'%';el.dataset.state=n===words.length?'ready':'partial';if(!api.status().batch?.running){generate.hidden=n===words.length;if(n===words.length){el.hidden=false;batchStatus.hidden=true;batchBar.hidden=true}}};
  const showTransfer=p=>{if(!packStatus.isConnected)return;const phase=p.stage==='validating'?tx('Checking','Проверка'):p.stage==='importing'?tx('Importing','Импорт'):tx('Exporting','Экспорт');packStatus.dataset.state='loading';packStatus.textContent=phase+' · '+p.done+'/'+p.total+etaText(transferETA(transferRun+':'+p.stage+':'+p.total,p.done,p.total))+' · '+progressPercent(p.done,p.total)+'%'};
  const measure=()=>coverage();
  let unsubscribe;const refresh=()=>{if(!ks.isConnected){unsubscribe?.();return}paint();if(!api?.isBusy?.())measure()};
