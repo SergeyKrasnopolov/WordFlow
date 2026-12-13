@@ -114,9 +114,13 @@ jobs:
           from pathlib import Path
           path = Path('android/app/build.gradle')
           text = path.read_text()
+          import subprocess
+          version = subprocess.check_output(['node', '-p', "require('./release-info.js').version"], text=True).strip()
+          if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+              raise SystemExit('Invalid public version')
           number = int(os.environ['BUILD_NUMBER'])
           text, code_count = re.subn(r'(?m)(versionCode\s+)\d+', rf'\g<1>{number}', text, count=1)
-          text, name_count = re.subn(r'(?m)(versionName\s+)["\'][^"\']+["\']', rf'\g<1>"0.1.{number}"', text, count=1)
+          text, name_count = re.subn(r'(?m)(versionName\s+)["\'][^"\']+["\']', rf'\g<1>"{version}"', text, count=1)
           if code_count != 1 or name_count != 1:
               raise SystemExit('Could not set Android versionCode/versionName in generated Gradle file')
           path.write_text(text)
