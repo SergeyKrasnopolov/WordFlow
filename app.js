@@ -30,7 +30,23 @@ let CARD_EDITOR=null,CARD_MENU=null,CARD_SECTION_PARENT="settings",SETTINGS_PAGE
 const NAV_STYLE_KEY='wf_navigation_style';let NAV_STYLE='compact',NAV_EXPANDED=false;try{const v=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(NAV_STYLE_KEY)||'null');if(['normal','compact','collapsed'].includes(v))NAV_STYLE=v}catch(_){}
 let USERW={};try{USERW=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(UKEY)||'{}')}catch(e){}
 const OWN_EX_KEY='wf_own_examples';let OWN_EX={};try{OWN_EX=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(OWN_EX_KEY)||'{}')}catch(e){}
-function saveUser(w){const copy=JSON.parse(JSON.stringify(w,(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v)),next={...USERW,[w.id]:copy};if(!storeJSON(UKEY,next))return false;USERW=next;return true}
+const CARD_HISTORY_KEY='wf_card_history',CARD_HISTORY_MAX=200,CARD_HISTORY_BYTES=500000;
+function cardHistorySnapshot(w){
+ if(!w)return null;
+ return {en:w.en||'',tr:w.tr||'',ru:w.ru||'',def:w.def||'',defRu:w.defRu||'',syn:[...(w.syn||[])],ex:(w.ex||[]).map((x,i)=>[...x.slice(0,4),null,x[5]||w.id+':ex'+i])};
+}
+function cardHistoryRead(){try{const data=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(CARD_HISTORY_KEY)||'[]');return Array.isArray(data)?data.filter(x=>x&&typeof x.id==='string'&&x.text&&Array.isArray(x.text.ex)):[]}catch(_){return []}}
+function rememberCardChanges(changes,source){
+ let history=cardHistoryRead(),changed=false;const at=Date.now();
+ for(const [old,next] of changes){if(!old)continue;const before=cardHistorySnapshot(old),after=cardHistorySnapshot(next);if(JSON.stringify(before)===JSON.stringify(after))continue;
+  const last=history.find(x=>x.id===old.id);if(last&&JSON.stringify(last.text)===JSON.stringify(before))continue;
+  history=[{id:old.id,at,source,text:before},...history];let count=0;history=history.filter(x=>x.id!==old.id||++count<=5);changed=true
+ }
+ if(!changed)return true;
+ history=history.slice(0,CARD_HISTORY_MAX);let data=JSON.stringify(history);while(data.length>CARD_HISTORY_BYTES&&history.length){history.pop();data=JSON.stringify(history)}
+ try{(globalThis.WFProfiles?.storage??localStorage).setItem(CARD_HISTORY_KEY,data);return true}catch(_){toast(tx('History could not be saved. Free storage and retry.','Не удалось сохранить историю. Освободите место и повторите.'));return false}
+}
+function saveUser(w){const old=W.find(x=>x.id===w.id);if(!rememberCardChanges([[old,w]],'edit'))return false;const copy=JSON.parse(JSON.stringify(w,(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v)),next={...USERW,[w.id]:copy};if(!storeJSON(UKEY,next))return false;USERW=next;return true}
 Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
   if(i>=0){const o=W[i];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice();if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
   else W.push(u)});
@@ -761,16 +777,18 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  }
  const indexFor=id=>id.startsWith('builtin:')?Number(id.slice(8)):blocks.get(id)?.index;
  const writes=[],deletes=[],stale=new Set(),rawIds=new Set(raw.cards.map(c=>c.id));
+ const historyChanges=[];
  const remoteCardIds=new Set(changes.filter(r=>r.kind==='card').map(r=>r.item_id));
  for(const r of changes.filter(r=>r.kind==='card')){
   const id=r.item_id,old=previous.get(id)||builtins.get(id);
   if(r.payload===null){
+   if(old)historyChanges.push([old,null]);
    if(old){for(const k of ['w:'+id,'d:'+id,...(old.ex||[]).map((_,i)=>exampleKey(old,i))])stale.add(k)}
    delete users[id];if(builtins.has(id))deleted.add(id);
    deletes.push(id);continue;
   }
   const i=indexFor(r.payload.blockId);if(!Number.isSafeInteger(i)||i<0||(r.payload.blockId.startsWith('builtin:')&&i>=baseCount))throw Error('Invalid remote block');
-  const next=WFLibrarySync.mergeCard(old,r,i);for(const k of next.stale)stale.add(k);
+  const next=WFLibrarySync.mergeCard(old,r,i);historyChanges.push([old,next.card]);for(const k of next.stale)stale.add(k);
   deleted.delete(id);
   if(builtins.has(id)||Object.hasOwn(users,id)){users[id]=next.card;if(rawIds.has(id))writes.push(next.card)}
   else writes.push(next.card);
@@ -785,7 +803,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  const pairs=[],archive=[],audioKeys=[...stale].flatMap(k=>[k,generatedKey(k)]),stamp=window.crypto?.randomUUID?.()||Date.now().toString(36);
  const body=document.body,wasInert=body.inert;let applied=false;body.inert=true;
  try{
-  check();
+  check();if(!rememberCardChanges(historyChanges,'sync'))throw Error('Card history could not be saved');
   if(audioKeys.length){const existing=new Map(await WFAudio.all());for(const k of audioKeys){const blob=existing.get(k);if(blob){pairs.push([k,blob]);archive.push(['archive:library:'+stamp+':'+k,blob])}}}
   if(pairs.length)await WFAudio.putMany(archive,pairs.map(x=>x[0]));
   try{await WFImports.applyLibrary(raw,[...blocks.values()],writes,deletes,()=>set(nextLocal),()=>set(initial.local),check)}
@@ -2214,6 +2232,7 @@ function drawCardEditor(focusIndex){
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
  <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><textarea id="eSentTr${i}" aria-label="${t('translation')}" placeholder="${t('translation')}" class="editor-translation"></textarea>${editorTranslationHTML(i)}${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
+ <details class="editor-extra" id="cardHistoryPanel" hidden><summary>${tx('Text history','История текста')}</summary><div id="cardHistoryEntries"></div></details>
  <p class="serr" id="sErr" role="status"></p><div class="editor-footer">${sheetBtns()}</div></form>`;
  for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
  $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
@@ -2225,6 +2244,9 @@ function drawCardEditor(focusIndex){
  sh.querySelectorAll('[data-delete-example]').forEach(b=>b.onclick=()=>{sh.querySelectorAll('.editor-delete-confirm').forEach(el=>el.hidden=true);const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=false;row.querySelector('[data-confirm-delete]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-cancel-delete]').forEach(b=>b.onclick=()=>{const row=b.closest('.editor-example');row.querySelector('.editor-delete-confirm').hidden=true;row.querySelector('[data-delete-example]').focus({preventScroll:true})});
  sh.querySelectorAll('[data-confirm-delete]').forEach(b=>b.onclick=()=>{captureCardEditor();ctx.examples.splice(Number(b.dataset.confirmDelete),1);drawCardEditor()});
+ const versions=cardHistoryRead().filter(v=>v.id===ctx.word.id),historyPanel=$('#cardHistoryPanel'),historyList=$('#cardHistoryEntries');
+ historyPanel.hidden=!versions.length;
+ for(const v of versions){const row=document.createElement('div');row.className='card-history-entry';const title=document.createElement('small');title.textContent=new Date(v.at).toLocaleString()+' · '+(v.source==='sync'?tx('Sync','Синхронизация'):tx('Edit','Правка'));const preview=document.createElement('p');preview.textContent=v.text.en+' — '+v.text.def;const load=document.createElement('button');load.type='button';load.className='pill';load.textContent=tx('Load text','Загрузить текст');load.onclick=()=>{if(ctx.saving||ctx.audioBusy||ctx.imagePending||ctx.audioGenerating)return;if(!confirm(tx('Load this earlier text into the editor? Unsaved text will be replaced; nothing is saved until Save.','Загрузить прежний текст в редактор? Несохранённый текст будет заменён; изменения применятся только после сохранения.')))return;captureCardEditor();const {ex,...fields}=v.text;Object.assign(ctx.draft,fields,{syn:[...fields.syn]});const current=new Map(ctx.word.ex.map((x,i)=>[exampleKey(ctx.word,i),x]));ctx.examples=ex.map((x,i)=>({key:x[5]||ctx.word.id+':ex'+i,original:current.get(x[5])?.slice()||null,sentence:x.slice(0,3).join(''),translation:x[3]||''}));ctx.audio.clear();ctx.removedPersonalAudio.clear();ctx.restoredOriginalAudio.clear();drawCardEditor()};row.append(title,preview,load);historyList.append(row)}
  bindEditorImageSearch(ctx);
  $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';delete ctx.draft.imageCredit;drawCardEditor()};
  if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
