@@ -21,6 +21,12 @@ window.WF_LIBRARY_BUILTINS = new Map(W.map(w=>[w.id,w]));
 (async () => {
   let error;
   try {
+    await window.WFBackup?.recoverPending?.();
+  } catch (e) {
+    const notice=document.createElement('aside');notice.className='wf-update-banner';notice.setAttribute('role','alert');
+    const ru=document.documentElement.lang==='ru';notice.textContent=ru?'Восстановление данных не завершено. Освободите место и перезагрузите страницу без очистки данных.':'Data recovery incomplete. Free storage and reload without clearing site data.';const retry=document.createElement('button');retry.type='button';retry.className='pill';retry.textContent=ru?'Повторить':'Retry';retry.onclick=()=>location.reload();notice.append(retry);document.getElementById('app')?.prepend(notice);console.error('WordFlow restore recovery:',e);return;
+  }
+  try {
     const restored = await WFImports.readAll();
     for (const b of restored.blocks) { L.en.blockNames[b.index] = b.name; L.ru.blockNames[b.index] = b.name; }
     W.push(...restored.cards); WFImports.register(restored.cards);
