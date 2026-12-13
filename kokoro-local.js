@@ -48,26 +48,31 @@
   }
   if(offset!==file.size)throw Error('Unexpected package data');return rows
  }
- function parallelLimit(value){return [1,2,3,4,6].includes(Number(value))?Number(value):2}
+ function parallelLimit(value){return [1,2,3,4,6,8,12,16].includes(Number(value))?Number(value):2}
+ function laneCount(value){return Math.max(1,Math.min(16,Math.floor(Number(value)||1)))}
  async function runParallel(items,limit,work,stopped=()=>false){
   let cursor=0,error=null;
-  await Promise.all(Array.from({length:Math.min(items.length,parallelLimit(limit))},(_,lane)=>(async()=>{
+  await Promise.all(Array.from({length:Math.min(items.length,laneCount(limit))},(_,lane)=>(async()=>{
    while(!error&&!stopped()&&cursor<items.length){const item=items[cursor++];try{await work(item,lane)}catch(e){if(!error)error=e}}
   })()));
   if(error)throw error;
  }
  // Auto mode tests real synthesis throughput, with a conservative device-dependent cap.
- function autoParallelCap(cores,memory){
-  const n=Number(cores)||2,m=Number(memory)||4;
-  return n<=2||m<=2?1:n<=4||m<=4?2:n>=8&&m>=8?4:3;
+ function autoParallelCap(cores,memory,desktop=false){
+  const n=Math.max(1,Math.floor(Number(cores)||2)),m=Number(memory)||0;
+  if(!desktop)return n<=2||(m>0&&m<=2)?1:n<=4||m<=4?2:n>=8&&m>=8?4:3;
+  const ramCap=m>0?(m<=2?1:m<=4?4:m<8?6:16):8;
+  return Math.min(n,ramCap,16);
  }
+ function hardwareLimit(){const nav=root.navigator||{},actual=root.WFDeviceSettings?.detected||(/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent||'')?'phone':'desktop');return autoParallelCap(nav.hardwareConcurrency,nav.deviceMemory,actual==='desktop')}
+ function allowedParallel(value){const max=hardwareLimit(),requested=value==='auto'?max:parallelLimit(value);return Math.max(1,Math.min(max,requested))}
  function createAutoTuner(cap){
-  cap=Math.max(1,Math.min(4,Math.floor(cap)||1));let best=1,bestRate=0,next=1,testing=cap>1,warm=true,slow=0;
+  cap=laneCount(cap);const steps=[...new Set([1,2,3,4,6,8,12,16].filter(n=>n<cap).concat(cap))];let best=1,bestRate=0,next=1,testing=cap>1,warm=true,slow=0;
   return {get limit(){return next},sample(characters,seconds){
    if(!(characters>0&&seconds>0))return next;
    const rate=characters/seconds;if(warm){warm=false;return next}
-   if(testing){if(!bestRate||rate>bestRate*1.1){best=next;bestRate=rate;if(next<cap)next++;else testing=false}else{next=best;testing=false}}
-   else{if(bestRate&&rate<bestRate*.6){if(++slow>=2&&next>1){next--;best=next;bestRate=0;slow=0}}else{slow=0;bestRate=bestRate?bestRate*.7+rate*.3:rate}}
+   if(testing){if(!bestRate||rate>bestRate*1.1){best=next;bestRate=rate;if(next<cap)next=steps[steps.indexOf(next)+1];else testing=false}else{next=best;testing=false}}
+   else{if(bestRate&&rate<bestRate*.6){if(++slow>=2&&next>1){next=steps[Math.max(0,steps.indexOf(next)-1)];best=next;bestRate=0;slow=0}}else{slow=0;bestRate=bestRate?bestRate*.7+rate*.3:rate}}
    return next
   },reduce(){next=best=1;bestRate=0;testing=false;warm=false;slow=0;return next}};
  }
@@ -77,7 +82,7 @@
   let done=0,created=0;for(const card of cards){if(!card.remaining.size)done++;for(const text of card.remaining){if(!byText.has(text))byText.set(text,[]);byText.get(text).push(card)}}
   return {complete(text,isNew=false){const affected=byText.get(text)||[];byText.delete(text);for(const card of affected){card.remaining.delete(text);card.created||=isNew;if(!card.remaining.size){done++;if(card.created)created++}}},snapshot:()=>({cardsTotal:cards.length,cardsDone:done,cardsCreated:created})};
  }
- if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel,createCardProgress,autoParallelCap,createAutoTuner};
+ if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel,createCardProgress,autoParallelCap,createAutoTuner,allowedParallel};
  if(typeof document==='undefined')return;
  let worker=null,dbPromise=null,idle=null,pending=null,tail=Promise.resolve(),count=0,seq=0,stage='idle',detail='',prepareTask=null,failedAt=0,inventory=null,percent=null,phase='',installEpoch=0,startedAt=0,batch=null,transfer=false;
  const inflight=new Map(),listeners=new Set();let cachedKeys=new Set(),cacheKnown=false;
@@ -183,9 +188,9 @@
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
  async function generateMissing(texts,voice,parallel=1,cardRequirements=null){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
-  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],auto=parallel==='auto',tuner=auto?createAutoTuner(autoParallelCap(navigator.hardwareConcurrency,navigator.deviceMemory)):null,limit=Math.min(list.length,auto?tuner.limit:parallelLimit(parallel)),lanes=new Map(),active=new Map(),completed=new Set();
+  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],max=allowedParallel(parallel),auto=parallel==='auto'||parallelLimit(parallel)>=8,tuner=auto?createAutoTuner(max):null,limit=Math.min(list.length,auto?tuner.limit:max),lanes=new Map(),active=new Map(),completed=new Set();
   const tracker=Array.isArray(cardRequirements)?createCardProgress(cardRequirements):null;
-  batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,auto,active:0,started:Date.now(),finished:0,...tracker?.snapshot()};notify();
+  batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,requested:parallel,max,auto,active:0,started:Date.now(),finished:0,...tracker?.snapshot()};notify();
   const update=()=>{batch.active=active.size;batch.current=[...active.values()].join(' · ');notify()};
   const work=async(text,index)=>{
    active.set(index,text);update();
@@ -198,9 +203,9 @@
    }catch(e){if(!batch.cancel)batch.error=String(e.message||e);throw e}
    finally{active.delete(index);update()}
   };
-  try{if(!auto)await runParallel(list,parallel,work,()=>batch.cancel||!!batch.error);else{
+  try{if(!auto)await runParallel(list,max,work,()=>batch.cancel||!!batch.error);else{
    let cursor=0,retried=false;while(cursor<list.length&&!batch.cancel){
-    const n=tuner.limit;batch.parallel=n;for(const [i,lane] of lanes)if(i>=n){lane.close();lanes.delete(i)}
+    const n=tuner.limit;batch.parallel=Math.min(n,list.length-cursor);for(const [i,lane] of lanes)if(i>=n){lane.close();lanes.delete(i)}
     const group=list.slice(cursor,cursor+Math.max(4,n*3)).filter(t=>!completed.has(t)),started=Date.now();let chars=0;
     try{await runParallel(group,n,async(t,i)=>{chars+=(await work(t,i))||0},()=>batch.cancel||!!batch.error)}catch(e){
      if(batch.cancel)break;
@@ -233,7 +238,7 @@
   }finally{transfer=false;notify()}
  }
  async function size(){try{const d=await db();return await new Promise((resolve,reject)=>{let n=0;const r=d.transaction('audio').objectStore('audio').openCursor();r.onsuccess=()=>{const c=r.result;if(c){n+=c.value.size||0;c.continue()}else resolve(n)};r.onerror=()=>reject(r.error)})}catch(_){return 0}}
- root.WFKokoro={ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
+ root.WFKokoro={hardwareLimit,allowedParallel,ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verify();refreshKeys();
  root.addEventListener('pagehide',()=>{if(!pending)release()});
  root.document?.addEventListener('visibilitychange',()=>{if(root.document.hidden&&!pending&&!batch?.running&&!prepareTask&&!transfer)release()});
