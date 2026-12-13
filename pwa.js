@@ -48,7 +48,7 @@
   const bannerUpdate=document.createElement('button');bannerUpdate.type='button';bannerUpdate.className='pill wf-update-banner-primary';
   const bannerSkip=document.createElement('button');bannerSkip.type='button';bannerSkip.className='pill';
   bannerActions.append(bannerUpdate,bannerSkip);banner.append(bannerTitle,bannerDetail,bannerActions);document.getElementById('app').prepend(banner);
-  let promptEvent=null,reg=null,reloading=false,requested=false,message='',checking=false,externalChange=false;
+  let promptEvent=null,reg=null,reloading=false,requested=false,message='',checking=false,externalChange=false,activationTimer=null,activationWorker=null,remoteRelease=null;
   const offeredWorker=()=>reg?.waiting||(externalChange?navigator.serviceWorker.controller:null);
   let observedWorker=null,offeredSince=0;
   function observeOffer(){const worker=offeredWorker();if(worker!==observedWorker){observedWorker=worker;offeredSince=Date.now()}offer.observe(worker)}
@@ -73,17 +73,19 @@
     install.textContent=tr('Install WordFlow','Установить WordFlow');
     update.textContent=tr('Update now','Обновить');
     const waiting=!!reg?.waiting;
-    update.hidden=!waiting&&!externalChange;update.disabled=reloading||requested||offer.accepted;refresh.disabled=checking||reloading||!reg;
+    update.hidden=!waiting&&!externalChange;update.disabled=reloading||requested;refresh.disabled=checking||reloading||!reg;
     drawBanner();
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
-    status.textContent=message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='offline'?tr('Offline mode is ready','Офлайн-режим готов'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):'';
+    status.textContent=message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='offline'?tr('Offline mode is ready','Офлайн-режим готов'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):message==='deferred'?tr('Update queued · finish active work first','Обновление ожидает завершения активной работы'):message==='installing'?tr('Downloading update…','Загрузка обновления…'):message==='retry'?tr('Update not applied · retry or Ctrl+Shift+R on desktop','Обновление не применилось · повторите или Ctrl+Shift+R на ПК'):message==='outdated'?tr('New build published · retry or Ctrl+Shift+R on desktop','Есть новая сборка · повторите или Ctrl+Shift+R на ПК'):'';
   }
-  function reload(){if(reloading)return;reloading=true;location.reload()}
+  function reload(){if(reloading)return;clearTimeout(activationTimer);reloading=true;location.reload()}
   function activate(){
     if(!safeHome()||reloading||requested)return;
     if(externalChange){reload();return}
     if(!reg?.waiting)return;
-    requested=true;message='applying';draw();reg.waiting.postMessage({type:'WF_ACTIVATE'});
+    requested=true;message='applying';activationWorker=reg.waiting;draw();
+    clearTimeout(activationTimer);activationTimer=setTimeout(()=>{if(!requested||reloading)return;if(navigator.serviceWorker.controller===activationWorker){reload();return}requested=false;activationWorker=null;offer.clear();message='retry';draw()},20000);
+    try{activationWorker.postMessage({type:'WF_ACTIVATE'})}catch(_){clearTimeout(activationTimer);requested=false;activationWorker=null;offer.clear();message='retry';draw()}
   }
   function maybeApply(){
     observeOffer();
@@ -95,13 +97,17 @@
   function showUpdate(){if(!reg?.waiting)return false;message='ready';draw();maybeApply();return true}
   async function checkUpdates(manual=false){
     if(!reg||!navigator.onLine||checking||reloading||requested)return;
-    if(showUpdate()&&auto)return;
+    if(showUpdate())return;
     checking=true;if(manual)message='checking';draw();
-    try{await reg.update();if(!showUpdate()&&!reg.installing&&!externalChange&&!requested&&navigator.serviceWorker.controller)message='current'}catch(_){if(manual)message='error'}
+    try{
+      if(manual){try{const response=await fetch('./release.json?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});if(response.ok){const info=await response.json();if(typeof info.release==='string')remoteRelease=info.release}}catch(_){}}
+      await reg.update();
+      if(!showUpdate()&&!externalChange&&!requested){if(reg.installing)message='installing';else if(remoteRelease&&release&&remoteRelease!==release){message='outdated';const active=navigator.serviceWorker.controller;if(active){try{active.postMessage({type:'WF_RELEASE'})}catch(_){}}}else if(navigator.serviceWorker.controller)message='current'}
+    }catch(_){if(manual)message='error'}
     finally{checking=false;draw()}
   }
   toggle.onchange=()=>{auto=toggle.checked;offer.clear();try{localStorage.setItem(AUTO_KEY,auto?'1':'0')}catch(_){}draw();if(auto){maybeApply();checkUpdates()}};
-  function acceptUpdate(){observeOffer();if(!offeredWorker())return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;draw();maybeApply()}
+  function acceptUpdate(){observeOffer();if(!offeredWorker())return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;message=safeHome()?'ready':'deferred';draw();maybeApply()}
   refresh.onclick=()=>checkUpdates(true);update.onclick=acceptUpdate;
   bannerUpdate.onclick=acceptUpdate;
   bannerSkip.onclick=()=>{offer.skip();draw()};
@@ -117,18 +123,19 @@
     if(hadController){externalChange=true;message='ready';draw();maybeApply()}
     else{hadController=true;message='offline';draw()}
   });
-  const reconsider=()=>{draw();maybeApply()};
+  navigator.serviceWorker.addEventListener('message',event=>{if(event.source===navigator.serviceWorker.controller&&event.data?.type==='WF_RELEASE'&&release&&event.data.release&&event.data.release!==release){externalChange=true;message='ready';draw();maybeApply()}});
+  const reconsider=()=>{if(requested&&activationWorker===navigator.serviceWorker.controller){reload();return}draw();maybeApply()};
   root.addEventListener('wf:app-ready',reconsider);root.addEventListener('wf:sync-idle',reconsider);root.addEventListener('wf:profile-closed',reconsider);
   root.addEventListener('wf:home',()=>{reconsider();checkUpdates()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){reconsider();checkUpdates()}});
   root.addEventListener('online',()=>checkUpdates());root.addEventListener('pageshow',()=>checkUpdates());
   // Also catch closing a settings/import overlay while staying on Home.
-  setInterval(()=>{if(!document.hidden&&(reg?.waiting||externalChange))reconsider()},2000);
+  setInterval(()=>{if(!document.hidden&&(reg?.waiting||externalChange||requested))reconsider()},2000);
   setInterval(()=>{if(!document.hidden)checkUpdates()},60000);
   draw();
   (async()=>{try{
     reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
-    reg.addEventListener('updatefound',()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed'){if(navigator.serviceWorker.controller){showUpdate();setTimeout(showUpdate,250)}else if(!message){message='offline';draw()}}})});
+    reg.addEventListener('updatefound',()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed'){if(navigator.serviceWorker.controller){showUpdate();setTimeout(showUpdate,250)}else if(!message){message='offline';draw()}}else if(worker.state==='redundant'&&!reg.waiting){message='retry';draw()}})});
     if(!showUpdate()&&navigator.serviceWorker.controller&&!message)message='offline';
     draw();checkUpdates();
   }catch(error){console.warn('WordFlow PWA:',error);message='error';draw()}})();
