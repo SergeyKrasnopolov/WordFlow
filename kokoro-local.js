@@ -26,16 +26,17 @@
   return blob.type.includes('webm')?h[0]===0x1a&&h[1]===0x45&&h[2]===0xdf&&h[3]===0xa3:
    h.length>=12&&String.fromCharCode(...h.slice(0,4))==='RIFF'&&String.fromCharCode(...h.slice(8,12))==='WAVE';
  }
+ async function audioDigest(blob){const subtle=globalThis.crypto?.subtle;if(!subtle)return null;const digest=await subtle.digest('SHA-256',await blob.arrayBuffer());return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')}
  async function makePack(rows){
   const seen=new Set(),items=[],blobs=[];let total=0;
-  for(const [key,row] of rows){const blob=row?.blob;if(!validKey(key)||seen.has(key)||!await checkAudio(blob))throw Error('Invalid cached audio');seen.add(key);total+=blob.size;if(total>PACK_LIMIT)throw Error('Audio package exceeds 1 GiB');items.push({key,size:blob.size,type:blob.type});blobs.push(blob)}
+  for(const [key,row] of rows){const blob=row?.blob;if(!validKey(key)||seen.has(key)||!await checkAudio(blob))throw Error('Invalid cached audio');seen.add(key);total+=blob.size;if(total>PACK_LIMIT)throw Error('Audio package exceeds 1 GiB');const sha256=await audioDigest(blob);items.push({key,size:blob.size,type:blob.type,...(sha256?{sha256}:{})});blobs.push(blob)}
   if(!items.length)throw Error('No generated audio to export');
   const manifest=new TextEncoder().encode(JSON.stringify({version:1,items}));
   if(manifest.length>MANIFEST_LIMIT||total+manifest.length+12>PACK_LIMIT)throw Error('Audio package exceeds 1 GiB');
   const header=new Uint8Array(12);header.set(new TextEncoder().encode(PACK_MAGIC));new DataView(header.buffer).setUint32(8,manifest.length,true);
   return new Blob([header,manifest,...blobs],{type:'application/octet-stream'})
  }
- async function parsePack(file){
+ async function parsePack(file,onProgress=()=>{}){
   if(!file||file.size<13||file.size>PACK_LIMIT)throw Error('Invalid audio package size');
   const header=new Uint8Array(await file.slice(0,12).arrayBuffer());
   if(new TextDecoder().decode(header.slice(0,8))!==PACK_MAGIC)throw Error('Not a WordFlow audio package');
@@ -43,7 +44,7 @@
   const m=JSON.parse(await file.slice(12,12+length).text());if(m?.version!==1||!Array.isArray(m.items)||!m.items.length||m.items.length>100000)throw Error('Unsupported audio package');
   const seen=new Set(),rows=[];let offset=12+length;
   for(const item of m.items){if(!item||!validKey(item.key)||seen.has(item.key)||!Number.isSafeInteger(item.size)||item.size<=0||item.size>20*1024*1024||!validType(item.type)||offset+item.size>file.size)throw Error('Invalid package entry');
-   const blob=file.slice(offset,offset+item.size,item.type);if(!await checkAudio(blob))throw Error('Invalid audio data');seen.add(item.key);rows.push([item.key,{blob,size:blob.size,at:Date.now(),pinned:true}]);offset+=item.size
+   const blob=file.slice(offset,offset+item.size,item.type);if(!await checkAudio(blob))throw Error('Invalid audio data');if(item.sha256!==undefined){if(typeof item.sha256!=='string'||!/^[a-f0-9]{64}$/.test(item.sha256))throw Error('Invalid audio checksum');const digest=await audioDigest(blob);if(!digest)throw Error('Checksum verification unavailable');if(digest!==item.sha256)throw Error('Audio checksum mismatch')}seen.add(item.key);rows.push([item.key,{blob,size:blob.size,at:Date.now(),pinned:true}]);offset+=item.size;if(rows.length%64===0||rows.length===m.items.length)onProgress({stage:'validating',done:rows.length,total:m.items.length})
   }
   if(offset!==file.size)throw Error('Unexpected package data');return rows
  }
@@ -192,14 +193,16 @@
   if(transfer||batch?.running||prepareTask)throw Error('Another audio operation is active');transfer=true;notify();
   try{return await makePack(await rows())}finally{transfer=false;notify()}
  }
- async function importPack(file){
+ async function importPack(file,onProgress=()=>{}){
   if(transfer||batch?.running||prepareTask)throw Error('Another audio operation is active');transfer=true;notify();
-  try{const entries=await parsePack(file),d=await db();let added=0;
-   // Validate all entries before a single atomic, additive transaction. Never replace existing clips.
-   await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readwrite'),st=tx.objectStore('audio');
-    for(const [key,row] of entries){const r=st.get(key);r.onsuccess=()=>{if(!r.result){st.add(row,key);added++}else if(!r.result.pinned)st.put({...r.result,pinned:true},key)}}
-    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)
-   });await refreshKeys();return {added,total:entries.length}
+  try{const entries=await parsePack(file,onProgress),d=await db();let added=0,done=0;
+   // Validate all contents first. Commit bounded additive chunks, safe to retry the same file.
+   for(let i=0;i<entries.length;i+=128){const chunk=entries.slice(i,i+128);let inserted=0;
+    await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readwrite'),st=tx.objectStore('audio');
+     for(const [key,row] of chunk){const r=st.get(key);r.onsuccess=()=>{if(!r.result){st.add(row,key);inserted++}else if(!r.result.pinned)st.put({...r.result,pinned:true},key)}}
+     tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||Error('Audio storage write failed'))
+    });added+=inserted;done+=chunk.length;for(const [key] of chunk)cachedKeys.add(key);onProgress({stage:'importing',done,total:entries.length,added})
+   }await refreshKeys();return {added,total:entries.length}
   }finally{transfer=false;notify()}
  }
  async function size(){try{const d=await db();return await new Promise((resolve,reject)=>{let n=0;const r=d.transaction('audio').objectStore('audio').openCursor();r.onsuccess=()=>{const c=r.result;if(c){n+=c.value.size||0;c.continue()}else resolve(n)};r.onerror=()=>reject(r.error)})}catch(_){return 0}}
