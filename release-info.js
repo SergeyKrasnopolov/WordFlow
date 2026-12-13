@@ -1,6 +1,10 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.2',date:'2026-12-13',changes:[
+   {en:'Estimated remaining time and percentages for model downloads, audio generation, audio packs, imports, translation and library sync.',ru:'Оставшееся время и проценты загрузки моделей, генерации, аудиопакетов, импорта, перевода и синхронизации.'},
+   {en:'Compact Audio layout and progress tied to the selected cards.',ru:'Компактный Audio и прогресс, привязанный к выбранным карточкам.'}
+  ]},
   {version:'2.6.1',date:'2026-12-13',changes:[
    {en:'Manual audio generation starts at the selected hardware-bounded task count; Auto starts with multiple workers.',ru:'Ручная генерация запускает выбранное число задач в пределах ресурсов; Auto начинает с нескольких задач.'},
    {en:'Highlighted audio selection lists whole decks without subblocks.',ru:'Выделенный выбор озвучки показывает целые колоды без подблоков.'}
