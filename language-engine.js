@@ -23,7 +23,8 @@
  }
  if(typeof module!=='undefined')module.exports={clean,chunks,models,validCorrection};
  if(typeof document==='undefined')return;
- let prefs=clean(null);try{prefs=clean(JSON.parse(localStorage.getItem(key)))}catch(_){}
+ const preferenceStorage=root.WFDeviceSettings?.storage??localStorage;
+ let prefs=clean(null);try{prefs=clean(JSON.parse(preferenceStorage.getItem(key)))}catch(_){}
  const listeners=new Set(),verified=new Set(),records={};let worker=null,pending=null,seq=0,idle=null,status={model:'',stage:'idle',detail:'',percent:null};
  const manifestKey='wf_language_model_files_v1';
  let manifests={};try{manifests=JSON.parse(localStorage.getItem(manifestKey)||'{}')||{}}catch(_){}
@@ -61,7 +62,7 @@
    }catch(e){if(pending){clearTimeout(pending.timer);pending=null}release();publish({model,stage:'error',detail:String(e.message||e),percent:null});reject(e)}
   });
  }
- function configure(next){const p=clean({...prefs,...next});localStorage.setItem(key,JSON.stringify(p));prefs=p;for(const cb of listeners)try{cb()}catch(_){}}
+ function configure(next){const p=clean({...prefs,...next});preferenceStorage.setItem(key,JSON.stringify(p));prefs=p;for(const cb of listeners)try{cb()}catch(_){}}
  async function pcm(blob){const C=root.AudioContext||root.webkitAudioContext;if(!C)throw Error('Audio decoding unavailable');const c=new C();try{const b=await c.decodeAudioData(await blob.arrayBuffer());if(!b.length||b.duration>60)throw Error('Record up to 60 seconds');const n=Math.max(1,Math.round(b.duration*16000));const off=new OfflineAudioContext(1,n,16000),source=off.createBufferSource();source.buffer=b;source.connect(off.destination);source.start();const rendered=await off.startRendering();return rendered.getChannelData(0).slice()}finally{await c.close().catch(()=>{})}}
  // SpeechRecognition-compatible, explicitly tap-to-stop. No automatic VAD.
  class LocalRecognition{
