@@ -1061,3 +1061,12 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .audio-generation-controls{display:grid;gap:6px;min-width:0;width:100%}
 .audio-generation-controls[hidden],#kokoroCoverage[hidden]{display:none!important}
 .audio-generation-controls>progress{width:100%}
+
+/* Keep numerical parallel selector compact on narrow screens. */
+.audio-parallel-row:has(#kokoroParallel)>label{white-space:nowrap;flex:0 0 auto}
+#kokoroParallel{width:72px;min-width:72px;max-width:92px;flex:0 0 auto}
+.own-example-explanation{font-size:12px;line-height:1.5;margin:5px 0;color:var(--mu)}
+.own-example-explanation summary{color:var(--ac);cursor:pointer;padding:5px 0}
+.own-example-explanation p{margin:4px 0;overflow-wrap:anywhere}
+.own-example-undo{font-size:12px;color:var(--ac);padding:5px 8px;align-self:flex-start}
+.own-example-explanation[hidden],.own-example-undo[hidden]{display:none!important}
