@@ -56,3 +56,5 @@ assert(cacheKeys('Hello','am_michael').includes(cacheKey('Hello','alternate')));
  assert.deepEqual(p.snapshot(),{cardsTotal:4,cardsDone:4,cardsCreated:2});
  console.log('PASS: complete cards, cached clips, shared text, duplicate events');
 }
+
+(async()=>{if(!globalThis.crypto?.subtle)return;const wav=new Blob([Buffer.from('RIFF0000WAVEdata')],{type:'audio/wav'}),pack=await makePack([[cacheKey('Check','am_michael'),{blob:wav}]]);let progress;await parsePack(pack,p=>progress=p);assert.equal(progress.done,1);const corrupted=new Uint8Array(await pack.arrayBuffer());corrupted[corrupted.length-1]^=1;await assert.rejects(parsePack(new Blob([corrupted])),/checksum mismatch/);console.log('PASS: audio payload checksum and validation progress')})().catch(e=>{console.error(e);process.exitCode=1});
