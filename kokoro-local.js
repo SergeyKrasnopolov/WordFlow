@@ -47,7 +47,15 @@
   }
   if(offset!==file.size)throw Error('Unexpected package data');return rows
  }
- if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey};
+ function parallelLimit(value){return [1,2,3,4,6].includes(Number(value))?Number(value):2}
+ async function runParallel(items,limit,work,stopped=()=>false){
+  let cursor=0,error=null;
+  await Promise.all(Array.from({length:Math.min(items.length,parallelLimit(limit))},(_,lane)=>(async()=>{
+   while(!error&&!stopped()&&cursor<items.length){const item=items[cursor++];try{await work(item,lane)}catch(e){if(!error)error=e}}
+  })()));
+  if(error)throw error;
+ }
+ if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel};
  if(typeof document==='undefined')return;
  let worker=null,dbPromise=null,idle=null,pending=null,tail=Promise.resolve(),count=0,seq=0,stage='idle',detail='',prepareTask=null,failedAt=0,inventory=null,percent=null,phase='',installEpoch=0,startedAt=0,batch=null,transfer=false;
  const inflight=new Map(),listeners=new Set();let cachedKeys=new Set(),cacheKnown=false;
@@ -91,6 +99,23 @@
    }catch(e){if(pending){clearTimeout(pending.timer);pending=null}release();reject(e)}
   })
  }
+ // Extra workers are scoped to a manually started batch and reused until it ends.
+ function batchLane(){
+  let w=null,p=null;
+  const close=()=>{if(w){w.terminate();w=null}if(p){const old=p;p=null;clearTimeout(old.timer);old.reject(Error('Audio worker stopped'))}};
+  const run=message=>new Promise((resolve,reject)=>{
+   if(p){reject(Error('Audio worker busy'));return}
+   try{
+    if(!w){w=new Worker(new URL('kokoro-worker.js',document.baseURI),{type:'module'});
+     w.onmessage=({data})=>{if(!p||data.id!==p.id||data.type==='progress')return;const old=p;p=null;clearTimeout(old.timer);if(data.type==='result')old.resolve(data.blob);else old.reject(Error(data.message||'Kokoro unavailable'))};
+     w.onerror=()=>{const old=p;p=null;if(old){clearTimeout(old.timer);old.reject(Error('Parallel audio worker failed'))}close()};
+    }
+    const id=++seq,timer=setTimeout(()=>{const old=p;p=null;close();old?.reject(Error('Parallel audio worker timed out'))},120000);
+    p={id,timer,resolve,reject};w.postMessage({...message,id})
+   }catch(e){if(p){clearTimeout(p.timer);p=null}close();reject(e)}
+  });
+  return {run,close};
+ }
  function enqueue(fn){if(count>=4)return Promise.reject(Error('Kokoro is busy'));count++;const task=tail.then(fn);tail=task.catch(()=>{}).finally(()=>count--);return task}
  function prepare(){
   if(prepareTask)return prepareTask;
@@ -114,30 +139,43 @@
  const NEXT='wordflow.kokoro.nextVoice.v1';
  function nextVoice(){try{return alternateVoice(localStorage.getItem(NEXT))}catch(_){return 'af_heart'}}
  function advance(voice){try{localStorage.setItem(NEXT,voice==='af_heart'?'am_michael':'af_heart')}catch(_){}}
- async function get(text,voice='am_michael',valid=()=>true,pinned=false){
+ async function get(text,voice='am_michael',valid=()=>true,pinned=false,lane=null){
   text=String(text).trim();if(!eligible(text))throw Error('Unsupported text');const key=cacheKey(text,voice),chosen=voiceFor(text,voice);
   const old=await find(text,voice);if(old){if(pinned)await pin(old.key);return old.blob}
   if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
   if(prepareTask)await prepareTask;else if(!ready()&&inventory===null)await verify();
   if(!ready()||Date.now()-failedAt<15000)throw Error('Download or retry Kokoro in Audio settings');
-  const promise=enqueue(async()=>{
+  const execute=async()=>{
    if(!valid())throw Error('Playback cancelled');
    const existing=await find(text,voice);if(existing){if(pinned)await pin(existing.key);return existing.blob}
    const actual=chosen==='alternate'?nextVoice():chosen;
+   if(chosen==='alternate')advance(actual);
    report('generating');
    try{
-    const blob=await job({type:'generate',text,voice:actual,opusAllowed:!!document.createElement('audio').canPlayType('audio/webm; codecs="opus"')});if(!blob?.size)throw Error('Empty audio');
-    const saved=await save(key,blob,pinned);if(!saved&&pinned)throw Error('Audio cache write failed — check available storage');if(saved&&chosen==='alternate')advance(actual);report(saved?'ready':'uncached');return blob
+    const blob=await (lane?lane.run:job)({type:'generate',text,voice:actual,opusAllowed:!!document.createElement('audio').canPlayType('audio/webm; codecs="opus"')});if(!blob?.size)throw Error('Empty audio');
+    const saved=await save(key,blob,pinned);if(!saved&&pinned)throw Error('Audio cache write failed — check available storage');report(saved?'ready':'uncached');return blob
    }catch(e){failedAt=Date.now();report('error',e.message);throw e}
-  }).finally(()=>inflight.delete(key));inflight.set(key,promise);return promise
+  };const promise=(lane?Promise.resolve().then(execute):enqueue(execute)).finally(()=>inflight.delete(key));inflight.set(key,promise);return promise
  }
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
- async function generateMissing(texts,voice){
+ async function generateMissing(texts,voice,parallel=2){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
-  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))];batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:''};notify();
-  try{for(const text of list){if(batch.cancel)break;batch.current=text;notify();const existing=await find(text,voice);if(existing){await pin(existing.key);batch.reused++}else{await get(text,voice,()=>!batch.cancel,true);batch.created++}batch.done++;notify()}}
+  const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],limit=Math.min(list.length,parallelLimit(parallel)),lanes=new Map(),active=new Map();
+  batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,active:0,started:Date.now(),finished:0};notify();
+  const update=()=>{batch.active=active.size;batch.current=[...active.values()].join(' · ');notify()};
+  try{await runParallel(list,parallel,async(text,index)=>{
+   active.set(index,text);update();
+   try{const existing=await find(text,voice);if(existing){await pin(existing.key);batch.reused++}else{
+     if(batch.cancel||batch.error)return;
+     // Keep the first worker on the normal queue; extra lanes have independent sessions.
+     if(index&&!lanes.has(index))lanes.set(index,batchLane());
+     await get(text,voice,()=>true,true,lanes.get(index)||null);batch.created++;
+    }batch.done++;
+   }catch(e){if(!batch.cancel)batch.error=String(e.message||e);throw e}
+   finally{active.delete(index);update()}
+  },()=>batch.cancel||!!batch.error)}
   catch(e){if(!batch.cancel)batch.error=String(e.message||e);throw e}
-  finally{batch.running=false;batch.current='';notify()}
+  finally{for(const lane of lanes.values())lane.close();batch.running=false;batch.current='';batch.active=0;batch.finished=Date.now();notify()}
   return {...batch}
  }
  function cancelBatch(){if(batch?.running){batch.cancel=true;notify()}}
