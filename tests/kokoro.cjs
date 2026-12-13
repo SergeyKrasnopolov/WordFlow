@@ -43,3 +43,16 @@ assert(cacheKeys('Hello','am_michael').includes(cacheKey('Hello','alternate')));
  let settled=0;await assert.rejects(runParallel([0,1,2,3],2,async i=>{await Promise.resolve();settled++;if(i===0)throw Error('test failure')}),/test failure/);assert(settled>=2);
  console.log('PASS: bounded six-task scheduler, cancellation, failure drain');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+/* Card progress counts whole cards, not clips, including shared text. */
+{
+ const {createCardProgress}=require('../kokoro-local.js');
+ const p=createCardProgress([['word','definition','example'],['definition','example2'],[],['word','word']]);
+ assert.deepEqual(p.snapshot(),{cardsTotal:4,cardsDone:1,cardsCreated:0});
+ p.complete('word',true);assert.equal(p.snapshot().cardsDone,2);
+ p.complete('definition');assert.equal(p.snapshot().cardsDone,2);
+ p.complete('example',true);assert.equal(p.snapshot().cardsDone,3);
+ p.complete('example2');p.complete('example2',true);
+ assert.deepEqual(p.snapshot(),{cardsTotal:4,cardsDone:4,cardsCreated:2});
+ console.log('PASS: complete cards, cached clips, shared text, duplicate events');
+}
