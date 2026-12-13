@@ -135,14 +135,14 @@
     const opt = options(ctx), controls = ctx.dialog.querySelectorAll('#ankiOptions select, #ankiOptions button, #ankiFile'); controls.forEach(el => el.disabled = true);
     ctx.status.textContent = tx('Saving cards and media…', 'Сохраняем карточки и медиа…');
     try {
-      const result = await WFAnki.importSelected(ctx.pkg, opt, { signal: ctx.controller.signal, baseBlockCount: window.WF_IMPORT_BASE_BLOCKS,
-        progress: (done, total) => { ctx.status.textContent = tx(`Saving ${done} / ${total}…`, `Сохраняем ${done} / ${total}…`); } });
+      const estimate=progressEstimator();const result = await WFAnki.importSelected(ctx.pkg, opt, { signal: ctx.controller.signal, baseBlockCount: window.WF_IMPORT_BASE_BLOCKS,
+        progress: (done, total) => { ctx.status.textContent = tx(`Saving ${done}/${total}`, `Сохраняем ${done}/${total}`)+etaText(estimate('anki',done,total))+' · '+progressPercent(done,total)+'%'; } });
       for (const b of result.blocks) { L.en.blockNames[b.index] = b.name; L.ru.blockNames[b.index] = b.name; }
       for (const w of result.cards) { if (!W.some(x => x.id === w.id)) W.push(w); SEL.add(w.block); }
       storeJSON('wf_blocks', [...SEL]);
       renderBlocks(); renderHome(); NAV.learn.restart(); NAV.review.restart();
       ctx.pkg = null; ctx.dialog.querySelector('#ankiOptions').hidden = true; ctx.dialog.querySelector('#ankiFile').value = '';
-      ctx.status.textContent = tx(`Imported ${result.cards.length} words. Images and audio are saved on this device.`, `Импортировано ${result.cards.length} слов. Картинки и аудио сохранены на этом устройстве.`)
+      ctx.status.textContent = tx(`Imported ${result.cards.length} words · 100%`, `Импортировано ${result.cards.length} слов · 100%`)
         + (result.warnings.length ? tx(` Missing or unsupported media files: ${result.warnings.length}.`, ` Отсутствующих или неподдерживаемых медиафайлов: ${result.warnings.length}.`) : '');
       const done = ctx.dialog.querySelector('#ankiDone'); done.hidden = false; done.onclick = () => { close(ctx); go('blocks'); };
     } catch (error) { showError(ctx, error); }
