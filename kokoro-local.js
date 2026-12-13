@@ -144,6 +144,7 @@
   const old=await find(text,voice);if(old){if(pinned)await pin(old.key);return old.blob}
   if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
   if(prepareTask)await prepareTask;else if(!ready()&&inventory===null)await verify();
+  if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
   if(!ready()||Date.now()-failedAt<15000)throw Error('Download or retry Kokoro in Audio settings');
   const execute=async()=>{
    if(!valid())throw Error('Playback cancelled');
@@ -158,7 +159,7 @@
   };const promise=(lane?Promise.resolve().then(execute):enqueue(execute)).finally(()=>inflight.delete(key));inflight.set(key,promise);return promise
  }
  function notify(){for(const fn of listeners)try{fn()}catch(_){}}
- async function generateMissing(texts,voice,parallel=2){
+ async function generateMissing(texts,voice,parallel=1){
   if(batch?.running||transfer||prepareTask)throw Error('Another audio operation is active');
   const list=[...new Set(texts.filter(eligible).map(t=>t.trim()))],limit=Math.min(list.length,parallelLimit(parallel)),lanes=new Map(),active=new Map();
   batch={running:true,cancel:false,total:list.length,done:0,created:0,reused:0,error:'',current:'',parallel:limit,active:0,started:Date.now(),finished:0};notify();
