@@ -40,10 +40,21 @@
   // Freeze scope for the lifetime of the page, including any late recording or pagehide write.
   return {id,storage:scopeStorage(raw,id),dbName:base=>databaseName(id,base),registry};
  }
- if(typeof module!=='undefined')module.exports={createRegistry,scopeStorage,databaseName,init};
+ const DEVICE_KEY='wordflow.device.mode.v1';
+ const DEVICE_PREFS=new Set(['wf_audio_settings','wf_audio_parallel','wf_language_engine_v1','wf_navigation_style','wf_own_example_visibility','wf_keyboard_hints','wf_line','wf_microphone_settings','wf_mask','wf_hide','wf_answer_mode','wf_theme','wf_shortcut_hints']);
+ function detectDevice(nav={},fine=false){if(nav.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent||'')||(/Mac/i.test(nav.platform||'')&&nav.maxTouchPoints>1))return 'phone';return fine||!(nav.maxTouchPoints>0)?'desktop':'phone'}
+ function deviceSettings(raw,profile,detected){
+  let choice='auto';try{const saved=raw.getItem(DEVICE_KEY);if(['auto','desktop','phone'].includes(saved))choice=saved}catch(_){}
+  const mode=choice==='auto'?detected:choice;
+  const key=k=>DEVICE_PREFS.has(k)?'wf_device_'+mode+'_'+k.slice(3):k;
+  const storage={getItem(k){const scoped=profile.getItem(key(k));if(scoped!==null&&scoped!==undefined)return scoped;if(!DEVICE_PREFS.has(k))return null;const legacy=profile.getItem(k)??(k==='wf_language_engine_v1'?raw.getItem(k):null);return legacy},setItem(k,v){profile.setItem(key(k),v)},removeItem(k){profile.removeItem(key(k))}};
+  return {choice,mode,detected,storage,isPreference:k=>DEVICE_PREFS.has(k),setMode(value){if(!['auto','desktop','phone'].includes(value))throw Error('Invalid device mode');raw.setItem(DEVICE_KEY,value)}};
+ }
+ if(typeof module!=='undefined')module.exports={createRegistry,scopeStorage,databaseName,init,detectDevice,deviceSettings};
  if(typeof document==='undefined')return;
  let raw;try{raw=root.localStorage}catch(_){return}
  const api=init(raw);root.WFProfiles=api;
+ root.WFDeviceSettings=deviceSettings(raw,api.storage,detectDevice(root.navigator,root.matchMedia?.('(any-pointer: fine)')?.matches===true));
  const el=document.getElementById('wfProfiles');if(!el)return;
  const label=el.querySelector('label'),select=el.querySelector('select'),create=el.querySelector('.wf-profile-create'),rename=el.querySelector('.wf-profile-rename'),status=el.querySelector('[role=status]');
  const tr=(en,ru)=>document.documentElement.lang==='ru'?ru:en;
