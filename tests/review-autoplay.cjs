@@ -30,6 +30,12 @@ function app(seed={},{prep}={}){
   a.players.at(-1).onended();await wait(20);const expected=kind==='definition'?root.querySelector('.definition-play').dataset.playbackKey:kind==='example'?root.querySelector('.example-play').dataset.playbackKey:undefined;
   assert.equal(current(a),expected);assert.deepEqual(clips(a),expected?[word,expected]:[word]);if(expected){a.players.at(-1).onended();await wait(20);assert.equal(current(a),undefined)}
  }
+ for(const level of ['examples','all']){
+  const a=await enter(level);const root=a.$('#review .wc'),word=root.querySelector('.word-play').dataset.playbackKey;
+  const expected=[word,...(level==='all'?[root.querySelector('.definition-play').dataset.playbackKey]:[]),...Array.from(root.querySelectorAll('.example-play'),el=>el.dataset.playbackKey)];
+  for(const key of expected){assert.equal(current(a),key,level+' sequence');a.players.at(-1).onended();await wait(20)}
+  assert.equal(current(a),undefined);assert.deepEqual(clips(a),expected);
+ }
  for(const finish of [false,true]){
   const a=await enter('first',finish);const old=current(a);
   a.ev("WFSpeech.configure({autoplayLevel:'word'})"); // configure stops; replay the same reveal with the saved Review choice

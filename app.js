@@ -160,7 +160,7 @@ function playbackSource(key,text,src,source){
 }
 function playFor(key,text,src,options={}){
  const {source,...rest}=options;
- const cleanText=definitionAudioChanged(key,text)?spokenDefinition(text):text;
+ const cleanText=typeof key==='string'&&key.startsWith('d:')?spokenDefinition(text):text;
  if(definitionAudioChanged(key,text)&&!cleanText){WFSpeech.stop();queueMicrotask(()=>rest.onend?.());return}
  WFSpeech.play(cleanText,{...playbackSource(key,text,src,source),key,onerror:speechError,...rest});
 }
@@ -168,7 +168,7 @@ function playFor(key,text,src,options={}){
 const LINE_MODES=['full','line','off'];let LINE='full';try{const v=devicePrefStorage().getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
 function applyLine(){document.documentElement.dataset.line=LINE}applyLine();
 function refreshLines(){document.querySelectorAll('[data-playback-key]').forEach(el=>{const key=el.dataset.playbackKey,has=!!REC[key],part=el.audioPart;el.dataset.mine=has?'1':'0';
- const changed=part&&definitionAudioChanged(key,part.text),original=!!(changed?globalThis.WFKokoro?.hasCached?.(spokenDefinition(part.text),WFSpeech.settings().kokoroVoice):REC[generatedKey(key)]||(part&&((!originalAudioRemoved(key)&&originalAudioSource(key,part.text,part.src))||globalThis.WFKokoro?.hasCached?.(part.text,WFSpeech.settings().kokoroVoice))));el.dataset.original=original?'1':'0';
+ const changed=part&&definitionAudioChanged(key,part.text),original=!!(changed?globalThis.WFKokoro?.hasCached?.(spokenDefinition(part.text),WFSpeech.settings().kokoroVoice):REC[generatedKey(key)]||(part&&((!originalAudioRemoved(key)&&originalAudioSource(key,part.text,part.src))||globalThis.WFKokoro?.hasCached?.(key.startsWith('d:')?spokenDefinition(part.text):part.text,WFSpeech.settings().kokoroVoice))));el.dataset.original=original?'1':'0';
  const o=el.querySelector('.aho'),m=el.querySelector('.ahm');if(o)o.textContent=original?tx('Original','Оригинал'):tx('Tap to generate','Нажмите для генерации');if(m)m.textContent=has?tx('My recording','Моя запись'):tx('hold to record','удерживайте для записи')})}
 let progressFrame=0;const frame=f=>(window.requestAnimationFrame||(g=>setTimeout(g,60)))(f);
 function trackProgress(){
@@ -1088,7 +1088,7 @@ function openLanguageOffer(force=false){
     if(!k.ready()){current='kokoro';offK=k.subscribe(progress);progress();await k.prepare();offK?.();offK=null}
     WFSpeech.configure({engine:'kokoro'});
     if(!l.modelStatus('gec').ready){current='gec';offL=l.subscribe(progress);progress();await l.prepare('gec');offL?.();offL=null}
-    l.configure({speech:'browser',grammar:'gec'});
+    await k.verify?.();await l.verifyCache?.();if(!k.ready()||!l.modelStatus('gec').ready)throw Error(tx('Model files are not fully cached','Файлы модели сохранены не полностью'));l.configure({speech:'browser',grammar:'gec'});
     try{localStorage.removeItem(languageOfferKey)}catch(_){}languageOfferDismissed=false;el.remove();languageOffer=null;toast(tx('Recommended tools are configured','Рекомендуемые инструменты настроены'))
    }catch(e){status.textContent=tx('Setup incomplete. Retry only missing models. ','Установка не завершена. Повторно загрузятся только недостающие модели. ')+String(e.message||e);start.disabled=later.disabled=false}
    finally{offK?.();offL?.();languageOfferBusy=false;if(el.isConnected){const missing=languageOfferMissing();start.textContent=missing.length?tx('Retry missing models','Установить недостающие модели'):tx('Use recommended tools','Использовать рекомендуемые');start.disabled=later.disabled=false}}
@@ -1176,7 +1176,7 @@ function missingKokoroTexts(words){
  const out=[],seen=new Set(),api=globalThis.WFKokoro;
  for(const w of words){const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...(w.ex||[]).map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
   for(const p of parts){const text=String(p.text||'').trim();if(!api?.eligible(text)||seen.has(text))continue;
-   const changed=definitionAudioChanged(p.key,p.text),spoken=changed?spokenDefinition(p.text):text;
+   const changed=definitionAudioChanged(p.key,p.text),spoken=p.key.startsWith('d:')?spokenDefinition(p.text):text;
    if(!spoken||seen.has(spoken)||!api?.eligible(spoken))continue;
    const src=originalAudioRemoved(p.key)?null:originalAudioSource(p.key,p.text,p.src);
    if(!changed&&(REC[p.key]||REC[generatedKey(p.key)]||src))continue;

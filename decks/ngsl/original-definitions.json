@@ -400,5 +400,48 @@
   ],
   "forth": [
     "Forward or outward from a place or state."
+  ],
+  "everyone": [
+    "Every person in a particular group or situation.",
+    "All people who are present or involved."
+  ],
+  "anyone": [
+    "Any person, without identifying a particular individual.",
+    "Used in questions or negative statements to refer to an unspecified person."
+  ],
+  "everybody": [
+    "All the people in a group or place.",
+    "Every individual involved in a situation."
+  ],
+  "anybody": [
+    "An unspecified person, regardless of identity.",
+    "Used in questions or negatives when no particular person is identified."
+  ],
+  "kill": [
+    "To cause a living thing to die.",
+    "To bring an activity or process to an end."
+  ],
+  "drug": [
+    "A substance used to treat or prevent illness.",
+    "A chemical substance that affects the body or mind."
+  ],
+  "murder": [
+    "The unlawful intentional causing of another person's death.",
+    "To unlawfully and intentionally cause another person to die."
+  ],
+  "terrorist": [
+    "A person who uses or threatens violence against civilians to pursue political or ideological goals.",
+    "Relating to politically motivated attacks or threats intended to create fear."
+  ],
+  "allege": [
+    "To state that something happened or is true without yet providing proof."
+  ],
+  "guideline": [
+    "A recommendation or general principle explaining how to act.",
+    "An instruction intended to guide a decision or procedure."
+  ],
+  "situate": [
+    "To place or locate something in a particular position or setting.",
+    "To explain something by placing it in its historical or social context."
   ]
 }

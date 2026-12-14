@@ -40,4 +40,5 @@ jobs:
             gh release create "$tag" --target "${GITHUB_SHA}" --title "NGSL 1.2 vocabulary deck" --notes-file dist/ngsl/README.txt --latest=false
           fi
           gh release upload "$tag" dist/ngsl/* --clobber
+          gh release edit "$tag" --notes-file dist/ngsl/README.txt
           echo "Deck status: $status"

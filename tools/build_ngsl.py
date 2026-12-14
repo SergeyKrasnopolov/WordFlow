@@ -76,6 +76,7 @@ def source_records():
 
 rows=source_records()
 custom=json.loads((DATA/"original-definitions.json").read_text())
+original_examples=json.loads((DATA/"original-examples.json").read_text())
 official=load_official()
 records=[]
 letters=defaultdict(list)
@@ -119,12 +120,15 @@ for letter,group in sorted(letters.items()):
             if add_def(m["def"],pos,source="Wordset",sense=m.get("id","")): chosen.append(m)
         def add_example(text,source,sense="",sid=""):
             text=clean(text)
-            if len(text)<15 or len(text)>160 or len(text.split())<4 or not pattern.search(text) or bad_content.search(text): return False
+            if len(text)<15 or len(text)>160 or len(text.split())<4 or not pattern.search(text) or (source!="Original" and bad_content.search(text)): return False
             if not re.match(r"[A-Z\"']",text): text=text[0].upper()+text[1:]
             if not re.search(r'[.!?]["'+"'"+r']?$',text): text+="."
             if any(x["text"].lower()==text.lower() for x in examples): return False
             examples.append({"text":text,"source":source,"sense":sense,"id":sid})
             return True
+        for example in original_examples.get(word,original_examples.get(word.lower(),[])):
+            if len(examples)>=2: break
+            add_example(example,"Original")
         for m in chosen+meanings:
             if len(examples)>=2: break
             add_example(m.get("example"),"Wordset",m.get("id",""))
@@ -217,6 +221,7 @@ with zipfile.ZipFile(path) as z, tempfile.TemporaryDirectory() as d:
     assert n==len(valid)
     sizes=db.execute("select did,count(*) from cards group by did order by did").fetchall()
     assert sum(x[1] for x in sizes)==n and all(x[1]<=500 for x in sizes)
+    if n==2809: assert [x[1] for x in sizes]==[500,500,500,500,500,309]
     db.close()
 audit.update({"cards":len(valid),"subdecks":[x[1] for x in sizes],"apkg_bytes":path.stat().st_size,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),"status":"complete" if len(valid)==2809 else "draft"})
 (OUT/"audit.json").write_text(json.dumps(audit,ensure_ascii=False,indent=2),encoding="utf-8")
