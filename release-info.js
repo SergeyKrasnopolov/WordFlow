@@ -1,6 +1,10 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.3',date:'2026-12-14',changes:[
+   {en:'Separate My sentence switches for Learning (off by default) and Review (on by default).',ru:'Отдельные переключатели «Моё предложение» для Learning (по умолчанию выключено) и Review (включено).'},
+   {en:'More reliable dictation, cancellation and recovery from stalled speech recognition.',ru:'Стабильнее диктовка, отмена и восстановление после зависания распознавания.'}
+  ]},
   {version:'2.6.2',date:'2026-12-13',changes:[
    {en:'Estimated remaining time and percentages for model downloads, audio generation, audio packs, imports, translation and library sync.',ru:'Оставшееся время и проценты загрузки моделей, генерации, аудиопакетов, импорта, перевода и синхронизации.'},
    {en:'Compact Audio layout and progress tied to the selected cards.',ru:'Компактный Audio и прогресс, привязанный к выбранным карточкам.'}
