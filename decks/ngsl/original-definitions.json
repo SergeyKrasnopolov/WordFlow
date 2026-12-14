@@ -1,0 +1,404 @@
+{
+  "the": [
+    "Used before a noun to refer to something specific or already known.",
+    "Used to identify a unique person, place, or thing."
+  ],
+  "a": [
+    "An indefinite article introducing one nonspecific singular countable noun.",
+    "Used to mean one unit or instance."
+  ],
+  "an": [
+    "An indefinite article used before an initial vowel sound."
+  ],
+  "be": [
+    "To exist or have a particular identity, quality, state, or location.",
+    "Used as an auxiliary to form continuous and passive constructions."
+  ],
+  "and": [
+    "Used to join words, phrases, clauses, or ideas.",
+    "Used to add another item or result."
+  ],
+  "of": [
+    "Expresses belonging, origin, composition, or a relationship between things.",
+    "Indicates what forms part or all of something."
+  ],
+  "to": [
+    "Indicates movement toward a destination or recipient.",
+    "Used before the base form of a verb to form an infinitive.",
+    "Indicates an end point or limit."
+  ],
+  "in": [
+    "Inside an area, container, or period of time.",
+    "Used to describe involvement or a particular state."
+  ],
+  "have": [
+    "To possess, hold, or experience something.",
+    "Used as an auxiliary with a past participle."
+  ],
+  "it": [
+    "A pronoun referring to a previously mentioned thing, animal, or idea.",
+    "Used as an impersonal subject for weather, time, or distance."
+  ],
+  "you": [
+    "The person or people being addressed.",
+    "People in general, rather than one specific individual."
+  ],
+  "he": [
+    "A singular third-person subject pronoun referring to a male person."
+  ],
+  "for": [
+    "Indicates a purpose, intended recipient, or benefit.",
+    "Indicates a duration or an exchange."
+  ],
+  "they": [
+    "A third-person subject pronoun referring to multiple people or things.",
+    "A singular subject pronoun when gender is unknown or not specified."
+  ],
+  "not": [
+    "Used to make a statement, phrase, or clause negative."
+  ],
+  "that": [
+    "Used to identify a particular person, thing, or idea farther away.",
+    "Introduces a subordinate clause or refers back to something mentioned."
+  ],
+  "we": [
+    "A first-person plural subject pronoun referring to the speaker and at least one other person."
+  ],
+  "on": [
+    "Resting upon or touching a surface.",
+    "Indicates a particular day, topic, or operating state."
+  ],
+  "with": [
+    "Together or accompanied by someone or something.",
+    "Indicates an instrument, means, or accompanying feature."
+  ],
+  "this": [
+    "Identifies a person, object, or situation near the speaker.",
+    "Refers to something currently being discussed."
+  ],
+  "I": [
+    "The first-person singular subject pronoun used by the speaker or writer."
+  ],
+  "do": [
+    "To perform an action, activity, or task.",
+    "Used as an auxiliary to form questions, negatives, and emphasis."
+  ],
+  "as": [
+    "Used to compare degree, manner, or role.",
+    "Used to introduce a reason or an action happening at the same time."
+  ],
+  "at": [
+    "Indicates a specific point, place, time, or target."
+  ],
+  "she": [
+    "A singular third-person subject pronoun referring to a female person."
+  ],
+  "but": [
+    "Connects contrasting or unexpected ideas.",
+    "Means except or apart from."
+  ],
+  "from": [
+    "Indicates a starting point, origin, source, or separation."
+  ],
+  "by": [
+    "Near or beside something.",
+    "Indicates an agent, method, or latest permitted time."
+  ],
+  "will": [
+    "An auxiliary expressing future action, intention, or prediction.",
+    "The determination or desire to act."
+  ],
+  "or": [
+    "Connects alternatives or choices.",
+    "Introduces another possible explanation."
+  ],
+  "if": [
+    "Introduces a condition that may affect a result.",
+    "Introduces an indirect yes-or-no question."
+  ],
+  "would": [
+    "An auxiliary expressing a hypothetical result, a polite request, or a past habit."
+  ],
+  "can": [
+    "To be able or permitted to perform an action.",
+    "A metal container used for food or drink."
+  ],
+  "which": [
+    "Asks someone to identify one or more items from a set.",
+    "Introduces a clause that describes a thing or idea."
+  ],
+  "who": [
+    "Asks about the identity of a person.",
+    "Introduces a clause identifying or describing people."
+  ],
+  "whom": [
+    "The object form of the pronoun used to ask about or identify a person."
+  ],
+  "whose": [
+    "Asks about possession or introduces a clause showing belonging."
+  ],
+  "where": [
+    "Asks about a place or position.",
+    "Introduces a clause referring to a location."
+  ],
+  "when": [
+    "Asks about the time of an event.",
+    "Introduces a clause indicating the time something happens."
+  ],
+  "why": [
+    "Asks about the reason or purpose of an action or event."
+  ],
+  "how": [
+    "Asks about method, manner, condition, or degree."
+  ],
+  "what": [
+    "Asks about the identity, nature, or amount of something.",
+    "Introduces a clause referring to an unspecified thing or action."
+  ],
+  "there": [
+    "At or toward a place away from the speaker.",
+    "Used as a dummy subject to introduce the existence of something."
+  ],
+  "here": [
+    "At or toward the place occupied by the speaker."
+  ],
+  "these": [
+    "A plural demonstrative referring to people or things close to the speaker."
+  ],
+  "those": [
+    "A plural demonstrative referring to people or things farther away."
+  ],
+  "his": [
+    "Belonging to or associated with a male person."
+  ],
+  "her": [
+    "The object form of a female third-person pronoun.",
+    "Belonging to or associated with a female person."
+  ],
+  "him": [
+    "The object form of a male third-person pronoun."
+  ],
+  "me": [
+    "The object form of the first-person singular pronoun."
+  ],
+  "my": [
+    "Belonging to or associated with the speaker."
+  ],
+  "our": [
+    "Belonging to or associated with the speaker and others."
+  ],
+  "your": [
+    "Belonging to or associated with the person or people being addressed."
+  ],
+  "their": [
+    "Belonging to or associated with previously mentioned people or things."
+  ],
+  "them": [
+    "The object form of a plural third-person pronoun."
+  ],
+  "us": [
+    "The object form of the first-person plural pronoun."
+  ],
+  "its": [
+    "Belonging to or associated with a previously mentioned thing or animal."
+  ],
+  "mine": [
+    "Something belonging to the speaker.",
+    "An underground excavation for extracting minerals."
+  ],
+  "yours": [
+    "Something belonging to the person or people being addressed."
+  ],
+  "ours": [
+    "Something belonging to the speaker and others."
+  ],
+  "theirs": [
+    "Something belonging to previously mentioned people."
+  ],
+  "hers": [
+    "Something belonging to a female person."
+  ],
+  "myself": [
+    "A reflexive or emphatic pronoun referring to the speaker."
+  ],
+  "yourself": [
+    "A reflexive or emphatic pronoun referring to the person being addressed."
+  ],
+  "himself": [
+    "A reflexive or emphatic pronoun referring to a male person."
+  ],
+  "herself": [
+    "A reflexive or emphatic pronoun referring to a female person."
+  ],
+  "itself": [
+    "A reflexive or emphatic pronoun referring to a thing or animal."
+  ],
+  "themselves": [
+    "A reflexive or emphatic pronoun referring to multiple people or things."
+  ],
+  "ourselves": [
+    "A reflexive or emphatic pronoun referring to the speaker and others."
+  ],
+  "must": [
+    "Expresses obligation, necessity, or a strong logical conclusion."
+  ],
+  "may": [
+    "Expresses possibility or permission."
+  ],
+  "might": [
+    "Expresses a possibility, often a tentative one.",
+    "Great strength or power."
+  ],
+  "could": [
+    "Expresses past ability, possibility, or a polite request."
+  ],
+  "should": [
+    "Expresses advice, expectation, or duty."
+  ],
+  "shall": [
+    "Expresses a future action, offer, suggestion, or formal obligation."
+  ],
+  "ought": [
+    "Expresses moral duty, advice, or a reasonable expectation."
+  ],
+  "than": [
+    "Introduces the second part of a comparison."
+  ],
+  "nor": [
+    "Connects an additional negative alternative."
+  ],
+  "whether": [
+    "Introduces alternatives or uncertainty in an indirect question."
+  ],
+  "while": [
+    "During the time another action occurs.",
+    "A period of time.",
+    "Introduces a contrasting fact."
+  ],
+  "although": [
+    "Introduces a fact that contrasts with the main statement."
+  ],
+  "though": [
+    "Introduces a contrasting or unexpected fact.",
+    "Despite what has just been said."
+  ],
+  "because": [
+    "Introduces the reason or cause of something."
+  ],
+  "unless": [
+    "Introduces a condition that would prevent a result."
+  ],
+  "until": [
+    "Up to the time or point specified."
+  ],
+  "upon": [
+    "On or immediately after an event or surface."
+  ],
+  "yeah": [
+    "An informal affirmative response showing agreement."
+  ],
+  "okay": [
+    "Acceptable or satisfactory.",
+    "An expression of agreement or acceptance."
+  ],
+  "hello": [
+    "A greeting used when meeting someone or starting a conversation."
+  ],
+  "bye": [
+    "An informal farewell."
+  ],
+  "etc": [
+    "Indicates that further similar items have been omitted."
+  ],
+  "per": [
+    "For each unit, person, or specified period."
+  ],
+  "versus": [
+    "Indicates opposing sides or items being compared."
+  ],
+  "via": [
+    "By way of a place, route, or method."
+  ],
+  "amid": [
+    "In the middle of or surrounded by something."
+  ],
+  "onto": [
+    "Expresses movement to a position on a surface."
+  ],
+  "within": [
+    "Inside the limits of an area, time, or amount."
+  ],
+  "without": [
+    "In the absence of someone or something."
+  ],
+  "toward": [
+    "In the direction of a person, place, or goal."
+  ],
+  "whenever": [
+    "At any time that something happens."
+  ],
+  "wherever": [
+    "In any place that something happens."
+  ],
+  "whatever": [
+    "Any thing or amount, regardless of which one."
+  ],
+  "whoever": [
+    "Any person, regardless of identity."
+  ],
+  "among": [
+    "In a group or surrounded by multiple people or things."
+  ],
+  "despite": [
+    "Without being prevented by a particular fact or circumstance."
+  ],
+  "unlike": [
+    "Different in some way from the person or thing being compared."
+  ],
+  "besides": [
+    "In addition to something already mentioned.",
+    "Apart from or except for."
+  ],
+  "beneath": [
+    "Below or directly under another object or surface."
+  ],
+  "aboard": [
+    "On or into a ship, aircraft, or other vehicle."
+  ],
+  "furthermore": [
+    "Introduces an additional point supporting what was already said."
+  ],
+  "whereas": [
+    "Introduces a contrast between two facts or situations."
+  ],
+  "whereby": [
+    "By means of which a particular result is achieved."
+  ],
+  "therefore": [
+    "For the reason just given; as a result."
+  ],
+  "however": [
+    "Introduces a contrasting statement.",
+    "Regardless of the manner or degree."
+  ],
+  "nonetheless": [
+    "Despite the fact or difficulty just mentioned."
+  ],
+  "nevertheless": [
+    "In spite of the preceding fact or difficulty."
+  ],
+  "thus": [
+    "In the manner just described.",
+    "As a result of the preceding fact."
+  ],
+  "wherein": [
+    "In which place, situation, or respect."
+  ],
+  "meanwhile": [
+    "During the same period of time.",
+    "In the interval before another event."
+  ],
+  "forth": [
+    "Forward or outward from a place or state."
+  ]
+}
