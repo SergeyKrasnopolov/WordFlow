@@ -1,0 +1,44 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {JSDOM}=require('jsdom'),{IDBFactory}=require('fake-indexeddb');
+const root=path.join(__dirname,'..'),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const open=[];
+function app(seed={},{prep}={}){
+ const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',url:'https://wordflow.test'}),w=dom.window;
+ Object.entries({wf_audio_settings:JSON.stringify({autoplay:false,pauseMs:0,playAllPauseMs:0}),...seed}).forEach(([k,v])=>w.localStorage.setItem(k,v));
+ const players=[];w.Audio=class{constructor(){players.push(this)}play(){return Promise.resolve()}pause(){}};
+ w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.SpeechSynthesisUtterance=class{};w.indexedDB=new IDBFactory();
+ w.URL.createObjectURL=()=>'blob:t';w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+ const recognizers=[];
+ w.SpeechRecognition=class{constructor(){recognizers.push(this)}start(){this.started=true}stop(){this.onend?.()}};
+ const ctx=dom.getInternalVMContext();
+ for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js']){
+  vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx);
+  if(file==='data.js'&&prep)vm.runInContext(prep,ctx);
+ }
+ const $=s=>w.document.querySelector(s),ev=c=>vm.runInContext(c,ctx);
+ open.push(dom);return {dom,w,$,ev,players,recognizers,click:s=>$(s).click()};
+}
+(async()=>{
+ const seed=(level,finish=false)=>({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'}),wf_own_example_visibility:JSON.stringify('expanded'),wf_audio_settings:JSON.stringify({autoplayLevel:'off',reviewRevealLevel:level,finishReviewClip:finish,pauseMs:0,playAllPauseMs:0})});
+ const enter=async(level,finish=false)=>{const a=app(seed(level,finish));a.click('[data-go="review"]');await wait(15);a.ev('globalThis.__clips=[];WFSpeech.subscribe(c=>{if(c)__clips.push(c.key)})');a.$('#review .kbinput').value=a.ev('NAV.review.cur().stem');a.click('#review .kbcheck');await wait(15);return a};
+ const clips=a=>Array.from(a.ev('__clips'));const current=a=>a.ev('WFSpeech.current()?.key');
+ for(const [level,kind] of [['word',null],['def','definition'],['first','example'],['off',null]]){
+  const a=await enter(level);const root=a.$('#review .wc'),word=root.querySelector('.word-play').dataset.playbackKey;
+  if(level==='off'){assert.equal(current(a),undefined);continue}
+  assert.equal(current(a),word);const input=root.querySelector('.own-example-text');input.value='My sentence';input.dispatchEvent(new a.w.Event('input',{bubbles:true}));assert.equal(current(a),word,'typing does not stop audio');
+  a.players.at(-1).onended();await wait(20);const expected=kind==='definition'?root.querySelector('.definition-play').dataset.playbackKey:kind==='example'?root.querySelector('.example-play').dataset.playbackKey:undefined;
+  assert.equal(current(a),expected);assert.deepEqual(clips(a),expected?[word,expected]:[word]);if(expected){a.players.at(-1).onended();await wait(20);assert.equal(current(a),undefined)}
+ }
+ for(const finish of [false,true]){
+  const a=await enter('first',finish);const old=current(a);
+  a.ev("WFSpeech.configure({autoplayLevel:'word'})"); // configure stops; replay the same reveal with the saved Review choice
+  a.ev("document.querySelector('#review .wc').studyAudio.startRevealed(true)");const clip=a.players.at(-1),done=clip.onended;
+  a.click('#review .nx[data-grade="good"]');await wait(450);
+  assert.notEqual(a.ev('NAV.review.cur().id'),'attempt');
+  if(finish){assert.equal(current(a),old,'only current old clip carries over');done();await wait(20);assert.equal(current(a),'d:'+a.ev('NAV.review.cur().id'),'next card starts after old clip');assert(!clips(a).some(k=>k===a.ev("exampleKey(W.find(w=>w.id==='attempt'),0)")))}
+  else{assert.equal(current(a),'d:'+a.ev('NAV.review.cur().id'));done();await wait(20);assert.equal(current(a),'d:'+a.ev('NAV.review.cur().id'),'old callback cannot start queued example')}
+ }
+ const a=app(seed('first'));a.ev('openAudioSettings()');const sel=a.$('[data-review-reveal-select]');assert.equal(sel.value,'first');sel.value='def';sel.dispatchEvent(new a.w.Event('change'));assert.equal(a.ev('WFSpeech.settings().reviewRevealLevel'),'def');assert(!a.$('#finishReviewClip').checked);a.$('#finishReviewClip').click();assert.equal(a.ev('WFSpeech.settings().finishReviewClip'),true);
+ console.log('PASS: independent Review reveal audio, typing, stop or finish current clip, old queue cancellation, next-card playback and settings');
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{for(const d of open)d.window.close()});

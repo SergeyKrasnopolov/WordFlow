@@ -34,6 +34,7 @@ jobs:
           node tests/language-engine.cjs
           node tests/dictation.cjs
           node tests/card-keyboard.cjs
+          node tests/review-autoplay.cjs
           node tests/profiles.cjs
           node tests/navigation.cjs
           node tests/cloud-sync.cjs

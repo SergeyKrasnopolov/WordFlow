@@ -1,6 +1,10 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.5',date:'2026-12-14',changes:[
+   {en:'Review after-answer audio: word, word and definition, or word and first example; independent of Learning autoplay.',ru:'Review после ответа: слово, слово и определение или слово и первый пример; независимо от Learning.'},
+   {en:'Optional completion of the current Review audio on card change; the old queue is always cancelled.',ru:'Опционально доигрывать текущий фрагмент Review при смене карточки; старая очередь отменяется.'}
+  ]},
   {version:'2.6.4',date:'2026-12-14',changes:[
    {en:'Desktop: Up / Down navigates visible card elements; Space plays the selected audio, Ctrl+Space repeats and Shift+Space records.',ru:'Компьютер: ↑ / ↓ перемещают по элементам карточки; пробел озвучивает выбранный фрагмент, Ctrl+Space повторяет, Shift+Space записывает.'}
   ]},
