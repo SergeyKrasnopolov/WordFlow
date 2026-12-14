@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.8',date:'2026-12-14',changes:[{en:'Generate Kokoro audio for all stories or ready-to-read stories in Audio settings; cache full stories and individual sentences.',ru:'Генерация Kokoro для всех или доступных историй в настройках Audio; озвучка полного текста и отдельных предложений.'}]},
   {version:'2.6.7',date:'2026-12-14',changes:[{en:'Twenty verb stories, 80% reading unlock, story search and Next queue for unfamiliar words. Developer feedback in profile.',ru:'Двадцать историй с глаголами, открытие при 80%, поиск и очередь Next для новых слов. Обратная связь в профиле.'}]},
   {version:'2.6.6',date:'2026-12-14',changes:[
    {en:'Upstream project and model source links in Audio and Language engine settings.',ru:'Ссылки на первоисточники и используемые модели в настройках Audio и Language engine.'}
