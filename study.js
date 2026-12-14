@@ -57,6 +57,23 @@
   return {...rest,seen:true,card:serialize(result.card),due:result.card.due.getTime(),last:now,
    history:[...(s.history||[]),{...serialize(result.log),source,scheduler:'ts-fsrs@5.4.2'}]};
  }
+ // A review correction replaces the last event, never adds a second review.
+ function reviewStamp(value){
+  const s=read(value),h=s.history||[],log=h.at(-1),card=serialize(s.card);
+  return JSON.stringify([s.last,s.due,h.length,log?.review,log?.rating,log?.source,Object.keys(card).sort().map(k=>[k,card[k]])]);
+ }
+ function reviewRecord(before,after){
+  const s=read(before),a=read(after);
+  if((a.history||[]).length!==(s.history||[]).length+1)return null;
+  const {history,...base}=serialize(s);
+  return {base,stamp:reviewStamp(a)};
+ }
+ function reviewBase(value,record){
+  if(!record?.base||typeof record.stamp!=='string'||reviewStamp(value)!==record.stamp)return null;
+  const h=read(value).history||[];
+  if(!h.length)return null;
+  return {...record.base,history:h.slice(0,-1)};
+ }
  function dayLabel(timestamp,locale='en-US',now=Date.now()){
   const date=new Date(timestamp),today=new Date(now),tomorrow=new Date(now);tomorrow.setDate(tomorrow.getDate()+1);
   const key=d=>[d.getFullYear(),d.getMonth(),d.getDate()].join('-');
@@ -96,6 +113,6 @@
   return (String(text).match(new RegExp('(^|[^a-z])(?:'+alt+')(?=$|[^a-z])','gi'))||[]).length;
  }
  function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual'].includes(log.source)).length}
- const api={successCount,read,rate,introduce,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ const api={successCount,read,rate,reviewRecord,reviewBase,introduce,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

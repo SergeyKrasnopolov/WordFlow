@@ -126,8 +126,7 @@ Parameters are not yet trained on each user's history. Actual rating logs are
 saved atomically alongside each card for a future optimizer and sync.
 
 Learn's Got it applies the initial Good answer; Show again applies Again.
-Review buttons map to Easy/Good/Hard/Again. Reopening an earlier card does not
-record another answer. Words remain scheduled beyond six successes. The progress
+Review buttons map to Easy/Good/Hard/Again. Reopening an earlier Review card hides the answer. A new rating replaces the previous session rating using the pre-review FSRS state, without adding a second answer. If the original rating predates the correction feature or the progress changed elsewhere, it is retained rather than overwritten. Words remain scheduled beyond six successes. The progress
 indicator counts cards that have graduated into the Review state, not permanently mastered words.
 
 Legacy aggregates are backed up in `wf_progress_before_fsrs`, then migrated once.

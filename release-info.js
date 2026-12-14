@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.10',date:'2026-12-14',changes:[{en:'Review: previous cards hide the answer again; a new rating replaces the prior session rating without adding a review.',ru:'Review: при возврате ответ снова скрыт; новая оценка заменяет прежнюю в этой сессии, не добавляя повторение.'}]},
   {version:'2.6.9',date:'2026-12-14',changes:[{en:'Review: word and all examples, or all audio. Recommended language tools setup and Openverse image search. Swipe through separate definitions.',ru:'Review: слово и все примеры или полная озвучка. Установка рекомендуемых движков, поиск картинок Openverse и листание отдельных определений.'}]},
   {version:'2.6.8',date:'2026-12-14',changes:[{en:'Generate Kokoro audio for all stories or ready-to-read stories in Audio settings; cache full stories and individual sentences.',ru:'Генерация Kokoro для всех или доступных историй в настройках Audio; озвучка полного текста и отдельных предложений.'}]},
   {version:'2.6.7',date:'2026-12-14',changes:[{en:'Twenty verb stories, 80% reading unlock, story search and Next queue for unfamiliar words. Developer feedback in profile.',ru:'Двадцать историй с глаголами, открытие при 80%, поиск и очередь Next для новых слов. Обратная связь в профиле.'}]},

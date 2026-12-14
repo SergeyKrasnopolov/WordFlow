@@ -146,6 +146,24 @@ function app(seed={}){
  const filtered=app({wf_blocks:'[0]',wf_next:'["reliable"]'}),fe=code=>require('node:vm').runInContext(code,filtered.dom.getInternalVMContext());assert(!fe("queueFor('learn').some(w=>w.id==='reliable')"),'priority words outside selected blocks must not leak into Learn');
  const addNext=app({wf_blocks:'[0]',wf_next:'[]'}),addNextEval=code=>require('node:vm').runInContext(code,addNext.dom.getInternalVMContext());addNext.click('[data-go="blocks"]');addNext.$('#bSearch').value='reliable';addNext.$('#bSearch').dispatchEvent(new addNext.w.Event('input'));assert(addNext.$('.search-hit [data-next="reliable"]'));addNext.click('.search-hit [data-next="reliable"]');assert(addNextEval('SEL.has(1)'));assert(addNextEval("queueFor('learn').some(w=>w.id==='reliable')"));addNext.$('#bSearch').value='';addNext.$('#bSearch').dispatchEvent(new addNext.w.Event('input'));addNext.click('[data-pick="1"]');addNext.click('[data-go="learn"]');assert.notEqual(addNextEval('NAV.learn.cur()?.id'),'reliable');
  const revisit=app(),re=code=>require('node:vm').runInContext(code,revisit.dom.getInternalVMContext());revisit.click('[data-go="learn"]');revisit.click('#learn .nx');await new Promise(r=>setTimeout(r,430));revisit.click('#lprev');assert.equal(revisit.$('#learn .nx').textContent.replace(/\s+/g,' ').trim(),'I already know it');assert.equal(revisit.$('#learn .nx.g').textContent,'Start learning');revisit.click('#learn .nx.g');assert.equal(revisit.$('#learn .stampR').style.opacity,'1');assert.equal(revisit.$('#learn .stampR').textContent,'Start learning');assert.notEqual(revisit.$('#learn .stampL').style.opacity,'1');await new Promise(r=>setTimeout(r,430));assert.equal(re('PROG.attempt.deferredUntil'),undefined);assert.equal(re('PROG.attempt.history.length'),0);assert.equal(re('PROG.attempt.card.reps'),0);assert(re('WFStudy.isDue(PROG.attempt)'));
+ // Review back is a fresh recall; replacing a grade uses the pre-review FSRS state.
+ {
+ const fresh=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'}),wf_audio_settings:JSON.stringify({autoplayLevel:'off'})});
+ const e=code=>require('node:vm').runInContext(code,fresh.dom.getInternalVMContext());
+ fresh.click('[data-go="review"]');const id=e('NAV.review.cur().id');
+ const before=JSON.parse(JSON.stringify(e('PROG[NAV.review.cur().id]')));
+ fresh.click('#review .showbtn');fresh.click('#review [data-grade="easy"]');await new Promise(r=>setTimeout(r,430));
+ const first=JSON.parse(fresh.w.localStorage.getItem('wf_progress'))[id];
+ fresh.click('#rprev');assert.equal(e('NAV.review.cur().id'),id);assert(!fresh.$('#review .wc').classList.contains('open'));assert.equal(fresh.$('#review .kbinput').value,'');
+ assert.equal(JSON.parse(fresh.w.localStorage.getItem('wf_progress'))[id].history.length,first.history.length);
+ const seed=fresh.snapshot();fresh.dom.window.close();const resumed=app(seed);
+ resumed.click('[data-go="review"]');assert(!resumed.$('#review .wc').classList.contains('open'));
+ resumed.click('#review .showbtn');resumed.click('#review [data-grade="forgot"]');await new Promise(r=>setTimeout(r,430));
+ const changed=JSON.parse(resumed.w.localStorage.getItem('wf_progress'))[id];
+ assert.equal(changed.history.length,first.history.length);assert.equal(changed.card.reps,first.card.reps);assert.equal(changed.history.at(-1).rating,1);
+ const expected=study.rate(before,'forgot',changed.last,{source:'review'});assert.equal(changed.due,expected.due);assert.equal(changed.card.stability,expected.card.stability);
+ resumed.dom.window.close();
+ }
  // Separate dictation preserves typed text, doesn't save an audio file, and cancels on departure.
  {
  const dct=app({wf_audio_settings:JSON.stringify({autoplayLevel:'off'})}),de=code=>require('node:vm').runInContext(code,dct.dom.getInternalVMContext());

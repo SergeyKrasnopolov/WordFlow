@@ -638,16 +638,26 @@ function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){
 L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
 const NAV={};
 function deck(steps,box,mode,screenId){
- let i=0,highWater=0,queue=queueFor(mode),reviewSource='review',started=false,pending=null;
+ let i=0,highWater=0,queue=queueFor(mode),reviewSource='review',started=false,pending=null,reviewEdits=Object.create(null);
  const sessionKey='wf_session_'+mode;
- try{const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');if(x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&x.ids.every(id=>pool().some(w=>w.id===id))){queue=x.ids.map(id=>W.find(w=>w.id===id));i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;pending=x.ui||null}}catch(e){}
- function save(){if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui});}
+ try{const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');if(x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&x.ids.every(id=>pool().some(w=>w.id===id))){queue=x.ids.map(id=>W.find(w=>w.id===id));i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null}}catch(e){}
+ function save(){if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,...(mode==='review'?{reviewEdits}: {})});}
  function resume(){if(!started||i>=queue.length)restart();else {$(box).querySelector('.wc')?.studyAudio?.start();}started=true;save()}
 
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
- prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw(true);save();$(box).firstElementChild.classList.add('returning')}};
- function advance(msg,st){const cur=queue[i];if(!cur||(mode==='review'&&!$(box).querySelector('.wc.open')))return;if(i<highWater&&!(mode==='learn'&&state(cur).deferredUntil&&st==='learn')){i++;pending=null;draw(true);save();return}const wasNew=mode==='learn'&&(!state(cur).seen||!!state(cur).deferredUntil);if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){const source=mode==='review'?reviewSource:'learn';if(!setStatus(cur,st,source))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw(true);save();renderHome()}
- function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;draw();save()}
+ prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw(mode!=='review');save();$(box).firstElementChild.classList.add('returning')}};
+ function reviewBaseline(w){return WFStudy.reviewBase(PROG[w.id],reviewEdits[w.id])}
+ function gradeReview(w,st){
+  const correction=i<highWater||!!reviewEdits[w.id],base=correction?reviewBaseline(w):WFStudy.read(PROG[w.id]);
+  if(!base){toast(tx('Previous rating cannot be safely changed; it was saved before this update or changed elsewhere.','Предыдущую оценку нельзя безопасно изменить: она сохранена до обновления или изменена на другом устройстве.'));return 'unchanged'}
+  const rated=WFStudy.rate(base,st,Date.now(),{source:reviewSource}),record=WFStudy.reviewRecord(base,rated);
+  if(!record){if(correction)toast(tx('Previous rating was kept.','Предыдущая оценка сохранена.'));return 'unchanged'}
+  const next={...PROG,[w.id]:rated};
+  if(!storeJSON(PKEY,next))return false;
+  PROG=next;reviewEdits[w.id]=record;return true;
+ }
+ function advance(msg,st){const cur=queue[i];if(!cur||(mode==='review'&&!$(box).querySelector('.wc.open')))return;if(mode==='learn'&&i<highWater&&!(state(cur).deferredUntil&&st==='learn')){i++;pending=null;draw(true);save();return}const wasNew=mode==='learn'&&(!state(cur).seen||!!state(cur).deferredUntil);if(st==='familiar'){if(!deferWord(cur))return;const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){if(mode==='review'){const result=gradeReview(cur,st);if(!result)return;if(result==='unchanged')msg=null}else if(!setStatus(cur,st,'learn'))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw(true);save();renderHome()}
+ function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;reviewEdits=Object.create(null);draw();save()}
  function reveal(root,w){
    root.classList.add('open');
    voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.en.replace('to ',''));
@@ -765,10 +775,10 @@ function deck(steps,box,mode,screenId){
   // A deferred card reopened from history keeps the same first-look actions as a new card.
   const firstLearn=mode==='learn'&&(!state(w).seen||!!state(w).deferredUntil);
   const map=mode==='learn'?(firstLearn?['familiar','learn']:['learn','again']):['easy','good','hard','forgot'];
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const next=WFStudy.rate(PROG[w.id],map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=formatDue(next);b.append(label)}});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[w.id],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(firstLearn?null:t('learnGotToast'),firstLearn?'familiar':'learn');NAV[screenId].right=()=>advance(firstLearn?t('startLearningToast'):t('learnAgainToast'),firstLearn?'learn':'again')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
-  if(mode==='learn'||i<highWater)reveal(root,w);
+  if(mode==='learn')reveal(root,w);
   const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>mode!=='review'||root.classList.contains('open'),()=>{if(mode==='review')leaveReviewCard(root)});
   if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
@@ -795,7 +805,7 @@ function deck(steps,box,mode,screenId){
   setTimeout(()=>{if(root.isConnected)audio.start()},0);
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
- NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:()=>{pending=NAV[screenId].capture?.();draw()},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
+ NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:()=>{pending=NAV[screenId].capture?.();draw()},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
 let restoringBackup=false;
