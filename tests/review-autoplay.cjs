@@ -45,6 +45,21 @@ function app(seed={},{prep}={}){
   if(finish){assert.equal(current(a),old,'only current old clip carries over');done();await wait(20);assert.equal(current(a),'d:'+a.ev('NAV.review.cur().id'),'next card starts after old clip');assert(!clips(a).some(k=>k===a.ev("exampleKey(W.find(w=>w.id==='attempt'),0)")))}
   else{assert.equal(current(a),'d:'+a.ev('NAV.review.cur().id'));done();await wait(20);assert.equal(current(a),'d:'+a.ev('NAV.review.cur().id'),'old callback cannot start queued example')}
  }
+ {
+  const a=app(seed('all'));a.ev("W.find(w=>w.id==='attempt').def='A first meaning || A second meaning || A third meaning';NAV.review.startWith(W.find(w=>w.id==='attempt'))");a.click('[data-go="review"]');await wait(15);
+  const root=a.$('#review .wc'),area=root.querySelector('.definition-play');
+  const keys=Array.from(a.ev("definitionParts(NAV.review.cur()).map(p=>p.key)"));assert.equal(new Set(keys).size,3);
+  assert(area.querySelector('.aline'));assert.equal(area.dataset.playbackKey,keys[0]);assert.match(area.textContent,/first meaning/);
+  root.querySelector('[data-def-next]').click();assert(area.querySelector('.aline'));assert.equal(area.dataset.playbackKey,keys[1]);assert.equal(root.querySelector('.defaudio').dataset.recordingKey,keys[1]);assert.match(area.textContent,/second meaning/);
+  a.ev("globalThis.__separate=[];globalThis.__ended=null;WFSpeech.play=(text,opt)=>{__separate.push([text,opt.key]);__ended=opt.onend}");
+  area.click();assert.equal(a.ev('__separate.at(-1)[1]'),keys[1]);assert.equal(a.ev('__separate.at(-1)[0]'),'A second meaning');
+  root.querySelector('[data-def-next]').click();assert(area.querySelector('.aline'));assert.equal(area.dataset.playbackKey,keys[2]);assert.equal(root.querySelector('.defaudio').dataset.recordingKey,keys[2]);assert(root.querySelector('[data-def-next]').disabled);
+  root.querySelector('[data-def-prev]').click();assert.equal(area.dataset.playbackKey,keys[1]);assert(area.querySelector('.aline'));
+  a.ev('__separate=[]');a.$('#review .kbinput').value='attempt';a.click('#review .kbcheck');await wait(20);
+  const expected=[root.querySelector('.word-play').dataset.playbackKey,...keys,...Array.from(root.querySelectorAll('.example-play'),el=>el.dataset.playbackKey)];
+  for(const key of expected){assert.equal(a.ev('__separate.at(-1)[1]'),key);if(keys.includes(key)){assert.equal(area.dataset.playbackKey,key);assert(area.querySelector('.aline'))}a.ev('__ended()');await wait(20)}
+  assert.deepEqual(Array.from(a.ev('__separate.map(x=>x[1])')),expected);
+ }
  const a=app(seed('first'));a.ev('openAudioSettings()');const sel=a.$('[data-review-reveal-select]');assert.equal(sel.value,'first');sel.value='def';sel.dispatchEvent(new a.w.Event('change'));assert.equal(a.ev('WFSpeech.settings().reviewRevealLevel'),'def');assert(!a.$('#finishReviewClip').checked);a.$('#finishReviewClip').click();assert.equal(a.ev('WFSpeech.settings().finishReviewClip'),true);
  console.log('PASS: independent Review reveal audio, typing, stop or finish current clip, old queue cancellation, next-card playback and settings');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{for(const d of open)d.window.close()});

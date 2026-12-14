@@ -1109,3 +1109,12 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 /* Recommended language tools and swipeable meaning pages. */
 .wf-language-offer{padding:14px;border:1px solid var(--line);border-radius:16px;margin:12px 0;background:var(--card);display:grid;gap:8px}.wf-language-offer p{margin:0;font-size:13px;line-height:1.45}.wf-language-list{display:grid;gap:4px;font-size:13px}.wf-language-actions,.wf-language-sample,.definition-pages{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.wf-language-actions>*{flex:1;min-width:120px}.wf-language-offer audio{width:100%;height:40px}.definition-pages{justify-content:center;margin:3px 0 7px}.definition-play{touch-action:pan-y}.definition-pages button{min-width:36px}
+
+/* Definition pager: one compact row, separate audio tracks per sense. */
+.card.wc .defrow-multi{margin-bottom:0;align-items:flex-start}
+.card.wc .defrow-multi .definition-play .aline,.card.wc .defrow-multi .definition-play .alh{position:static;inset:auto;margin-top:5px}
+.card.wc .defrow-multi .definition-play .alh{font-size:10px;line-height:1.2}
+.card.wc .definition-pages{gap:4px;justify-content:center;flex-wrap:nowrap;margin:1px 0 8px}
+.card.wc .definition-pages .pill{min-width:32px;min-height:32px;padding:1px 9px;border-radius:10px;font-size:20px;line-height:1;box-shadow:none}
+.card.wc .definition-pages .mu{font-size:12px;min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
+.card.wc .definition-pages .pill:disabled{opacity:.35}

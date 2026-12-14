@@ -350,7 +350,9 @@ function leaveReviewCard(root){
  reviewCarry=null;WFSpeech.stop();
 }
 function cardAudio(root,w,mode){
- const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...w.ex.map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
+ const definitions=definitionParts(w),firstExample=1+definitions.length,defIndices=definitions.map((_,i)=>i+1);
+ const parts=[{key:'w:'+w.id,text:w.stem},...definitions,...w.ex.map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
+ const activeDefinition=()=>Math.max(1,parts.findIndex(p=>p.key===root.activeDefinitionKey?.()));
  let index=mode==='learn'?0:1,started=false,completed=false,afterCurrent=null;
  const valid=()=>root.isConnected&&root.closest('.scr').classList.contains('on')&&!root.classList.contains('leaving')&&!$('#ovl').classList.contains('on');
  const locked=()=>!root.classList.contains('open')||root.classList.contains('practicing');
@@ -359,12 +361,12 @@ function cardAudio(root,w,mode){
   root.classList.toggle('playing-all',on);
   if(paBtn){const replay=started&&completed&&index===parts.length-1;paBtn.textContent=on?tx('■ Stop audio','■ Стоп'):replay?tx('↻ Replay audio','↻ Повторить аудио'):tx('▶ Continue audio','▶ Продолжить аудио');paBtn.setAttribute('aria-pressed',String(on));paBtn.title=on?tx('Stop audio sequence','Остановить озвучку'):replay?tx('Replay from the word','Повторить со слова'):tx('Continue from the current or next audio part','Продолжить с текущего или следующего аудиофрагмента')}
  }
- function select(key){const n=parts.findIndex(p=>p.key===key);if(n>=0&&n!==index){index=n;completed=false;started=true}root.querySelectorAll('[data-recording-key]').forEach(el=>el.classList.toggle('audio-current',el.dataset.recordingKey===parts[index].key));setPlayAll(root.classList.contains('playing-all'))}
+ function select(key){const n=parts.findIndex(p=>p.key===key);if(n>=0&&n!==index){index=n;completed=false;started=true}if(defIndices.includes(index))root.showDefinitionAudio?.(parts[index].key);root.querySelectorAll('[data-recording-key]').forEach(el=>el.classList.toggle('audio-current',el.dataset.recordingKey===parts[index].key));setPlayAll(root.classList.contains('playing-all'))}
  function cancelAll(){allToken++;clearTimeout(allTimer);allTimer=null;afterCurrent=null;setPlayAll(false)}
  function cancelQueue(){cancelAll();clipToken++}
  function afterCarry(callback){if(mode!=='review'||!reviewClipCarrying())return false;const token=allToken;return WFSpeech.whenFinished(reviewCarry,()=>{if(token===allToken&&valid())callback()})}
  function play(n=index,onend,source,toggle=false,chain=false,lead){
-  if(!valid())return;if(!chain)cancelAll();if(locked()&&n!==1)n=1;const p=parts[n];if(!p)return;
+  if(!valid())return;if(!chain)cancelAll();if(locked()&&!defIndices.includes(n))n=activeDefinition();const p=parts[n];if(!p)return;
   if(toggle&&WFSpeech.current()?.key===p.key&&WFSpeech.current().recording===playbackSource(p.key,p.text,p.src,source).recording){clipToken++;completed=false;WFSpeech.stop();setPlayAll(false);return}
   stopCardRecording();index=n;started=true;completed=false;select(p.key);const ticket=++clipToken;
   playFor(p.key,p.text,p.src,{source,lead,onend:()=>{if(ticket!==clipToken||!valid())return;completed=true;const next=afterCurrent;afterCurrent=null;setPlayAll(root.classList.contains('playing-all'));if(next)next();else onend?.()},onerror:e=>{if(ticket===clipToken){completed=false;cancelAll();speechError(e)}}});ownedClip=WFSpeech.current();
@@ -372,7 +374,7 @@ function cardAudio(root,w,mode){
  /* Autoplay still follows its configured level; Continue is an independent explicit action. */
  function seq(list){list=list.filter(n=>n>=0&&n<parts.length);if(!list.length){cancelAll();return}
   cancelAll();const token=++allToken;setPlayAll(true);
-  const step=(k,lead)=>{if(token!==allToken)return;if(!valid()||locked()&&list[k]!==1||k>=list.length){cancelAll();return}
+  const step=(k,lead)=>{if(token!==allToken)return;if(!valid()||locked()&&!defIndices.includes(list[k])||k>=list.length){cancelAll();return}
    play(list[k],()=>{if(token!==allToken)return;if(k+1>=list.length){cancelAll();return}allTimer=setTimeout(()=>step(k+1,0),WFSpeech.settings().playAllPauseMs)},undefined,false,true,lead)};
   // A single automatic clip should not look like a running sequence.
   if(list.length===1){cancelAll();play(list[0]);return}
@@ -391,12 +393,12 @@ function cardAudio(root,w,mode){
   const from=!started?0:completed?(index+1<parts.length?index+1:0):index;
   seq(parts.map((_,i)=>i).slice(from));
  }
- const levelParts=level=>({word:[0],def:[0,1],ex1:[0,1,2],all:parts.map((_,i)=>i)}[level]||[]);
- const api={select,cancelQueue,ownsCurrent:()=>!!ownedClip&&WFSpeech.current()===ownedClip,playKey:(key,source)=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n,undefined,source,true)},next:()=>play(locked()?1:(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=1;const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').toggleRecording()},start:()=>{const prefs=WFSpeech.settings();if(MORE||root.classList.contains('answered-correctly')||prefs.autoplayLevel==='off')return;
-   if(mode==='review'){if(prefs.skipDefinitionWithWord&&definitionHasWord(w))return;const startDefinition=()=>{if(valid()&&!root.classList.contains('open'))play(1)};if(!afterCarry(startDefinition))play(1);return}
+ const levelParts=level=>({word:[0],def:[0,activeDefinition()],ex1:[0,activeDefinition(),firstExample],all:parts.map((_,i)=>i)}[level]||[]);
+ const api={select,cancelQueue,ownsCurrent:()=>!!ownedClip&&WFSpeech.current()===ownedClip,playKey:(key,source)=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n,undefined,source,true)},next:()=>play(locked()?activeDefinition():(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=activeDefinition();const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);el?.querySelector('.vrec').toggleRecording()},start:()=>{const prefs=WFSpeech.settings();if(MORE||root.classList.contains('answered-correctly')||prefs.autoplayLevel==='off')return;
+   if(mode==='review'){if(prefs.skipDefinitionWithWord&&definitionHasWord(w))return;const startDefinition=()=>{if(valid()&&!root.classList.contains('open'))play(activeDefinition())};if(!afterCarry(startDefinition))play(activeDefinition());return}
    // Learn cards are revealed before initial autoplay.
    seq(levelParts(prefs.autoplayLevel))},
-  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=({word:[0],def:[0,1],first:[0,2],examples:[0,...parts.map((_,i)=>i).slice(2)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}if(correct){play(0);return}seq(levelParts(level))},
+  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=({word:[0],def:[0,activeDefinition()],first:[0,firstExample],examples:[0,...parts.map((_,i)=>i).slice(firstExample)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}if(correct){play(0);return}seq(levelParts(level))},
   correctWord:()=>{if(WFSpeech.settings().autoplayLevel==='off'){cancelAll();return}play(0)},continueAudio,playAll:continueAudio};
  root.studyAudio=api;setPlayAll(false);return api;
 }
@@ -433,7 +435,10 @@ function definitionHasWord(w){
  if(!word)return false;
  return new RegExp('(?<![A-Za-z])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z])','i').test(spokenDefinition(w.def));
 }
-function definitionPages(w){const raw=String(w.def||'');return raw.includes(' || ')?raw.split(' || ').map(s=>s.trim()).filter(Boolean):[raw]}
+function definitionPages(w){const raw=String(w.def||'');const pages=raw.split(/\s+\|\|\s+/).map(s=>s.trim()).filter(Boolean);return pages.length?pages:[raw]}
+function definitionParts(w){const pages=definitionPages(w);return pages.map(text=>({key:pages.length>1?'d:'+w.id+':sense:'+encodeURIComponent(text):'d:'+w.id,text}))}
+function definitionRecordingKeys(w){return [...new Set(['d:'+w.id,...definitionParts(w).map(p=>p.key),...Object.keys(REC).filter(k=>k.startsWith('d:'+w.id+':sense:'))])]}
+
 function definitionHTML(w){
  const word=(w.stem||w.en.replace(/^to\s+/i,'')).trim();
  if(!word)return displayDefinition(w.def);
@@ -441,14 +446,20 @@ function definitionHTML(w){
  const re=new RegExp('(?<![A-Za-z])'+pattern+'(?![A-Za-z])','gi');
  return displayDefinition(w.def,text=>{let out='',last=0;for(const m of text.matchAll(re)){out+=esc(text.slice(last,m.index))+hiddenHTML(esc(m[0]),'');last=m.index+m[0].length}return out+esc(text.slice(last))});
 }
-function bindDefinitionPages(root,w){const pages=definitionPages(w),area=root.querySelector('.definition-play'),nav=root.querySelector('.definition-pages');if(!nav||pages.length<2)return;let index=0,x=0,y=0,active=false,suppress=0;
- const paint=()=>{area.innerHTML=definitionHTML({...w,def:pages[index]});nav.querySelector('span').textContent=(index+1)+' / '+pages.length;nav.querySelector('[data-def-prev]').disabled=index===0;nav.querySelector('[data-def-next]').disabled=index===pages.length-1};
- const move=d=>{index=Math.max(0,Math.min(pages.length-1,index+d));paint()};
- nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
+function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.querySelector('.definition-play'),voice=root.querySelector('.defaudio'),nav=root.querySelector('.definition-pages');let index=-1,x=0,y=0,active=false,suppress=0;
+ const paint=n=>{if(n===index||!parts[n])return;index=n;const p=parts[index];area.classList.remove('playing-original','playing-mine','recording-text');area.innerHTML=definitionHTML({...w,def:p.text});
+  voiceRow(voice,p.key,p.text);voice.querySelector('.vplay').hidden=true;area.classList.add('defplay');bindAudioText(area,voice,p.key);
+  if(nav){nav.querySelector('span').textContent=(index+1)+' / '+parts.length;nav.querySelector('[data-def-prev]').disabled=index===0;nav.querySelector('[data-def-next]').disabled=index===parts.length-1}
+ };
+ root.showDefinitionAudio=key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)paint(n)};
+ root.activeDefinitionKey=()=>parts[index]?.key;
+ const move=d=>{const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();root.studyAudio?.cancelQueue();if(parts.some(p=>p.key===WFSpeech.current()?.key)||root.studyAudio?.ownsCurrent())WFSpeech.stop();paint(n);root.studyAudio?.select(parts[n].key)};
+ if(nav){nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
  area.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY;active=true});
  area.addEventListener('pointercancel',()=>active=false);
  area.addEventListener('pointerup',e=>{if(!active)return;active=false;const dx=e.clientX-x,dy=e.clientY-y;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3){suppress=Date.now()+450;move(dx<0?1:-1);e.stopPropagation()}});
- area.addEventListener('click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true);paint();
+ area.addEventListener('click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true)}
+ paint(0);
 }
 function exampleHTML(x,idx){
  const dialogue=/^\s*A\s*:/i.test(x.slice(0,3).join(''))&&/\s+B\s*:/i.test(x.slice(0,3).join(''));
@@ -598,7 +609,7 @@ function cardHTML(w,mode){
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div>${definitionCreditHTML(w.definitionCredit,true)}
+  <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div>${definitionCreditHTML(w.definitionCredit,true)}
   ${ex}
   ${synonymsHTML}
   <div class="entry closedonly">
@@ -685,10 +696,7 @@ function deck(steps,box,mode,screenId){
   const vis=c=>c===' '?'␣':esc(c);
   const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
 
-  voiceRow(root.querySelector('.defaudio'),'d:'+w.id,w.def);
-  const definitionPlay=root.querySelector('.defaudio .vplay');definitionPlay.hidden=true;
-  const definitionText=root.querySelector('.definition-play');definitionText.classList.add('defplay');
-  bindAudioText(definitionText,root.querySelector('.defaudio'),'d:'+w.id);
+
   root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
   root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));this.closest('.ex').querySelector('.ex-tr').classList.toggle('show',open)});
@@ -837,7 +845,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
   const id=r.item_id,old=previous.get(id)||builtins.get(id);
   if(r.payload===null){
    if(old)historyChanges.push([old,null]);
-   if(old){for(const k of ['w:'+id,'d:'+id,...(old.ex||[]).map((_,i)=>exampleKey(old,i))])stale.add(k)}
+   if(old){for(const k of ['w:'+id,...definitionRecordingKeys(old),...(old.ex||[]).map((_,i)=>exampleKey(old,i))])stale.add(k)}
    delete users[id];if(builtins.has(id))deleted.add(id);
    deletes.push(id);continue;
   }
@@ -1184,7 +1192,7 @@ function openMicSettings(){
 }
 function missingKokoroTexts(words){
  const out=[],seen=new Set(),api=globalThis.WFKokoro;
- for(const w of words){const parts=[{key:'w:'+w.id,text:w.stem},{key:'d:'+w.id,text:w.def},...(w.ex||[]).map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
+ for(const w of words){const parts=[{key:'w:'+w.id,text:w.stem},...definitionParts(w),...(w.ex||[]).map((x,i)=>({key:exampleKey(w,i),text:x.slice(0,3).join(''),src:x[4]}))];
   for(const p of parts){const text=String(p.text||'').trim();if(!api?.eligible(text)||seen.has(text))continue;
    const changed=definitionAudioChanged(p.key,p.text),spoken=p.key.startsWith('d:')?spokenDefinition(p.text):text;
    if(!spoken||seen.has(spoken)||!api?.eligible(spoken))continue;
@@ -1568,7 +1576,7 @@ function editBlockImage(i){
  $('#blockImageFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(file.size>12*1024*1024){toast(tx('Choose an image under 12 MB','Выберите картинку до 12 МБ'));return;}const reader=new FileReader();reader.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));reader.onload=()=>{if(!e.target.isConnected)return;const img=new Image();img.onload=()=>{if(!e.target.isConnected)return;const canvas=document.createElement('canvas'),scale=Math.min(1,256/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);save(canvas.toDataURL('image/png'))};img.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));img.src=reader.result};reader.readAsDataURL(file)};
 }
 function purgeWordState(w){
- const id=w.id,keys=['w:'+id,'d:'+id,'own-example:'+id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))],recordKeys=[...keys,...keys.map(generatedKey)];
+ const id=w.id,keys=['w:'+id,...definitionRecordingKeys(w),'own-example:'+id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))],recordKeys=[...keys,...keys.map(generatedKey)];
  recordKeys.forEach(key=>{if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}});WFAudio.remove(recordKeys).catch(()=>{});
  const progress={...PROG};delete progress[id];if(storeJSON(PKEY,progress))PROG=progress;
  NEXT=NEXT.filter(x=>x!==id);storeJSON('wf_next',NEXT);
@@ -1620,7 +1628,7 @@ function handleVocabBulkClick(e){
  const selected=VOCAB_SELECTED.has(key);row.setAttribute('aria-pressed',String(selected));row.querySelector('.vocab-bulk-check').textContent=selected?'✓':'';const deck=row.closest('.vocab-deck'),allButton=deck?.querySelector('[data-bulk-deck]');if(allButton){const keys=allButton.dataset.bulkDeck.split(','),n=keys.filter(key=>VOCAB_SELECTED.has(key)).length,all=n===keys.length;allButton.setAttribute('aria-pressed',String(all));allButton.textContent=(all?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки'))+' · '+n+'/'+keys.length}paintVocabBulk();return true
 }
 function purgeBulkWordState(words){
- const ids=new Set(words.map(w=>w.id)),keys=words.flatMap(w=>['w:'+w.id,'d:'+w.id,'own-example:'+w.id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))]),recordKeys=[...keys,...keys.map(generatedKey)];
+ const ids=new Set(words.map(w=>w.id)),keys=words.flatMap(w=>['w:'+w.id,...definitionRecordingKeys(w),'own-example:'+w.id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))]),recordKeys=[...keys,...keys.map(generatedKey)];
  for(const key of recordKeys){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
  const progress={...PROG},users={...USERW},examples={...OWN_EX};for(const id of ids){delete progress[id];delete users[id];delete examples[id];FAV.delete(id)}
  if(storeJSON(PKEY,progress))PROG=progress;if(storeJSON(UKEY,users))USERW=users;if(storeJSON(OWN_EX_KEY,examples))OWN_EX=examples;
