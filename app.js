@@ -627,23 +627,27 @@ function cardHTML(w,mode){
 }
 
 function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){
-  let sx=0,sy=0,dx=0,dragging=false,busy=false;
-  const stL=el.querySelector('.stampL'),stR=el.querySelector('.stampR');
-  const from=e=>e.touches?e.touches[0].clientX:e.clientX;
-  function position(){const r=el.getBoundingClientRect(),m=$('main').getBoundingClientRect();const y=m.top+m.height*2/3-r.top;for(const s of [stL,stR])s.style.top=Math.max(24,Math.min(r.height-64,y))+'px'}
-  function run(dir,callback,label){if(busy||!el.isConnected||!canAdvance())return;busy=true;dragging=false;position();const stamp=dir<0?stL:stR,oldLabel=stamp.textContent;if(label)stamp.textContent=label;stamp.style.opacity=1;el.classList.add('leaving');onLeave();const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
-    setTimeout(()=>{el.style.transition=reduced?'none':'transform .28s ease-in, opacity .28s';el.style.transform=`translateX(${dir*650}px) rotate(${dir*16}deg)`;el.style.opacity='0';setTimeout(()=>{if(el.isConnected)callback();if(el.isConnected){busy=false;el.classList.remove('leaving');el.style.transform='';el.style.opacity='';stL.style.opacity=stR.style.opacity=0;stamp.textContent=oldLabel}},reduced?0:280)},reduced?0:100)}
-  function start(e){if(busy||!canAdvance()||e.button>0||e.target.closest('button,input,textarea,a,summary,details,select,label,[contenteditable=true]'))return;dragging=true;dx=0;sx=from(e);sy=e.clientY;position();el.style.transition='none';el.setPointerCapture?.(e.pointerId)}
-  function move(e){if(!dragging)return;dx=from(e)-sx;if(Math.abs(e.clientY-sy)>Math.abs(dx)&&Math.abs(e.clientY-sy)>12){cancel();return}el.style.transform=`translateX(${dx}px) rotate(${dx/24}deg)`;stL.style.opacity=Math.min(1,Math.max(0,-dx/70));stR.style.opacity=Math.min(1,Math.max(0,dx/70))}
-  function cancel(){dragging=false;dx=0;el.style.transition='transform .2s';el.style.transform='';stL.style.opacity=stR.style.opacity=0}
-  function end(){if(!dragging)return;dragging=false;el.style.transition='transform .25s';
-    if(dx>90){run(1,onRight)}
-    else if(dx<-90){run(-1,onLeft)}
-    else{el.style.transform='';stL.style.opacity=0;stR.style.opacity=0}
-    dx=0}
-  el.addEventListener('pointerdown',start);el.addEventListener('pointermove',move);
-  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',cancel);
-  return {run,isBusy:()=>busy};
+ let sx=0,sy=0,dx=0,dragging=false,busy=false,pointer=null,raf=0,width=0;
+ const stL=el.querySelector('.stampL'),stR=el.querySelector('.stampR');
+ const reduced=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
+ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+ function position(){const r=el.getBoundingClientRect(),m=el.closest('main')?.getBoundingClientRect()||r;width=r.width||el.offsetWidth||360;const y=m.top+m.height*2/3-r.top;for(const s of [stL,stR])s.style.top=clamp(y,24,Math.max(24,r.height-64))+'px'}
+ function paint(){raf=0;if(!dragging)return;const x=dx,angle=clamp(x/width*5,-3,3);el.style.transform=reduced()?'none':`translate3d(${x}px,0,0) rotate(${angle}deg)`;stL.style.opacity=clamp(-x/90,0,1);stR.style.opacity=clamp(x/90,0,1)}
+ function stopFrame(){if(raf){cancelAnimationFrame(raf);raf=0}}
+ function release(){const id=pointer;pointer=null;try{if(id!==null&&el.hasPointerCapture?.(id))el.releasePointerCapture(id)}catch(_){}}
+ function run(dir,callback,label){if(busy||!el.isConnected||!canAdvance())return;busy=true;const wasDragging=dragging;stopFrame();dragging=false;release();if(!wasDragging)position();const stamp=dir<0?stL:stR,other=dir<0?stR:stL,oldLabel=stamp.textContent;if(label)stamp.textContent=label;other.style.opacity=0;stamp.style.opacity=1;el.classList.remove('returning','swipe-enter');el.classList.add('leaving');onLeave();
+  const motion=!reduced(),duration=motion?240:0,delay=motion&&!wasDragging?45:0;
+  // Finish from the last displayed position, not from a fixed 650px trajectory.
+  const finish=()=>{if(!el.isConnected)return;const parent=el.parentElement;callback();if(el.isConnected){busy=false;el.classList.remove('leaving');el.style.transition='';el.style.transform='';el.style.opacity='';el.style.willChange='';stL.style.opacity=stR.style.opacity=0;stamp.textContent=oldLabel}else if(motion){const next=parent?.querySelector('.wc');if(next){next.style.setProperty('--swipe-entry-x',dir<0?'24px':'-24px');next.classList.add('swipe-enter');next.addEventListener('animationend',()=>next.classList.remove('swipe-enter'),{once:true})}}};
+  const fly=()=>{if(!el.isConnected)return;el.style.willChange='transform, opacity';el.style.transition=motion?'transform 240ms cubic-bezier(.22,.65,.36,1), opacity 240ms ease-out':'none';el.style.transform=motion?`translate3d(${dir*(width+60)}px,0,0) rotate(${dir*4}deg)`:'none';el.style.opacity=motion?'0.65':'1';setTimeout(finish,duration)};
+  if(delay)setTimeout(fly,delay);else fly();
+ }
+ function start(e){if(busy||dragging||!canAdvance()||e.button>0||e.isPrimary===false||e.target.closest('button,input,textarea,a,summary,details,select,label,[contenteditable=true]'))return;el.classList.remove('returning','swipe-enter');dragging=true;pointer=e.pointerId??null;dx=0;sx=e.clientX;sy=e.clientY;position();el.style.transition='none';el.style.willChange='transform';try{el.setPointerCapture?.(e.pointerId)}catch(_){}}
+ function move(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>12){cancel();return}if(!raf)raf=requestAnimationFrame(paint)}
+ function cancel(){if(!dragging||busy)return;stopFrame();dragging=false;release();dx=0;el.style.transition=reduced()?'none':'transform 200ms cubic-bezier(.22,.8,.36,1)';el.style.transform='';el.style.willChange='';stL.style.opacity=stR.style.opacity=0}
+ function end(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dx)>=Math.max(70,Math.min(110,width*.24))&&Math.abs(dx)>Math.abs(dy)){stopFrame();paint();run(dx>0?1:-1,dx>0?onRight:onLeft)}else cancel()}
+ el.addEventListener('pointerdown',start);el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',cancel);el.addEventListener('lostpointercapture',cancel);
+ return {run,isBusy:()=>busy};
 }
 
 L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
@@ -661,7 +665,7 @@ function deck(steps,box,mode,screenId){
  function gradeReview(w,st){
   const correction=i<highWater||!!reviewEdits[w.id],base=correction?reviewBaseline(w):WFStudy.read(PROG[w.id]);
   if(!base){toast(tx('Previous rating cannot be safely changed; it was saved before this update or changed elsewhere.','Предыдущую оценку нельзя безопасно изменить: она сохранена до обновления или изменена на другом устройстве.'));return 'unchanged'}
-  const rated=WFStudy.rate(base,st,Date.now(),{source:reviewSource}),record=WFStudy.reviewRecord(base,rated);
+  const rated=WFStudy.rate(base,st,correction?WFStudy.read(PROG[w.id]).last:Date.now(),{source:reviewSource}),record=WFStudy.reviewRecord(base,rated);
   if(!record){if(correction)toast(tx('Previous rating was kept.','Предыдущая оценка сохранена.'));return 'unchanged'}
   const next={...PROG,[w.id]:rated};
   if(!storeJSON(PKEY,next))return false;
@@ -783,7 +787,7 @@ function deck(steps,box,mode,screenId){
   // A deferred card reopened from history keeps the same first-look actions as a new card.
   const firstLearn=mode==='learn'&&(!state(w).seen||!!state(w).deferredUntil);
   const map=mode==='learn'?(firstLearn?['familiar','learn']:['learn','again']):['easy','good','hard','forgot'];
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[w.id],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[w.id],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],correcting?WFStudy.read(PROG[w.id]).last:Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(firstLearn?null:t('learnGotToast'),firstLearn?'familiar':'learn');NAV[screenId].right=()=>advance(firstLearn?t('startLearningToast'):t('learnAgainToast'),firstLearn?'learn':'again')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
   if(mode==='learn')reveal(root,w);

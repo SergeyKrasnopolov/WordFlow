@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.12',date:'2026-12-14',changes:[{en:'Smoother card swipes, lighter rotation and stable review intervals when replacing a rating at its original review time.',ru:'Плавнее свайпы и возврат карточек; стабильные интервалы при замене оценки на момент исходного повторения.'}]},
   {version:'2.6.11',date:'2026-12-14',changes:[{en:'Compact definition pages with independent original and personal audio per meaning; full playback and batch generation split meanings into separate clips.',ru:'Компактные страницы определений с отдельной оригинальной и личной озвучкой каждого значения; полная и пакетная озвучка разбиты на отдельные фрагменты.'}]},
   {version:'2.6.10',date:'2026-12-14',changes:[{en:'Review: previous cards hide the answer again; a new rating replaces the prior session rating without adding a review.',ru:'Review: при возврате ответ снова скрыт; новая оценка заменяет прежнюю в этой сессии, не добавляя повторение.'}]},
   {version:'2.6.9',date:'2026-12-14',changes:[{en:'Review: word and all examples, or all audio. Recommended language tools setup and Openverse image search. Swipe through separate definitions.',ru:'Review: слово и все примеры или полная озвучка. Установка рекомендуемых движков, поиск картинок Openverse и листание отдельных определений.'}]},

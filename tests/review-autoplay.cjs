@@ -60,6 +60,19 @@ function app(seed={},{prep}={}){
   for(const key of expected){assert.equal(a.ev('__separate.at(-1)[1]'),key);if(keys.includes(key)){assert.equal(area.dataset.playbackKey,key);assert(area.querySelector('.aline'))}a.ev('__ended()');await wait(20)}
   assert.deepEqual(Array.from(a.ev('__separate.map(x=>x[1])')),expected);
  }
+ {
+  const a=app(seed('off'));a.click('[data-go="review"]');await wait(15);
+  a.click('#review .showbtn');const root=a.$('#review .wc'),id=a.ev('NAV.review.cur().id');
+  const before=JSON.parse(a.w.localStorage.getItem('wf_progress'))[id];
+  const preview=root.querySelector('[data-grade="good"] small').textContent;
+  a.click('#review [data-grade="good"]');await wait(330);
+  const first=JSON.parse(a.w.localStorage.getItem('wf_progress'))[id];
+  a.click('#rprev');assert(!a.$('#review .wc').classList.contains('open'));assert.equal(JSON.parse(a.w.localStorage.getItem('wf_progress'))[id].card.reps,first.card.reps);
+  a.click('#review .showbtn');assert.equal(a.$('#review [data-grade="good"] small').textContent,preview);
+  a.click('#review [data-grade="good"]');await wait(330);
+  const corrected=JSON.parse(a.w.localStorage.getItem('wf_progress'))[id];
+  assert.deepEqual(corrected,first);assert.equal(corrected.history.length,before.history.length+1);
+ }
  const a=app(seed('first'));a.ev('openAudioSettings()');const sel=a.$('[data-review-reveal-select]');assert.equal(sel.value,'first');sel.value='def';sel.dispatchEvent(new a.w.Event('change'));assert.equal(a.ev('WFSpeech.settings().reviewRevealLevel'),'def');assert(!a.$('#finishReviewClip').checked);a.$('#finishReviewClip').click();assert.equal(a.ev('WFSpeech.settings().finishReviewClip'),true);
  console.log('PASS: independent Review reveal audio, typing, stop or finish current clip, old queue cancellation, next-card playback and settings');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{for(const d of open)d.window.close()});

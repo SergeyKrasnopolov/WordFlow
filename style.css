@@ -1118,3 +1118,11 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .card.wc .definition-pages .pill{min-width:32px;min-height:32px;padding:1px 9px;border-radius:10px;font-size:20px;line-height:1;box-shadow:none}
 .card.wc .definition-pages .mu{font-size:12px;min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 .card.wc .definition-pages .pill:disabled{opacity:.35}
+
+/* Light card movement: no large rotation or scale changes while swiping. */
+.card.wc{transform-origin:50% 50%}
+.card.wc.swipe-enter{animation:wfSwipeEnter 200ms cubic-bezier(.2,.8,.3,1) both}
+@keyframes wfSwipeEnter{from{transform:translate3d(var(--swipe-entry-x,24px),0,0);opacity:.88}to{transform:none;opacity:1}}
+.card.wc.returning{animation:wfReturnSmooth 200ms cubic-bezier(.2,.8,.3,1) both}
+@keyframes wfReturnSmooth{from{transform:translate3d(-22px,0,0);opacity:.88}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.card.wc.swipe-enter,.card.wc.returning{animation:none}}
