@@ -8,6 +8,26 @@ w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){
  for(const file of ['profiles.js','data.js','practice-stories.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','grammar.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext(),{filename:file});
  const $=s=>w.document.querySelector(s),click=s=>{assert($(s),s);$(s).click()};
  assert($('#wfProfileButton'),'profile icon present on clean installation');
+ assert($('#reportProblemLink').href.endsWith('/WordFlow/issues/new'));assert($('#supportDeveloper').disabled);
+ const verifyStories=vm.runInContext(`(()=>{
+  const groups=WFStoryGroups.filter(g=>/Irregular|Phrasal/.test(g.deck)),ir=groups.filter(g=>g.deck.includes('Irregular')),ph=groups.filter(g=>g.deck.includes('Phrasal'));
+  if(ir.length!==10||ph.length!==10||groups.some(g=>g.words.length!==10||g.stories.length!==1))throw Error('Incorrect verb story groups');
+  if(new Set(ir.flatMap(g=>g.guids)).size!==100||new Set(ph.flatMap(g=>g.words)).size!==100)throw Error('Duplicate or missing deck cards');
+  const g=ph[0],oldW=W.length,oldProg=PROG,oldNext=NEXT,oldSel=SEL,oldQ=storyQuery,oldMatch=storyMatch,oldFilter=storyFilter,oldI=stI;
+  const keys=['wf_next','wf_blocks'];const storage=globalThis.WFProfiles?.storage??localStorage,stored=keys.map(k=>storage.getItem(k));
+  try{
+   PROG={...PROG};NEXT=[];SEL=new Set([0]);storyFilter='generated';storyQuery=g.stories[0].title;storyMatch='all';stI=0;
+   for(let i=0;i<10;i++){const id='story-test-'+i;W.push({...W[0],id,en:g.words[i],stem:g.words[i],ankiDeckName:g.deck,block:0});if(i<7)PROG[id]='learning'}
+   let s=searchPracticeStories()[0];if(!s||s.ids.length!==10||s.required!==8||storyKnown(s)!==7||storyUnlocked(s))throw Error('7/10 should be locked');
+   storyMatch='ready';if(searchPracticeStories().length)throw Error('Ready filter leaked a locked story');
+   PROG['story-test-7']='learning';s=searchPracticeStories()[0];if(!s||!storyUnlocked(s)||storyKnown(s)!==8)throw Error('8/10 must unlock');
+   renderStory();if($('#stListen').disabled||$('#stQueueUnknown').hidden||!$('#stQueueUnknown').textContent.includes('2'))throw Error('Story controls missing');
+   if(queueStoryWords(s)!==2||!NEXT.includes('story-test-8')||!NEXT.includes('story-test-9')||queueStoryWords(s)!==0)throw Error('Next must add missing words only once');
+   storyQuery='definitely-no-matching-story';if(searchPracticeStories().length)throw Error('Search must filter');
+   return true;
+  }finally{W.splice(oldW);PROG=oldProg;NEXT=oldNext;SEL=oldSel;storyQuery=oldQ;storyMatch=oldMatch;storyFilter=oldFilter;stI=oldI;keys.forEach((k,i)=>stored[i]===null?storage.removeItem(k):storage.setItem(k,stored[i]));renderStory();renderHome();renderBlocks()}
+ })()`,dom.getInternalVMContext());assert(verifyStories);
+
  vm.runInContext(fs.readFileSync(path.join(root,'release-info.js'),'utf8'),dom.getInternalVMContext(),{filename:'release-info.js'});
  vm.runInContext(fs.readFileSync(path.join(root,'pwa.js'),'utf8'),dom.getInternalVMContext(),{filename:'pwa.js'});
  assert.equal($('#wfVersionLabel').textContent,'v2.6.7');assert(!$('#wfReleaseNotes').hidden);assert(!$('#wfReleaseNotes').open);assert($('#wfReleaseEntries li'));assert.equal($('#wfReleaseSummary').textContent,'What’s new');assert.equal(w.WFReleaseInfo.displayVersion('2.5.1'),'v2.5.1');w.document.documentElement.lang='ru';w.WFPWA.render();assert.equal($('#wfReleaseSummary').textContent,'Что нового');w.document.documentElement.lang='en';w.WFPWA.render();
