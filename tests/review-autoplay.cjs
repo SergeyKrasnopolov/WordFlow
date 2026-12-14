@@ -73,6 +73,13 @@ function app(seed={},{prep}={}){
   const corrected=JSON.parse(a.w.localStorage.getItem('wf_progress'))[id];
   assert.deepEqual(corrected,first);assert.equal(corrected.history.length,before.history.length+1);
  }
+ {
+  const a=app(seed('off'));a.click('[data-go="review"]');await wait(15);
+  const root=a.$('#review .wc'),toggle=root.querySelector('.choosebtn'),input=root.querySelector('.kbinput'),grid=root.querySelector('.answer-choices'),field=root.querySelector('.kbfield');
+  assert.equal(toggle.textContent.trim(),'Choose');assert(grid.hidden);assert(!field.hidden);
+  input.value='partial';input.dispatchEvent(new a.w.Event('input'));toggle.click();assert.equal(toggle.textContent.trim(),'Type');assert.equal(toggle.getAttribute('aria-label'),'Type');assert.equal(toggle.getAttribute('aria-pressed'),'true');assert(!grid.hidden);assert.equal(grid.querySelectorAll('button').length,6);assert(field.hidden);
+  toggle.click();assert.equal(toggle.textContent.trim(),'Choose');assert(grid.hidden);assert(!field.hidden);assert.equal(input.value,'partial');assert.equal(a.w.document.activeElement,input);assert.equal(toggle.getAttribute('aria-pressed'),'false');
+ }
  const a=app(seed('first'));a.ev('openAudioSettings()');const sel=a.$('[data-review-reveal-select]');assert.equal(sel.value,'first');sel.value='def';sel.dispatchEvent(new a.w.Event('change'));assert.equal(a.ev('WFSpeech.settings().reviewRevealLevel'),'def');assert(!a.$('#finishReviewClip').checked);a.$('#finishReviewClip').click();assert.equal(a.ev('WFSpeech.settings().finishReviewClip'),true);
  console.log('PASS: independent Review reveal audio, typing, stop or finish current clip, old queue cancellation, next-card playback and settings');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{for(const d of open)d.window.close()});

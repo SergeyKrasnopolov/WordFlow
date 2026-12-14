@@ -614,7 +614,7 @@ function cardHTML(w,mode){
   ${synonymsHTML}
   <div class="entry closedonly">
     <div class="kbfield"><input type="text" class="kbinput" placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" ${keyboardHintAttrs()}><button type="button" class="answer-check kbcheck" aria-label="${t('check')}">${CHECK}</button></div>
-    <div class="entryrow answer-actions"><div class="answer-tools"><button class="pill helpbtn">${t('helpBtn')}</button>${mode==='review'?`<button class="pill choosebtn" data-answer="choice" aria-pressed="false">${tx('Choose','Выбрать')}</button>`:''}<button class="mic" aria-label="${tx('Dictate an answer','Ввести ответ голосом')}">${MIC}</button></div><button class="pill showbtn">${t('showWord')}</button></div>
+    <div class="entryrow answer-actions"><div class="answer-tools"><button class="pill helpbtn">${t('helpBtn')}</button>${mode==='review'?`<button type="button" class="pill choosebtn" data-answer="choice" aria-pressed="false"><span class="answer-mode-label">${tx('Choose','Выбрать')}</span></button>`:''}<button class="mic" aria-label="${tx('Dictate an answer','Ввести ответ голосом')}">${MIC}</button></div><button class="pill showbtn">${t('showWord')}</button></div>
     ${mode==='review'?'<div class="answer-choices" hidden></div><p class="mu choice-note" hidden></p>':''}<span class="mu attempts">${t('attempts',3)}</span>
     <p class="kbmsg"></p><p class="helphint"></p>
   </div>
@@ -762,7 +762,7 @@ function deck(steps,box,mode,screenId){
   showbtn.onclick=()=>{done=true;lock();reveal(root,w);root.studyAudio.startRevealed()};
 
   if(mode==='review'){
-   const grid=root.querySelector('.answer-choices'),note=root.querySelector('.choice-note');
+   const grid=root.querySelector('.answer-choices'),note=root.querySelector('.choice-note'),modeButton=root.querySelector('.choosebtn');
    const normalize=v=>v.toLowerCase().replace(/^to\s+/,'').trim();
    const excluded=new Set([target,...(w.syn||[]).map(normalize)]);
    const seen=new Set(excluded);let others=W.filter(x=>{const key=normalize(x.stem);if(seen.has(key))return false;seen.add(key);return true});
@@ -773,13 +773,13 @@ function deck(steps,box,mode,screenId){
    grid.querySelectorAll('button').forEach((b,k)=>b.onclick=()=>{if(done||b.disabled)return;const chosen=candidates[k];kbinput.value=chosen.stem;doCheck();if(chosen.id!==w.id){b.disabled=true;b.classList.add('wrong')}else b.classList.add('correct')});
    const switchAnswer=mode=>{if(done)return;const selected=mode==='choice'&&available?'choice':'type';root.dataset.answer=selected;
     grid.hidden=selected!=='choice';kbfield.hidden=selected==='choice';kbcheck.hidden=selected==='choice';note.hidden=selected!=='choice';note.textContent=tx('Choose an answer · keys 1–6','Выберите ответ · клавиши 1–6');
-    root.querySelectorAll('[data-answer]').forEach(b=>{b.classList.toggle('on',b.dataset.answer===selected);b.setAttribute('aria-pressed',b.dataset.answer===selected);b.textContent=selected==='choice'?tx('Type','Ввести'):tx('Choose','Выбрать');b.title=selected==='choice'?tx('Return to keyboard input','Вернуться к вводу с клавиатуры'):tx('Choose from six answers','Выбрать из шести вариантов')});
+    const choosing=selected==='choice',action=choosing?tx('Type','Ввести'):tx('Choose','Выбрать');modeButton.classList.toggle('on',choosing);modeButton.setAttribute('aria-pressed',String(choosing));modeButton.querySelector('.answer-mode-label').textContent=action;modeButton.setAttribute('aria-label',action);modeButton.title=choosing?tx('Return to keyboard input','Вернуться к вводу с клавиатуры'):tx('Choose from six answers','Выбрать из шести вариантов');
     if(selected==='choice'&&document.activeElement===kbinput)kbinput.blur();
     try{devicePrefStorage().setItem('wf_answer_mode',selected)}catch(e){}
     if(mode==='choice'&&!available)toast(tx('Six distinct options are not available. Use typing.','Недостаточно разных вариантов. Используйте ввод.'));
    };
    resetAnswerMode=()=>switchAnswer('type');
-   root.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{switchAnswer(root.dataset.answer==='choice'?'type':'choice');if(root.dataset.answer==='type')kbinput.focus({preventScroll:true})});
+   modeButton.onclick=()=>{switchAnswer(root.dataset.answer==='choice'?'type':'choice');if(root.dataset.answer==='type'&&!done)kbinput.focus({preventScroll:true})};
    let savedMode='type';try{savedMode=devicePrefStorage().getItem('wf_answer_mode')||'type'}catch(e){}switchAnswer(savedMode);
   }
 
@@ -1483,7 +1483,7 @@ document.addEventListener('pointerdown',e=>{if(profileMenu?.open&&!$('#wfSyncPan
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&profileMenu?.open){e.preventDefault();closeProfileMenu();$('#wfProfileButton')?.focus()}});
 profileMenu?.addEventListener('toggle',()=>{if(!profileMenu.open)window.dispatchEvent(new Event('wf:profile-closed'))});
 $('#settingsBtn').onclick=()=>{closeProfileMenu();openSettings()};
-function renderProfileData(){const h=$('#profileDataHeading');if(!h)return;h.textContent=tx('Data','Данные');$('#exportBackupBtn span').textContent=tx('Export backup','Экспорт копии');$('#importBackupBtn span').textContent=tx('Restore backup','Восстановить копию');$('#resetBtn').textContent=tx('Reset progress','Сбросить прогресс');$('#profileSupportHeading').textContent=tx('Developer','Разработчик');$('#reportProblemLink').textContent=tx('Report a problem ↗','Сообщить о проблеме ↗');$('#supportDeveloper').textContent=tx('Support the developer','Поддержать разработчика');$('#supportNote').textContent=tx('Payment link not configured yet. Reports on GitHub are public; do not include personal data.','Ссылка для перевода пока не настроена. Сообщения на GitHub публичные: не указывайте личные данные.')}
+function renderProfileData(){const h=$('#profileDataHeading');if(!h)return;h.textContent=tx('Data','Данные');$('#importBackupBtn span').textContent=tx('Import','Импорт');$('#importBackupBtn').title=tx('Import backup (replace current profile data)','Импорт копии (замена данных текущего профиля)');$('#exportBackupBtn span').textContent=tx('Export','Экспорт');$('#exportBackupBtn').title=tx('Export backup','Экспорт резервной копии');$('#resetBtn').textContent=tx('Reset progress','Сбросить прогресс');$('#profileSupportHeading').textContent=tx('Developer','Разработчик');$('#reportProblemLink').textContent=tx('Report a problem ↗','Сообщить о проблеме ↗');$('#supportDeveloper').textContent=tx('Support the developer','Поддержать разработчика');$('#supportNote').textContent=tx('Payment link not configured yet. Reports on GitHub are public; do not include personal data.','Ссылка для перевода пока не настроена. Сообщения на GitHub публичные: не указывайте личные данные.')}
 if($('#exportBackupBtn')){
  $('#exportBackupBtn').onclick=async()=>{const b=$('#exportBackupBtn');if(b.disabled||restoringBackup||window.WFCloud?.isBusy?.())return;b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
  $('#importBackupBtn').onclick=()=>{if(!restoringBackup&&!window.WFCloud?.isBusy?.())$('#backupFileInput').click()};

@@ -1126,3 +1126,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .card.wc.returning{animation:wfReturnSmooth 200ms cubic-bezier(.2,.8,.3,1) both}
 @keyframes wfReturnSmooth{from{transform:translate3d(-22px,0,0);opacity:.88}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.card.wc.swipe-enter,.card.wc.returning{animation:none}}
+
+/* Keep the mode action readable without shifting neighbouring controls. */
+.choosebtn{min-width:76px;white-space:nowrap;touch-action:manipulation}
+.wf-data-actions .pill{min-width:0;white-space:nowrap}
