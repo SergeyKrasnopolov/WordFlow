@@ -36,7 +36,7 @@ jobs:
       - name: Assemble static web preview
         run: |
           mkdir -p preview
-          cp index.html style.css *.js preview/
+          cp index.html style.css *.js LICENSE THIRD_PARTY_NOTICES.md preview/
           for dir in audio images vendor; do
             if [ -d "$dir" ]; then cp -R "$dir" preview/; fi
           done
@@ -83,7 +83,7 @@ jobs:
       - name: Prepare web assets
         run: |
           mkdir -p www
-          cp index.html style.css *.js www/
+          cp index.html style.css *.js LICENSE THIRD_PARTY_NOTICES.md www/
           for dir in audio images vendor; do
             if [ -d "$dir" ]; then cp -R "$dir" www/; fi
           done

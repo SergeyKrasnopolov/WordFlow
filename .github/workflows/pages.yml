@@ -54,7 +54,7 @@ jobs:
           WF_RELEASE: ${{ github.sha }}
         run: |
           mkdir -p site
-          cp index.html style.css *.js manifest.webmanifest site/
+          cp index.html style.css *.js manifest.webmanifest LICENSE THIRD_PARTY_NOTICES.md site/
           rm -f site/back-handler.js
           cp -R audio images vendor pwa-icons site/
           python3 branding/generate_icons.py --web site/pwa-icons

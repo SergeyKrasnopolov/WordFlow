@@ -1,5 +1,25 @@
 # English Learning App — UI Prototype
 
+## License
+
+**Proprietary software — all rights reserved.** WordFlow is publicly
+viewable, but is not open-source software. Official releases may be used for
+personal noncommercial learning under the
+[WordFlow Proprietary Personal Use License](LICENSE).
+Independent copying, modifying, building, redistributing and commercial use
+of protected project code are not authorized, subject to mandatory legal
+exceptions and GitHub's public-repository permissions.
+
+Third-party components retain their own licenses; see
+[Third-party notices](THIRD_PARTY_NOTICES.md).
+Commercial and other permissions require separate written authorization.
+
+**Лицензия:** официальной версией WordFlow можно пользоваться в личных
+некоммерческих целях. Самостоятельное копирование исходного кода,
+его изменение, сборка, распространение и коммерческое использование
+не разрешены, кроме предусмотренных законом исключений и прав,
+предоставляемых правилами GitHub. Лицензии сторонних компонентов сохраняются.
+
 Static HTML/CSS/JS prototype of the learning-flow UI for a personal
 English-learning app. Scheduling uses FSRS-6 through vendored `ts-fsrs@5.4.2`. No runtime build step. Serve this folder over HTTPS (or localhost for
 development) so browser storage and microphone APIs have a stable origin.

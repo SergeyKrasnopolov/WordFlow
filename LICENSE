@@ -1,0 +1,99 @@
+WordFlow Proprietary Personal Use License
+Version 1.0 — 14 December 2026
+
+Copyright (c) 2026 Sergey Krasnopolov, to the extent of his rights in WordFlow.
+All rights reserved except for the limited permissions expressly granted below.
+
+1. Scope
+
+"WordFlow" means the original software, source code, object code, interface
+designs, documentation, branding and other materials in which the copyright
+holder has rights and which are distributed as part of this project. This
+license applies only to those rights. It does not purport to license third-party
+components or user-provided content.
+
+An "Official Release" is a version made available for end users by the
+copyright holder or an expressly authorized distributor, including the
+official website, installable web application and authorized mobile app.
+
+2. Limited permission
+
+Subject to these terms, individuals may access, install and use an Official
+Release for their own personal, noncommercial learning and evaluation.
+This permission includes ordinary downloading of an Official Release,
+installation, execution and browser caching to the extent reasonably necessary
+for the permitted use. This license does not guarantee that any version,
+feature or service will remain available or free of charge.
+
+The public availability of source code is not an open-source license.
+Except for the rights expressly granted under section 4, no permission is
+granted to obtain or reproduce source code for independent development,
+build independent versions from it, or reuse it in another project.
+
+3. Restrictions
+
+Except as permitted by section 4 or by a separate written authorization from
+the copyright holder, you may not:
+
+(a) copy or extract source code, assets or other protected project material
+    beyond what is necessary to use an Official Release;
+(b) modify, adapt, translate the software code, create derivative software,
+    independently compile, package, build or republish WordFlow, including
+    for private use;
+(c) redistribute, sublicense, sell, rent, provide as a hosted service,
+    publish or make available copies or modified versions of WordFlow, whether
+    free or paid, including through other websites, repositories or app stores;
+(d) exploit WordFlow, its protected code or assets for commercial purposes,
+    including incorporating them into commercial software or offering
+    unauthorized paid access;
+(e) remove or obscure copyright, license or attribution notices, or
+    represent an unofficial product as an authorized WordFlow release.
+
+Using normal in-app features, adjusting settings and creating, importing,
+editing, backing up or exporting one's own learning content are not
+prohibited modifications or redistributions of the software.
+
+4. Exceptions and third-party rights
+
+Nothing in this license limits rights granted by the GitHub Terms of Service
+to view and fork a public repository within GitHub through its permitted
+functionality. Those platform permissions do not constitute an additional
+license from the copyright holder for off-platform redistribution, source
+code reuse, independent builds or commercial exploitation.
+
+Nothing in this license restricts any right that cannot lawfully be restricted,
+including applicable statutory exceptions relating to software use,
+necessary backups, observation, testing, interoperability, or other
+mandatory consumer and copyright protections.
+
+Third-party libraries, models, content and other components remain subject
+to their own applicable licenses and notices, which take precedence for those
+components. See THIRD_PARTY_NOTICES.md and the relevant upstream terms.
+Users retain whatever rights they hold in their own content; this license
+does not transfer those rights to the copyright holder.
+
+5. Reserved rights and commercial licensing
+
+All rights not expressly granted are reserved. No trademark license or
+general license to the underlying source code is granted. The copyright
+holder retains the right to publish, distribute, modify, sell and license
+WordFlow, including through commercial channels, to the extent of his
+rights. Other uses require separate written authorization. Official paid
+versions or services may be offered under separate terms.
+
+Requests for permission may be submitted through the official project:
+https://github.com/SergeyKrasnopolov/WordFlow
+
+6. Termination and warranty
+
+The permissions under this license end if you materially violate its terms,
+subject to applicable law. Termination does not affect rights that cannot
+lawfully be limited or rights independently granted under third-party
+licenses.
+
+To the maximum extent permitted by applicable law, WordFlow is provided
+"AS IS" without express or implied warranties, including as to fitness for
+a particular purpose, uninterrupted operation or accuracy. The copyright
+holder is not liable for losses arising from use of the software to the
+extent permitted by applicable law. Nothing here excludes or limits
+liability or consumer remedies that cannot lawfully be excluded or limited.
