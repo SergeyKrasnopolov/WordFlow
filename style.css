@@ -1104,3 +1104,5 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 /* Compact upstream attribution beneath the selected engine. */
 .engine-source{font-size:12px;line-height:1.55;color:var(--mu);overflow-wrap:anywhere;min-width:0}.engine-source a{color:var(--ac);text-decoration:underline;text-underline-offset:2px}.engine-source-inset{padding:0 12px 8px}.engine-source-label{color:var(--mu)}
+
+.story-search-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.story-search-row input{min-width:120px;flex:1 1 150px;width:0}.story-search-row select{max-width:100%;flex:0 1 auto}.story-search-row input,.story-search-row select{font-size:13px;min-height:36px}#stMissingWords{overflow-wrap:anywhere;line-height:1.45}#stQueueUnknown{margin:4px 0 8px}#stQueueUnknown[hidden],#stMissingWords[hidden]{display:none!important}.wf-developer{display:grid;gap:6px}.wf-developer a{text-decoration:none;text-align:center}.wf-developer p{font-size:11px;line-height:1.4}
