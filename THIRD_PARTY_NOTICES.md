@@ -43,3 +43,10 @@ outside the scope of the proprietary software license.
 Before a commercial release, verify the provenance and distribution rights
 of all bundled content and dependencies, including optional models, and
 provide all applicable required license texts and attribution notices.
+
+## Online translation and browser speech
+
+- [MyMemory API documentation](https://mymemory.translated.net/doc/spec.php) and [service terms](https://mymemory.translated.net/terms-and-conditions).
+- [Web Speech API documentation](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API). Browser speech processing depends on the browser and platform provider.
+
+The Audio and Language engine settings include links to the upstream model authors and the exact ONNX repositories used by the app. These links supplement, but do not replace, applicable license texts and attribution obligations.

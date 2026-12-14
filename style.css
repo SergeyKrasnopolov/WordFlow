@@ -1101,3 +1101,6 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 /* Explicit keyboard focus is visible even on the own-sentence textarea. */
 .wc .card-key-focus:focus{outline:2px solid var(--ac);outline-offset:3px;border-radius:6px;scroll-margin-block:12px}
+
+/* Compact upstream attribution beneath the selected engine. */
+.engine-source{font-size:12px;line-height:1.55;color:var(--mu);overflow-wrap:anywhere;min-width:0}.engine-source a{color:var(--ac);text-decoration:underline;text-underline-offset:2px}.engine-source-inset{padding:0 12px 8px}.engine-source-label{color:var(--mu)}
