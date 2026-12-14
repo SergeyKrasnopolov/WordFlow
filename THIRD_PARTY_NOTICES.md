@@ -50,3 +50,7 @@ provide all applicable required license texts and attribution notices.
 - [Web Speech API documentation](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API). Browser speech processing depends on the browser and platform provider.
 
 The Audio and Language engine settings include links to the upstream model authors and the exact ONNX repositories used by the app. These links supplement, but do not replace, applicable license texts and attribution obligations.
+
+## Image search and model demo
+- [Openverse](https://openverse.org/), [API documentation](https://api.openverse.org/v1/). Image license and creator are saved when an image is selected; individual sources must be respected. The search filters CC BY, CC BY-SA, CC0 and public-domain-marked results, but users should verify the source metadata before commercial redistribution.
+- The optional onboarding preview streams the am_michael sample from the [Kokoro ONNX model card](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX). No model is downloaded merely to preview a voice.

@@ -136,7 +136,7 @@ const REC={};
 const generatedKey=key=>'kokoro:'+key;
 const exampleKey=(w,i)=>w.ex[i][5]||w.id+':ex'+i;
 const cardImage=w=>typeof w.image==='string'?w.image:WORD_ART[w.id]||'';
-function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img ${typeof WFImports!=='undefined'&&WFImports.isMedia(src)?'data-import-image':'src'}="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" decoding="async">${w.imageCredit?.title?`<small class="image-attribution">${esc(w.imageCredit.title)} · ${esc(w.imageCredit.author||'Wikimedia Commons')} · ${esc(w.imageCredit.license||'')}${/^https:\/\/commons\.wikimedia\.org\//.test(w.imageCredit.source||'')?` · <a href="${esc(w.imageCredit.source).replace(/"/g,'&quot;')}" target="_blank" rel="noopener noreferrer">${tx('Source','Источник')}</a>`:''}</small>`:''}</div>`:''}
+function cardImageHTML(w){const src=cardImage(w);return src?`<div class="art"><img ${typeof WFImports!=='undefined'&&WFImports.isMedia(src)?'data-import-image':'src'}="${esc(src).replace(/"/g,'&quot;')}" alt="${tx('Illustration of the word’s meaning','Иллюстрация к значению слова')}" decoding="async">${w.imageCredit?.title?`<small class="image-attribution">${esc(w.imageCredit.title)} · ${esc(w.imageCredit.author||'Openverse')} · ${esc(w.imageCredit.license||'')}${/^https:\/\//.test(w.imageCredit.source||'')?` · <a href="${esc(w.imageCredit.source).replace(/"/g,'&quot;')}" target="_blank" rel="noopener noreferrer">${tx('Source','Источник')}</a>`:''}</small>`:''}</div>`:''}
 let originalMuteSource=null,originalMuteKeys=new Set();
 function originalAudioRemoved(key){
  if(originalMuteSource!==USERW){originalMuteSource=USERW;originalMuteKeys=new Set(Object.values(USERW).flatMap(w=>Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]))}
@@ -396,7 +396,7 @@ function cardAudio(root,w,mode){
    if(mode==='review'){if(prefs.skipDefinitionWithWord&&definitionHasWord(w))return;const startDefinition=()=>{if(valid()&&!root.classList.contains('open'))play(1)};if(!afterCarry(startDefinition))play(1);return}
    // Learn cards are revealed before initial autoplay.
    seq(levelParts(prefs.autoplayLevel))},
-  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=({word:[0],def:[0,1],first:[0,2]})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}if(correct){play(0);return}seq(levelParts(level))},
+  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=({word:[0],def:[0,1],first:[0,2],examples:[0,...parts.map((_,i)=>i).slice(2)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}if(correct){play(0);return}seq(levelParts(level))},
   correctWord:()=>{if(WFSpeech.settings().autoplayLevel==='off'){cancelAll();return}play(0)},continueAudio,playAll:continueAudio};
  root.studyAudio=api;setPlayAll(false);return api;
 }
@@ -425,7 +425,7 @@ function irregularDefinitionParts(value){
  const spoken=parts.filter(p=>!p.label).map(p=>p.text).join(' ').replace(/\s+([.,;:!?])/g,'$1').replace(/^[\s.,;:!?–—-]+/,'').replace(/\s{2,}/g,' ').trim();
  return {visible,parts,spoken:hasLabel?spoken:raw,changed:hasLabel&&spoken!==raw};
 }
-function spokenDefinition(value){return irregularDefinitionParts(value).spoken}
+function spokenDefinition(value){return irregularDefinitionParts(value).spoken.replace(/\s+\|\|\s+/g,'. ')}
 function displayDefinition(value,render=esc){return irregularDefinitionParts(value).parts.map(p=>p.label?'<span class="definition-form-note" style="color:var(--mu);font-weight:400">'+render(p.text)+'</span>':render(p.text)).join('')}
 function definitionAudioChanged(key,text){return typeof key==='string'&&key.startsWith('d:')&&irregularDefinitionParts(text).changed}
 function definitionHasWord(w){
@@ -433,12 +433,22 @@ function definitionHasWord(w){
  if(!word)return false;
  return new RegExp('(?<![A-Za-z])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z])','i').test(spokenDefinition(w.def));
 }
+function definitionPages(w){const raw=String(w.def||'');return raw.includes(' || ')?raw.split(' || ').map(s=>s.trim()).filter(Boolean):[raw]}
 function definitionHTML(w){
  const word=(w.stem||w.en.replace(/^to\s+/i,'')).trim();
  if(!word)return displayDefinition(w.def);
  const pattern=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
  const re=new RegExp('(?<![A-Za-z])'+pattern+'(?![A-Za-z])','gi');
  return displayDefinition(w.def,text=>{let out='',last=0;for(const m of text.matchAll(re)){out+=esc(text.slice(last,m.index))+hiddenHTML(esc(m[0]),'');last=m.index+m[0].length}return out+esc(text.slice(last))});
+}
+function bindDefinitionPages(root,w){const pages=definitionPages(w),area=root.querySelector('.definition-play'),nav=root.querySelector('.definition-pages');if(!nav||pages.length<2)return;let index=0,x=0,y=0,active=false,suppress=0;
+ const paint=()=>{area.innerHTML=definitionHTML({...w,def:pages[index]});nav.querySelector('span').textContent=(index+1)+' / '+pages.length;nav.querySelector('[data-def-prev]').disabled=index===0;nav.querySelector('[data-def-next]').disabled=index===pages.length-1};
+ const move=d=>{index=Math.max(0,Math.min(pages.length-1,index+d));paint()};
+ nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
+ area.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY;active=true});
+ area.addEventListener('pointercancel',()=>active=false);
+ area.addEventListener('pointerup',e=>{if(!active)return;active=false;const dx=e.clientX-x,dy=e.clientY-y;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3){suppress=Date.now()+450;move(dx<0?1:-1);e.stopPropagation()}});
+ area.addEventListener('click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true);paint();
 }
 function exampleHTML(x,idx){
  const dialogue=/^\s*A\s*:/i.test(x.slice(0,3).join(''))&&/\s+B\s*:/i.test(x.slice(0,3).join(''));
@@ -588,7 +598,7 @@ function cardHTML(w,mode){
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div><div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div>${definitionCreditHTML(w.definitionCredit,true)}
+  <div class="defrow"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div>${definitionCreditHTML(w.definitionCredit,true)}
   ${ex}
   ${synonymsHTML}
   <div class="entry closedonly">
@@ -672,7 +682,7 @@ function deck(steps,box,mode,screenId){
   root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
   root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));this.closest('.ex').querySelector('.ex-tr').classList.toggle('show',open)});
-  bindCardTranslations(root,w);
+  bindCardTranslations(root,w);bindDefinitionPages(root,w);
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
@@ -1048,6 +1058,51 @@ const ENGINE_SOURCES={
 };
 function engineSourceLinks(id){const links=ENGINE_SOURCES[id];return links?'<span class="engine-source-label">'+tx('Source:','Источник:')+'</span> '+links.map(([name,url])=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(name)+' ↗</a>').join(' <span aria-hidden="true">·</span> '):'<span>'+tx('Built-in WordFlow rules','Встроенные правила WordFlow')+'</span>'}
 function paintEngineSource(el,id){if(!el||el.dataset.engineSource===id)return;el.dataset.engineSource=id;el.innerHTML=engineSourceLinks(id)}
+let languageOffer=null,languageOfferBusy=false,languageOfferDismissed=false;
+const languageOfferKey='wf_language_setup_deferred_v1';
+function languageOfferMissing(){return [!globalThis.WFKokoro?.ready?.()?'kokoro':null,!globalThis.WFLanguageEngine?.modelStatus('gec')?.ready?'gec':null].filter(Boolean)}
+function languageOfferStatus(){
+ const k=globalThis.WFKokoro,l=globalThis.WFLanguageEngine,items=languageOfferMissing();
+ return {items,ready:!!k&&!!l&&!items.length};
+}
+function openLanguageOffer(force=false){
+ const k=globalThis.WFKokoro,l=globalThis.WFLanguageEngine;if(!k||!l)return;
+ if(languageOffer?.isConnected){languageOffer.hidden=false;return}
+ if(!force&&!languageOfferMissing().length)return;
+ const el=document.createElement('aside');languageOffer=el;el.className='wf-language-offer';el.setAttribute('role','region');el.setAttribute('aria-label',tx('Recommended language tools','Рекомендуемые языковые инструменты'));
+ $('#home').prepend(el);
+ const render=()=>{
+  const {items,ready}=languageOfferStatus();
+  if(!el.isConnected)return;
+  el.innerHTML=`<strong>${tx('Better pronunciation and grammar','Улучшенная озвучка и грамматика')}</strong><p>${tx('Set up the recommended tools on this device. Downloads only after confirmation.','Настройте рекомендуемые инструменты на этом устройстве. Загрузка только после подтверждения.')}</p><div class="wf-language-list"><span>Kokoro · ${k.ready()?tx('Installed','Установлено'):'110–150 MB'}</span><span>GEC-T5 Small (Beta) · ${l.modelStatus('gec').ready?tx('Installed','Установлено'):'~97 MB'}</span><span>MyMemory · ${tx('Online translation · no download','Онлайн-перевод · без загрузки')}</span><span>Browser · ${tx('Speech recognition · no download','Распознавание речи · без загрузки')}</span></div><div class="wf-language-sample"><a href="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX" target="_blank" rel="noopener noreferrer">${tx('Official voice samples','Официальные примеры голосов')} ↗</a><button type="button" class="pill" data-language-preview>${tx('▶ Listen to Kokoro','▶ Послушать Kokoro')}</button></div><audio data-language-demo controls preload="none" hidden></audio><p class="mu">${tx('MyMemory and browser recognition may send text or speech to their online providers. No voice or text is sent by this setup.','MyMemory и браузерное распознавание могут отправлять текст или речь своим онлайн-провайдерам. При установке текст и голос не отправляются.')}</p><div class="wf-language-actions"><button type="button" class="btn" data-language-install>${items.length?tx('Install missing tools','Установить недостающие')+' · '+(items.includes('kokoro')?(items.includes('gec')?'~207–247 MB':'110–150 MB'):'~97 MB'):tx('Use recommended tools','Использовать рекомендуемые')}</button><button type="button" class="btn g" data-language-later>${tx('Not now','Не сейчас')}</button></div><p data-language-progress class="mu" role="status"></p>`;
+  const start=el.querySelector('[data-language-install]'),later=el.querySelector('[data-language-later]'),demo=el.querySelector('[data-language-demo]'),status=el.querySelector('[data-language-progress]');
+  el.querySelector('[data-language-preview]').onclick=()=>{demo.hidden=false;demo.src='https://cdn-uploads.huggingface.co/production/uploads/61b253b7ac5ecaae3d1efe0c/IPKhsnjq1tPh3JmHH8nEg.wav';demo.play().catch(()=>{status.textContent=tx('Open the official sample page if playback fails.','Если аудио не воспроизводится, откройте страницу примеров.')})};
+  later.onclick=()=>{if(languageOfferBusy)return;try{localStorage.setItem(languageOfferKey,'1')}catch(_){}languageOfferDismissed=true;demo.pause();el.remove();languageOffer=null};
+  start.onclick=async()=>{
+   if(languageOfferBusy||k.isBusy?.()||l.status().busy){status.textContent=tx('Another audio or model task is active.','Выполняется другая загрузка или генерация.');return}
+   languageOfferBusy=true;start.disabled=later.disabled=true;demo.pause();WFSpeech.stop();
+   let offK,offL,current='';
+   const progress=()=>{const m=current==='kokoro'?k.status():l.modelStatus('gec'),pct=current==='kokoro'?m.percent:m.transferPercent??m.percent;status.textContent=(current==='kokoro'?'Kokoro':'GEC-T5')+' · '+(Number.isFinite(pct)?Math.floor(pct)+'%':tx('Preparing…','Подготовка…'))};
+   try{
+    await k.verify?.();await l.verifyCache?.();
+    if(!k.ready()){current='kokoro';offK=k.subscribe(progress);progress();await k.prepare();offK?.();offK=null}
+    WFSpeech.configure({engine:'kokoro'});
+    if(!l.modelStatus('gec').ready){current='gec';offL=l.subscribe(progress);progress();await l.prepare('gec');offL?.();offL=null}
+    l.configure({speech:'browser',grammar:'gec'});
+    try{localStorage.removeItem(languageOfferKey)}catch(_){}languageOfferDismissed=false;el.remove();languageOffer=null;toast(tx('Recommended tools are configured','Рекомендуемые инструменты настроены'))
+   }catch(e){status.textContent=tx('Setup incomplete. Retry only missing models. ','Установка не завершена. Повторно загрузятся только недостающие модели. ')+String(e.message||e);start.disabled=later.disabled=false}
+   finally{offK?.();offL?.();languageOfferBusy=false;if(el.isConnected){const missing=languageOfferMissing();start.textContent=missing.length?tx('Retry missing models','Установить недостающие модели'):tx('Use recommended tools','Использовать рекомендуемые');start.disabled=later.disabled=false}}
+  };
+ };render();
+}
+async function checkLanguageOffer(){
+ const k=globalThis.WFKokoro,l=globalThis.WFLanguageEngine;if(!k||!l)return;
+ try{await Promise.all([k.verify?.(),l.verifyCache?.()]);if(localStorage.getItem(languageOfferKey)==='1'||languageOfferDismissed)return}catch(_){}
+ if(!languageOfferMissing().length)return;
+ if(document.querySelector('#home.scr.on')&&!$('#ovl').classList.contains('on'))openLanguageOffer();
+ else window.addEventListener('wf:home',()=>{if(!languageOfferDismissed&&!$('#ovl').classList.contains('on'))openLanguageOffer()},{once:true})
+}
+window.addEventListener('wf:app-ready',checkLanguageOffer,{once:true});
 function openLanguageTools(){
  closeMicTest();WFSpeech.stop();stopCardRecording();SETTINGS_PARENT='settings';SETTINGS_PAGE='language-tools';
  const api=globalThis.WFLanguageEngine,kokoro=globalThis.WFKokoro,sh=$('#sheet');
@@ -1059,7 +1114,8 @@ function openLanguageTools(){
  <div class="sgroup">${tx('Speech recognition','Распознавание речи')}</div><div class="sbox language-section"><select id="langSpeech" aria-label="${tx('Speech recognition','Распознавание речи')}">${option('browser',tx('Browser recognition','Распознавание браузера'))}${option('tiny','Whisper Tiny EN')}${option('base','Whisper Base EN')}</select><div class="engine-source" id="speechSource"></div>${modelRow('tiny',api.models.tiny.name,api.models.tiny.mb)}${modelRow('base',api.models.base.name,api.models.base.mb)}</div>
  <div class="sgroup">${tx('Grammar checker','Проверка грамматики')}</div><div class="sbox language-section"><select id="langGrammar" aria-label="${tx('Grammar checker','Проверка грамматики')}">${option('rules',tx('Basic offline rules','Базовые офлайн-правила'))}${option('grammar','FLAN-T5 Small')}${option('gec','GEC-T5 Small (Beta)')}</select><div class="engine-source" id="grammarSource"></div>${modelRow('grammar','FLAN-T5 Small',api.models.grammar.mb)}${modelRow('gec','GEC-T5 Small',api.models.gec?.mb||'~97 MB')}</div>
  <div class="sgroup">${tx('Text to speech','Озвучивание')}</div><div class="sbox language-section"><select id="langAudio" aria-label="${tx('Text to speech','Озвучивание')}">${option('system',tx('System TTS','Системная озвучка'))}${option('kokoro','Kokoro')}</select><div class="engine-source" id="languageAudioSource"></div><select id="langKokoroVoice" aria-label="${tx('Voice','Голос')}">${option('am_michael',tx('Male','Мужской'))}${option('af_heart',tx('Female','Женский'))}${option('alternate',tx('Male / Female (mixed)','Мужской / женский'))}</select>${modelRow('kokoro','Kokoro','~110–150 MB')}</div>
- <div class="sgroup">${tx('Translation','Перевод')}</div><div class="sbox"><div class="srow"><span>MyMemory</span><small class="mu">EN → RU · ${tx('Online','Онлайн')}</small></div><div class="engine-source engine-source-inset">${engineSourceLinks('mymemory')}</div></div>${settingsReturn()}`;
+ <div class="sgroup">${tx('Translation','Перевод')}</div><div class="sbox"><div class="srow"><span>MyMemory</span><small class="mu">EN → RU · ${tx('Online','Онлайн')}</small></div><div class="engine-source engine-source-inset">${engineSourceLinks('mymemory')}</div></div><button type="button" class="srow link" id="languageRecommended">${tx('Recommended language tools','Рекомендуемые языковые инструменты')}</button>${settingsReturn()}`;
+ $('#languageRecommended').onclick=()=>{closeSheet();go('home');openLanguageOffer(true)};
  const speech=$('#langSpeech'),grammar=$('#langGrammar'),audio=$('#langAudio'),voice=$('#langKokoroVoice');
  const rows=[...sh.querySelectorAll('.language-model')],estimators=new Map(rows.map(r=>[r.dataset.model,progressEstimator()]));
  const paint=()=>{if(!speech.isConnected)return;const prefs=api.settings(),ap=WFSpeech.settings(),busy=api.status().busy,k=kokoro?.status();
@@ -1233,7 +1289,7 @@ const AUTOPLAY_LEVELS=[['off','Off','Выкл.','Nothing plays','Ничего н
 function autoplayLabel(level){const a=AUTOPLAY_LEVELS.find(x=>x[0]===level)||AUTOPLAY_LEVELS[1];return tx(a[1],a[2])}
 function autoplaySelect(level){return `<select class="autoplay-select" data-autoplay-select aria-label="${tx('Autoplay','Автоозвучка')}">${AUTOPLAY_LEVELS.map(([v,en,ru])=>`<option value="${v}" ${v===level?'selected':''}>${tx(en,ru)}</option>`).join('')}</select>`}
 function bindAutoplaySelect(root,after){const select=root.querySelector('[data-autoplay-select]');if(select)select.onchange=()=>{WFSpeech.configure({autoplayLevel:select.value});after?.(select.value)}}
-const REVIEW_REVEAL_LEVELS=[['off','Off','Выкл.'],['word','Word only','Только слово'],['def','Word → definition','Слово → определение'],['first','Word → 1st example','Слово → 1-й пример']];
+const REVIEW_REVEAL_LEVELS=[['off','Off','Выкл.'],['word','Word only','Только слово'],['def','Word → definition','Слово → определение'],['first','Word → 1st example','Слово → 1-й пример'],['examples','Word → all examples','Слово → все примеры'],['all','Word → definition → all examples','Озвучить всё']];
 function reviewRevealSelect(level){return `<select class="autoplay-select" data-review-reveal-select aria-label="${tx('Review: after answer','Review: после ответа')}">${REVIEW_REVEAL_LEVELS.map(([v,en,ru])=>`<option value="${v}" ${v===level?'selected':''}>${tx(en,ru)}</option>`).join('')}</select>`}
 function bindReviewRevealSelect(root){const select=root.querySelector('[data-review-reveal-select]');if(select)select.onchange=()=>WFSpeech.configure({reviewRevealLevel:select.value})}
 function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
@@ -2427,7 +2483,7 @@ function bindEditorImageSearch(ctx){
  const more=document.createElement('button');more.type='button';more.className='btn g editor-image-more';more.textContent=tx('More images','Ещё картинки');more.hidden=true;results.after(more);
  let searchRun=0,continuation=null,activeTerm='',seen=new Set(),busy=false;
  const valid=()=>CARD_EDITOR===ctx&&panel.isConnected;
- const allowedImage=url=>{try{const u=new URL(url);return u.protocol==='https:'&&u.hostname==='upload.wikimedia.org'}catch(e){return false}};
+ const allowedImage=url=>{try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&!/^(localhost|127\.|0\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(u.hostname)}catch(e){return false}};
  const plainMeta=value=>{const el=document.createElement('template');el.innerHTML=String(value||'');return (el.content.textContent||'').trim().slice(0,180)};
  const licenseOK=license=>/^(public domain|cc0|pdm|cc by(?:-sa)? [1-4](?:\.\d)?(?:\s|$))/i.test(license);
  async function search(append=false){
@@ -2436,17 +2492,16 @@ function bindEditorImageSearch(ctx){
   if(append&&(!continuation||busy||term!==activeTerm))return;
   if(!append){activeTerm=term;continuation=null;seen=new Set();results.replaceChildren()}
   const run=++searchRun;busy=true;go.disabled=true;more.disabled=true;more.hidden=true;
-  status.textContent=tx('Searching Wikimedia Commons…','Поиск в Wikimedia Commons…');
-  const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:term+' filetype:bitmap -intitle:map -intitle:logo -intitle:coat_of_arms -intitle:diagram',gsrnamespace:'6',gsrlimit:'50',prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiextmetadatafilter:'LicenseShortName|Artist',iiurlwidth:'1280',format:'json',origin:'*',...(append?continuation:{})});
+  status.textContent=tx('Searching Openverse…','Поиск в Openverse…');
+  const params=new URLSearchParams({q:term,page_size:'20',page:String(append?continuation:1),license:'cc0,pdm,by,by-sa',category:'photograph,illustration',mature:'false'});
   try{
-   const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,{credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw new Error('Search failed');
-   const data=await response.json();if(data.error)throw new Error('Search failed');if(!valid()||run!==searchRun)return;
-   continuation=data.continue||null;
-   const pages=Object.values(data.query?.pages||{}).sort((a,b)=>imageSearchScore(b,term)-imageSearchScore(a,term)||(a.index||0)-(b.index||0));
+   const response=await fetch('https://api.openverse.org/v1/images/?'+params,{credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw new Error('Search failed: '+response.status);
+   const data=await response.json();if(!valid()||run!==searchRun)return;
+   continuation=Array.isArray(data.results)&&data.results.length&&Number(data.page)<Number(data.page_count)?Number(data.page)+1:null;
+   const pages=(Array.isArray(data.results)?data.results:[]).filter(r=>r&&!r.mature&&['cc0','pdm','by','by-sa'].includes(r.license)&&(!['by','by-sa'].includes(r.license)||r.creator)&&allowedImage(r.url)).map(r=>({pageid:r.id,title:String(r.title||term),imageinfo:[{url:r.url,thumburl:allowedImage(r.thumbnail)?r.thumbnail:r.url,width:r.width,height:r.height,size:r.filesize,mime:'image/'+(r.filetype||'jpeg'),descriptionurl:allowedImage(r.foreign_landing_url)?r.foreign_landing_url:'',extmetadata:{LicenseShortName:{value:r.license==='pdm'?'Public domain':r.license==='cc0'?'CC0':'CC '+r.license.toUpperCase()+' '+(r.license_version||'4.0')},Artist:{value:String(r.creator||'')}}}]})).sort((a,b)=>imageSearchScore(b,term)-imageSearchScore(a,term));
    for(const page of pages){
-    const info=page.imageinfo?.[0],license=info?.extmetadata?.LicenseShortName?.value||'';
-    const author=plainMeta(info?.extmetadata?.Artist?.value);
-    if(!info||!/^image\/(jpeg|png|webp|gif)$/.test(info.mime)||!licenseOK(license)||(!author&&/^cc by/i.test(license))||!allowedImage(info.thumburl||info.url)||seen.has(page.pageid))continue;
+    const info=page.imageinfo[0],license=info.extmetadata.LicenseShortName.value,author=plainMeta(info.extmetadata.Artist.value);
+    if(!licenseOK(license)||seen.has(page.pageid)||!allowedImage(info.thumburl||info.url))continue;
     if(info.width&&info.height&&Math.max(info.width,info.height)<400)continue;
     seen.add(page.pageid);
     const url=info.thumburl||info.url,button=document.createElement('button'),img=document.createElement('img'),label=document.createElement('small');
@@ -2457,15 +2512,14 @@ function bindEditorImageSearch(ctx){
      try{
       // Prefer a small-enough original; otherwise keep the 1280px rendition.
       const source=allowedImage(info.url)&&info.size>0&&info.size<=12*1024*1024&&Math.max(info.width||0,info.height||0)<=2200?info.url:url;
-      const response=await fetch(source,{credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw new Error('Download failed');
-      const blob=await response.blob();const image=await readCardImage(blob);
+      let blob;for(const candidate of new Set([source,url,info.url])){if(!allowedImage(candidate))continue;try{const response=await fetch(candidate,{credentials:'omit',referrerPolicy:'no-referrer'});if(response.ok){const b=await response.blob();if(/^image\/(jpeg|png|webp|gif)$/.test(b.type)){blob=b;break}}}catch(_){}}if(!blob)throw new Error('Image source does not permit direct download');const image=await readCardImage(blob);
       if(!valid()||version!==ctx.imageVersion)return;
       captureCardEditor();ctx.draft.image=image;ctx.draft.imageCredit={title:img.alt,author,license,source:info.descriptionurl||''};ctx.imagePending=false;drawCardEditor();
-     }catch(e){if(valid()&&version===ctx.imageVersion){ctx.imagePending=false;syncEditorAudio();status.textContent=tx('Could not download image. Try another result or upload a file.','Не удалось загрузить картинку. Выберите другую или загрузите файл.')}}};
+     }catch(e){if(valid()&&version===ctx.imageVersion){ctx.imagePending=false;syncEditorAudio();status.textContent=tx('Could not download image from this provider. Try another result or upload a file.','Не удалось загрузить картинку. Выберите другую или загрузите файл.')}}};
     results.append(button);
    }
    status.textContent=results.childElementCount?tx(results.childElementCount+' images · choose one',results.childElementCount+' картинок · выберите одну'):tx('No suitable images on this page. Try More images or another query.','Нет подходящих картинок на этой странице. Нажмите «Ещё картинки» или измените запрос.');
-  }catch(e){if(valid()&&run===searchRun)status.textContent=tx('Search unavailable. Check your internet connection.','Поиск недоступен. Проверьте подключение к интернету.')}
+  }catch(e){if(valid()&&run===searchRun)status.textContent=tx('Openverse unavailable or request limit reached. Try again later.','Поиск недоступен. Проверьте подключение к интернету.')}
   finally{if(valid()&&run===searchRun){busy=false;go.disabled=false;more.disabled=false;more.hidden=!continuation}}
  }
  const close=()=>{if(ctx.imagePending)return false;panel.hidden=true;toggle.focus({preventScroll:true});return true};panel.closeImagePicker=close;
