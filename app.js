@@ -863,6 +863,41 @@ function learnMemory(root,w){
  root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';input.blur()};
 }
 function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector(screen.id==='learn'?'.learn-input':'.kbinput');return input&&!input.disabled&&!input.closest('[hidden]')&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
+// Vertical keyboard navigation follows the visible card, not the autoplay sequence.
+function desktopCardKeyboard(){return globalThis.WFDeviceSettings?globalThis.WFDeviceSettings.mode==='desktop':!(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||''))}
+function cardKeyboardStops(root){
+ const opened=root.classList.contains('open'),practicing=root.classList.contains('practicing');
+ const selectors='.definition-play,.example-play,.word-play,.learn-input,.kbinput,.answer-choice,.own-example-text';
+ return [...root.querySelectorAll(selectors)].filter(el=>{
+  if(el.disabled||el.closest('[hidden]'))return false;
+  if(el.matches('.word-play,.example-play,.own-example-text')&&(!opened||practicing))return false;
+  if(el.matches('.kbinput,.answer-choice')&&opened)return false;
+  if(el.matches('.kbinput')&&root.dataset.answer==='choice')return false;
+  if(el.matches('.answer-choice')&&root.dataset.answer!=='choice')return false;
+  // A collapsed My sentence is a valid stop; it will be opened when reached.
+  const panel=el.closest('.own-example');
+  for(let n=el;n&&n!==root;n=n.parentElement){if(panel&&!panel.open&&n!==panel&&panel.contains(n))continue;const style=getComputedStyle(n);if(style.display==='none'||style.visibility==='hidden')return false}
+  return true;
+ });
+}
+function moveCardKeyboard(root,active,direction){
+ if(!root||root.classList.contains('leaving')||!desktopCardKeyboard()||MORE||document.querySelector('#wfProfileMenu[open],#wfCloud[open]'))return false;
+ if(!root.contains(active)&&active!==document.body&&active!==document.documentElement&&!active.closest('#nav [data-go]'))return false;
+ const stops=cardKeyboardStops(root);if(!stops.length)return false;
+ const panel=active.closest('.own-example');
+ let at=stops.indexOf(panel?panel.querySelector('.own-example-text'):active);
+ if(at<0&&root.contains(active)){
+  const key=active.closest('[data-recording-key]')?.dataset.recordingKey;
+  if(key)at=stops.findIndex(el=>el.dataset.playbackKey===key);
+  if(at<0){const ordered=direction>0?stops:[...stops].reverse();const next=ordered.find(el=>active.compareDocumentPosition(el)&(direction>0?Node.DOCUMENT_POSITION_FOLLOWING:Node.DOCUMENT_POSITION_PRECEDING));if(next)at=stops.indexOf(next)-direction;else return true}
+ }
+ const index=at<0?(direction>0?0:stops.length-1):Math.max(0,Math.min(stops.length-1,at+direction));
+ const target=stops[index];if(target===active)return true;
+ const own=target.closest('.own-example');if(own)own.open=true;
+ root.querySelectorAll('.card-key-focus').forEach(el=>el.classList.remove('card-key-focus'));
+ target.classList.add('card-key-focus');target.focus({preventScroll:true});target.scrollIntoView?.({block:'nearest',inline:'nearest'});
+ return true;
+}
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
  const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
@@ -879,16 +914,21 @@ document.addEventListener('keydown',e=>{
  const study=scr==='learn'||scr==='review';
  const root=study&&document.querySelector('.scr.on .wc');
  const editing=!active.disabled&&(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable);
+ if(study&&!e.defaultPrevented&&!e.ctrlKey&&!e.shiftKey&&['ArrowUp','ArrowDown'].includes(e.key)&&moveCardKeyboard(root,active,e.key==='ArrowUp'?-1:1)){e.preventDefault();return}
  if(active.closest?.('.own-example'))return;
  if(e.key==='?'&&!editing&&!e.ctrlKey){e.preventDefault();if(!e.repeat)openShortcuts();return}
  if(study&&e.ctrlKey&&e.key==='Enter'){e.preventDefault();if(!e.repeat)root?.querySelector(scr==='learn'?'.learn-help':'.helpbtn')?.click();return}
  if(study&&(e.code==='Space'||e.key===' ')){
+  const selected=desktopCardKeyboard()&&root?.contains(active)&&active.matches('.definition-play,.example-play,.word-play')&&!active.disabled?active:null;
+  if(selected&&e.repeat){e.preventDefault();return}
+  if(selected){e.preventDefault();if(e.shiftKey||e.ctrlKey){root.studyAudio?.select(selected.dataset.playbackKey);if(e.shiftKey)root.studyAudio?.record();else root.studyAudio?.repeat()}else selected.click();return}
   if(e.repeat){if(e.ctrlKey||e.shiftKey||!editing)e.preventDefault();return}
   if(e.ctrlKey){e.preventDefault();root?.studyAudio?.repeat();return}
   if(e.shiftKey){e.preventDefault();root?.studyAudio?.record();return}
   if(!editing){e.preventDefault();root?.studyAudio?.next();return}
  }
  if(e.ctrlKey)return;
+ if(study&&desktopCardKeyboard()&&root?.contains(active)&&active.matches('.definition-play,.example-play,.word-play')&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!e.repeat&&!active.disabled)active.click();return}
  if(scr==='review'&&e.shiftKey&&/^Digit[1-4]$/.test(e.code)){e.preventDefault();if(root?.classList.contains('open')&&!e.repeat)root.querySelectorAll('.nx')[Number(e.code.slice(-1))-1]?.click();return}
  if(study&&e.key==='Escape'&&tag==='input'){e.preventDefault();active.blur();return}
 
@@ -1172,11 +1212,11 @@ function shortcutsBody(){
  return `<p class="mu shortcut-device-note">${tx('For a computer with a physical keyboard.','Для компьютера с физической клавиатурой.')}</p>${section(tx('Answer','Ответ'),[
   [tx('Check answer','Проверить ответ'),['Enter']],[tx('Rate Good when the word is shown','Оценка «Хорошо», когда слово открыто'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
  ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
-  [tx('Next fragment outside the answer field','Следующий фрагмент вне поля ввода'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
+  [tx('Play / stop selected fragment (otherwise next)','Слушать / остановить выбранный фрагмент (иначе следующий)'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
  ])}${section(tx('My example sentence','Мой пример предложения'),[
   [tx('Open and focus example','Открыть поле примера'),['Alt','Space']],[tx('Alternative: open example','Альтернатива: открыть пример'),['Alt','M']],[tx('Check / apply correction in example field','Проверить / исправить в поле примера'),['Enter']],[tx('Add example to card','Добавить пример в карточку'),['Ctrl','Enter']],[tx('Dictate text in example','Диктовка текста в примере'),['Shift','Space']],[tx('New line in example','Новая строка в примере'),['Shift','Enter']],[tx('Close example','Свернуть пример'),['Esc']],[tx('Know / forgot (also in example)','Знаю / не помню (также в примере)'),['← / →']]
  ])}${section(tx('Navigation','Навигация'),[
-  [tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
+  [tx('Move between card elements','Перемещение по элементам карточки'),['↑ / ↓']],[tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}`}
 function shortcutHintsEnabled(){try{return globalThis.WFDeviceSettings?.mode==='desktop'&&devicePrefStorage().getItem('wf_shortcut_hints')==='true'}catch(_){return false}}
 function shortcutFor(el){

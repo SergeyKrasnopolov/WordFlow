@@ -1098,3 +1098,6 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 #kokoroBatch #kokoroPackStatus[data-state=error]{color:var(--bad)}
 #kokoroBatch .two{margin-top:5px}
 #kokoroBatch .two .btn{font-weight:500;min-height:32px}
+
+/* Explicit keyboard focus is visible even on the own-sentence textarea. */
+.wc .card-key-focus:focus{outline:2px solid var(--ac);outline-offset:3px;border-radius:6px;scroll-margin-block:12px}

@@ -1,6 +1,9 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.4',date:'2026-12-14',changes:[
+   {en:'Desktop: Up / Down navigates visible card elements; Space plays the selected audio, Ctrl+Space repeats and Shift+Space records.',ru:'Компьютер: ↑ / ↓ перемещают по элементам карточки; пробел озвучивает выбранный фрагмент, Ctrl+Space повторяет, Shift+Space записывает.'}
+  ]},
   {version:'2.6.3',date:'2026-12-14',changes:[
    {en:'Separate My sentence switches for Learning (off by default) and Review (on by default).',ru:'Отдельные переключатели «Моё предложение» для Learning (по умолчанию выключено) и Review (включено).'},
    {en:'More reliable dictation, cancellation and recovery from stalled speech recognition.',ru:'Стабильнее диктовка, отмена и восстановление после зависания распознавания.'}
