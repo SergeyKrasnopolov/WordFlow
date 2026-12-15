@@ -1,6 +1,6 @@
 # Third-party notices and licensing scope
 
-The root [LICENSE](LICENSE) applies only to WordFlow material in which its
+The root [LICENSE](LICENSE) applies only to WordSkill material in which its
 copyright holder has rights. It does not replace, narrow or supersede any
 third-party license. The following is an inventory of known components, not
 a certification that every dependency, model or dataset is cleared for

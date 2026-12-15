@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.14',date:'2026-12-15',changes:[{en:'WordFlow is now WordSkill. Existing accounts, study progress, audio and backup compatibility are retained.',ru:'WordFlow теперь WordSkill. Аккаунты, учебный прогресс, аудио и совместимость резервных копий сохранены.'}]},
   {version:'2.6.13',date:'2026-12-15',changes:[{en:'Profile Data: Import on the left with a down arrow, Export on the right with an up arrow. Review switches Choose to Type and restores keyboard focus.',ru:'Профиль: импорт слева со стрелкой вниз, экспорт справа со стрелкой вверх. Review: Choose меняется на Type, при возврате фокус на клавиатуре.'}]},
   {version:'2.6.12',date:'2026-12-14',changes:[{en:'Smoother card swipes, lighter rotation and stable review intervals when replacing a rating at its original review time.',ru:'Плавнее свайпы и возврат карточек; стабильные интервалы при замене оценки на момент исходного повторения.'}]},
   {version:'2.6.11',date:'2026-12-14',changes:[{en:'Compact definition pages with independent original and personal audio per meaning; full playback and batch generation split meanings into separate clips.',ru:'Компактные страницы определений с отдельной оригинальной и личной озвучкой каждого значения; полная и пакетная озвучка разбиты на отдельные фрагменты.'}]},

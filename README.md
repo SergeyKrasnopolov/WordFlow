@@ -1,11 +1,15 @@
+# WordSkill (formerly WordFlow)
+
+The existing repository, website URL, Android application ID, storage keys, and backup formats remain unchanged for compatibility with existing installations.
+
 # English Learning App — UI Prototype
 
 ## License
 
-**Proprietary software — all rights reserved.** WordFlow is publicly
+**Proprietary software — all rights reserved.** WordSkill is publicly
 viewable, but is not open-source software. Official releases may be used for
 personal noncommercial learning under the
-[WordFlow Proprietary Personal Use License](LICENSE).
+[WordSkill Proprietary Personal Use License](LICENSE).
 Independent copying, modifying, building, redistributing and commercial use
 of protected project code are not authorized, subject to mandatory legal
 exceptions and GitHub's public-repository permissions.
@@ -14,7 +18,7 @@ Third-party components retain their own licenses; see
 [Third-party notices](THIRD_PARTY_NOTICES.md).
 Commercial and other permissions require separate written authorization.
 
-**Лицензия:** официальной версией WordFlow можно пользоваться в личных
+**Лицензия:** официальной версией WordSkill можно пользоваться в личных
 некоммерческих целях. Самостоятельное копирование исходного кода,
 его изменение, сборка, распространение и коммерческое использование
 не разрешены, кроме предусмотренных законом исключений и прав,
@@ -347,11 +351,11 @@ expands its container naturally.
 настройки разделения). Переносятся встроенные
 картинки и озвучка слова, определения и примеров. Для импортированных карточек
 используется оригинальная озвучка из колоды; если её нет, работает обычный TTS.
-Одна запись Anki становится одним словом WordFlow, даже если в Anki у неё две
+Одна запись Anki становится одним словом WordSkill, даже если в Anki у неё две
 карточки для разных направлений изучения. Повторный импорт пропускает уже
 добавленные записи: можно постепенно добавлять остальные слова из того же файла.
 Существующие карточки, правки и прогресс не перезаписываются. История повторений
-Anki не переносится — обучение новых слов начинается в WordFlow.
+Anki не переносится — обучение новых слов начинается в WordSkill.
 
 У импортированных блоков и отдельных слов есть удаление из списка «Блоки»;
 при удалении последнего слова пустой импортированный блок также удаляется.
@@ -384,7 +388,7 @@ APKG_FIXTURES_DIR=/path/to/decks node tests/anki.cjs
 
 Сборка запускается автоматически при push в `main` после успешных тестов, либо вручную: **Android APK → Run workflow**.
 Скачайте артефакт `WordFlow-update-apk` и установите `WordFlow-update.apk`
-поверх установленного приложения — удалять WordFlow перед обновлением не нужно.
+поверх установленного приложения — удалять WordSkill перед обновлением не нужно.
 В сборке сохраняются `applicationId` (`com.sergeykras.wordflow`), HTTPS-origin
 Capacitor и один и тот же debug-keystore из GitHub Actions cache; `versionCode`
 увеличивается с номером запуска workflow. Это позволяет Android распознать APK
@@ -393,7 +397,7 @@ Capacitor и один и тот же debug-keystore из GitHub Actions cache; `
 Важно: APK обновляется поверх установленного только при совпадении подписи.
 Если на телефоне осталась версия, подписанная другим временным ключом из старой
 сборки, Android отклонит обновление. Не удаляйте приложение ради проверки —
-сначала сохраните резервную копию WordFlow.
+сначала сохраните резервную копию WordSkill.
 
 
 ## Карточки из списка блоков
@@ -452,13 +456,13 @@ Capacitor и один и тот же debug-keystore из GitHub Actions cache; `
 - Stored in `wf_audio_settings` as `autoplayLevel` (plus the derived `autoplay` / `learnDefinition`),
   `skipDefinitionWithWord` and `playAllPauseMs`; the mask settings keep their `wf_mask` / `wf_hide` keys.
 
-## WordFlow Web (PWA)
+## WordSkill Web (PWA)
 
 Website: https://sergeykrasnopolov.github.io/WordFlow/
 
 One-time setup: in repository Settings → Pages → Build and deployment, choose **GitHub Actions**. The WordFlow Web workflow publishes main automatically, independent of the Android APK workflow. The site uses HTTPS, an install manifest, and a versioned offline cache. Open the page once online to cache the bundled media and app; imported Anki files and personal recordings remain in the browser's local IndexedDB. New releases show an Update now control rather than interrupting a study session. On iOS use Safari → Share → Add to Home Screen. On desktop use the browser's install option.
 
-APK and web storage are separate. Export a full WordFlow backup on the old device and import it in the new browser before studying. There is no automatic cloud sync; restoring a backup replaces the destination's local data. Browser data can be cleared or evicted, so keep periodic backups. Speech synthesis and microphone support depend on the browser and installed voices; external font loading may fall back to the system font offline.
+APK and web storage are separate. Export a full WordSkill backup on the old device and import it in the new browser before studying. There is no automatic cloud sync; restoring a backup replaces the destination's local data. Browser data can be cleared or evicted, so keep periodic backups. Speech synthesis and microphone support depend on the browser and installed voices; external font loading may fall back to the system font offline.
 
 ## Fast offline grammar suggestions in My example
 
@@ -486,7 +490,7 @@ Each card visit starts with an empty example draft. The microphone records audio
 
 ## Cloud progress sync (phase 1)
 
-Before using Cloud sync, run `supabase/001_progress.sql` in the project's SQL Editor. Enable email/password Auth and set the Site URL to https://sergeykrasnopolov.github.io/WordFlow/ (allow that redirect). Create a WordFlow account from the Home Cloud sync panel, confirm email, sign in, and choose Use this device on the device containing your existing progress. On the second device sign in with the same account and choose Use cloud version. Each local profile binds to only one account. Signing out leaves local data; profiles are not security boundaries on a shared device. Only learning progress, FSRS history, session queues, favorites, selected blocks and daily goal are synced in this phase. Import identical decks in the same order on both devices for imported words; user-created cards, images and audio do not sync yet. A remote version is applied on Home and reloads the app. Offline work remains local. Conflicting changes require an explicit choice; previous snapshots are retained in local storage (wordflow.cloud.v1.<profile>.previousLocal / previousCloud). No automatic merge yet. Do not clear browser data. Authentication and real cross-device sync need live testing after schema setup.
+Before using Cloud sync, run `supabase/001_progress.sql` in the project's SQL Editor. Enable email/password Auth and set the Site URL to https://sergeykrasnopolov.github.io/WordFlow/ (allow that redirect). Create a WordSkill account from the Home Cloud sync panel, confirm email, sign in, and choose Use this device on the device containing your existing progress. On the second device sign in with the same account and choose Use cloud version. Each local profile binds to only one account. Signing out leaves local data; profiles are not security boundaries on a shared device. Only learning progress, FSRS history, session queues, favorites, selected blocks and daily goal are synced in this phase. Import identical decks in the same order on both devices for imported words; user-created cards, images and audio do not sync yet. A remote version is applied on Home and reloads the app. Offline work remains local. Conflicting changes require an explicit choice; previous snapshots are retained in local storage (wordflow.cloud.v1.<profile>.previousLocal / previousCloud). No automatic merge yet. Do not clear browser data. Authentication and real cross-device sync need live testing after schema setup.
 
 ## Correct answer pronunciation and desktop My example
 

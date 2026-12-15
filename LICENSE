@@ -1,12 +1,12 @@
-WordFlow Proprietary Personal Use License
+WordSkill Proprietary Personal Use License
 Version 1.0 — 14 December 2026
 
-Copyright (c) 2026 Sergey Krasnopolov, to the extent of his rights in WordFlow.
+Copyright (c) 2026 Sergey Krasnopolov, to the extent of his rights in WordSkill.
 All rights reserved except for the limited permissions expressly granted below.
 
 1. Scope
 
-"WordFlow" means the original software, source code, object code, interface
+"WordSkill" (formerly WordFlow) means the original software, source code, object code, interface
 designs, documentation, branding and other materials in which the copyright
 holder has rights and which are distributed as part of this project. This
 license applies only to those rights. It does not purport to license third-party
@@ -38,16 +38,16 @@ the copyright holder, you may not:
 (a) copy or extract source code, assets or other protected project material
     beyond what is necessary to use an Official Release;
 (b) modify, adapt, translate the software code, create derivative software,
-    independently compile, package, build or republish WordFlow, including
+    independently compile, package, build or republish WordSkill, including
     for private use;
 (c) redistribute, sublicense, sell, rent, provide as a hosted service,
-    publish or make available copies or modified versions of WordFlow, whether
+    publish or make available copies or modified versions of WordSkill, whether
     free or paid, including through other websites, repositories or app stores;
-(d) exploit WordFlow, its protected code or assets for commercial purposes,
+(d) exploit WordSkill, its protected code or assets for commercial purposes,
     including incorporating them into commercial software or offering
     unauthorized paid access;
 (e) remove or obscure copyright, license or attribution notices, or
-    represent an unofficial product as an authorized WordFlow release.
+    represent an unofficial product as an authorized WordSkill release.
 
 Using normal in-app features, adjusting settings and creating, importing,
 editing, backing up or exporting one's own learning content are not
@@ -77,7 +77,7 @@ does not transfer those rights to the copyright holder.
 All rights not expressly granted are reserved. No trademark license or
 general license to the underlying source code is granted. The copyright
 holder retains the right to publish, distribute, modify, sell and license
-WordFlow, including through commercial channels, to the extent of his
+WordSkill, including through commercial channels, to the extent of his
 rights. Other uses require separate written authorization. Official paid
 versions or services may be offered under separate terms.
 
@@ -91,7 +91,7 @@ subject to applicable law. Termination does not affect rights that cannot
 lawfully be limited or rights independently granted under third-party
 licenses.
 
-To the maximum extent permitted by applicable law, WordFlow is provided
+To the maximum extent permitted by applicable law, WordSkill is provided
 "AS IS" without express or implied warranties, including as to fitness for
 a particular purpose, uninterrupted operation or accuracy. The copyright
 holder is not liable for losses arising from use of the software to the

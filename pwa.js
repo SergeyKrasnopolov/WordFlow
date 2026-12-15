@@ -80,7 +80,7 @@
     section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');
     autoLabel.textContent=tr('Auto-update on Home','Автообновление на главной');
     refresh.textContent=tr('Check for updates','Проверить обновления');
-    install.textContent=tr('Install WordFlow','Установить WordFlow');
+    install.textContent=tr('Install WordSkill','Установить WordSkill');
     update.textContent=tr('Update now','Обновить');
     const waiting=!!reg?.waiting;
     update.hidden=!waiting&&!externalChange;update.disabled=reloading||requested;refresh.disabled=checking||reloading||!reg;

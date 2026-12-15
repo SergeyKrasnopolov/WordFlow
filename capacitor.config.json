@@ -1,6 +1,6 @@
 {
   "appId": "com.sergeykras.wordflow",
-  "appName": "WordFlow",
+  "appName": "WordSkill",
   "webDir": "www",
   "server": {
     "androidScheme": "https"
