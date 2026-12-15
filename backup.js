@@ -71,7 +71,7 @@
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Error('Close other WordFlow tabs and try again.'));
+      request.onblocked = () => reject(new Error('Close other WordSkill tabs and try again.'));
     });
   }
   async function readStore(db, name) {
@@ -105,13 +105,13 @@
   async function exportBackup() {
     const payload = await collect();
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-    const filename = 'WordFlow-backup-' + (globalThis.WFProfiles?.id === 'default' || !globalThis.WFProfiles ? '' : 'profile-') + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+    const filename = 'WordSkill-backup-' + (globalThis.WFProfiles?.id === 'default' || !globalThis.WFProfiles ? '' : 'profile-') + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const cap = window.Capacitor, plugins = cap?.Plugins;
     if (cap?.isNativePlatform?.() && plugins?.Filesystem && plugins?.Share) {
       const base64 = bytesToBase64(bytes);
       const saved = await plugins.Filesystem.writeFile({ path: filename, directory: 'CACHE', data: base64 });
-      await plugins.Share.share({ title: 'WordFlow backup', text: 'WordFlow backup', url: saved.uri, dialogTitle: 'Save WordFlow backup' });
+      await plugins.Share.share({ title: 'WordSkill backup', text: 'WordSkill backup', url: saved.uri, dialogTitle: 'Save WordSkill backup' });
       return;
     }
     const url = URL.createObjectURL(blob), link = document.createElement('a');
@@ -122,7 +122,7 @@
   function validate(data) {
     if (!data || data.format !== 'WordFlowBackup' || data.version !== VERSION ||
         !data.localStorage || typeof data.localStorage !== 'object' || !Array.isArray(data.databases))
-      throw new Error('This is not a supported WordFlow backup.');
+      throw new Error('This is not a supported WordSkill backup.');
     for (const spec of DATABASES) {
       const db = data.databases.find(item => item.name === spec.name);
       if (!db || !db.stores || spec.stores.some(name => !Array.isArray(db.stores[name])))

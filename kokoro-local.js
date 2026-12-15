@@ -39,7 +39,7 @@
  async function parsePack(file,onProgress=()=>{}){
   if(!file||file.size<13||file.size>PACK_LIMIT)throw Error('Invalid audio package size');
   const header=new Uint8Array(await file.slice(0,12).arrayBuffer());
-  if(new TextDecoder().decode(header.slice(0,8))!==PACK_MAGIC)throw Error('Not a WordFlow audio package');
+  if(new TextDecoder().decode(header.slice(0,8))!==PACK_MAGIC)throw Error('Not a WordSkill audio package');
   const length=new DataView(header.buffer).getUint32(8,true);if(!length||length>MANIFEST_LIMIT||12+length>file.size)throw Error('Invalid package manifest');
   const m=JSON.parse(await file.slice(12,12+length).text());if(m?.version!==1||!Array.isArray(m.items)||!m.items.length||m.items.length>100000)throw Error('Unsupported audio package');
   const seen=new Set(),rows=[];let offset=12+length;

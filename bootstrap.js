@@ -45,6 +45,6 @@ window.WF_LIBRARY_BUILTINS = new Map(W.map(w=>[w.id,w]));
   } catch (e) {
     console.error('WordFlow startup:',e);
     const notice=document.createElement('aside');notice.className='wf-update-banner';notice.setAttribute('role','alert');
-    const message=document.createElement('p'),reload=document.createElement('button');const ru=document.documentElement.lang==='ru';message.textContent=(ru?'Не удалось запустить WordFlow. Перезагрузите страницу без очистки данных.':'WordFlow failed to start. Reload without clearing site data.')+' '+String(e.message||e).slice(0,160);reload.type='button';reload.className='pill';reload.textContent=ru?'Перезагрузить':'Reload';reload.onclick=()=>location.reload();notice.append(message,reload);document.getElementById('app')?.prepend(notice);
+    const message=document.createElement('p'),reload=document.createElement('button');const ru=document.documentElement.lang==='ru';message.textContent=(ru?'Не удалось запустить WordSkill. Перезагрузите страницу без очистки данных.':'WordSkill failed to start. Reload without clearing site data.')+' '+String(e.message||e).slice(0,160);reload.type='button';reload.className='pill';reload.textContent=ru?'Перезагрузить':'Reload';reload.onclick=()=>location.reload();notice.append(message,reload);document.getElementById('app')?.prepend(notice);
   }
 })();

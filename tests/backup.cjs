@@ -22,7 +22,7 @@ function read(db,name,key){return new Promise((resolve,reject)=>{const q=db.tran
  assert.equal(w.localStorage.getItem('wf_progress'),'{"attempt":{"seen":true}}');assert(w.localStorage.getItem('wf_audio_settings'));
  const ar=await open(idb,'wordflow-audio',['recordings']);const voice=await read(ar,'recordings','d:attempt');assert(voice);ar.close();
  const ir=await open(idb,'wordflow-imports',['cards','blocks','media']);assert.equal((await read(ir,'cards','anki-1')).en,'hello');assert.equal((await read(ir,'blocks','deck-1')).name,'Deck');const restoredImage=await read(ir,'media','wfmedia:img1');assert(restoredImage);ir.close();
- await assert.rejects(()=>w.WFBackup.importBackup(new Blob(['{}'])),/supported WordFlow backup/);
+ await assert.rejects(()=>w.WFBackup.importBackup(new Blob(['{}'])),/supported WordSkill backup/);
  // Reject invalid keys before touching current data.
  const bad=JSON.parse(json);bad.databases.find(d=>d.name==='wordflow-imports').stores.cards[0][1].id='other-id';
  await assert.rejects(()=>w.WFBackup.importBackup(new Blob([JSON.stringify(bad)])),/Invalid card or block ID/);
