@@ -149,22 +149,21 @@ function originalAudioSource(key,text,src){
  return src||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined)||(typeof AUDIO_CLIPS!=='undefined'?AUDIO_CLIPS[text]:null)||(typeof AUDIO_MALE_CLIPS!=='undefined'?AUDIO_MALE_CLIPS[text]:null)||null
 }
 function playbackSource(key,text,src,source){
- if(definitionAudioChanged(key,text))return {src:undefined,recording:false,preferSrc:false,allowGenerate:true,skipOriginal:false};
- const skipOriginal=originalAudioRemoved(key);
+ const prefs=WFSpeech.settings(),changed=definitionAudioChanged(key,text),skipOriginal=changed||originalAudioRemoved(key);
+ // Explicit half selection wins. Automatic playback respects the preference even if no original exists.
+ const mine=source!=='original'&&(source==='mine'||prefs.myVoice)&&REC[key];
+ if(mine)return {src:mine,recording:true,preferSrc:false,allowGenerate:false,skipOriginal:true};
+ if(changed)return {src:undefined,recording:false,preferSrc:false,allowGenerate:true,skipOriginal:true};
  src=skipOriginal?undefined:src||(typeof WFImports!=='undefined'?WFImports.audioFor(key,text):undefined);
- const prefs=WFSpeech.settings();
- const hasClip=!skipOriginal&&!!((typeof AUDIO_CLIPS!=='undefined'&&AUDIO_CLIPS[text])||(typeof AUDIO_MALE_CLIPS!=='undefined'&&AUDIO_MALE_CLIPS[text]));
  const generated=REC[generatedKey(key)];
- const mine=source!=='original'&&(source==='mine'||prefs.myVoice||(!generated&&!src&&!hasClip))&&REC[key];
- // Older releases stored generated dialogues in the personal slot. Keep them playable when no original exists.
- const legacy=source==='original'&&!generated&&!src&&!hasClip&&/^\s*A\s*:/i.test(text)&&/\s+B\s*:/i.test(text)&&REC[key];
- return {src:mine||generated||legacy||src,recording:!!(mine||legacy),preferSrc:!!generated&&!mine,allowGenerate:!mine&&!generated&&!legacy,skipOriginal};
+ return {src:generated||src,recording:false,preferSrc:!!generated,allowGenerate:!generated,skipOriginal};
 }
 function playFor(key,text,src,options={}){
  const {source,...rest}=options;
  const cleanText=typeof key==='string'&&key.startsWith('d:')?spokenDefinition(text):text;
- if(definitionAudioChanged(key,text)&&!cleanText){WFSpeech.stop();queueMicrotask(()=>rest.onend?.());return}
- WFSpeech.play(cleanText,{...playbackSource(key,text,src,source),key,onerror:speechError,...rest});
+ const selected=playbackSource(key,text,src,source);
+ if(definitionAudioChanged(key,text)&&!cleanText&&!selected.recording){WFSpeech.stop();queueMicrotask(()=>rest.onend?.());return}
+ WFSpeech.play(selected.recording?(cleanText||text):cleanText,{...selected,key,onerror:speechError,...rest});
 }
 /* the underline: left = original, right = my recording (dashed until there is one); it doubles as the progress bar */
 const LINE_MODES=['full','line','off'];let LINE='full';try{const v=devicePrefStorage().getItem('wf_line');if(LINE_MODES.includes(v))LINE=v}catch(e){}
@@ -1215,7 +1214,7 @@ function missingKokoroTexts(words){
    const changed=definitionAudioChanged(p.key,p.text),spoken=p.key.startsWith('d:')?spokenDefinition(p.text):text;
    if(!spoken||seen.has(spoken)||!api?.eligible(spoken))continue;
    const src=originalAudioRemoved(p.key)?null:originalAudioSource(p.key,p.text,p.src);
-   if(!changed&&(REC[p.key]||REC[generatedKey(p.key)]||src))continue;
+   if(!changed&&(REC[generatedKey(p.key)]||src))continue;
    seen.add(spoken);out.push(spoken)
   }
  }return out
@@ -2406,7 +2405,7 @@ const editorAudioTextKey=text=>String(text||'').trim().replace(/\s+/g,' ');
 function editorPreviousText(ctx,slot){return slot==='word'?ctx.word.stem:slot==='definition'?ctx.word.def:ctx.examples.find(row=>row.key===slot)?.original?.slice(0,3).join('')||''}
 function editorTextChanged(ctx,slot){if(slot==='definition')return editorAudioTextKey(irregularDefinitionParts(ctx.word.def).visible)!==editorAudioTextKey(irregularDefinitionParts($('#eDef')?.value??ctx.draft.def).visible);return editorAudioTextKey(editorPreviousText(ctx,slot))!==editorAudioTextKey(editorKokoroText(ctx,slot))}
 function editorStagedAudio(ctx,slot){const entry=ctx.audio.get(slot);return entry&&editorAudioTextKey(entry.text)===editorAudioTextKey(editorKokoroText(ctx,slot))?entry:null}
-function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=editorStagedAudio(ctx,slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||(!editorTextChanged(ctx,slot)&&!definitionAudioChanged(key,editorPreviousText(ctx,slot))?(!ctx.restoredOriginalAudio.has(key)?REC[generatedKey(key)]:null)||(!removed?REC[key]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null):null)}
+function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=editorStagedAudio(ctx,slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||(!editorTextChanged(ctx,slot)?(!removed?REC[key]:null)||(!definitionAudioChanged(key,editorPreviousText(ctx,slot))?(!ctx.restoredOriginalAudio.has(key)?REC[generatedKey(key)]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null):null):null)}
 function syncEditorAudio(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
  const current=WFSpeech.current();

@@ -43,6 +43,7 @@ jobs:
           node tests/fresh-ui.cjs
           node tests/kokoro.cjs
           node tests/audio.cjs
+          node tests/playback-controls.cjs
       - name: Set up Python for icon generation
         uses: actions/setup-python@v5
         with:

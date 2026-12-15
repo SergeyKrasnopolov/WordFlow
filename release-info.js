@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.23',date:'2026-12-15',changes:[{en:'Respect personal recording preference and explicit left/right playback for irregular verb definitions; generate missing original audio even when a personal recording exists.',ru:'Исправлен выбор личной и оригинальной записи, в том числе у определений неправильных глаголов. Личная запись больше не препятствует генерации оригинальной озвучки.'}]},
   {version:'2.6.22',date:'2026-12-15',changes:[{en:'Drive delay step controls, randomized definitions and examples, spoken card separator, and Kokoro prompt generation and comparison.',ru:'Кнопки изменения паузы Drive, случайные определения и примеры, звуковое начало карточки и генерация и сравнение служебных фраз Kokoro.'}]},
   {version:'2.6.21',date:'2026-12-15',changes:[{en:'Fix story audio release validation and make story audio availability checks faster.',ru:'Исправлена проверка выпуска аудиопакетов историй, ускорена проверка наличия озвучки.'}]},
   {version:'2.6.20',date:'2026-12-15',changes:[{en:'Export story-only audio packs, export or delete an individual story’s generated audio, and optionally replace matching audio on import.',ru:'Отдельные аудиопакеты историй, экспорт и удаление озвучки одной истории, замена совпадающего аудио при импорте по выбору.'}]},

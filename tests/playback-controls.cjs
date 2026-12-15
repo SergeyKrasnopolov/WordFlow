@@ -32,9 +32,12 @@ function app(){
  a.pointer(definition,'pointerdown');await wait(480);assert(definition.classList.contains('recording-text'));a.pointer(definition,'pointerup');a.tap(definition);a.tap(definition);await wait(30);assert(!definition.classList.contains('recording-text'));assert.equal(a.requests,1);
  a.pointer(rec,'pointerdown');a.pointer(rec,'pointermove',60);await wait(480);assert(!rec.classList.contains('on'));
  a.tap(definition);assert(a.ev('WFSpeech.current()'));a.$('[data-go="home"]').click();assert.equal(a.ev('WFSpeech.current()'),null);
- // Defaults choose the only available recording, but explicit original stays original.
+ // Automatic playback never uses a personal recording if preference is off.
  const fallback=a.ev(`(()=>{const play=WFSpeech.play;let last;WFSpeech.play=(text,opts)=>last=opts;REC['custom-only']='blob:only';WFSpeech.configure({myVoice:false});playFor('custom-only','Unbundled word');const first=last.src;playFor('custom-only','Unbundled word',undefined,{source:'original'});const original=last.src;WFSpeech.configure({myVoice:true});playFor('no-mine','Unbundled sentence','original.mp3');const missing=last.src;WFSpeech.play=play;return {first,original,missing}})()`);
- assert.equal(fallback.first,'blob:only');assert.equal(fallback.original,undefined);assert.equal(fallback.missing,'original.mp3');
+ assert.equal(fallback.first,undefined);assert.equal(fallback.original,undefined);assert.equal(fallback.missing,'original.mp3');
+ // Irregular verb notes must not suppress a personal definition recording.
+ const irregular=a.ev(`(()=>{const key='d:met',text='Past simple (V2) of meet. To come together with someone.';REC[key]='blob:met';const play=WFSpeech.play;let last;WFSpeech.play=(text,opts)=>last={text,...opts};WFSpeech.configure({myVoice:false});playFor(key,text);const off=last;playFor(key,text,undefined,{source:'mine'});const right=last;WFSpeech.configure({myVoice:true});playFor(key,text);const on=last;playFor(key,text,undefined,{source:'original'});const left=last;WFSpeech.play=play;return {off,right,on,left}})()`);
+ assert.equal(irregular.off.recording,false);assert.equal(irregular.off.src,undefined);assert.equal(irregular.right.src,'blob:met');assert.equal(irregular.right.recording,true);assert.equal(irregular.on.src,'blob:met');assert.equal(irregular.left.recording,false);assert.equal(irregular.left.skipOriginal,true);assert.equal(irregular.left.text,'To come together with someone.');
  a.w.dispatchEvent(new a.w.Event('pagehide'));assert(a.stopped>0);
  a.dom.window.close();console.log('PASS: split playback, priority, fallback, stop/highlights, hold recording, hidden buttons, scroll cancellation and navigation');
 })().catch(e=>{console.error(e);process.exitCode=1});
