@@ -227,7 +227,7 @@
  }
  function cancelBatch(){if(batch?.running){batch.cancel=true;notify()}}
  async function rows(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('audio'),r=tx.objectStore('audio').openCursor(),out=[];r.onsuccess=()=>{const c=r.result;if(c){out.push([c.key,c.value]);c.continue()}};tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
- function hasAnyCached(texts){const wanted=audioTextSet(texts);return [...cachedKeys].some(k=>keyInTexts(k,wanted))}
+ function hasAnyCached(texts){return [...audioTextSet(texts)].some(t=>hasCached(t,'alternate'))}
  async function deleteAudio(texts){
   if(transfer||batch?.running||prepareTask||inflight.size||pending)throw Error('Another audio operation is active');
   const wanted=audioTextSet(texts);if(!wanted.size)return 0;transfer=true;notify();
