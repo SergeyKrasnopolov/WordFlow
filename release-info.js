@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.17',date:'2026-12-15',changes:[{en:'Learn respects selected autoplay after recall. Drive saves its queue, offers timed answers, pause and personalized order. Stories resume by ID with read filters. Write offers difficulty and rotates suggested words.',ru:'Learn учитывает автоозвучку после ответа. Drive сохраняет очередь, добавлены таймер, пауза и персональный порядок. Stories запоминает историю, добавлены фильтры прочитанного. Write выбирает сложность и чередует слова.'}]},
   {version:'2.6.16',date:'2026-12-15',changes:[{en:'Choose 1–100 additional words when the daily goal is reached; default remains five.',ru:'Выбор от 1 до 100 дополнительных слов после дневной нормы; по умолчанию пять.'}]},
   {version:'2.6.15',date:'2026-12-15',changes:[{en:'Daily goal keyboard navigation; audio selection follows the playback cursor and clears after a one-shot play or record command.',ru:'Навигация стрелками после дневной нормы; выбор аудио от текущей позиции и снятие выделения после озвучки или записи.'}]},
   {version:'2.6.14',date:'2026-12-15',changes:[{en:'WordFlow is now WordSkill. Existing accounts, study progress, audio and backup compatibility are retained.',ru:'WordFlow теперь WordSkill. Аккаунты, учебный прогресс, аудио и совместимость резервных копий сохранены.'}]},

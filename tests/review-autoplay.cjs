@@ -80,6 +80,10 @@ function app(seed={},{prep}={}){
   input.value='partial';input.dispatchEvent(new a.w.Event('input'));toggle.click();assert.equal(toggle.textContent.trim(),'Type');assert.equal(toggle.getAttribute('aria-label'),'Type');assert.equal(toggle.getAttribute('aria-pressed'),'true');assert(!grid.hidden);assert.equal(grid.querySelectorAll('button').length,6);assert(field.hidden);
   toggle.click();assert.equal(toggle.textContent.trim(),'Choose');assert(grid.hidden);assert(!field.hidden);assert.equal(input.value,'partial');assert.equal(a.w.document.activeElement,input);assert.equal(toggle.getAttribute('aria-pressed'),'false');
  }
+ {
+  const a=app({wf_audio_settings:JSON.stringify({autoplayLevel:'wordex',playAllPauseMs:0})});a.click('[data-go="learn"]');await wait(15);
+  a.ev("globalThis.__clips=[];globalThis.__ended=null;WFSpeech.play=(text,opt)=>{__clips.push(opt.key);__ended=opt.onend}");const root=a.$('#learn .wc');root.querySelector('.learn-input').value=a.ev('NAV.learn.cur().stem');root.querySelector('.learn-check').click();assert.equal(a.ev('__clips[0]'),root.querySelector('.word-play').dataset.playbackKey);a.ev('__ended()');await wait(25);assert.equal(a.ev('__clips[1]'),root.querySelector('.example-play').dataset.playbackKey);
+ }
  const a=app(seed('first'));a.ev('openAudioSettings()');const sel=a.$('[data-review-reveal-select]');assert.equal(sel.value,'first');sel.value='def';sel.dispatchEvent(new a.w.Event('change'));assert.equal(a.ev('WFSpeech.settings().reviewRevealLevel'),'def');assert(!a.$('#finishReviewClip').checked);a.$('#finishReviewClip').click();assert.equal(a.ev('WFSpeech.settings().finishReviewClip'),true);
  console.log('PASS: independent Review reveal audio, typing, stop or finish current clip, old queue cancellation, next-card playback and settings');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{for(const d of open)d.window.close()});

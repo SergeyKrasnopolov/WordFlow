@@ -2,7 +2,7 @@
 const WFSpeech=(()=>{
  let serial=0,active=null,current=null,generatedURL=null,pendingResume=null,systemSpeaking=false;let realClip=false,nextSystemFemale=true;const listeners=new Set(),finishListeners=new Set();
  const announce=()=>{for(const fn of listeners)fn(current)};
- const LEVELS=['off','word','def','ex1','all'];   // autoplay: nothing · word · word+definition · +1st example · everything
+ const LEVELS=['off','word','def','ex1','wordex','all'];   // autoplay: nothing · word · word+definition · +1st example · everything
  const REVIEW_LEVELS=['off','word','def','first','examples','all'];
  const defaults={engine:'system',kokoroVoice:'am_michael',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true,skipDefinitionWithWord:false,playAllPauseMs:600};let prefs={...defaults};
  function normalize(p){const level=LEVELS.includes(p.autoplayLevel)?p.autoplayLevel:(p.autoplay===false?'off':(p.learnDefinition===true?'def':'word'));   // older saved settings only had autoplay + learnDefinition

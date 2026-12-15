@@ -393,13 +393,13 @@ function cardAudio(root,w,mode){
   const from=!started?0:completed?(index+1<parts.length?index+1:0):index;
   seq(parts.map((_,i)=>i).slice(from));
  }
- const levelParts=level=>({word:[0],def:[0,activeDefinition()],ex1:[0,activeDefinition(),firstExample],all:parts.map((_,i)=>i)}[level]||[]);
+ const levelParts=level=>({word:[0],def:[0,activeDefinition()],ex1:[0,activeDefinition(),firstExample],wordex:[0,firstExample],all:parts.map((_,i)=>i)}[level]||[]);
  const api={select,cancelQueue,cursorKey:()=>parts[index]?.key,ownsCurrent:()=>!!ownedClip&&WFSpeech.current()===ownedClip,playKey:(key,source)=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n,undefined,source,true)},next:()=>play(locked()?activeDefinition():(index+1)%parts.length),repeat:()=>play(),record:()=>{if(!valid())return;if(locked())index=activeDefinition();const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);const rec=el?.querySelector('.vrec');if(!rec)return;cancelQueue();started=true;rec.toggleRecording()},start:()=>{const prefs=WFSpeech.settings();if(MORE||root.classList.contains('answered-correctly')||prefs.autoplayLevel==='off')return;
    if(mode==='review'){if(prefs.skipDefinitionWithWord&&definitionHasWord(w))return;const startDefinition=()=>{if(valid()&&!root.classList.contains('open'))play(activeDefinition())};if(!afterCarry(startDefinition))play(activeDefinition());return}
    // Learn cards are revealed before initial autoplay.
    seq(levelParts(prefs.autoplayLevel))},
-  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=({word:[0],def:[0,activeDefinition()],first:[0,firstExample],examples:[0,...parts.map((_,i)=>i).slice(firstExample)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}if(correct){play(0);return}seq(levelParts(level))},
-  correctWord:()=>{if(WFSpeech.settings().autoplayLevel==='off'){cancelAll();return}play(0)},continueAudio,playAll:continueAudio};
+  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=({word:[0],def:[0,activeDefinition()],first:[0,firstExample],examples:[0,...parts.map((_,i)=>i).slice(firstExample)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},
+  correctWord:()=>{const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},continueAudio,playAll:continueAudio};
  root.studyAudio=api;setPlayAll(false);return api;
 }
 
@@ -1319,7 +1319,7 @@ function openAudioSettings(block=null){
  paint();measure();api?.verify?.();api?.refreshKeys?.();
  $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');
 }
-const AUTOPLAY_LEVELS=[['off','Off','Выкл.','Nothing plays','Ничего не играет'],['word','Word','Слово','',''],['def','Word → definition','Слово → определение','',''],['ex1','Word → definition → 1st example','Слово → определение → 1-й пример','',''],['all','Everything, one after another','Всё подряд','Word, definition and every example','Слово, определение и все примеры']];
+const AUTOPLAY_LEVELS=[['off','Off','Выкл.','Nothing plays','Ничего не играет'],['word','Word','Слово','',''],['def','Word → definition','Слово → определение','',''],['ex1','Word → definition → 1st example','Слово → определение → 1-й пример','',''],['wordex','Word → 1st example','Слово → 1-й пример','',''],['all','Everything, one after another','Всё подряд','Word, definition and every example','Слово, определение и все примеры']];
 function autoplayLabel(level){const a=AUTOPLAY_LEVELS.find(x=>x[0]===level)||AUTOPLAY_LEVELS[1];return tx(a[1],a[2])}
 function autoplaySelect(level){return `<select class="autoplay-select" data-autoplay-select aria-label="${tx('Autoplay','Автоозвучка')}">${AUTOPLAY_LEVELS.map(([v,en,ru])=>`<option value="${v}" ${v===level?'selected':''}>${tx(en,ru)}</option>`).join('')}</select>`}
 function bindAutoplaySelect(root,after){const select=root.querySelector('[data-autoplay-select]');if(select)select.onchange=()=>{WFSpeech.configure({autoplayLevel:select.value});after?.(select.value)}}
@@ -2018,46 +2018,67 @@ vocabScreen.addEventListener('click',e=>{
 },true);
 
 
-const drv={on:false,k:0,tries:0,rec:null,words:[],run:0};
-function say(text,cb,key){const run=drv.run;playFor(key,text,undefined,{onend:()=>{if(drv.on&&drv.run===run)cb?.()},onerror:()=>{if(drv.on&&drv.run===run){driveStop();toast(t('toastNoTTS'))}}})}
-function driveStop(){if(!drv.on)return;drv.on=false;drv.run++;const rec=drv.rec;drv.rec=null;try{rec&&rec.abort()}catch(e){}WFSpeech.stop();
-  $('#drvBox').style.display='none';$('#drvBtn').textContent=t('drvStart')}
-function driveNext(){if(!drv.on)return;drv.k++;if(drv.k>=drv.words.length){driveStop();toast(tx('Practice complete','Практика завершена'));return}drv.tries=0;driveAsk()}
-function driveAsk(){if(!drv.on)return;const dw=drv.words[drv.k];if(!dw){driveStop();toast(t('emptyLearn'));return;}$('#ddef').innerHTML=displayDefinition(dw.def);$('#dstat').textContent=t('drvSpeaking');say(dw.def,driveListen,'d:'+dw.id)}
+// Practice history is per profile, separate from the FSRS review log.
+function practiceRead(key,fallback){try{const v=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(key)||'null');return v??fallback}catch(_){return fallback}}
+function practiceDifficulty(w,stats=practiceRead('wf_drive_difficulty',{})){
+ const s=state(w),logs=(s.history||[]).slice(-8),d=stats[w.id]||{},attempts=Number(d.attempts)||0,misses=Number(d.misses)||0;
+ const ratings=logs.map(l=>Number(l.rating)).filter(r=>r>=1&&r<=4);
+ const hard=ratings.filter(r=>r<=2).length,score=ratings.length?hard/ratings.length:null;
+ if((attempts>=2&&misses/attempts>=.4)||(ratings.length>=2&&score>=.4)||Number(s.card?.difficulty)>=7.5)return 'hard';
+ if((ratings.length>=2&&ratings.every(r=>r>=3)&&Number(s.card?.difficulty)<5.5)||(attempts>=3&&misses===0&&(!ratings.length||score===0)))return 'easy';
+ return 'medium';
+}
+function practiceShuffle(rows){const out=rows.slice();for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]]}return out}
+function practiceOrder(rows,mode='smart'){if(mode==='shuffle')return practiceShuffle(rows);const stats=practiceRead('wf_drive_difficulty',{}),groups={easy:[],medium:[],hard:[]};for(const w of practiceShuffle(rows))groups[practiceDifficulty(w,stats)].push(w);const out=[];while(groups.hard.length||groups.medium.length||groups.easy.length){for(const k of ['hard','medium','hard','medium','easy'])if(groups[k].length)out.push(groups[k].shift())}return out}
+const drivePrefs={mode:'voice',delay:5,order:'smart',...practiceRead('wf_drive_prefs',{})};
+if(!['voice','timer'].includes(drivePrefs.mode))drivePrefs.mode='voice';if(!['smart','shuffle'].includes(drivePrefs.order))drivePrefs.order='smart';drivePrefs.delay=Math.max(0,Math.min(60,Number(drivePrefs.delay)||0));
+const drv={on:false,paused:false,k:0,tries:0,rec:null,words:[],run:0,timer:null,phase:'idle',elapsed:0,waitStarted:0,hadMiss:false,answerMarked:false,resume:null};
+function driveEligible(){return pool().filter(w=>state(w).seen&&String(w.def||'').trim())}
+function driveSaved(){const s=practiceRead('wf_drive_session',null);return s&&Array.isArray(s.ids)&&Number.isInteger(s.k)&&s.k>=0&&s.k<s.ids.length?s:null}
+function drivePersist(){return storeJSON('wf_drive_session',{ids:drv.words.map(w=>w.id),k:drv.k})}
+function driveAbortRecognition(){const r=drv.rec;drv.rec=null;try{r?.abort()}catch(_){}}
+function driveClearWait(){clearTimeout(drv.timer);drv.timer=null}
+function drivePaint(){
+ const saved=driveSaved(),p=$('#drvProgress');$('#drvModeLabel').textContent=tx('Mode','Режим');$('#drvDelayLabel').textContent=tx('Answer delay','Пауза до ответа');$('#drvOrderLabel').textContent=tx('Order','Порядок');
+ const mode=$('#drvMode'),order=$('#drvOrder'),delay=$('#drvDelay');mode.options[0].textContent=tx('Voice answer','Ответ голосом');mode.options[1].textContent=tx('Think, then reveal','Подумать → ответ');order.options[0].textContent=tx('Medium + hard priority','Приоритет средних и сложных');order.options[1].textContent=tx('Shuffle','Перемешать');mode.value=drivePrefs.mode;order.value=drivePrefs.order;if(document.activeElement!==delay)delay.value=String(drivePrefs.delay);$('#drvDelayRow').hidden=drivePrefs.mode!=='timer';mode.disabled=order.disabled=drv.on;$('#drvShuffle').disabled=drv.on;$('#drvShuffle').textContent=tx('New session / shuffle','Новая сессия / перемешать');$('#drvPause').hidden=!drv.on;$('#drvPause').textContent=drv.paused?tx('▶ Resume','▶ Продолжить'):tx('❚❚ Pause','❚❚ Пауза');
+ $('#drvBtn').textContent=drv.on?tx('Stop','Стоп'):saved?tx('Continue','Продолжить'):tx('Start','Начать');p.textContent=drv.on?`${drv.k+1} / ${drv.words.length}`:saved?tx('Saved position: ','Сохранённая позиция: ')+`${saved.k+1} / ${saved.ids.length}`:'';$('#driveHint').textContent=drivePrefs.mode==='timer'?tx('Listen to the definition, think, then hear the answer. No microphone.','Слушайте определение, подумайте, затем услышите ответ. Без микрофона.'):tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass».');
+}
+function say(text,cb,key){const run=drv.run;drv.phase='speaking';drv.resume=()=>say(text,cb,key);playFor(key,text,undefined,{onend:()=>{if(drv.on&&drv.run===run&&!drv.paused)cb?.()},onerror:()=>{if(drv.on&&drv.run===run){driveStop();toast(t('toastNoTTS'))}}})}
+function driveStop(){if(!drv.on)return;drivePersist();drv.on=false;drv.paused=false;drv.run++;driveClearWait();driveAbortRecognition();WFSpeech.stop();drv.phase='idle';$('#drvBox').style.display='none';drivePaint()}
+function driveNext(){if(!drv.on)return;drv.k++;drivePersist();if(drv.k>=drv.words.length){driveStop();toast(tx('Practice complete','Практика завершена'));return}drv.tries=0;drv.hadMiss=drv.answerMarked=false;drivePaint();driveAsk()}
+function driveMark(w,miss){if(drv.answerMarked||drivePrefs.mode!=='voice')return;drv.answerMarked=true;const stats=practiceRead('wf_drive_difficulty',{}),old=stats[w.id]||{};stats[w.id]={attempts:Math.min(20,(Number(old.attempts)||0)+1),misses:Math.min(20,Math.round((Number(old.misses)||0)*.95)+(miss?1:0))};storeJSON('wf_drive_difficulty',stats)}
+function driveScheduleWait(){driveClearWait();if(!drv.on||drv.paused||drv.phase!=='wait')return;const remaining=Math.max(0,drivePrefs.delay*1000-drv.elapsed-(Date.now()-drv.waitStarted));$('#dstat').textContent=tx('Think · ','Подумайте · ')+Math.ceil(remaining/1000)+' s';const run=drv.run;drv.timer=setTimeout(()=>{if(!drv.on||drv.paused||drv.run!==run)return;driveAnswer(drv.words[drv.k],false)},remaining)}
+function driveWait(){drv.phase='wait';drv.elapsed=0;drv.waitStarted=Date.now();driveScheduleWait()}
+function driveAsk(){if(!drv.on)return;const w=drv.words[drv.k];if(!w){driveStop();return}const p=definitionParts(w)[0];$('#ddef').innerHTML=displayDefinition(p.text);$('#dstat').textContent=t('drvSpeaking');say(p.text,()=>drivePrefs.mode==='timer'?driveWait():driveListen(),p.key)}
 function driveMatches(answer,word){const normalize=v=>String(v||'').toLowerCase().replace(/[^a-z0-9'’]+/g,' ').replace(/[’']/g,'').trim();const a=normalize(answer),w=normalize(word).replace(/^to /,'');return !!w&&(a===w||a==='to '+w||a==='the word is '+w||a==='i think it is '+w)}
 function isDrivePass(text){return /^(i dont know|i do not know|dont know|pass)$/.test(text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim())}
-function driveReveal(w){if(!drv.on)return;$('#dstat').textContent=tx('Answer','Ответ');$('#ddef').textContent=w.en+' — '+w.ru;REC['w:'+w.id]||(typeof WFImports!=='undefined'&&WFImports.audioFor('w:'+w.id,w.stem))?say(w.stem,driveNext,'w:'+w.id):say('The word is '+w.en+'. Next one.',driveNext)}
-function driveCorrect(w){
- const example=w.ex[0]?.slice(0,3).join('');
- $('#dstat').textContent=tx('Correct!','Верно!');$('#ddef').textContent=w.en+(example?' — '+example:'');
- const queue=['Correct!',w.en,...(example?['For example.',example]:[])];
- const next=()=>{if(!drv.on)return;const line=queue.shift();if(line)say(line,next,line===w.en?'w:'+w.id:line===example?exampleKey(w,0):null);else driveNext()};next();
-}
+function driveAnswer(w,correct){if(!drv.on||!w)return;driveClearWait();driveAbortRecognition();if(drivePrefs.mode==='voice')driveMark(w,!correct||drv.hadMiss);$('#dstat').textContent=correct?tx('Correct!','Верно!'):tx('Answer','Ответ');const example=w.ex[0]?.slice(0,3).join('');$('#ddef').textContent=w.en+' — '+w.ru+(example?' · '+example:'');const queue=[...(correct?[{text:'Correct!'}]:[]),{text:w.stem,key:'w:'+w.id},...(example?[{text:'For example.'},{text:example,key:exampleKey(w,0)}]:[])];const next=()=>{if(!drv.on)return;const p=queue.shift();if(p)say(p.text,next,p.key);else driveNext()};next()}
+function driveReveal(w){driveAnswer(w,false)}
+function driveCorrect(w){driveAnswer(w,true)}
 function driveListen(){
-  if(!drv.on)return;
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!R){driveStop();toast(t('drvNoSpeech'));return}let r;try{r=new R()}catch(e){driveStop();toast(t('drvNoSpeech'));return}r.lang='en-US';r.maxAlternatives=5;r.interimResults=false;drv.rec=r;let handled=false;
-  const w=drv.words[drv.k];
-  const bad=(hint='Not quite. Try again.')=>{if(!drv.on)return;drv.tries++;
-    if(drv.tries>=3)driveReveal(w);else say(hint,driveListen)};
-  r.onresult=e=>{if(handled||!drv.on||drv.rec!==r)return;handled=true;const results=Array.from(e.results[0]||[]);try{r.abort()}catch(err){}if(results.some(a=>isDrivePass(a.transcript))){driveReveal(w);return}const alts=results.map(a=>a.transcript);
-    if(alts.some(a=>driveMatches(a,w.stem)))driveCorrect(w);
-    else if(alts.some(a=>(w.syn||[]).some(x=>driveMatches(a,x))))bad('Close. That is a synonym. Try another word.');
-    else bad()};
-  r.onerror=e=>{if(handled||!drv.on||drv.rec!==r)return;handled=true;if(['not-allowed','service-not-allowed','audio-capture','network','language-not-supported'].includes(e.error)){driveStop();toast(tx('Speech recognition unavailable: ','Распознавание речи недоступно: ')+e.error);return}bad()};
-  r.onend=()=>{if(!handled&&drv.on&&drv.rec===r){handled=true;bad()}};
-  $('#dstat').textContent=t('drvListening');
-  try{r.start()}catch(e){bad()}
+ if(!drv.on||drv.paused)return;drv.phase='listen';drv.resume=driveListen;const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){driveStop();toast(t('drvNoSpeech'));return}let r;try{r=new R()}catch(_){driveStop();toast(t('drvNoSpeech'));return}r.lang='en-US';r.maxAlternatives=5;r.interimResults=false;drv.rec=r;let handled=false;const w=drv.words[drv.k];
+ const bad=(hint='Not quite. Try again.',actual=false)=>{if(!drv.on)return;if(actual){drv.hadMiss=true;drv.tries++}else drv.tries++;if(drv.tries>=3)driveReveal(w);else say(hint,driveListen)};
+ r.onresult=e=>{if(handled||!drv.on||drv.paused||drv.rec!==r)return;handled=true;const results=Array.from(e.results[0]||[]);driveAbortRecognition();if(results.some(a=>isDrivePass(a.transcript))){driveReveal(w);return}const alts=results.map(a=>a.transcript);if(alts.some(a=>driveMatches(a,w.stem)))driveCorrect(w);else if(alts.some(a=>(w.syn||[]).some(x=>driveMatches(a,x))))bad('Close. That is a synonym. Try another word.',true);else bad(undefined,true)};
+ r.onerror=e=>{if(handled||!drv.on||drv.rec!==r)return;handled=true;if(['not-allowed','service-not-allowed','audio-capture','network','language-not-supported'].includes(e.error)){driveStop();toast(tx('Speech recognition unavailable: ','Распознавание речи недоступно: ')+e.error);return}driveAbortRecognition();bad()};
+ r.onend=()=>{if(!handled&&drv.on&&drv.rec===r){handled=true;drv.rec=null;bad()}};$('#dstat').textContent=t('drvListening');try{r.start()}catch(_){driveAbortRecognition();bad()}
 }
-$('#drvBtn').onclick=()=>{
-  if(drv.on){driveStop();return}
-  if(!(window.SpeechRecognition||window.webkitSpeechRecognition)){toast(t('drvNoSpeech'));return}
-  drv.words=pool().filter(w=>state(w).seen&&String(w.def||'').trim());if(!drv.words.length){toast(tx('Study some words in the selected blocks first.','Сначала изучите слова в выбранных блоках.'));return}drv.on=true;drv.run++;drv.k=0;drv.tries=0;$('#drvBox').style.display='block';$('#drvBtn').textContent=t('drvStop');driveAsk();
-};
+function driveStart(fresh=false){
+ if(drv.on)return;if(drivePrefs.mode==='voice'&&!(window.SpeechRecognition||window.webkitSpeechRecognition)){toast(t('drvNoSpeech'));return}
+ const eligible=driveEligible(),byId=new Map(eligible.map(w=>[w.id,w])),saved=!fresh&&driveSaved();let remaining=saved?saved.ids.slice(saved.k).map(id=>byId.get(id)).filter(Boolean):[];
+ if(remaining.length){const prior=saved.ids.slice(0,saved.k).map(id=>W.find(w=>w.id===id)).filter(Boolean);drv.words=[...prior,...remaining];drv.k=prior.length}else{drv.words=practiceOrder(eligible,drivePrefs.order);drv.k=0}
+ if(!drv.words.length){toast(tx('Study some words in the selected blocks first.','Сначала изучите слова в выбранных блоках.'));return}drv.on=true;drv.paused=false;drv.run++;drv.tries=0;drv.hadMiss=drv.answerMarked=false;drivePersist();$('#drvBox').style.display='block';drivePaint();driveAsk()
+}
+$('#drvBtn').onclick=()=>drv.on?driveStop():driveStart();
+$('#drvShuffle').onclick=()=>{if(driveSaved()&&!confirm(tx('Start a new session instead of continuing?','Начать новую сессию вместо продолжения?')))return;driveStart(true)};
+$('#drvMode').onchange=e=>{drivePrefs.mode=e.target.value;storeJSON('wf_drive_prefs',drivePrefs);drivePaint()};
+$('#drvOrder').onchange=e=>{drivePrefs.order=e.target.value;storeJSON('wf_drive_prefs',drivePrefs);drivePaint()};
+$('#drvDelay').oninput=e=>{const n=Number(e.target.value);if(e.target.value===''||!Number.isInteger(n)||n<0||n>60)return;drivePrefs.delay=n;storeJSON('wf_drive_prefs',drivePrefs);if(drv.phase==='wait')driveScheduleWait()};
+$('#drvDelay').onchange=()=>{$('#drvDelay').value=String(drivePrefs.delay)};
+$('#drvPause').onclick=()=>{if(!drv.on)return;if(!drv.paused){drv.paused=true;if(drv.phase==='wait'){drv.elapsed+=Date.now()-drv.waitStarted;driveClearWait()}else if(drv.phase==='listen')driveAbortRecognition();else WFSpeech.pause();$('#dstat').textContent=tx('Paused','Пауза')}else{drv.paused=false;if(drv.phase==='wait'){drv.waitStarted=Date.now();driveScheduleWait()}else if(drv.phase==='listen')driveListen();else if(!WFSpeech.resume())drv.resume?.()}drivePaint()};
 
 /* ---------- short stories ---------- */
 
-let stI=0,storyFilter='all',storyQuery='',storyMatch='all',storyList=[],storyBusy=false,storyEpoch=0,storySelected=-1,storySentences=[],storyCapture=null,storyRecording=false,storyRecordPaused=false,storyPending=false,storyTranscript='',storyRecognition=null,storyDrafts=new Map(),storyAudioMessage='',storyCancelGeneration=null;
+let storyPrefs=practiceRead('wf_story_view',{}),storyLastId=typeof storyPrefs.id==='string'?storyPrefs.id:null,storyRead=new Set(practiceRead('wf_story_read',[])),stI=0,storyFilter=['all','mine','generated'].includes(storyPrefs.filter)?storyPrefs.filter:'all',storyQuery='',storyMatch=['all','ready','best','unread','read'].includes(storyPrefs.match)?storyPrefs.match:'all',storyList=[],storyBusy=false,storyEpoch=0,storySelected=-1,storySentences=[],storyCapture=null,storyRecording=false,storyRecordPaused=false,storyPending=false,storyTranscript='',storyRecognition=null,storyDrafts=new Map(),storyAudioMessage='',storyCancelGeneration=null;
 function personalStoryRows(){try{const a=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem('wf_stories')||'[]');return Array.isArray(a)?a.filter(x=>x&&typeof x.text==='string'):[]}catch(e){return []}}
 function appendPersonalStory(text,ids=[],kind='story',translation=''){
  text=String(text||'').trim();if(!text||text.length>12000)return false;
@@ -2122,7 +2143,7 @@ function storyHTML(s){storySentences=storySentenceParts(s);return storySentences
 function storyKnown(s){return (s?.ids||[]).filter(id=>{const w=W.find(w=>w.id===id);return w&&state(w).seen}).length}
 function storyUnlocked(s){return !!s&&(s.kind==='mine'||((s.ids||[]).length>0&&storyKnown(s)>=(s.required||Math.ceil(s.ids.length*.8))))}
 function storyUnknown(s){return [...new Set(s?.ids||[])].map(id=>W.find(w=>w.id===id)).filter(w=>w&&!state(w).seen)}
-function searchPracticeStories(){const q=storyQuery.trim().toLowerCase();const rows=getPracticeStories().filter(s=>{const hay=[s.title,s.group,...(s.targets||[]),...(s.ids||[]).map(id=>W.find(w=>w.id===id)?.en)].filter(Boolean).join(' ').toLowerCase();return (!q||hay.includes(q))&&(storyMatch!=='ready'||storyUnlocked(s))});if(storyMatch==='best')rows.sort((a,b)=>{const ratio=s=>s.kind==='mine'?1:storyKnown(s)/Math.max(1,s.ids?.length||0);return ratio(b)-ratio(a)});return rows}
+function searchPracticeStories(){const q=storyQuery.trim().toLowerCase();const rows=getPracticeStories().filter(s=>{const hay=[s.title,s.group,...(s.targets||[]),...(s.ids||[]).map(id=>W.find(w=>w.id===id)?.en)].filter(Boolean).join(' ').toLowerCase();return (!q||hay.includes(q))&&(storyMatch!=='ready'||storyUnlocked(s))&&(storyMatch!=='unread'||!storyRead.has(s.id))&&(storyMatch!=='read'||storyRead.has(s.id))});if(storyMatch==='best')rows.sort((a,b)=>{const ratio=s=>s.kind==='mine'?1:storyKnown(s)/Math.max(1,s.ids?.length||0);return ratio(b)-ratio(a)});return rows}
 function queueStoryWords(s){const words=storyUnknown(s).filter(w=>!NEXT.includes(w.id));if(!words.length)return 0;const next=[...NEXT,...words.map(w=>w.id)],selection=new Set(SEL);for(const w of words)if(![...selection].some(i=>inBlock(w,i)))selection.add(w.block);if(!storeJSON('wf_blocks',[...selection])||!storeJSON('wf_next',next))return 0;SEL=selection;NEXT=next;NAV.learn.prioritizeMany(words);renderHome();renderBlocks();return words.length}
 function storyTarget(){const s=storyList[stI];if(!storyUnlocked(s))return null;const part=storySelected>=0?storySentences[storySelected]:null;return {s,text:part?.text||storyPlain(s),index:part?storySelected:-1}}
 function storyRecordKey(target){return 'story-record:'+JSON.stringify([target.s.id,target.index,target.text])}
@@ -2202,8 +2223,8 @@ function openStorySettings(){
 function bindStorySettings(){
  const filter=$('#stFilter'),pick=$('#stPick'),gen=$('#stGenerate'),batch=$('#stGenerateAll'),stop=$('#stCancelGeneration'),status=$('#stGenerationStatus'),audio=$('#stAudioSettings');if(!filter||!pick||!gen)return;
  const s=storyList[stI],api=globalThis.WFKokoro,voice=WFSpeech.settings().kokoroVoice;
- filter.value=storyFilter;filter.onchange=()=>{stopStoryAudio();storyFilter=filter.value;stI=0;renderStory()};
- pick.replaceChildren();storyList.forEach((item,i)=>{const opt=document.createElement('option');opt.value=String(i);opt.textContent=(storyUnlocked(item)?'':'🔒 ')+(item.title||tx('Story ','История ')+(i+1))+(item.kind==='mine'?'':' · '+storyKnown(item)+'/'+item.ids.length);pick.append(opt)});pick.disabled=storyBusy||!storyList.length;pick.value=String(stI);pick.onchange=()=>{stopStoryAudio();stI=Number(pick.value)||0;renderStory()};
+ filter.value=storyFilter;filter.onchange=()=>{stopStoryAudio();storyFilter=filter.value;storyLastId=null;stI=0;renderStory()};
+ pick.replaceChildren();storyList.forEach((item,i)=>{const opt=document.createElement('option');opt.value=String(i);opt.textContent=(storyUnlocked(item)?'':'🔒 ')+(item.title||tx('Story ','История ')+(i+1))+(item.kind==='mine'?'':' · '+storyKnown(item)+'/'+item.ids.length);pick.append(opt)});pick.disabled=storyBusy||!storyList.length;pick.value=String(stI);pick.onchange=()=>{stopStoryAudio();stI=Number(pick.value)||0;storyLastId=storyList[stI]?.id;renderStory()};
  filter.disabled=storyBusy;gen.disabled=!storyUnlocked(s)||storyBusy||!api;gen.textContent=s&&api&&storyAudioTexts(s).every(t=>api.hasCached(t,voice))?tx('✓ Audio ready','✓ Озвучка готова'):tx('Generate audio','Создать озвучку');batch.disabled=storyBusy||!api;stop.hidden=!storyBusy;audio.disabled=storyBusy;audio.onclick=()=>openAudioSettings();
  status.textContent=storyAudioMessage;stop.onclick=()=>storyCancelGeneration?.();
  const generate=async texts=>{
@@ -2219,11 +2240,11 @@ function bindStorySettings(){
 }
 
 function renderStory(dir){
- storyList=searchPracticeStories();stI=Math.min(Math.max(0,stI),Math.max(0,storyList.length-1));
+ storyList=searchPracticeStories();const resume=storyLastId?storyList.findIndex(s=>s.id===storyLastId):-1;if(resume>=0)stI=resume;stI=Math.min(Math.max(0,stI),Math.max(0,storyList.length-1));
  storySelected=-1;storySentences=[];const s=storyList[stI],box=$('#stText'),ids=s?.ids||[],known=storyKnown(s);
- const unlocked=storyUnlocked(s);
+ const unlocked=storyUnlocked(s);const mark=$('#stMarkRead');mark.hidden=!unlocked;mark.textContent=storyRead.has(s?.id)?tx('✓ Read · mark unread','✓ Прочитано · снять отметку'):tx('Mark as read','Отметить прочитанным');mark.onclick=()=>{if(!s)return;storyRead.has(s.id)?storyRead.delete(s.id):storyRead.add(s.id);storeJSON('wf_story_read',[...storyRead]);renderStory()};if(s){storyLastId=s.id;storeJSON('wf_story_view',{id:s.id,filter:storyFilter,match:storyMatch})}
  $('#storyCoverage').textContent=!s?tx('No stories in this filter','Нет историй в этой подборке'):s.kind==='mine'?tx('Personal text','Личный текст'):tx('Familiar learning words: ','Знакомые учебные слова: ')+known+' / '+ids.length+' · '+tx('opens at ','открывается при ')+(s.required||Math.ceil(ids.length*.8))+'/'+ids.length+' (80%)';
- const query=$('#stSearch'),mode=$('#stMatch'),queue=$('#stQueueUnknown'),missing=$('#stMissingWords');query.placeholder=tx('Search title or learning word','Поиск по названию или слову');query.setAttribute('aria-label',query.placeholder);query.value=storyQuery;query.oninput=()=>{storyQuery=query.value;stI=0;stopStoryAudio();renderStory()};mode.options[0].textContent=tx('All stories','Все истории');mode.options[1].textContent=tx('Ready to read','Доступные');mode.options[2].textContent=tx('Most familiar first','Больше знакомых сначала');mode.setAttribute('aria-label',tx('Story availability','Доступность историй'));mode.value=storyMatch;mode.onchange=()=>{storyMatch=mode.value;stI=0;stopStoryAudio();renderStory()};query.disabled=mode.disabled=storyBusy||storyRecording||storyPending;const unknown=storyUnknown(s),unqueued=unknown.filter(w=>!NEXT.includes(w.id)),uninstalled=ids.filter(id=>!id||!W.some(w=>w.id===id)).length;queue.hidden=!s||s.kind==='mine'||!unknown.length;queue.disabled=!unqueued.length||storyBusy||storyRecording||storyPending;queue.textContent=unqueued.length?tx('Learn next · ','Учить следующими · ')+unqueued.length:tx('✓ Added to Next','✓ Добавлено в Next');queue.onclick=()=>{const n=queueStoryWords(s);if(n)toast(tx('Added to Next: ','Добавлено в Next: ')+n);renderStory()};missing.hidden=!s||s.kind==='mine'||(!unknown.length&&!uninstalled);missing.textContent=[unknown.length?tx('New: ','Новые: ')+unknown.map(w=>w.en).join(', '):'',uninstalled?tx('Not imported: ','Не импортировано: ')+uninstalled:''].filter(Boolean).join(' · ');
+ const query=$('#stSearch'),mode=$('#stMatch'),queue=$('#stQueueUnknown'),missing=$('#stMissingWords');query.placeholder=tx('Search title or learning word','Поиск по названию или слову');query.setAttribute('aria-label',query.placeholder);query.value=storyQuery;query.oninput=()=>{storyQuery=query.value;storyLastId=null;stI=0;stopStoryAudio();renderStory()};mode.options[0].textContent=tx('All stories','Все истории');mode.options[1].textContent=tx('Ready to read','Доступные');mode.options[2].textContent=tx('Most familiar first','Больше знакомых сначала');mode.options[3].textContent=tx('Unread','Непрочитанные');mode.options[4].textContent=tx('Read','Прочитанные');mode.setAttribute('aria-label',tx('Story availability','Доступность историй'));mode.value=storyMatch;mode.onchange=()=>{storyMatch=mode.value;storyLastId=null;stI=0;stopStoryAudio();renderStory()};query.disabled=mode.disabled=storyBusy||storyRecording||storyPending;const unknown=storyUnknown(s),unqueued=unknown.filter(w=>!NEXT.includes(w.id)),uninstalled=ids.filter(id=>!id||!W.some(w=>w.id===id)).length;queue.hidden=!s||s.kind==='mine'||!unknown.length;queue.disabled=!unqueued.length||storyBusy||storyRecording||storyPending;queue.textContent=unqueued.length?tx('Learn next · ','Учить следующими · ')+unqueued.length:tx('✓ Added to Next','✓ Добавлено в Next');queue.onclick=()=>{const n=queueStoryWords(s);if(n)toast(tx('Added to Next: ','Добавлено в Next: ')+n);renderStory()};missing.hidden=!s||s.kind==='mine'||(!unknown.length&&!uninstalled);missing.textContent=[unknown.length?tx('New: ','Новые: ')+unknown.map(w=>w.en).join(', '):'',uninstalled?tx('Not imported: ','Не импортировано: ')+uninstalled:''].filter(Boolean).join(' · ');
  $('#stListen').disabled=!unlocked;$('#stTrBtn').disabled=!unlocked||!(s?.ru||s?.translation);$('#stTr').classList.remove('show');$('#stTrBtn').classList.remove('open');
  $('#stHint').hidden=!unlocked;$('#stHint').textContent=tx('Tap a sentence to listen · hold to correct. Tap a highlighted word for its card.','Нажмите предложение для озвучки · удерживайте для проверки. Нажмите выделенное слово для карточки.');
  box.innerHTML=unlocked?storyHTML(s):s?tx('Study more of this story’s learning words to open it.','Познакомьтесь с учебными словами этой истории, чтобы открыть её.'):tx('No matching stories. Change the search or import a relevant deck.','Нет подходящих историй. Измените поиск или импортируйте нужную колоду.');
@@ -2234,7 +2255,7 @@ function renderStory(dir){
  const title=$('#stStoryName');if(title){title.textContent=s?.title||'';title.hidden=!title.textContent}paintStoryControls();bindStorySettings();
  closeWord();
 }
-function goStory(d){if(storyRecording||storyPending)return;stopStoryAudio();const n=stI+d;if(n<0||n>=storyList.length)return;stI=n;renderStory(d)}
+function goStory(d){if(storyRecording||storyPending)return;stopStoryAudio();const n=stI+d;if(n<0||n>=storyList.length)return;stI=n;storyLastId=storyList[n]?.id;renderStory(d)}
 
 function toggleWord(el){
   if(el.classList.contains('on')){closeWord();return}
@@ -2266,7 +2287,7 @@ function toggleWord(el){
 
 
 function showTab(k){
-  if(k!=='stories')cancelStoryRecord();PTAB=['drive','stories','write'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();
+  if(k!=='stories')cancelStoryRecord();PTAB=['drive','stories','write'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();if(k==='drive')drivePaint();
   $('#pTabs').hidden=!!PTAB;$('#practiceBack').hidden=!PTAB;
   if(k!=='drive'&&typeof driveStop==='function')driveStop();
   for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',write:'#writeCard'})){const el=$(sel);if(el)el.hidden=n!==PTAB}
@@ -2278,7 +2299,7 @@ function renderFree(){
   $('#practiceBack').textContent=tx('← Practice','← Практика');
   for(const [id,title,desc] of [['drive',tx('Drive mode','Голосовая практика'),tx('Listen and answer aloud','Слушайте и отвечайте вслух')],['stories',tx('Short stories','Короткие истории'),tx('Read stories with familiar words','Читайте истории со знакомыми словами')],['write',tx('Write a story','Напишите историю'),tx('Use words you have studied','Используйте изученные слова')]])$('#pTabs [data-tab="'+id+'"]').innerHTML=`<span><b>${title}</b><small>${desc}</small></span><span aria-hidden="true">›</span>`;
   $('#freeTitle').textContent=t('freeTitle');$('#freeSub').textContent=t('freeSub');
-  $('#driveHint').textContent=tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass», чтобы услышать ответ.');$('#audioSettingsBtn').textContent=tx('Audio settings','Настройки озвучки');$('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');$('#drvBtn').textContent=drv.on?t('drvStop'):t('drvStart');
+  $('#driveHint').textContent=tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass», чтобы услышать ответ.');$('#audioSettingsBtn').textContent=tx('Audio settings','Настройки озвучки');$('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');drivePaint();
   $('#stTitle').textContent=t('stTitle');$('#stTrLbl').textContent=t('trStory');
   $('#stPrev').setAttribute('aria-label',t('stPrev'));$('#stNext').setAttribute('aria-label',t('stNext'));
   renderStory();
@@ -2643,21 +2664,22 @@ function initLocalFeatures(){
 /* Writing practice is local and finite; word detection is not a grammar grade. */
 function initWriting(){
  const box=document.createElement('div');box.className='card write-card';box.id='writeCard';$('#free').append(box);
- let draft={text:'',ids:[]},archive=[],writeRun=0,writeSuggestion=null;
+ let draft={text:'',ids:[]},archive=[],writeRun=0,writeSuggestion=null;let difficulty=practiceRead('wf_write_difficulty','mixed'),usedOrder=practiceRead('wf_write_word_order',[]);if(!['easy','medium','hard','mixed','mediumhard'].includes(difficulty))difficulty='mixed';if(!Array.isArray(usedOrder))usedOrder=[];
  try{const d=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_story_draft'));if(d&&typeof d.text==='string'&&Array.isArray(d.ids))draft=d;const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_stories'));if(Array.isArray(a))archive=a}catch(e){}
  function eligible(){return pool().filter(w=>state(w).seen)}
- function select(){const words=eligible().sort((a,b)=>state(a).last-state(b).last),out=[];let old=true;while(words.length&&out.length<6){out.push((old?words.shift():words.pop()).id);old=!old}return out}
+ function select(){const stats=practiceRead('wf_drive_difficulty',{}),words=eligible().filter(w=>{const d=practiceDifficulty(w,stats);return difficulty==='mixed'||difficulty==='mediumhard'&&d!=='easy'||d===difficulty});const last=new Map(usedOrder.map((id,i)=>[id,i]));const picked=practiceShuffle(words).sort((a,b)=>(last.get(a.id)??-1)-(last.get(b.id)??-1)).slice(0,6).map(w=>w.id);usedOrder=[...usedOrder.filter(id=>!picked.includes(id)),...picked].slice(-10000);storeJSON('wf_write_word_order',usedOrder);return picked}
  function persist(){const ok=storeJSON('wf_story_draft',draft);$('#writeSaved').textContent=ok?tx('Saved on this device · no cloud sync','Сохранено на устройстве · без синхронизации'):tx('Not saved — keep this page open','Не сохранено — не закрывайте страницу');return ok}
  function usedIds(){const text=draft.text.toLowerCase();return draft.ids.filter(id=>{const w=W.find(w=>w.id===id);return w&&WFStudy.containsWord(text,w)})}
  function paint(){const used=usedIds(),remaining=draft.ids.filter(id=>!used.includes(id));const label=id=>esc(W.find(w=>w.id===id)?.stem||id);
  $('#writeAvailable').textContent=tx('Available for practice: ','Доступно для практики: ')+eligible().length;
  $('#writeWords').innerHTML=remaining.slice(0,3).map(id=>`<span class="pill">${label(id)}</span>`).join('');
  $('#writeUsed').innerHTML=used.length?tx('Used: ','Использовано: ')+used.map(id=>label(id)+`<span class="cnt" title="${tx('times in your text','раз в вашем тексте')}">${WFStudy.countWord(draft.text,W.find(w=>w.id===id))}</span>`).join(', '):'';
- $('#writeProgress').textContent=draft.ids.length?`${used.length} / ${draft.ids.length} · `+tx('Word matches only; meaning and grammar are not checked.','Проверяется наличие слов, а не смысл и грамматика.'):(W.some(w=>state(w).seen)?tx('No familiar words in the selected blocks. Choose another block.','В выбранных блоках нет знакомых слов. Выберите другой блок.'):tx('Learn some words first, then return here.','Сначала познакомьтесь со словами, затем вернитесь сюда.'));
+ $('#writeProgress').textContent=draft.ids.length?`${used.length} / ${draft.ids.length} · `+tx('Word matches only; meaning and grammar are not checked.','Проверяется наличие слов, а не смысл и грамматика.'):(W.some(w=>state(w).seen)?tx('No words for this difficulty in the selected blocks. Change difficulty or blocks.','Нет слов выбранной сложности в этих блоках. Измените сложность или блоки.'):tx('Learn some words first, then return here.','Сначала познакомьтесь со словами, затем вернитесь сюда.'));
  $('#writeFinish').disabled=!draft.text.trim();
  }
- function draw(){writeRun++;writeSuggestion=null;box.innerHTML=`<h2 style="margin-top:0">${tx('Write a story','Напиши историю')}</h2><p class="mu">${tx('Use the suggested words. New words appear as you write; up to 6 per story.','Используйте предложенные слова. По мере написания появляются следующие; до 6 слов на историю.')}</p><p class="mu" id="writeAvailable"></p><div class="write-words" id="writeWords"></div><label for="writeText" class="mu">${tx('Your story','Ваша история')}</label><textarea id="writeText" ${keyboardHintAttrs(true)}></textarea><p class="write-used" id="writeUsed"></p><p class="mu" id="writeProgress"></p><p class="write-status" id="writeSaved"></p><button class="pill" id="writeCheck" type="button">${tx('Check text','Проверить текст')}</button><button class="pill" id="writeApply" type="button" hidden>${tx('Apply correction','Принять исправление')}</button><p class="mu" id="writeCheckStatus" role="status"></p><div class="two"><button class="btn g" id="writeNew">${tx('New task','Новое задание')}</button><button class="btn" id="writeFinish">${tx('Save story','Сохранить историю')}</button></div><div id="writeArchive"></div>`;
+ function draw(){writeRun++;writeSuggestion=null;box.innerHTML=`<h2 style="margin-top:0">${tx('Write a story','Напиши историю')}</h2><p class="mu">${tx('Use the suggested words. New words appear as you write; up to 6 per story.','Используйте предложенные слова. По мере написания появляются следующие; до 6 слов на историю.')}</p><label class="write-difficulty"><span>${tx('Word difficulty','Сложность слов')}</span><select id="writeDifficulty">${[['mixed','Mixed','Вперемешку'],['mediumhard','Medium + hard','Средние + сложные'],['easy','Easy','Лёгкие'],['medium','Medium','Средние'],['hard','Hard','Сложные']].map(([v,en,ru])=>`<option value="${v}" ${v===difficulty?'selected':''}>${tx(en,ru)}</option>`).join('')}</select></label><p class="mu" id="writeAvailable"></p><div class="write-words" id="writeWords"></div><label for="writeText" class="mu">${tx('Your story','Ваша история')}</label><textarea id="writeText" ${keyboardHintAttrs(true)}></textarea><p class="write-used" id="writeUsed"></p><p class="mu" id="writeProgress"></p><p class="write-status" id="writeSaved"></p><button class="pill" id="writeCheck" type="button">${tx('Check text','Проверить текст')}</button><button class="pill" id="writeApply" type="button" hidden>${tx('Apply correction','Принять исправление')}</button><p class="mu" id="writeCheckStatus" role="status"></p><div class="two"><button class="btn g" id="writeNew">${tx('New task','Новое задание')}</button><button class="btn" id="writeFinish">${tx('Save story','Сохранить историю')}</button></div><div id="writeArchive"></div>`;
  $('#writeText').value=draft.text;
+ $('#writeDifficulty').onchange=e=>{difficulty=e.target.value;storeJSON('wf_write_difficulty',difficulty);if(!draft.text.trim()){draft.ids=select();persist();paint()}else toast(tx('Difficulty applies to the next task.','Сложность применится к следующему заданию.'))};
  $('#writeText').oninput=()=>{draft.text=$('#writeText').value;writeRun++;writeSuggestion=null;$('#writeApply').hidden=true;$('#writeCheckStatus').textContent='';persist();paint()};
  $('#writeCheck').onclick=async()=>{const text=draft.text.trim(),run=++writeRun,el=$('#writeCheckStatus');if(!text||!globalThis.WFGrammar)return;try{let fallback=false;const result=await WFGrammar.check(text,event=>{if(event.stage==='fallback')fallback=true});if(run!==writeRun||!el.isConnected||draft.text.trim()!==text)return;writeSuggestion=result===text?null:result;$('#writeApply').hidden=!writeSuggestion;el.textContent=writeSuggestion?tx('Suggested: ','Предлагаемое исправление: ')+result:tx('No correction suggested. Review the text yourself.','Исправлений не предложено. Проверьте текст самостоятельно.');if(fallback)el.textContent+=tx(' · Basic rules (AI unavailable)',' · Базовые правила (ИИ недоступен)')}catch(e){if(el.isConnected)el.textContent=e?.name==='TimeoutError'?tx('29 s limit reached','Лимит 29 с'):tx('Check failed','Проверка не удалась')}};
  $('#writeApply').onclick=()=>{if(writeSuggestion===null)return;$('#writeText').value=writeSuggestion;$('#writeText').dispatchEvent(new Event('input'))};
