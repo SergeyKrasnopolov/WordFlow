@@ -1130,3 +1130,6 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 /* Keep the mode action readable without shifting neighbouring controls. */
 .choosebtn{min-width:76px;white-space:nowrap;touch-action:manipulation}
 .wf-data-actions .pill{min-width:0;white-space:nowrap}
+
+/* Keyboard selection on the completed daily goal screen. */
+.daily-done button:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
