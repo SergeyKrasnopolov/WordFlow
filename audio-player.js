@@ -15,7 +15,7 @@ const WFSpeech=(()=>{
  function pause(){if(!current||current.paused)return false;current.paused=true;if(active)active.pause();if(systemSpeaking)try{speechSynthesis.pause()}catch(_){}announce();return true}
  function resume(){if(!current?.paused)return false;current.paused=false;announce();const next=pendingResume;pendingResume=null;if(next)next();else if(active)active.play()?.catch(()=>stop());else if(systemSpeaking)try{speechSynthesis.resume()}catch(_){}return true}
  function play(text,{src,onend,onerror,recording=false,preferSrc=false,allowGenerate=true,skipOriginal=false,key=null,lead,engine}={}){
-  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs,...(engine==='kokoro'?{engine}: {})};let finished=false,fallingBack=false,useGenerated=false,kokoroRequested=false;
+  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs,...(['kokoro','system'].includes(engine)?{engine}: {})};let finished=false,fallingBack=false,useGenerated=false,kokoroRequested=false;
   const valid=()=>ticket===serial&&!finished;const defer=fn=>{if(!valid())return true;if(current.paused){pendingResume=fn;return true}return false};
   const finish=err=>{if(!valid())return;const callbacks=[...finishListeners];finishListeners.clear();finished=true;pendingResume=null;systemSpeaking=false;active=null;if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}current=null;announce();try{if(err)onerror?.(err);else onend?.()}finally{if(serial===ticket&&!current)for(const cb of callbacks)cb()}};
   const fallback=()=>{if(defer(fallback)||fallingBack)return;fallingBack=true;realClip=false;

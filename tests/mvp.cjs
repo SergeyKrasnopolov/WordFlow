@@ -60,15 +60,15 @@ function app(seed={}){
  let recognizer,spoken=[],nextAudio;v.w.SpeechRecognition=class{constructor(){recognizer=this}start(){}abort(){this.onend?.()}};
  const ctx=v.dom.getInternalVMContext();v.w.captureSpeech=(text,options)=>{spoken.push(text);nextAudio=options.onend};
  require('node:vm').runInContext('WFSpeech.play=captureSpeech',ctx);
- require('node:vm').runInContext("PROG.maintain=WFStudy.read('learning');PROG.persuade=WFStudy.read('learning');storeJSON('wf_drive_session',{ids:['attempt','maintain','persuade'],k:0})",ctx);v.click('[data-go="free"]');v.click('#drvBtn');nextAudio();
+ require('node:vm').runInContext("PROG.maintain=WFStudy.read('learning');PROG.persuade=WFStudy.read('learning');storeJSON('wf_drive_session',{ids:['attempt','maintain','persuade'],k:0})",ctx);v.click('[data-go="free"]');v.click('#drvBtn');assert.equal(spoken.at(-1),'Next word.');nextAudio();nextAudio();
  const progressBefore=v.w.localStorage.getItem('wf_progress');const firstRecognizer=recognizer;
  firstRecognizer.onresult({results:[[{transcript:"I don’t know."}]]});
  assert.equal(spoken.at(-1),'attempt');assert.match(v.$('#ddef').textContent,/to attempt/);assert.equal(v.w.localStorage.getItem('wf_progress'),progressBefore);
  const n=spoken.length;firstRecognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,n);
- nextAudio();nextAudio();nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'PASS!'}]]});assert.equal(spoken.at(-1),'maintain');
+ nextAudio();nextAudio();nextAudio();nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'PASS!'}]]});assert.equal(spoken.at(-1),'maintain');
  assert.equal(require('node:vm').runInContext('isDrivePass("compass")',ctx),false);
  assert.equal(require('node:vm').runInContext('isDrivePass("I do not know")',ctx),true);assert.equal(require('node:vm').runInContext('driveMatches("The word is look after", "look after")',ctx),true);assert.equal(require('node:vm').runInContext('driveMatches("look at", "look after")',ctx),false);
- nextAudio();nextAudio();nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'persuade'}]]});assert.equal(spoken.at(-1),'Correct!');nextAudio();assert.equal(spoken.at(-1),'persuade');nextAudio();assert.equal(spoken.at(-1),'For example.');nextAudio();assert.equal(spoken.at(-1),require('node:vm').runInContext("W[2].ex[0].slice(0,3).join('')",ctx));
+ nextAudio();nextAudio();nextAudio();nextAudio();nextAudio();recognizer.onresult({results:[[{transcript:'persuade'}]]});assert.equal(spoken.at(-1),'Correct!');nextAudio();assert.equal(spoken.at(-1),'persuade');nextAudio();assert.equal(spoken.at(-1),'For example.');nextAudio();assert.equal(spoken.at(-1),require('node:vm').runInContext("drv.cardChoice.example.text",ctx));
  v.click('#drvBtn');const stopped=spoken.length;recognizer.onresult({results:[[{transcript:'pass'}]]});assert.equal(spoken.length,stopped);
 
  // Preferences, priority entry, keyboard continuation and personal voice fallback.
