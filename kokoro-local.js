@@ -16,6 +16,9 @@
   const first=voiceFor(text,voice);
   return (first==='dialogue'?['dialogue']:[first,...['alternate',...VOICES].filter(v=>v!==first)]).map(v=>cacheKey(text,v));
  }
+ function audioTextSet(texts){return new Set((texts||[]).filter(eligible).map(t=>t.trim()))}
+ function keyInTexts(key,texts){try{const a=JSON.parse(key);return validKey(key)&&texts.has(a[2])}catch(_){return false}}
+ function filterAudioRows(rows,texts){if(texts==null)return rows;const wanted=audioTextSet(texts);return rows.filter(([key])=>keyInTexts(key,wanted))}
  function validKey(key){
   try{const a=JSON.parse(key);return Array.isArray(a)&&a.length===3&&a[0]===MODEL&&['alternate','dialogue',...VOICES].includes(a[1])&&eligible(a[2])&&cacheKey(a[2],a[1])===key}catch(_){return false}
  }
@@ -83,7 +86,7 @@
   let done=0,created=0;for(const card of cards){if(!card.remaining.size)done++;for(const text of card.remaining){if(!byText.has(text))byText.set(text,[]);byText.get(text).push(card)}}
   return {complete(text,isNew=false){const affected=byText.get(text)||[];byText.delete(text);for(const card of affected){card.remaining.delete(text);card.created||=isNew;if(!card.remaining.size){done++;if(card.created)created++}}},snapshot:()=>({cardsTotal:cards.length,cardsDone:done,cardsCreated:created})};
  }
- if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel,createCardProgress,autoParallelCap,createAutoTuner,allowedParallel,batchConcurrency};
+ if(typeof module!=='undefined')module.exports={voiceFor,cacheKey,cacheKeys,eligible,filterAudioRows,keyInTexts,audioTextSet,MAX_BYTES,cacheInventory,alternateVoice,makePack,parsePack,validKey,parallelLimit,runParallel,createCardProgress,autoParallelCap,createAutoTuner,allowedParallel,batchConcurrency};
  if(typeof document==='undefined')return;
  let worker=null,dbPromise=null,idle=null,pending=null,tail=Promise.resolve(),count=0,seq=0,stage='idle',detail='',prepareTask=null,failedAt=0,inventory=null,percent=null,phase='',installEpoch=0,startedAt=0,batch=null,transfer=false;
  const inflight=new Map(),listeners=new Set();let cachedKeys=new Set(),cacheKnown=false;
@@ -169,9 +172,11 @@
  function advance(voice){try{localStorage.setItem(NEXT,voice==='af_heart'?'am_michael':'af_heart')}catch(_){}}
  async function get(text,voice='am_michael',valid=()=>true,pinned=false,lane=null){
   text=String(text).trim();if(!eligible(text))throw Error('Unsupported text');const key=cacheKey(text,voice),chosen=voiceFor(text,voice);
+  if(transfer)throw Error('Another audio operation is active');
   const old=await find(text,voice);if(old){if(pinned)await pin(old.key);return old.blob}
   if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
   if(prepareTask)await prepareTask;else if(!ready()&&inventory===null)await verify();
+  if(transfer)throw Error('Another audio operation is active');
   if(inflight.has(key)){const blob=await inflight.get(key);if(pinned){const found=await find(text,voice);if(!found)throw Error('Audio cache write failed');await pin(found.key)}return blob}
   if(!ready()||(!batch?.running&&Date.now()-failedAt<15000))throw Error('Download or retry Kokoro in Audio settings');
   const execute=async()=>{
@@ -222,24 +227,32 @@
  }
  function cancelBatch(){if(batch?.running){batch.cancel=true;notify()}}
  async function rows(){const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction('audio'),r=tx.objectStore('audio').openCursor(),out=[];r.onsuccess=()=>{const c=r.result;if(c){out.push([c.key,c.value]);c.continue()}};tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}
- async function exportPack(onProgress=()=>{}){
-  if(transfer||batch?.running||prepareTask)throw Error('Another audio operation is active');transfer=true;notify();
-  try{return await makePack(await rows(),onProgress)}finally{transfer=false;notify()}
+ function hasAnyCached(texts){const wanted=audioTextSet(texts);return [...cachedKeys].some(k=>keyInTexts(k,wanted))}
+ async function deleteAudio(texts){
+  if(transfer||batch?.running||prepareTask||inflight.size||pending)throw Error('Another audio operation is active');
+  const wanted=audioTextSet(texts);if(!wanted.size)return 0;transfer=true;notify();
+  try{const d=await db(),removed=[];await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readwrite'),st=tx.objectStore('audio'),r=st.openKeyCursor();
+   r.onsuccess=()=>{const c=r.result;if(!c)return;if(keyInTexts(c.key,wanted)){st.delete(c.key);removed.push(c.key)}c.continue()};tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||Error('Audio deletion failed'));
+  });for(const key of removed)cachedKeys.delete(key);await refreshKeys();return removed.length}finally{transfer=false;notify()}
  }
- async function importPack(file,onProgress=()=>{}){
-  if(transfer||batch?.running||prepareTask)throw Error('Another audio operation is active');transfer=true;notify();
-  try{const entries=await parsePack(file,onProgress),d=await db();let added=0,done=0;
+ async function exportPack(onProgress=()=>{},texts=null){
+  if(transfer||batch?.running||prepareTask||inflight.size||pending)throw Error('Another audio operation is active');transfer=true;notify();
+  try{return await makePack(filterAudioRows(await rows(),texts),onProgress)}finally{transfer=false;notify()}
+ }
+ async function importPack(file,onProgress=()=>{},replaceExisting=false){
+  if(transfer||batch?.running||prepareTask||inflight.size||pending)throw Error('Another audio operation is active');transfer=true;notify();
+  try{const entries=await parsePack(file,onProgress),d=await db();let added=0,done=0,replaced=0;
    // Validate all contents first. Commit bounded additive chunks, safe to retry the same file.
-   for(let i=0;i<entries.length;i+=128){const chunk=entries.slice(i,i+128);let inserted=0;
+   for(let i=0;i<entries.length;i+=128){const chunk=entries.slice(i,i+128);let inserted=0,updated=0;
     await new Promise((resolve,reject)=>{const tx=d.transaction('audio','readwrite'),st=tx.objectStore('audio');
-     for(const [key,row] of chunk){const r=st.get(key);r.onsuccess=()=>{if(!r.result){st.add(row,key);inserted++}else if(!r.result.pinned)st.put({...r.result,pinned:true},key)}}
+     for(const [key,row] of chunk){const r=st.get(key);r.onsuccess=()=>{if(!r.result){st.add(row,key);inserted++}else if(replaceExisting){st.put(row,key);updated++}else if(!r.result.pinned)st.put({...r.result,pinned:true},key)}}
      tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||Error('Audio storage write failed'))
-    });added+=inserted;done+=chunk.length;for(const [key] of chunk)cachedKeys.add(key);onProgress({stage:'importing',done,total:entries.length,added})
-   }await refreshKeys();return {added,total:entries.length}
+    });added+=inserted;replaced+=updated;done+=chunk.length;for(const [key] of chunk)cachedKeys.add(key);onProgress({stage:'importing',done,total:entries.length,added})
+   }await refreshKeys();return {added,replaced,total:entries.length}
   }finally{transfer=false;notify()}
  }
  async function size(){try{const d=await db();return await new Promise((resolve,reject)=>{let n=0;const r=d.transaction('audio').objectStore('audio').openCursor();r.onsuccess=()=>{const c=r.result;if(c){n+=c.value.size||0;c.continue()}else resolve(n)};r.onerror=()=>reject(r.error)})}catch(_){return 0}}
- root.WFKokoro={hardwareLimit,allowedParallel,ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,isBusy:()=>!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,startedAt,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
+ root.WFKokoro={hardwareLimit,allowedParallel,ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,deleteAudio,hasAnyCached,isBusy:()=>!!inflight.size||!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,startedAt,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verify();refreshKeys();
  root.addEventListener('pagehide',()=>{if(!pending)release()});
  root.document?.addEventListener('visibilitychange',()=>{if(root.document.hidden&&!pending&&!batch?.running&&!prepareTask&&!transfer)release()});

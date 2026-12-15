@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.20',date:'2026-12-15',changes:[{en:'Export story-only audio packs, export or delete an individual story’s generated audio, and optionally replace matching audio on import.',ru:'Отдельные аудиопакеты историй, экспорт и удаление озвучки одной истории, замена совпадающего аудио при импорте по выбору.'}]},
   {version:'2.6.19',date:'2026-12-15',changes:[{en:'Generate and listen to all saved Write stories directly with Kokoro, including offline audio cache and cancellation.',ru:'Озвучивание всех сохранённых историй Write через Kokoro: прослушивание, кеш и остановка генерации.'}]},
   {version:'2.6.18',date:'2026-12-15',changes:[{en:'Original illustrations for concrete vocabulary, improved practice difficulty tracking, and Legal links in the profile.',ru:'Собственные иллюстрации для предметных слов, точнее история сложности и ссылки на правовую информацию в профиле.'}]},
   {version:'2.6.17',date:'2026-12-15',changes:[{en:'Learn respects selected autoplay after recall. Drive saves its queue, offers timed answers, pause and personalized order. Stories resume by ID with read filters. Write offers difficulty and rotates suggested words.',ru:'Learn учитывает автоозвучку после ответа. Drive сохраняет очередь, добавлены таймер, пауза и персональный порядок. Stories запоминает историю, добавлены фильтры прочитанного. Write выбирает сложность и чередует слова.'}]},
