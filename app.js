@@ -1807,9 +1807,26 @@ function translationConsentOK(){
  translationConsent=confirm(tx('Translate English text to Russian using the online MyMemory service? The source text is sent to that service. Do not send sensitive information.','Перевести английский текст на русский через онлайн-сервис MyMemory? Исходный текст отправляется этому сервису. Не отправляйте конфиденциальную информацию.'));
  return translationConsent;
 }
+
+function translationCopyButton(attr){
+ const label=tx('Copy English text','Копировать английский текст');
+ return `<button type="button" class="pill translation-copy" ${attr} aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>`
+}
+async function copyTranslationSource(text,status){
+ text=String(text||'').trim();if(!text)return;
+ try{
+  if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);
+  else{
+   const active=document.activeElement,field=document.createElement('textarea');field.value=text;field.setAttribute('readonly','');field.style.cssText='position:fixed;left:0;top:0;opacity:0;pointer-events:none';document.body.append(field);
+   try{field.select();if(!document.execCommand?.('copy'))throw Error('Clipboard unavailable')}finally{field.remove();active?.focus?.({preventScroll:true})}
+  }
+  if(status?.isConnected)status.textContent=tx('Copied','Скопировано');toast(tx('Copied','Скопировано'));
+ }catch(e){if(status?.isConnected)status.textContent=tx('Could not copy text','Не удалось скопировать текст');toast(tx('Could not copy text','Не удалось скопировать текст'))}
+}
+
 function cardTranslationContent(value,available,example=false){
  const text=String(value||'');if(text.trim())return example?md(esc(text)):esc(text);
- return available?`<div class="card-translation-missing"><button type="button" class="pill" data-generate-card-translation>${tx('Generate','Создать перевод')}</button><small class="mu" role="status"></small></div>`:'';
+ return available?`<div class="card-translation-missing"><div class="translation-actions"><button type="button" class="pill" data-generate-card-translation>${tx('Generate','Создать перевод')}</button>${translationCopyButton("data-copy-card-translation")}</div><small class="mu" role="status"></small></div>`:'';
 }
 function cardTranslationTask(w,kind,index){
  const source=kind==='word'?w.en:kind==='definition'?w.def:w.ex?.[index]?.slice(0,3).join('');
@@ -1818,8 +1835,10 @@ function cardTranslationTask(w,kind,index){
 function bindCardTranslations(root,w){
  root.querySelectorAll('[data-card-translation]').forEach(panel=>{
   panel.onclick=async e=>{
-   const button=e.target.closest('[data-generate-card-translation]');if(!button||button.disabled||!panel.classList.contains('show'))return;
+   if(!panel.classList.contains('show'))return;
    const kind=panel.dataset.cardTranslation,index=Number(panel.dataset.translationIndex),task=cardTranslationTask(w,kind,index);
+   if(e.target.closest('[data-copy-card-translation]')){const text=kind==='definition'?(root.querySelector('.definition-play')?.audioPart?.text||task.source):task.source;await copyTranslationSource(kind==='definition'?spokenDefinition(text):text,panel.querySelector('[role=status]'));return}
+   const button=e.target.closest('[data-generate-card-translation]');if(!button||button.disabled)return;
    if(!task.source||!translationTaskCurrent(task,w)||!translationConsentOK())return;
    const status=panel.querySelector('[role=status]');button.disabled=true;button.textContent=tx('Translating…','Переводим…');status.textContent='';
    try{
@@ -1840,10 +1859,11 @@ function bindCardTranslations(root,w){
   }
  });
 }
-function editorTranslationHTML(slot){return `<div class="editor-translation-action"><button type="button" class="pill" data-generate-translation="${slot}">${tx('Generate translation','Создать перевод')}</button><span class="mu" role="status" data-translation-status="${slot}"></span></div>`}
+function editorTranslationHTML(slot){return `<div class="editor-translation-action"><button type="button" class="pill" data-generate-translation="${slot}">${tx('Generate translation','Создать перевод')}</button>${translationCopyButton("data-copy-editor-translation")}<span class="mu" role="status" data-translation-status="${slot}"></span></div>`}
 function bindEditorTranslations(ctx){
  $('#cardEditorForm').querySelectorAll('[data-generate-translation]').forEach(button=>{
   const slot=button.dataset.generateTranslation,source=slot==='definition'?$('#eDef'):$('#eSent'+slot),target=slot==='definition'?$('#eDefRu'):$('#eSentTr'+slot),status=button.parentElement.querySelector('[role=status]');
+  const copy=button.parentElement.querySelector('[data-copy-editor-translation]');if(copy)copy.onclick=()=>copyTranslationSource(source.value,status);
   button.onclick=async()=>{
    if(CARD_EDITOR!==ctx||!button.isConnected||ctx.saving)return;
    const text=source.value.trim(),before=target.value;
