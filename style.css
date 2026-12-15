@@ -1133,3 +1133,5 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 /* Keyboard selection on the completed daily goal screen. */
 .daily-done button:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+
+.daily-amount{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 4px;padding:8px 12px;border:1px solid var(--ln);border-radius:12px;text-align:left}.daily-amount input{width:80px;text-align:center;padding:8px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);border-radius:8px;font:inherit}.daily-amount input:focus-visible{outline:2px solid var(--ac);outline-offset:2px}

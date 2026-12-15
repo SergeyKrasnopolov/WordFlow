@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.16',date:'2026-12-15',changes:[{en:'Choose 1–100 additional words when the daily goal is reached; default remains five.',ru:'Выбор от 1 до 100 дополнительных слов после дневной нормы; по умолчанию пять.'}]},
   {version:'2.6.15',date:'2026-12-15',changes:[{en:'Daily goal keyboard navigation; audio selection follows the playback cursor and clears after a one-shot play or record command.',ru:'Навигация стрелками после дневной нормы; выбор аудио от текущей позиции и снятие выделения после озвучки или записи.'}]},
   {version:'2.6.14',date:'2026-12-15',changes:[{en:'WordFlow is now WordSkill. Existing accounts, study progress, audio and backup compatibility are retained.',ru:'WordFlow теперь WordSkill. Аккаунты, учебный прогресс, аудио и совместимость резервных копий сохранены.'}]},
   {version:'2.6.13',date:'2026-12-15',changes:[{en:'Profile Data: Import on the left with a down arrow, Export on the right with an up arrow. Review switches Choose to Type and restores keyboard focus.',ru:'Профиль: импорт слева со стрелкой вниз, экспорт справа со стрелкой вверх. Review: Choose меняется на Type, при возврате фокус на клавиатуре.'}]},
