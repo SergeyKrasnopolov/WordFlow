@@ -433,7 +433,7 @@ function irregularDefinitionParts(value){
  const spoken=labels.length?parts.filter(p=>!p.label).map(p=>p.text).join(' ').replace(/\s+([.,;:!?])/g,'$1').replace(/^[\s.,;:!?–—-]+/,'').replace(/\s{2,}/g,' ').trim():raw;
  return {visible,parts,spoken,changed:labels.length>0&&spoken!==raw};
 }
-function spokenDefinition(value){return irregularDefinitionParts(value).spoken.replace(/\s+\|\|\s+/g,'. ')}
+function spokenDefinition(value){return irregularDefinitionParts(value).spoken.replace(/([.!?])?\s+\|\|\s+/g,(_,punct)=>(punct||'.')+' ')}
 function displayDefinition(value,render=esc){return irregularDefinitionParts(value).parts.map(p=>p.label?'<span class="definition-form-note" style="color:var(--mu);font-weight:400">'+render(p.text)+'</span>':render(p.text)).join('')}
 function definitionAudioChanged(key,text){return typeof key==='string'&&key.startsWith('d:')&&irregularDefinitionParts(text).changed}
 function definitionHasWord(w){
