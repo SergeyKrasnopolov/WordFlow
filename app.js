@@ -55,7 +55,7 @@ let DELETED_WORDS=new Set();try{const d=JSON.parse((globalThis.WFProfiles?.stora
 for(let i=W.length-1;i>=0;i--)if(DELETED_WORDS.has(W[i].id))W.splice(i,1);
 let FAV=new Set();try{const f=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const cardBlocks=w=>[...new Set([w.block,...(w.extraBlocks||[])])];
-const inBlock=(w,i)=>i===2?FAV.has(w.id)||cardBlocks(w).includes(2):cardBlocks(w).includes(i);
+const inBlock=(w,i)=>i===2?FAV.has(w.id):cardBlocks(w).includes(i);
 // Adopt the most recently reviewed historical identity without discarding its history.
 function adoptMergedProgress(){
  const progress={...PROG},favorites=new Set(FAV),next=new Set(NEXT);let changed=false,fc=false,nc=false;
@@ -1074,6 +1074,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  const indexFor=id=>id.startsWith('builtin:')?Number(id.slice(8)):blocks.get(id)?.index;
  const writes=[],deletes=[],stale=new Set(),rawIds=new Set(raw.cards.map(c=>c.id));
  const historyChanges=[];
+ const formerExamples=new Map(initial.words.flatMap(w=>(w.ex||[]).map((x,i)=>[x[5]||w.id+':ex'+i,x])));
  const remoteCardIds=new Set(changes.filter(r=>r.kind==='card').map(r=>r.item_id));
  for(const r of changes.filter(r=>r.kind==='card')){
   const id=r.item_id,old=previous.get(id)||builtins.get(id);
@@ -1087,7 +1088,6 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
   const next=WFLibrarySync.mergeCard(old,r,i);
   next.card.extraBlocks=(r.payload.extraBlockIds||[]).map(indexFor);
   if(next.card.extraBlocks.some(n=>!Number.isSafeInteger(n)||n<0))throw Error('Invalid shared block');
-  const formerExamples=new Map(initial.words.flatMap(w=>(w.ex||[]).map((x,i)=>[x[5]||w.id+':ex'+i,x])));
   next.card.ex=next.card.ex.map(x=>{const source=formerExamples.get(x[5]);return source&&source.slice(0,3).join('')===x.slice(0,3).join('')?[...x.slice(0,4),source[4]||x[4],x[5]]:x});
   historyChanges.push([old,next.card]);for(const k of next.stale)stale.add(k);
   deleted.delete(id);
@@ -1101,7 +1101,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  const check=()=>{for(const [k,v] of Object.entries(initial.local))if(storage.getItem(k)!==v)throw Error('Local text changed; retry sync.')};
  const set=values=>{for(const [k,v] of Object.entries(values)){if(v===null)storage.removeItem(k);else if(storage.getItem(k)!==v)storage.setItem(k,v)}};
  // Archive displaced local recordings under unused keys rather than playing them against new text.
- const keepExamples=new Set(writes.flatMap(w=>(w.ex||[]).map((x,i)=>x[5]||w.id+':ex'+i)));
+ const keepExamples=new Set([...writes,...Object.values(users)].flatMap(w=>(w.ex||[]).map((x,i)=>x[5]||w.id+':ex'+i)));
  const pairs=[],archive=[],audioKeys=[...stale].filter(k=>!keepExamples.has(k)).flatMap(k=>[k,generatedKey(k)]),stamp=window.crypto?.randomUUID?.()||Date.now().toString(36);
  const body=document.body,wasInert=body.inert;let applied=false;body.inert=true;
  try{
@@ -2223,7 +2223,7 @@ async function createVocabularyCategory(){
  const sh=$('#sheet');sh.innerHTML=`<h2>${tx('Add category','Создать подборку')}</h2><input id="vocabName" maxlength="80" placeholder="${tx('Category name','Название подборки')}"><p class="serr" id="vocabNameError"></p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="vocabSave">${t('save')}</button></div>`;$('#ovl').classList.add('on');$('#sCancel').onclick=closeSheet;$('#vocabName').focus();
  $('#vocabSave').onclick=async()=>{const name=$('#vocabName').value.trim();if(!name||t('blockNames').some(n=>n?.toLowerCase()===name.toLowerCase())){$('#vocabNameError').textContent=tx('Enter a unique name','Введите уникальное название');return}const button=$('#vocabSave');button.disabled=true;try{const b=await WFImports.createBlock(name,Math.max(3,L.en.blockNames.length));L.en.blockNames[b.index]=b.name;L.ru.blockNames[b.index]=b.name;closeSheet();openVocabularyBlock(b.index)}catch(e){if(button.isConnected){button.disabled=false;$('#vocabNameError').textContent=e.message}}};
 }
-function resetVocabularyBlock(i){const words=W.filter(w=>inBlock(w,i));if(!confirm(tx('Reset learning progress for this category? Words shared with other categories will also be reset. Audio and cards stay.','Сбросить прогресс этой подборки? Общие с другими подборками слова тоже будут сброшены. Карточки и аудио останутся.')))return;const next={...PROG};for(const w of words)delete next[w.id];if(!storeJSON(PKEY,next))return;PROG=next;NAV.learn.restart();NAV.review.restart();renderHome();renderBlocks();toast(t('toastReset'))}
+function resetVocabularyBlock(i){const words=W.filter(w=>inBlock(w,i));if(!confirm(tx('Reset learning progress for this category? Words shared with other categories will also be reset. Audio and cards stay.','Сбросить прогресс этой подборки? Общие с другими подборками слова тоже будут сброшены. Карточки и аудио останутся.')))return;const next={...PROG};for(const w of words)for(const id of [w.id,...(w.mergedIds||[])])delete next[id];if(!storeJSON(PKEY,next))return;PROG=next;NAV.learn.restart();NAV.review.restart();renderHome();renderBlocks();toast(t('toastReset'))}
 $('#vocabBack').onclick=closeVocabularyBlock;$('#vocabAddCategory').onclick=createVocabularyCategory;
 $('#blist').addEventListener('click',e=>{
  if(handleVocabBulkClick(e))return;
