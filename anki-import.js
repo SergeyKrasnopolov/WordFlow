@@ -111,7 +111,8 @@ const WFAnki = (() => {
     return { candidates, fresh, duplicates: valid.length - fresh.length, invalid: candidates.length - valid.length };
   }
   function duplicatePreview(pkg,opt,existing,liveCards){
-    const picked=selection(pkg,opt,existing),seen=new Set(liveCards.map(mergeWordKey).filter(Boolean));
+    const knownIds=new Set([...existing,...liveCards.flatMap(w=>[w.id,...(w.mergedIds||[])])]);
+    const picked=selection(pkg,opt,knownIds),seen=new Set(liveCards.map(mergeWordKey).filter(Boolean));
     const duplicates=[],fresh=[];
     for(const n of picked.fresh){const p=preview(n,opt.mapping),k=mergeWordKey({en:p.word,def:p.definition});if(seen.has(k))duplicates.push(n);else{fresh.push(n);seen.add(k)}}
     return {...picked,newWords:fresh,wordDuplicates:duplicates,duplicateTotal:picked.duplicates+duplicates.length};
