@@ -55,6 +55,7 @@ let DELETED_WORDS=new Set();try{const d=JSON.parse((globalThis.WFProfiles?.stora
 for(let i=W.length-1;i>=0;i--)if(DELETED_WORDS.has(W[i].id))W.splice(i,1);
 let FAV=new Set();try{const f=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
 const cardBlocks=w=>[...new Set([w.block,...(w.extraBlocks||[])])];
+const cardByHistoricalId=id=>W.find(w=>w.id===id)||W.find(w=>(w.mergedIds||[]).includes(id));
 const inBlock=(w,i)=>i===2?FAV.has(w.id):cardBlocks(w).includes(i);
 // Adopt the most recently reviewed historical identity without discarding its history.
 function adoptMergedProgress(){
@@ -1834,7 +1835,7 @@ function editBlockImage(i){
 function purgeWordState(w){
  const id=w.id,keys=['w:'+id,...definitionRecordingKeys(w),'own-example:'+id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))],recordKeys=[...keys,...keys.map(generatedKey)];
  recordKeys.forEach(key=>{if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}});WFAudio.remove(recordKeys).catch(()=>{});
- const progress={...PROG};delete progress[id];if(storeJSON(PKEY,progress))PROG=progress;
+ const progress={...PROG};for(const key of [id,...(w.mergedIds||[])])delete progress[key];if(storeJSON(PKEY,progress))PROG=progress;
  NEXT=NEXT.filter(x=>x!==id);storeJSON('wf_next',NEXT);
  FAV.delete(id);storeJSON('wf_favorites',[...FAV]);
  const users={...USERW};delete users[id];if(storeJSON(UKEY,users))USERW=users;
@@ -1887,7 +1888,7 @@ function handleVocabBulkClick(e){
 function purgeBulkWordState(words){
  const ids=new Set(words.map(w=>w.id)),keys=words.flatMap(w=>['w:'+w.id,...definitionRecordingKeys(w),'own-example:'+w.id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))]),recordKeys=[...keys,...keys.map(generatedKey)];
  for(const key of recordKeys){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
- const progress={...PROG},users={...USERW},examples={...OWN_EX};for(const id of ids){delete progress[id];delete users[id];delete examples[id];FAV.delete(id)}
+ const progress={...PROG},users={...USERW},examples={...OWN_EX};for(const w of words)for(const id of w.mergedIds||[])delete progress[id];for(const id of ids){delete progress[id];delete users[id];delete examples[id];FAV.delete(id)}
  if(storeJSON(PKEY,progress))PROG=progress;if(storeJSON(UKEY,users))USERW=users;if(storeJSON(OWN_EX_KEY,examples))OWN_EX=examples;
  NEXT=NEXT.filter(id=>!ids.has(id));storeJSON('wf_next',NEXT);storeJSON('wf_favorites',[...FAV]);
  const daily=dailyState();daily.ids=daily.ids.filter(id=>!ids.has(id));storeJSON('wf_daily_learn',daily);
@@ -2397,9 +2398,9 @@ function storyParts(s){
 function storyAudioTexts(s){return [...new Set([...storyParts(s),...storySentenceParts(s).map(p=>p.text)])].filter(Boolean)}
 function storyGenerationRows(scope){const all=getPracticeStories('all',true);return scope==='stories-ready'?all.filter(storyUnlocked):scope==='stories-mine'?all.filter(s=>s.kind==='mine'):all}
 function storyGroupCards(group){
- const words=W.filter(w=>w.ankiDeckName===group.deck),used=new Set();
+ const words=W.filter(w=>w.ankiDeckName===group.deck||cardBlocks(w).some(i=>{const name=String(L.en.blockNames[i]||'').replace(/^Anki\s*·\s*/i,'').replace(/\s*·\s*\d+[–-]\d+$/,'');return name===group.deck})),used=new Set();
  return group.words.map((word,i)=>{
-  if(group.guids){const id='anki-'+Array.from(group.guids[i]).map(c=>c.codePointAt(0).toString(16)).join('-');return words.find(w=>w.id===id)||null}
+  if(group.guids){const id='anki-'+Array.from(group.guids[i]).map(c=>c.codePointAt(0).toString(16)).join('-');return words.find(w=>w.id===id||(w.mergedIds||[]).includes(id))||null}
   const match=words.find(w=>!used.has(w.id)&&String(w.stem||w.en).toLowerCase()===word.toLowerCase());
   if(match)used.add(match.id);return match||null;
  });
@@ -2419,7 +2420,7 @@ function getPracticeStories(filter=storyFilter,includeUninstalled=false){
 }
 function storyInlineHTML(s){
  if(s.en&&!s.text)return esc(s.en).replace(/\{(\w+)\|([^}]+)\}/g,(m,id,sf)=>`<span class="sw" role="button" tabindex="0" data-w="${id}">${sf}</span>`);
- const text=storyPlain(s),words=(s.ids||[]).map(id=>W.find(w=>w.id===id)).filter(Boolean);
+ const text=storyPlain(s),words=(s.ids||[]).map(id=>cardByHistoricalId(id)).filter(Boolean);
  const unique=new Map();for(const w of words){const k=w.stem.toLowerCase();if(unique.has(k))unique.set(k,null);else unique.set(k,w)}
  const entries=[...unique].filter(([,w])=>w).sort((a,b)=>b[0].length-a[0].length);if(!entries.length)return esc(text);
  const escaped=entries.map(([key])=>key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -2443,10 +2444,10 @@ function storySentenceParts(s){
  return result.map(fragment=>({text:storyPlain({text:fragment}),html:storyInlineHTML(s.en&&!s.text?{...s,en:fragment}:{...s,text:fragment})})).filter(x=>x.text);
 }
 function storyHTML(s){storySentences=storySentenceParts(s);return storySentences.map((part,i)=>`<span class="st-sentence" data-story-sentence="${i}" tabindex="0" role="group" aria-label="${tx('Sentence ','Предложение ')}${i+1}">${part.html}</span>`).join(' ')}
-function storyKnown(s){return (s?.ids||[]).filter(id=>{const w=W.find(w=>w.id===id);return w&&state(w).seen}).length}
+function storyKnown(s){return (s?.ids||[]).filter(id=>{const w=cardByHistoricalId(id);return w&&state(w).seen}).length}
 function storyUnlocked(s){return !!s&&(s.kind==='mine'||((s.ids||[]).length>0&&storyKnown(s)>=(s.required||Math.ceil(s.ids.length*.8))))}
-function storyUnknown(s){return [...new Set(s?.ids||[])].map(id=>W.find(w=>w.id===id)).filter(w=>w&&!state(w).seen)}
-function searchPracticeStories(){const q=storyQuery.trim().toLowerCase();const rows=getPracticeStories().filter(s=>{const hay=[s.title,s.group,...(s.targets||[]),...(s.ids||[]).map(id=>W.find(w=>w.id===id)?.en)].filter(Boolean).join(' ').toLowerCase();return (!q||hay.includes(q))&&(storyMatch!=='ready'||storyUnlocked(s))&&(storyMatch!=='unread'||!storyRead.has(s.id))&&(storyMatch!=='read'||storyRead.has(s.id))});if(storyMatch==='best')rows.sort((a,b)=>{const ratio=s=>s.kind==='mine'?1:storyKnown(s)/Math.max(1,s.ids?.length||0);return ratio(b)-ratio(a)});return rows}
+function storyUnknown(s){return [...new Set(s?.ids||[])].map(id=>cardByHistoricalId(id)).filter(w=>w&&!state(w).seen)}
+function searchPracticeStories(){const q=storyQuery.trim().toLowerCase();const rows=getPracticeStories().filter(s=>{const hay=[s.title,s.group,...(s.targets||[]),...(s.ids||[]).map(id=>cardByHistoricalId(id)?.en)].filter(Boolean).join(' ').toLowerCase();return (!q||hay.includes(q))&&(storyMatch!=='ready'||storyUnlocked(s))&&(storyMatch!=='unread'||!storyRead.has(s.id))&&(storyMatch!=='read'||storyRead.has(s.id))});if(storyMatch==='best')rows.sort((a,b)=>{const ratio=s=>s.kind==='mine'?1:storyKnown(s)/Math.max(1,s.ids?.length||0);return ratio(b)-ratio(a)});return rows}
 function queueStoryWords(s){const words=storyUnknown(s).filter(w=>!NEXT.includes(w.id));if(!words.length)return 0;const next=[...NEXT,...words.map(w=>w.id)],selection=new Set(SEL);for(const w of words)if(![...selection].some(i=>inBlock(w,i)))selection.add(w.block);if(!storeJSON('wf_blocks',[...selection])||!storeJSON('wf_next',next))return 0;SEL=selection;NEXT=next;NAV.learn.prioritizeMany(words);renderHome();renderBlocks();return words.length}
 function storyTarget(){const s=storyList[stI];if(!storyUnlocked(s))return null;const part=storySelected>=0?storySentences[storySelected]:null;return {s,text:part?.text||storyPlain(s),index:part?storySelected:-1}}
 function storyRecordKey(target){return 'story-record:'+JSON.stringify([target.s.id,target.index,target.text])}
