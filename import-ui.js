@@ -26,13 +26,13 @@
   }
   function options(ctx) {
     return { model: ctx.dialog.querySelector('#ankiModel').value, deck: ctx.dialog.querySelector('#ankiDeck').value,
-      limit: ctx.dialog.querySelector('#ankiLimit').value, splitSize: ctx.dialog.querySelector('#ankiSplitSize').value,
+      limit: ctx.dialog.querySelector('#ankiLimit').value, splitSize: ctx.dialog.querySelector('#ankiSplitSize').value, duplicateMode:ctx.dialog.querySelector('#ankiDuplicateMode').value, liveCards:W,
       mapping: Object.fromEntries(WFAnki.roles.map(role => [role, Number(ctx.dialog.querySelector('[data-anki-field="' + role + '"]').value)])) };
   }
   function updatePreview(ctx) {
     if (!ctx.pkg) return;
     ctx.synPlan=null;ctx.dialog.querySelector('#ankiSynPreview').replaceChildren();ctx.dialog.querySelector('#ankiSynApply').hidden=true;
-    const opt = options(ctx), chosen = WFAnki.selection(ctx.pkg, opt, ctx.existing), samples = chosen.fresh.length ? chosen.fresh : chosen.candidates;
+    const opt = options(ctx), chosen = WFAnki.duplicatePreview(ctx.pkg,opt,ctx.existing,W), importable=opt.duplicateMode==='skip'?chosen.newWords:chosen.fresh, samples = importable.length ? importable : chosen.candidates;
     const p = ctx.dialog.querySelector('#ankiPreview'); p.replaceChildren();
     for (const n of samples.slice(0, 3)) {
       const data = WFAnki.preview(n, opt.mapping), card = document.createElement('article'); card.className = 'import-preview-card';
@@ -41,10 +41,10 @@
       }
       p.append(card);
     }
-    const n = opt.limit === 'all' ? chosen.fresh.length : Math.min(Number(opt.limit), chosen.fresh.length);
+    const n = opt.limit === 'all' ? importable.length : Math.min(Number(opt.limit), importable.length);
     ctx.dialog.querySelector('#ankiCount').textContent = tx(
-      `${chosen.fresh.length} new words · ${chosen.duplicates} already imported · ${chosen.invalid} without a usable word · ${ctx.pkg.notes.length} total in file`,
-      `Новых слов: ${chosen.fresh.length} · Уже импортировано: ${chosen.duplicates} · Без подходящего слова: ${chosen.invalid} · Всего в файле: ${ctx.pkg.notes.length}`);
+      `${chosen.newWords.length} new words · ${chosen.wordDuplicates.length} matching words · ${chosen.duplicates} previously imported notes · ${chosen.invalid} invalid`,
+      `Новых слов: ${chosen.newWords.length} · Совпадений: ${chosen.wordDuplicates.length} · Уже импортированных записей: ${chosen.duplicates} · Без подходящего слова: ${chosen.invalid}`);
     ctx.dialog.querySelector('#ankiCommit').textContent = tx(`Import ${n} words`, `Импортировать ${n} слов`);
     ctx.dialog.querySelector('#ankiCommit').disabled = n === 0;
   }
@@ -78,7 +78,7 @@
       const used = new Set(pkg.notes.flatMap(n => n.decks));
       choices(ctx.dialog.querySelector('#ankiDeck'), [['', tx('All decks', 'Все колоды')], ...pkg.decks.filter(d => used.has(d.id)).map(d => [d.id, d.name])], '');
       ctx.dialog.querySelector('#ankiOptions').hidden = false;
-      fields(ctx); ctx.status.textContent = tx('Check the sample cards and field mapping before importing.', 'Проверьте примеры карточек и соответствие полей перед импортом.');
+      fields(ctx); ctx.status.textContent = tx('Check the preview. Fields are detected automatically.', 'Проверьте примеры. Поля распознаны автоматически.');
     } catch (error) { ctx.pkg = null; showError(ctx, error); }
     finally { ctx.busy = false; ctx.dialog.querySelector('#ankiFile').disabled = false; }
   }
@@ -141,6 +141,7 @@
       for (const w of result.cards) { if (!W.some(x => x.id === w.id)) W.push(w); SEL.add(w.block); }
       storeJSON('wf_blocks', [...SEL]);
       renderBlocks(); renderHome(); NAV.learn.restart(); NAV.review.restart();
+      if(opt.duplicateMode==='merge'&&result.cards.length){ctx.status.textContent=tx('Combining shared cards…','Объединяем общие карточки…');try{const merged=await mergeLibraryDuplicates(new Set(result.cards.map(w=>w.id)),true);if(merged)return}catch(error){ctx.pkg=null;ctx.dialog.querySelector('#ankiOptions').hidden=true;ctx.status.textContent=tx('Cards imported safely. Merge separately in Vocabulary: ','Карточки импортированы. Объедините их отдельно в словаре: ')+error.message;return}}
       ctx.pkg = null; ctx.dialog.querySelector('#ankiOptions').hidden = true; ctx.dialog.querySelector('#ankiFile').value = '';
       ctx.status.textContent = tx(`Imported ${result.cards.length} words · 100%`, `Импортировано ${result.cards.length} слов · 100%`)
         + (result.warnings.length ? tx(` Missing or unsupported media files: ${result.warnings.length}.`, ` Отсутствующих или неподдерживаемых медиафайлов: ${result.warnings.length}.`) : '');
@@ -160,9 +161,9 @@
       <label>${tx('Deck', 'Колода')}<select id="ankiDeck"></select></label>
       <label>${tx('Words to add', 'Сколько слов добавить')}<select id="ankiLimit"><option value="50">50</option><option value="100">100</option><option value="500">500</option><option value="all" selected>${tx('All remaining', 'Все оставшиеся')}</option></select></label>
       <label>${tx('Split imported deck into blocks', 'Разбивать импорт на блоки')}<select id="ankiSplitSize"><option value="100">100 ${tx('words per block', 'слов в блоке')}</option><option value="500">500 ${tx('words per block', 'слов в блоке')}</option><option value="all">${tx('Do not split', 'Не разбивать')}</option></select></label>
-      <p id="ankiCount" class="mu"></p><details><summary>${tx('Match Anki fields', 'Соответствие полей Anki')}</summary><div id="ankiFields"></div></details>
+      <p id="ankiCount" class="mu"></p><label>${tx('Duplicate words','Повторяющиеся слова')}<select id="ankiDuplicateMode"><option value="skip">${tx('Skip duplicates','Не переносить дубликаты')}</option><option value="merge">${tx('Merge with existing cards','Объединить с существующими')}</option></select></label><details id="ankiAdvanced"><summary>${tx('Advanced · correct field detection','Дополнительно · исправить распознавание полей')}</summary><div id="ankiFields"></div></details>
       <h3>${tx('Preview', 'Предпросмотр')}</h3><div id="ankiPreview"></div><button type="button" class="btn" id="ankiCommit"></button><button type="button" class="btn g" id="ankiSynPlan">${tx('Update synonyms in existing cards', 'Перенести синонимы в существующие карточки')}</button><p class="mu">${tx('Synonym transfer checks all note types in the selected deck. Ambiguous meanings are skipped. Existing synonyms are kept.', 'Перенос проверяет все типы записей выбранной колоды. Неоднозначные значения пропускаются. Существующие синонимы сохраняются.')}</p><div id="ankiSynPreview" aria-live="polite"></div><button type="button" class="btn" id="ankiSynApply" hidden></button></section>
-      <p class="mu import-note">${tx('Cards are stored in this browser on this device; they do not sync to other devices. Study scheduling starts fresh in WordSkill. Re-importing the same notes skips duplicates.', 'Карточки хранятся в этом браузере на этом устройстве; на другие устройства они не синхронизируются. Расписание повторений начинается заново в WordSkill. При повторном импорте те же записи пропускаются.')}</p>
+      <p class="mu import-note">${tx('Card text can sync if library sync is enabled. Media remains on this device. Existing progress stays when cards are merged. Re-importing the same notes skips duplicates.', 'Текст карточек синхронизируется при включённой синхронизации библиотеки. Медиа остаются на устройстве. При объединении прогресс сохраняется. Повторный импорт тех же записей пропускается.')}</p>
       <button class="btn" id="ankiDone" hidden>${tx('Open blocks', 'Открыть блоки')}</button>`;
     const ctx = { dialog, status: dialog.querySelector('#ankiStatus'), busy: false, controller: new AbortController() }; active = ctx;
     document.body.append(dialog); dialog.showModal();
@@ -173,7 +174,7 @@
     dialog.querySelector('#ankiModel').onchange = () => fields(ctx);
     let splitSize = '100'; try { splitSize = (globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_anki_split_size') || '100'; } catch (_) {}
     dialog.querySelector('#ankiSplitSize').value = ['100','500','all'].includes(splitSize) ? splitSize : '100';
-    for (const id of ['ankiDeck', 'ankiLimit']) dialog.querySelector('#' + id).onchange = () => updatePreview(ctx);
+    for (const id of ['ankiDeck', 'ankiLimit','ankiDuplicateMode']) dialog.querySelector('#' + id).onchange = () => updatePreview(ctx);
     dialog.querySelector('#ankiSplitSize').onchange = () => { try { (globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_anki_split_size', dialog.querySelector('#ankiSplitSize').value); } catch (_) {} updatePreview(ctx); };
     dialog.querySelector('#ankiCommit').onclick = () => commit(ctx);
     dialog.querySelector('#ankiSynPlan').onclick = () => previewSynonyms(ctx);
