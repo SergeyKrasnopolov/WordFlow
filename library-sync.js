@@ -60,7 +60,7 @@ function compare(local,base,remote,choice){
 function cardConflictSide({row,b}){return row.kind==='card'?(b?'local':'cloud'):undefined}
 function mergeCard(old,row,index){
  const p=row.payload,w={...(old||{}),...p,id:row.item_id,block:index};
- delete w.blockId;w.extraBlockIds=p.extraBlockIds||[];w.mergedIds=p.mergedIds||[];
+ delete w.blockId;for(const field of ['extraBlockIds','mergedIds'])if(p[field]?.length)w[field]=p[field];else delete w[field];
  if(p.blockId.startsWith('builtin:'))delete w.importBlock;else w.importBlock=p.blockId;
  if(!p.ankiSource)delete w.ankiSource;else w.ankiSource=old?.ankiSource||'anki';
  if(!p.ankiDeckName)delete w.ankiDeckName;
