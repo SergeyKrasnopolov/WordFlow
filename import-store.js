@@ -119,7 +119,7 @@ const WFImports = (() => {
         removed = all.filter(predicate);
         for (const card of removed) { ids.add(card.id); mediaToCheck.push(...mediaRefs(card)); cardsStore.delete(card.id); }
         const remaining = all.filter(card => !ids.has(card.id));
-        const usedBlocks = new Set(remaining.map(card => card.block));
+        const usedBlocks = new Set(remaining.flatMap(card => [card.block,...(card.extraBlocks||[])]));
         removedBlocks = blocksReq.result.filter(block => explicitBlocks.includes(block.index)||(!preserveEmpty&&!block.custom&&!usedBlocks.has(block.index)&&removed.some(card => card.block === block.index)));
         removedBlocks.forEach(block => blocksStore.delete(block.id));
         const usedMedia = new Set(remaining.flatMap(mediaRefs));
