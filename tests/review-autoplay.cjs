@@ -20,6 +20,19 @@ function app(seed={},{prep}={}){
  open.push(dom);return {dom,w,$,ev,players,recognizers,click:s=>$(s).click()};
 }
 (async()=>{
+ // Definition metadata remains visible, but playback and Kokoro use only the sense text.
+ const labels=app();
+ const cleaned=raw=>labels.ev('spokenDefinition('+JSON.stringify(raw)+')');
+ assert.equal(cleaned('(noun) A place to live.'),'A place to live.');
+ assert.equal(cleaned('[verb] To move quickly.'),'To move quickly.');
+ assert.equal(cleaned('adjective: Very cold.'),'Very cold.');
+ assert.equal(cleaned('(adverb) Quietly. || (noun) A quiet place.'),'Quietly.. A quiet place.'); 
+ assert.equal(cleaned('A noun is a word.'),'A noun is a word.');
+ assert.equal(cleaned('Past participle (V3) of go. Used after have, has, or had. To move somewhere.'),'To move somewhere.');
+ assert(labels.ev('displayDefinition("(noun) A place to live.")').includes('definition-form-note'));
+ const duplicate=labels.ev('duplicateCardReport([{id:"a",en:"to Walk",block:0},{id:"b",en:"walk",block:1},{id:"c",en:"walked",block:0}])');
+ assert.equal(duplicate.duplicateWords,1);assert.equal(duplicate.extraCards,1);assert.equal(duplicate.total,3);
+ assert(labels.ev('cardSourceHTML({block:0})').includes('Basic verbs'));
  const seed=(level,finish=false)=>({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'}),wf_own_example_visibility:JSON.stringify('expanded'),wf_audio_settings:JSON.stringify({autoplayLevel:'off',reviewRevealLevel:level,finishReviewClip:finish,pauseMs:0,playAllPauseMs:0})});
  const enter=async(level,finish=false)=>{const a=app(seed(level,finish));a.click('[data-go="review"]');await wait(15);a.ev('globalThis.__clips=[];WFSpeech.subscribe(c=>{if(c)__clips.push(c.key)})');a.$('#review .kbinput').value=a.ev('NAV.review.cur().stem');a.click('#review .kbcheck');await wait(15);return a};
  const clips=a=>Array.from(a.ev('__clips'));const current=a=>a.ev('WFSpeech.current()?.key');
