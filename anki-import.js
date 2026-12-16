@@ -110,6 +110,13 @@ const WFAnki = (() => {
     const fresh = valid.filter(n => !existing.has(n.id));
     return { candidates, fresh, duplicates: valid.length - fresh.length, invalid: candidates.length - valid.length };
   }
+  function duplicatePreview(pkg,opt,existing,liveCards){
+    const knownIds=new Set([...existing,...liveCards.flatMap(w=>[w.id,...(w.mergedIds||[])])]);
+    const picked=selection(pkg,opt,knownIds),seen=new Set(liveCards.map(mergeWordKey).filter(Boolean));
+    const duplicates=[],fresh=[];
+    for(const n of picked.fresh){const p=preview(n,opt.mapping),k=mergeWordKey({en:p.word,def:p.definition});if(seen.has(k))duplicates.push(n);else{fresh.push(n);seen.add(k)}}
+    return {...picked,newWords:fresh,wordDuplicates:duplicates,duplicateTotal:picked.duplicates+duplicates.length};
+  }
   function preview(note, mapping) {
     const get = key => mapping[key] >= 0 ? note.fields[mapping[key]] || '' : '';
     return { word: plain(get('word')), definition: plain(get('definition')), transcription: plain(get('transcription')), translation: plain(get('translation')), definitionTranslation: plain(get('definitionTranslation')), example: plain(get('example')), synonyms: synonymValues(get('synonyms'), plain(get('word'))) };
@@ -172,7 +179,9 @@ const WFAnki = (() => {
   const mediaTypes = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm', flac: 'audio/flac' };
   async function importSelected(pkg, options, { signal, progress = () => {}, baseBlockCount = 0 } = {}) {
     const current = await WFImports.readAll();
-    const picked = selection(pkg, options, new Set(current.cards.map(c => c.id)));
+    const existing = new Set(current.cards.map(c => c.id));
+    const picked = options.duplicateMode ? duplicatePreview(pkg,options,existing,options.liveCards||current.cards) : selection(pkg, options, existing);
+    if(options.duplicateMode==='skip')picked.fresh=picked.newWords;
     const count = options.limit === 'all' ? picked.fresh.length : Number(options.limit);
     if (!Number.isInteger(count) || count < 0 || (count === 0 && options.limit !== 'all')) throw new Error('Choose how many words to import.');
     const notes = picked.fresh.slice(0, count), saved = [], blockNames = new Map(), warnings = new Set();
@@ -239,5 +248,5 @@ const WFAnki = (() => {
       if (!committed) await WFImports.discard(batch).catch(() => {});
     }
   }
-  return { inspect, guess, roles, plain, selection, preview, importSelected, planSynonyms, mergeSynonyms };
+  return { inspect, guess, roles, plain, selection, duplicatePreview, preview, importSelected, planSynonyms, mergeSynonyms };
 })();
