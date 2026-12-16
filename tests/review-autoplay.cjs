@@ -33,6 +33,9 @@ function app(seed={},{prep}={}){
  const duplicate=labels.ev('duplicateCardReport([{id:"a",en:"to Walk",block:0},{id:"b",en:"walk",block:1},{id:"c",en:"walked",block:0}])');
  assert.equal(duplicate.duplicateWords,1);assert.equal(duplicate.extraCards,1);assert.equal(duplicate.total,3);
  assert(labels.ev('cardSourceHTML({block:0})').includes('Basic verbs'));
+ const merged=labels.ev(`mergeLibraryPlan([{id:'ng',block:4,en:'walk',def:'(verb) Move on foot.',ankiDeckName:'NGSL',ex:[['I ','walk',' home.','','wfmedia:1','ng:ex0']]},{id:'ee',block:3,en:'to walk',def:'To travel on foot.',ankiDeckName:'4000 Essential English Words::1.Book',ex:[['We ','walk',' together.','','wfmedia:2','ee:ex0']]},{id:'v2',block:4,en:'walk',def:'(V2) of walk.'},{id:'v3',block:4,en:'walk',def:'(V3) of walk.'}],null,[])`);
+ assert.equal(merged.length,1);assert.equal(merged[0].main.id,'ee');assert.equal(merged[0].next.extraBlocks[0],4);assert.equal(merged[0].next.ex.length,2);assert.equal(merged[0].next.ex[1][4],'wfmedia:1');assert.equal(merged[0].next.mergedIds[0],'ng');
+
  const seed=(level,finish=false)=>({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'}),wf_own_example_visibility:JSON.stringify('expanded'),wf_audio_settings:JSON.stringify({autoplayLevel:'off',reviewRevealLevel:level,finishReviewClip:finish,pauseMs:0,playAllPauseMs:0})});
  const enter=async(level,finish=false)=>{const a=app(seed(level,finish));a.click('[data-go="review"]');await wait(15);a.ev('globalThis.__clips=[];WFSpeech.subscribe(c=>{if(c)__clips.push(c.key)})');a.$('#review .kbinput').value=a.ev('NAV.review.cur().stem');a.click('#review .kbcheck');await wait(15);return a};
  const clips=a=>Array.from(a.ev('__clips'));const current=a=>a.ev('WFSpeech.current()?.key');
