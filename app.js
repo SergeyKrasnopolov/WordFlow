@@ -54,7 +54,22 @@ Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
 let DELETED_WORDS=new Set();try{const d=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_deleted_words')||'[]');if(Array.isArray(d))DELETED_WORDS=new Set(d.filter(x=>typeof x==='string'))}catch(e){}
 for(let i=W.length-1;i>=0;i--)if(DELETED_WORDS.has(W[i].id))W.splice(i,1);
 let FAV=new Set();try{const f=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
-const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
+const cardBlocks=w=>[...new Set([w.block,...(w.extraBlocks||[])])];
+const inBlock=(w,i)=>i===2?FAV.has(w.id)||cardBlocks(w).includes(2):cardBlocks(w).includes(i);
+// Adopt the most recently reviewed historical identity without discarding its history.
+function adoptMergedProgress(){
+ const progress={...PROG},favorites=new Set(FAV),next=new Set(NEXT);let changed=false,fc=false,nc=false;
+ for(const w of W){const aliases=w.mergedIds||[];if(!aliases.length)continue;
+  const ids=[w.id,...aliases],seen=ids.filter(id=>progress[id]&&WFStudy.read(progress[id]).seen);
+  if(seen.length){const stamp=id=>{const s=WFStudy.read(progress[id]);return Math.max(s.last||0,s.introducedAt||0)};seen.sort((a,b)=>stamp(b)-stamp(a));if(seen[0]!==w.id){progress[w.id]=progress[seen[0]];changed=true}}
+  if(aliases.some(id=>favorites.has(id))){favorites.add(w.id);for(const id of aliases)favorites.delete(id);fc=true}
+  if(aliases.some(id=>next.has(id))){next.add(w.id);for(const id of aliases)next.delete(id);nc=true}
+ }
+ if(changed&&storeJSON(PKEY,progress))PROG=progress;
+ if(fc&&storeJSON('wf_favorites',[...favorites]))FAV=favorites;
+ if(nc&&storeJSON('wf_next',[...next]))NEXT=[...next];
+}
+adoptMergedProgress();
 let PTAB=null;
 let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0;
 let VOCAB_BULK=null,VOCAB_SELECTED=new Set(),VOCAB_DELETING=false;
@@ -721,19 +736,98 @@ function bindOwnExample(root,w){
  };
 }
 
+
+function mergeWordKey(w){
+ const word=String(w.en||w.stem||'').normalize('NFKC').trim().toLowerCase().replace(/^to\s+/,'').replace(/\s+/g,' ');
+ if(!word)return '';
+ const forms=[...new Set((String(w.def||'').match(/\bV[23]\b/gi)||[]).map(x=>x.toUpperCase()))].sort();
+ return forms.length?word+'::'+forms.join('+'):word;
+}
+function mergeTextKey(v){return String(v||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ').replace(/[.!?]+$/,'')}
+function uniqueMergeTexts(values){const seen=new Set();return values.map(x=>String(x||'').trim()).filter(x=>{const k=mergeTextKey(x);if(!k||seen.has(k))return false;seen.add(k);return true})}
+function mergePriority(w,names=L.en.blockNames){return /4000\s+essential\s+english\s+words?/i.test(w.ankiDeckName||names[w.block]||'')?0:1}
+function mergeLibraryPlan(words,onlyIds=null,names=L.en.blockNames){
+ const groups=new Map(),plans=[];
+ for(const w of words){const k=mergeWordKey(w);if(!k)continue;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(w)}
+ for(const group of groups.values()){
+  if(group.length<2||onlyIds&&!group.some(w=>onlyIds.has(w.id)))continue;
+  const ordered=group.slice().sort((a,b)=>mergePriority(a,names)-mergePriority(b,names)||(onlyIds?Number(onlyIds.has(a.id))-Number(onlyIds.has(b.id)):0)||a.block-b.block||String(a.id).localeCompare(String(b.id)));
+  const main=ordered[0],others=ordered.slice(1),next={...main};
+  const all=ordered.flatMap(w=>String(w.def||'').split(/\s+\|\|\s+/));
+  next.def=uniqueMergeTexts(all).join(' || ');
+  next.defRu=uniqueMergeTexts(ordered.flatMap(w=>String(w.defRu||'').split(/\s+\|\|\s+/))).join(' || ');
+  next.ru=uniqueMergeTexts(ordered.map(w=>w.ru)).join('; ');
+  next.tr=ordered.find(w=>String(w.tr||'').trim())?.tr||'';
+  next.syn=uniqueMergeTexts(ordered.flatMap(w=>w.syn||[]));
+  next.image=ordered.find(w=>w.image)?.image||main.image;
+  if(!main.image){const img=ordered.find(w=>w.image);if(img?.imageCredit)next.imageCredit=img.imageCredit}
+  next.importAudio={...(main.importAudio||{})};
+  if(next.def!==main.def)delete next.importAudio.definition;
+  next.ex=[];const examples=new Map(),exampleIds=new Set();
+  for(const w of ordered)for(const [i,row] of (w.ex||[]).entries()){
+   const k=mergeTextKey(row.slice(0,3).join(''));if(!k)continue;
+   if(examples.has(k)){const old=examples.get(k);if(!old[3]&&row[3])old[3]=row[3];if(!old[4]&&row[4])old[4]=row[4];continue}
+   let id=row[5]||w.id+':ex'+i;if(exampleIds.has(id))id=w.id+':merged-ex:'+i;while(exampleIds.has(id))id+=':x';exampleIds.add(id);
+   const item=[...row.slice(0,3),row[3]||'',row[4]||null,id];examples.set(k,item);next.ex.push(item);
+  }
+  next.extraBlocks=[...new Set(ordered.flatMap(w=>[w.block,...(w.extraBlocks||[])]))].filter(i=>i!==main.block);
+  next.mergedIds=[...new Set(ordered.flatMap(w=>[w.id,...(w.mergedIds||[])]))].filter(id=>id!==main.id);
+  plans.push({main,others,next});
+ }
+ return plans;
+}
+async function mergeLibraryDuplicates(onlyIds=null,skipConfirm=false){
+ const plans=mergeLibraryPlan(W,onlyIds),count=plans.reduce((n,p)=>n+p.others.length,0);
+ if(!count)return 0;
+ if(!skipConfirm&&!confirm(tx('Merge '+count+' duplicate cards? All categories stay; original card data will be archived on this device.','Объединить '+count+' дублей? Все колоды сохранятся, исходные карточки будут архивированы на этом устройстве.')))return 0;
+ if(VOCAB_DELETING||globalThis.WFCloud?.isBusy?.()||globalThis.WFBackup?.isBusy?.())throw Error(tx('Finish synchronization or backup first.','Сначала завершите синхронизацию или резервное копирование.'));
+ VOCAB_DELETING=true;WFSpeech.stop();const body=document.body,wasInert=body.inert;body.inert=true;
+ const storage=globalThis.WFProfiles?.storage??localStorage;
+ try{
+  const raw=await WFImports.readAll(),rawIds=new Set(raw.cards.map(w=>w.id)),blockIds=new Map(raw.blocks.map(b=>[b.index,b.id])),users={...USERW},deleted=new Set(DELETED_WORDS);
+  const localKeys=[UKEY,'wf_deleted_words',PKEY,'wf_favorites','wf_next','wf_session_learn','wf_session_review','wf_daily_learn'];
+  const before=Object.fromEntries(localKeys.map(k=>[k,storage.getItem(k)])),after={...before};
+  const writes=[],deletes=[],mapId=new Map(),progress={...PROG},favorites=new Set(FAV),queue=new Set(NEXT);
+  for(const {main,others,next} of plans){
+   next.extraBlockIds=next.extraBlocks.map(i=>blockIds.get(i)||'builtin:'+i);
+   const ids=[main.id,...others.map(w=>w.id),...(next.mergedIds||[])];
+   for(const id of ids)mapId.set(id,main.id);
+   const ranked=ids.filter(id=>progress[id]&&WFStudy.read(progress[id]).seen).sort((a,b)=>{const stamp=id=>{const s=WFStudy.read(progress[id]);return Math.max(s.last||0,s.introducedAt||0)};return stamp(b)-stamp(a)});
+   if(ranked.length)progress[main.id]=progress[ranked[0]];
+   if(ids.some(id=>favorites.has(id)))favorites.add(main.id);
+   if(ids.some(id=>queue.has(id)))queue.add(main.id);
+   if(rawIds.has(main.id))writes.push(next);
+   if(!rawIds.has(main.id)||Object.hasOwn(users,main.id))users[main.id]=next;
+   for(const w of others){delete users[w.id];deleted.add(w.id);deletes.push(w.id);favorites.delete(w.id);queue.delete(w.id)}
+  }
+  // Archive originals, including local media references, before changing the library.
+  const archive={version:1,createdAt:new Date().toISOString(),cards:plans.flatMap(p=>[p.main,...p.others]),local:before};
+  await WFImports.stage([['archive:merge:'+(globalThis.crypto?.randomUUID?.()||Date.now()),new Blob([JSON.stringify(archive)],{type:'application/json'})]]);
+  after[UKEY]=JSON.stringify(users);after.wf_deleted_words=JSON.stringify([...deleted]);after[PKEY]=JSON.stringify(progress);
+  after.wf_favorites=JSON.stringify([...favorites]);after.wf_next=JSON.stringify([...queue]);
+  after.wf_session_learn=null;after.wf_session_review=null;
+  if(before.wf_daily_learn){const day=JSON.parse(before.wf_daily_learn);day.ids=[...new Set((day.ids||[]).map(id=>mapId.get(id)||id))];after.wf_daily_learn=JSON.stringify(day)}
+  const check=()=>{for(const [k,v] of Object.entries(before))if(storage.getItem(k)!==v)throw Error('Local data changed; retry merge')};
+  const set=values=>{for(const [k,v] of Object.entries(values)){if(v===null)storage.removeItem(k);else if(storage.getItem(k)!==v)storage.setItem(k,v)}};
+  await WFImports.applyLibrary(raw,raw.blocks,writes,deletes,()=>set(after),()=>set(before),check);
+  window.WordFlowPrepareCloudReload(true);
+  location.reload();return count;
+ }finally{body.inert=wasInert;VOCAB_DELETING=false}
+}
+
 function duplicateCardReport(words=W){
  const groups=new Map();
- for(const w of words){const key=String(w.en||w.stem||'').normalize('NFKC').trim().toLowerCase().replace(/^to\s+/,'').replace(/\s+/g,' ');if(!key)continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(w)}
+ for(const w of words){const key=mergeWordKey(w);if(!key)continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(w)}
  const duplicates=[...groups].filter(([,cards])=>cards.length>1).map(([word,cards])=>({word,count:cards.length,cards:cards.map(w=>({id:w.id,deck:L.en.blockNames[w.block]||'',word:w.en}))}));
  return {total:words.length,duplicateWords:duplicates.length,duplicateCards:duplicates.reduce((n,g)=>n+g.count,0),extraCards:duplicates.reduce((n,g)=>n+g.count-1,0),groups:duplicates};
 }
 window.WordSkillDuplicateReport=()=>duplicateCardReport();
 function cardSourceHTML(w){
- const full=String(t('blockNames')[w.block]||'').replace(/^Anki\s*·\s*/i,'').trim();if(!full)return '';
+ const full=String(t('blockNames')[w.block]||'').replace(/^Anki\s*·\s*/i,'').trim();if(!full)return '';const allSources=cardBlocks(w).map(i=>t('blockNames')[i]).filter(Boolean).join(' · ');
  const root=full.split('::')[0].trim();
  let short=/4000\s+essential\s+english\s+words?/i.test(root)?'4000 EEW':/new\s+general\s+(?:service|english)|\bNGSL\b/i.test(root)?'NGSL':/harry\s+potter/i.test(root)?'Harry Potter':root;
  if(short.length>18)short=short.slice(0,17)+'…';
- return '<span class="pill card-source" title="'+esc(full).replace(/"/g,'&quot;')+'" style="margin:0;padding:4px 7px;font-size:10px;line-height:1.2;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;background:var(--s1);color:var(--mu);border:1px solid var(--ln)">'+esc(short)+'</span>';
+ return '<span class="pill card-source" title="'+esc(allSources||full).replace(/"/g,'&quot;')+'" style="margin:0;padding:4px 7px;font-size:10px;line-height:1.2;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;background:var(--s1);color:var(--mu);border:1px solid var(--ln)">'+esc(short)+'</span>';
 }
 
 function cardHTML(w,mode){
@@ -990,7 +1084,12 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
    deletes.push(id);continue;
   }
   const i=indexFor(r.payload.blockId);if(!Number.isSafeInteger(i)||i<0||(r.payload.blockId.startsWith('builtin:')&&i>=baseCount))throw Error('Invalid remote block');
-  const next=WFLibrarySync.mergeCard(old,r,i);historyChanges.push([old,next.card]);for(const k of next.stale)stale.add(k);
+  const next=WFLibrarySync.mergeCard(old,r,i);
+  next.card.extraBlocks=(r.payload.extraBlockIds||[]).map(indexFor);
+  if(next.card.extraBlocks.some(n=>!Number.isSafeInteger(n)||n<0))throw Error('Invalid shared block');
+  const formerExamples=new Map(initial.words.flatMap(w=>(w.ex||[]).map((x,i)=>[x[5]||w.id+':ex'+i,x])));
+  next.card.ex=next.card.ex.map(x=>{const source=formerExamples.get(x[5]);return source&&source.slice(0,3).join('')===x.slice(0,3).join('')?[...x.slice(0,4),source[4]||x[4],x[5]]:x});
+  historyChanges.push([old,next.card]);for(const k of next.stale)stale.add(k);
   deleted.delete(id);
   if(builtins.has(id)||Object.hasOwn(users,id)){users[id]=next.card;if(rawIds.has(id))writes.push(next.card)}
   else writes.push(next.card);
@@ -1002,7 +1101,8 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  const check=()=>{for(const [k,v] of Object.entries(initial.local))if(storage.getItem(k)!==v)throw Error('Local text changed; retry sync.')};
  const set=values=>{for(const [k,v] of Object.entries(values)){if(v===null)storage.removeItem(k);else if(storage.getItem(k)!==v)storage.setItem(k,v)}};
  // Archive displaced local recordings under unused keys rather than playing them against new text.
- const pairs=[],archive=[],audioKeys=[...stale].flatMap(k=>[k,generatedKey(k)]),stamp=window.crypto?.randomUUID?.()||Date.now().toString(36);
+ const keepExamples=new Set(writes.flatMap(w=>(w.ex||[]).map((x,i)=>x[5]||w.id+':ex'+i)));
+ const pairs=[],archive=[],audioKeys=[...stale].filter(k=>!keepExamples.has(k)).flatMap(k=>[k,generatedKey(k)]),stamp=window.crypto?.randomUUID?.()||Date.now().toString(36);
  const body=document.body,wasInert=body.inert;let applied=false;body.inert=true;
  try{
   check();if(!rememberCardChanges(historyChanges,'sync'))throw Error('Card history could not be saved');
@@ -1752,6 +1852,7 @@ async function deleteWordFromApp(w){
 async function deleteImportedBlock(index){
  const name=t('blockNames')[index];if(!name||!confirm(tx(`Delete the imported block “${name}” and all its words?`,`Удалить импортированный блок «${name}» и все слова в нём?`)))return;
  try{
+  if(W.some(w=>cardBlocks(w).length>1&&inBlock(w,index)))throw Error(tx('This category contains shared cards. Remove individual words only after checking their other categories.','В этой подборке есть общие карточки. Удаление всей подборки пока заблокировано для сохранности других колод.'));
   const result=await WFImports.deleteBlock(index);const removed=W.filter(w=>w.block===index);removed.forEach(purgeWordState);for(const w of removed)if(!w.ankiSource&&!w.importBlock)DELETED_WORDS.add(w.id);storeJSON('wf_deleted_words',[...DELETED_WORDS]);
   for(let i=W.length-1;i>=0;i--)if(W[i].block===index)W.splice(i,1);
   L.en.blockNames[index]='';L.ru.blockNames[index]='';SEL.delete(index);refreshAfterDelete();toast(tx('Block deleted','Блок удалён'));
@@ -1792,6 +1893,7 @@ function purgeBulkWordState(words){
 async function deleteVocabSelection(explicit=null){
  if(VOCAB_DELETING||(!explicit&&(!VOCAB_BULK||!VOCAB_SELECTED.size)))return;
  const blocks=(explicit?explicit.blocks||[]:VOCAB_BULK==='blocks'?[...VOCAB_SELECTED].map(Number):[]).filter(i=>i>=3&&t('blockNames')[i]);
+ if(blocks.length&&W.some(w=>cardBlocks(w).length>1&&blocks.some(i=>inBlock(w,i)))){toast(tx('Shared categories cannot be deleted yet.','Удаление подборок с общими карточками пока заблокировано.'));return}
  const wordIds=explicit?new Set(explicit.words||[]):VOCAB_BULK==='words'?VOCAB_SELECTED:new Set();
  const words=W.filter(w=>blocks.includes(w.block)||wordIds.has(w.id));
  if(!blocks.length&&!words.length)return;
@@ -2088,7 +2190,7 @@ function vocabularyDecks(indices){
  return {standalone,groups};
 }
 function vocabularyDeckHTML(root,indices){
- const count=W.filter(w=>indices.includes(w.block)).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
+ const count=W.filter(w=>indices.some(i=>inBlock(w,i))).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
  const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks';
  return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button><button type="button" class="pill" data-deck-translations="${groupKey}">${tx('Generate missing translations','Создать недостающие переводы')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
 }
@@ -2110,7 +2212,8 @@ function renderBlocks(){
  }else{
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
   const audit=duplicateCardReport();
-  list.innerHTML=`<p class="mu" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p><div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
+  list.innerHTML=`<p class="mu" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p>${audit.extraCards?`<button class="btn g" id="mergeLibraryDuplicates">${tx('Merge duplicate cards','Объединить дубликаты')} · ${audit.extraCards}</button>`:''}<div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
+  const mergeButton=list.querySelector('#mergeLibraryDuplicates');if(mergeButton)mergeButton.onclick=()=>mergeLibraryDuplicates().catch(e=>toast(e.message));
   list.querySelectorAll('.vocab-deck').forEach((el,j)=>{const root=[...groups.keys()][j];el.addEventListener('toggle',()=>{if(!el.isConnected||VOCAB_BULK)return;if(el.open)VOCAB_DECK_OPEN.add(root);else VOCAB_DECK_OPEN.delete(root)})});
   list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
  }
@@ -2126,8 +2229,8 @@ $('#blist').addEventListener('click',e=>{
  if(handleVocabBulkClick(e))return;
  const groupStudy=e.target.closest('[data-study-group]');if(groupStudy){e.preventDefault();e.stopPropagation();toggleStudyBlocks(groupStudy.dataset.studyGroup.split(',').map(Number));return}
  const hit=sel=>e.target.closest(sel),word=id=>W.find(w=>w.id===id);
- let b=hit('[data-deck-definitions]');if(b){const ids=b.dataset.deckDefinitions.split(',').map(Number);openDefinitionBatch(W.filter(w=>ids.includes(w.block)));return}
- b=hit('[data-deck-translations]');if(b){const ids=b.dataset.deckTranslations.split(',').map(Number);openTranslationBatch(W.filter(w=>ids.includes(w.block)));return}
+ let b=hit('[data-deck-definitions]');if(b){const ids=b.dataset.deckDefinitions.split(',').map(Number);openDefinitionBatch(W.filter(w=>ids.some(i=>inBlock(w,i))));return}
+ b=hit('[data-deck-translations]');if(b){const ids=b.dataset.deckTranslations.split(',').map(Number);openTranslationBatch(W.filter(w=>ids.some(i=>inBlock(w,i))));return}
  b=hit('[data-block-translations]');if(b){openTranslationBatch(W.filter(w=>inBlock(w,+b.dataset.blockTranslations)));return}
  b=hit('[data-block-definitions]');if(b){openDefinitionBatch(W.filter(w=>inBlock(w,+b.dataset.blockDefinitions)));return}
  b=hit('[data-exp]');if(b){openVocabularyBlock(+b.dataset.exp);return}
