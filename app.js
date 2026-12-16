@@ -465,31 +465,114 @@ function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.qu
 
 const EXAMPLE_ACTION_KEY='wf_example_actions',EXAMPLE_ACTION_MODES=['hidden','buttons','swipe'];
 let EXAMPLE_ACTION_MODE='hidden';try{const v=JSON.parse(devicePrefStorage().getItem(EXAMPLE_ACTION_KEY)||'null');if(EXAMPLE_ACTION_MODES.includes(v))EXAMPLE_ACTION_MODE=v}catch(_){}
-function applyExampleActionMode(){document.documentElement.dataset.exampleActions=EXAMPLE_ACTION_MODE;document.querySelectorAll('.example-quick-open').forEach(el=>el.classList.remove('example-quick-open'))}
+function applyExampleActionMode(){document.documentElement.dataset.exampleActions=EXAMPLE_ACTION_MODE;document.querySelectorAll('.ex[data-idx]').forEach(row=>row.resetQuickExample?.())}
 function exampleQuickHTML(){
  const icons={edit:'<path d="m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',delete:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>'};
- return `<div class="example-quick-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}">${[['edit',tx('Edit','Править')],['copy',tx('Copy','Копировать')],['delete',tx('Delete','Удалить')]].map(([key,label])=>`<button type="button" class="pill example-quick-${key}" data-example-action="${key}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg><span>${label}</span></button>`).join('')}</div>`
+ return `<div class="example-quick-editor" hidden><label>${tx('English example','Пример на английском')}<textarea class="example-quick-sentence" rows="2" ${keyboardHintAttrs(true)}></textarea></label><label>${tx('Translation','Перевод')}<textarea class="example-quick-translation" rows="2"></textarea></label></div>
+ <div class="example-quick-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}">${[['edit',tx('Correct','Исправить')],['copy',tx('Copy','Копировать')],['delete',tx('Delete','Удалить')]].map(([key,label])=>`<button type="button" class="pill example-quick-${key}" data-example-action="${key}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg><span>${label}</span></button>`).join('')}<button type="button" class="pill" data-example-action="cancel" hidden>${t('cancel')}</button></div>
+ <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
 }
 function exampleGesture(dx,dy){return Math.abs(dx)>=42&&Math.abs(dx)>Math.abs(dy)*1.5}
-function bindExampleQuick(root,w,screenId){
+let quickExampleSaving=false;
+function quickExampleVisible(root,row){return root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&row.querySelector('.ex-tr').classList.contains('show')&&EXAMPLE_ACTION_MODE!=='hidden'}
+function quickExampleDraft(w,item,sentence,translation){
+ const text=clean(sentence),original=item.slice(0,3).join('');
+ if(!text)throw Error(t('errFill'));
+ // Preserve the existing masked part for unchanged text, including imported irregular forms.
+ let split=text===original?item.slice(0,3):splitSentence(text,w.stem);
+ if(!split&&item[1]){const mask=item[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),m=new RegExp('\\b'+mask+'\\b','i').exec(text);if(m)split=[text.slice(0,m.index),m[0],text.slice(m.index+m[0].length)]}
+ if(!split)throw Error(t('needWordIn',w.stem));
+ const changed=editorAudioTextKey(split.join(''))!==editorAudioTextKey(original);
+ return {split,translation:autoBold(clean(translation),w),changed};
+}
+function refreshQuickExampleCards(w){
+ const scroll=$('main').scrollTop;
+ for(const mode of ['learn','review']){
+  if(NAV[mode]?.cur()!==w)continue;
+  const root=$('#'+mode+' .wc');if(!root)continue;
+  const wordOpen=root.querySelector('.word-translation').classList.contains('show'),defOpen=root.querySelector('.def-translation').classList.contains('show'),definition=root.activeDefinitionKey?.();
+  const expanded=new Set([...root.querySelectorAll('.ex[data-idx]')].filter(row=>row.querySelector('.ex-tr').classList.contains('show')).map(row=>row.quickExampleKey));
+  const swiped=new Set([...root.querySelectorAll('.example-quick-open')].map(row=>row.quickExampleKey));
+  const own=root.querySelector('.own-example'),ownOpen=own?.open,ownText=own?.querySelector('.own-example-text')?.value;
+  NAV[mode].redraw(true);
+  const fresh=$('#'+mode+' .wc');if(!fresh)continue;
+  if(wordOpen)fresh.querySelector('.trword').click();
+  if(defOpen)fresh.querySelector('.trdef').click();
+  if(definition)fresh.showDefinitionAudio?.(definition);
+  fresh.querySelectorAll('.ex[data-idx]').forEach(row=>{if(expanded.has(row.quickExampleKey)){row.querySelector('.trex').click();if(swiped.has(row.quickExampleKey))row.classList.add('example-quick-open')}});
+  const newOwn=fresh.querySelector('.own-example');if(newOwn&&own){newOwn.open=ownOpen;const input=newOwn.querySelector('.own-example-text');if(ownText){input.value=ownText;input.dispatchEvent(new Event('input',{bubbles:true}))}}
+  NAV[mode].save();
+ }
+ renderFree();renderHome();renderBlocks();renderSearch();updateRecordingCount();$('main').scrollTop=scroll;
+}
+async function commitQuickExample(w,key,before,draft){
+ if(quickExampleSaving)return false;
+ const idx=w.ex.findIndex((_,i)=>exampleKey(w,i)===key);
+ if(idx<0||JSON.stringify(w.ex[idx])!==JSON.stringify(before))throw Error(tx('This example changed. Reopen it and try again.','Пример изменился. Откройте его заново.'));
+ // Freeze the fallback keys of every remaining row before a deletion can shift indices.
+ const ex=w.ex.map((x,i)=>[...x.slice(0,4),x[4]||null,exampleKey(w,i)]),removed=new Set(w.removedOriginalAudio||[]);
+ const invalidate=!draft||draft.changed;
+ if(draft){ex[idx]=[...draft.split,draft.translation,draft.changed?null:ex[idx][4],key];if(draft.changed)removed.add(key)}
+ else{ex.splice(idx,1);removed.delete(key)}
+ const next={...w,ex,removedOriginalAudio:[...removed]},previous=USERW,storage=globalThis.WFProfiles?.storage??localStorage,previousStored=storage.getItem(UKEY);
+ quickExampleSaving=true;
+ const body=document.body,wasInert=body.inert;body.inert=true;
+ try{
+  stopCardRecording();document.querySelectorAll('.wc').forEach(card=>card.studyAudio?.cancelQueue());WFSpeech.stop();
+  if(!saveUser(next))throw Error(tx('Could not save changes.','Не удалось сохранить изменения.'));
+  if(invalidate){
+   const keys=[key,generatedKey(key)];
+   try{await WFAudio.putMany([],keys)}catch(e){
+    try{if(previousStored===null)storage.removeItem(UKEY);else storage.setItem(UKEY,previousStored);USERW=previous;window.WFCloud?.changed?.(UKEY)}catch(_){}
+    throw Error(tx('Could not remove old audio. Try again.','Не удалось удалить старые записи. Повторите попытку.'));
+   }
+   for(const k of keys){if(REC[k])URL.revokeObjectURL(REC[k]);delete REC[k]}
+  }
+  Object.assign(w,next);refreshQuickExampleCards(w);
+  toast(!draft?tx('Example deleted','Пример удалён'):draft.changed?tx('Saved · old audio removed','Сохранено · старое аудио удалено'):t('toastCardSaved'));
+  return true;
+ }finally{body.inert=wasInert;quickExampleSaving=false}
+}
+function bindExampleQuick(root,w){
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
-  const idx=Number(row.dataset.idx);let gesture=null,suppress=0;
+  const idx=Number(row.dataset.idx),key=exampleKey(w,idx),q=s=>row.querySelector(s);
+  row.quickExampleKey=key;
+  const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
+  let gesture=null,suppress=0,before=null,pending=null;
+  const report=msg=>{error.textContent=msg;error.hidden=!msg};
+  const label=value=>{correct.querySelector('span').textContent=value;correct.title=value;correct.setAttribute('aria-label',value)};
+  function dismissConfirmation(){pending=null;banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
+  function reset(closeSwipe=false){dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
+  row.resetQuickExample=()=>{if(!quickExampleSaving)reset(true)};
+  const available=()=>quickExampleVisible(root,row)&&(EXAMPLE_ACTION_MODE!=='swipe'||row.classList.contains('example-quick-open'))&&!quickExampleSaving;
+  const anotherDraft=()=>[...root.querySelectorAll('.ex[data-idx]')].some(other=>other!==row&&(other.classList.contains('example-quick-editing')||!other.querySelector('.example-quick-confirm').hidden));
+  const finishOther=()=>{if(!anotherDraft())return true;toast(tx('Finish or cancel the current example first.','Сначала сохраните или отмените правку текущего примера.'));return false};
+  const current=()=>w.ex.find((_,i)=>exampleKey(w,i)===key);
+  function prompt(draft){pending={draft};banner.hidden=false;banner.querySelector('p').textContent=draft?(draft.changed?tx('Save changes? The original audio and your recording for this example will be deleted.','Сохранить изменения? Оригинальная озвучка и ваша запись этого примера будут удалены.'):tx('Save changes? Audio will be kept.','Сохранить изменения? Аудио сохранится.')):tx('Delete this example and both audio recordings?','Удалить этот пример и обе аудиозаписи?');confirm.textContent=draft?tx('Confirm','Подтвердить'):tx('Delete','Удалить');confirm.classList.toggle('danger',!draft);sentence.disabled=translation.disabled=true;correct.disabled=copy.disabled=del.disabled=abort.disabled=true;confirm.focus({preventScroll:true})}
+  correct.onclick=()=>{
+   if(!available())return;report('');
+   if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
+    sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));sentence.focus({preventScroll:true});return}
+   try{const draft=quickExampleDraft(w,before,sentence.value,translation.value);if(draft.split.join('')===before.slice(0,3).join('')&&draft.translation===(before[3]||'')){reset();return}prompt(draft)}
+   catch(e){report(e.message);sentence.focus({preventScroll:true})}
+  };
+  copy.onclick=()=>{if(available()&&current())copyTranslationSource(current().slice(0,3).join(''))};
+  del.onclick=()=>{if(!available()||!current()||!finishOther())return;before=current().slice();report('');prompt(null)};
+  abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
+  cancel.onclick=()=>{if(!quickExampleSaving){dismissConfirmation();(editor.hidden?del:correct).focus({preventScroll:true})}};
+  confirm.onclick=async()=>{if(!available()||!pending||!before)return;const {draft}=pending;confirm.disabled=cancel.disabled=true;
+   try{await commitQuickExample(w,key,before,draft)}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
+  };
+  for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click()}});
   row.addEventListener('pointerdown',e=>{
-   if(EXAMPLE_ACTION_MODE!=='swipe'||!root.classList.contains('open')||root.classList.contains('practicing')||e.button>0||e.isPrimary===false||e.target.closest('.example-quick-actions,.vrec,.trex,[data-card-translation],input,textarea'))return;
+   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,[data-card-translation],input,textarea'))return;
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
   });
   row.addEventListener('pointermove',e=>{const g=gesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){gesture=null;return}if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.5){g.horizontal=true;try{row.setPointerCapture?.(e.pointerId)}catch(_){}}});
-  row.addEventListener('pointerup',e=>{const g=gesture;gesture=null;if(!g||g.id!==e.pointerId||EXAMPLE_ACTION_MODE!=='swipe')return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}const wasOpen=row.classList.contains('example-quick-open');root.querySelectorAll('.example-quick-open').forEach(el=>el.classList.remove('example-quick-open'));row.classList.toggle('example-quick-open',dx<0||!wasOpen);suppress=Date.now()+450;e.stopPropagation()});
+  row.addEventListener('pointerup',e=>{const g=gesture;gesture=null;if(!g||g.id!==e.pointerId||EXAMPLE_ACTION_MODE!=='swipe')return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}const wasOpen=row.classList.contains('example-quick-open');root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});row.classList.toggle('example-quick-open',dx<0||!wasOpen);suppress=Date.now()+450;e.stopPropagation()});
   row.addEventListener('pointercancel',()=>gesture=null);
   row.addEventListener('lostpointercapture',()=>gesture=null);
-  row.addEventListener('click',e=>{if(Date.now()<suppress&&!e.target.closest('[data-example-action]')){e.preventDefault();e.stopImmediatePropagation()}},true);
-  row.querySelectorAll('[data-example-action]').forEach(button=>button.onclick=()=>{
-   if(!root.classList.contains('open')||root.classList.contains('practicing')||EXAMPLE_ACTION_MODE==='hidden'||(EXAMPLE_ACTION_MODE==='swipe'&&!row.classList.contains('example-quick-open')))return;
-   const item=w.ex[idx];if(!item)return;
-   if(button.dataset.exampleAction==='copy'){copyTranslationSource(item.slice(0,3).join(''));return}
-   const action=button.dataset.exampleAction;stopCardRecording();WFSpeech.stop();openCardEditor(screenId,w,idx);
-   if(CARD_EDITOR?.word===w&&action==='delete')$('#sheet [data-delete-example="'+idx+'"]')?.click();
-  });
+  row.addEventListener('click',e=>{if(Date.now()<suppress&&!e.target.closest('[data-example-action],.example-quick-editor,.example-quick-confirm,.trex,[data-card-translation]')){e.preventDefault();e.stopImmediatePropagation()}},true);
  });
 }
 
@@ -497,7 +580,7 @@ function exampleHTML(x,idx){
  const dialogue=/^\s*A\s*:/i.test(x.slice(0,3).join(''))&&/\s+B\s*:/i.test(x.slice(0,3).join(''));
  const dialogueText=v=>dialogue?esc(v).replace(/\s+(?=B\s*:)/i,'<br>'):esc(v);
  return `<div class="ex" data-idx="${idx}">
-   <div class="exhead"><button class="arrow trex" aria-label="translation">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${dialogueText(x[0])}${hiddenHTML(esc(x[1]),dialogueText(x[2]))}</button><div class="ex-audio hid"></div></div>
+   <div class="exhead"><button class="arrow trex" type="button" aria-label="translation" aria-expanded="false">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${dialogueText(x[0])}${hiddenHTML(esc(x[1]),dialogueText(x[2]))}</button><div class="ex-audio hid"></div></div>
    <div class="ex-tr" data-card-translation="example" data-translation-index="${idx}">${cardTranslationContent(x[3],!!x.slice(0,3).join('').trim(),true)}</div>${exampleQuickHTML()}
  </div>`;
 }
@@ -674,7 +757,7 @@ function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){
   const fly=()=>{if(!el.isConnected)return;el.style.willChange='transform, opacity';el.style.transition=motion?'transform 240ms cubic-bezier(.22,.65,.36,1), opacity 240ms ease-out':'none';el.style.transform=motion?`translate3d(${dir*(width+60)}px,0,0) rotate(${dir*4}deg)`:'none';el.style.opacity=motion?'0.65':'1';setTimeout(finish,duration)};
   if(delay)setTimeout(fly,delay);else fly();
  }
- function start(e){if(busy||dragging||!canAdvance()||e.button>0||e.isPrimary===false||e.target.closest('button,input,textarea,a,summary,details,select,label,[contenteditable=true]')||(EXAMPLE_ACTION_MODE==='swipe'&&e.target.closest('.ex[data-idx]')))return;el.classList.remove('returning','swipe-enter');dragging=true;pointer=e.pointerId??null;dx=0;sx=e.clientX;sy=e.clientY;position();el.style.transition='none';el.style.willChange='transform';try{el.setPointerCapture?.(e.pointerId)}catch(_){}}
+ function start(e){if(busy||dragging||!canAdvance()||e.button>0||e.isPrimary===false||e.target.closest('button,input,textarea,a,summary,details,select,label,[contenteditable=true],.example-quick-editor,.example-quick-confirm,.example-quick-actions')||(EXAMPLE_ACTION_MODE==='swipe'&&e.target.closest('.ex[data-idx]')))return;el.classList.remove('returning','swipe-enter');dragging=true;pointer=e.pointerId??null;dx=0;sx=e.clientX;sy=e.clientY;position();el.style.transition='none';el.style.willChange='transform';try{el.setPointerCapture?.(e.pointerId)}catch(_){}}
  function move(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>12){cancel();return}if(!raf)raf=requestAnimationFrame(paint)}
  function cancel(){if(!dragging||busy)return;stopFrame();dragging=false;release();dx=0;el.style.transition=reduced()?'none':'transform 200ms cubic-bezier(.22,.8,.36,1)';el.style.transform='';el.style.willChange='';stL.style.opacity=stR.style.opacity=0}
  function end(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dx)>=Math.max(70,Math.min(110,width*.24))&&Math.abs(dx)>Math.abs(dy)){stopFrame();paint();run(dx>0?1:-1,dx>0?onRight:onLeft)}else cancel()}
@@ -718,7 +801,7 @@ function deck(steps,box,mode,screenId){
      const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),exampleKey(w,idx));play.hidden=true;
    });
  }
- function draw(cardTransition=false){const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+ function draw(cardTransition=false,skipAutoplay=false){const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   const dailyEl=$('#ldaily');if(dailyEl){if(mode==='learn'){const count=dailyCount(),limit=dailyLimit(),pct=Math.min(100,Math.round(count/limit*100));dailyEl.innerHTML=`<div class="daily-head"><span>${tx('Today','Сегодня')}</span><b>${count} / ${limit}</b></div><div class="daily-bar" role="progressbar" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${pct}%"></i></div>`;dailyEl.hidden=false}else dailyEl.hidden=true}
   if(mode==='learn'&&i<queue.length&&(!state(queue[i]).seen||state(queue[i]).deferredUntil)&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><label class="daily-amount" for="dailyAmount"><span>${tx('Extra words','Дополнительные слова')}</span><input id="dailyAmount" type="number" inputmode="numeric" min="1" max="100" step="1" value="5"></label><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;const amount=$('#dailyAmount'),more=$('#dailyMore');const update=()=>{const n=Number(amount.value);more.disabled=!Number.isInteger(n)||n<1||n>100;more.textContent=more.disabled?tx('Enter 1–100 words','Введите от 1 до 100 слов'):tx('Add '+n+' more '+(n===1?'word':'words'),'Добавить ещё: '+n);return !more.disabled};amount.oninput=update;amount.onchange=update;more.onclick=()=>{if(update())addDailyWords(Number(amount.value))};amount.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){e.preventDefault();more.click()}};$('#dailyReview').onclick=()=>go('review');update();return}
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
@@ -735,8 +818,8 @@ function deck(steps,box,mode,screenId){
 
   root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
   root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
-  root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));this.closest('.ex').querySelector('.ex-tr').classList.toggle('show',open)});
-  bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w,screenId);
+  root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));const row=this.closest('.ex');row.querySelector('.ex-tr').classList.toggle('show',open);if(!open)row.resetQuickExample?.()});
+  bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w);
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
@@ -846,10 +929,10 @@ function deck(steps,box,mode,screenId){
    if(x.success)showRecallSuccess(root,x.successValue||x.memory||x.input||w.stem);
   }
   root.addEventListener('input',()=>save());root.addEventListener('click',()=>queueMicrotask(save));
-  setTimeout(()=>{if(root.isConnected)audio.start()},0);
+  if(!skipAutoplay)setTimeout(()=>{if(root.isConnected)audio.start()},0);
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
- NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:()=>{pending=NAV[screenId].capture?.();draw()},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
+ NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
 let restoringBackup=false;
@@ -1925,6 +2008,7 @@ function translationTaskCurrent(task,w){
  const row=w.ex?.[task.index];return !!row&&row.slice(0,3).join('').trim()===task.source&&!String(row[3]||'').trim();
 }
 async function saveMissingTranslation(task,value){
+ if(quickExampleSaving)return false;
  const w=W.find(x=>x.id===task.id);if(!translationTaskCurrent(task,w))return false;
  const next={...w};
  if(task.kind==='word')next.ru=value;

@@ -1149,6 +1149,32 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 .translation-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.translation-copy.pill{display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:36px;padding:7px;flex:none}.translation-copy svg{width:18px;height:18px}.editor-translation-action{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.editor-translation-action [role=status]{flex-basis:100%}.editor-translation-action [role=status]:empty{display:none}
 
-.example-quick-actions{display:none;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding:6px 0 0}.wc.open:not(.practicing) .ex[data-idx],.wc.open:not(.practicing) .example-play{touch-action:pan-y}.wc .example-quick-actions .pill{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:6px 9px;font-size:12px}.example-quick-actions svg{width:16px;height:16px;flex:none}.example-quick-delete{color:var(--bad)}:root[data-example-actions=buttons] .wc.open:not(.practicing) .example-quick-actions,:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .example-quick-actions{display:flex}:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .example-quick-actions{animation:example-actions-in .16s ease-out}@keyframes example-actions-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}@media(prefers-reduced-motion:reduce){.example-quick-actions{animation:none!important}}
+/* Compact example actions belong to their expanded translation, not the card header. */
+.example-quick-actions,.example-quick-editor,.example-quick-confirm,.example-quick-error{display:none}
+.wc.open:not(.practicing) .ex[data-idx],.wc.open:not(.practicing) .example-play{touch-action:pan-y}
+.wc.open:not(.practicing) .ex-tr.show~.example-quick-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 0;width:100%}
+:root[data-example-actions=buttons] .wc.open:not(.practicing) .ex-tr.show~.example-quick-actions,:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .ex-tr.show~.example-quick-actions{display:grid}
+.wc .example-quick-actions .pill,.wc .example-quick-confirm .pill{display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 5px;min-height:30px;min-width:0;font-size:12px;line-height:1.15;text-align:center;border-radius:8px;white-space:normal;margin:0}
+.example-quick-actions .pill span{overflow-wrap:anywhere}
+.example-quick-actions svg{width:15px;height:15px;flex:none}
+.example-quick-delete,.example-quick-error{color:var(--bad)}
+.wc.open:not(.practicing) .example-quick-editing .exhead,.wc.open:not(.practicing) .example-quick-editing .ex-tr{display:none}
+.wc.open:not(.practicing) .example-quick-editing .ex-tr.show~.example-quick-editor:not([hidden]){display:grid;gap:7px}
+.wc.open:not(.practicing) .example-quick-editing .ex-tr.show~.example-quick-actions{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.example-quick-editor label{display:grid;gap:4px;font-size:11px;color:var(--mu)}
+.example-quick-editor textarea{box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:7px 9px;border-radius:8px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);font:inherit;font-size:14px;line-height:1.45;resize:vertical;touch-action:auto}
+.example-quick-editor textarea:focus{outline:2px solid var(--ac);outline-offset:1px}
+.example-quick-editing [data-example-action=edit]{color:var(--ac);font-weight:650}
+.wc.open:not(.practicing) .ex-tr.show~.example-quick-confirm:not([hidden]){display:block;background:var(--s2);border:1px solid var(--ln);border-radius:8px;padding:7px 9px;margin-top:6px}
+.example-quick-confirm p{font-size:12px;line-height:1.4;margin:0 0 6px}
+.example-quick-confirm>div{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.wc.open:not(.practicing) .ex-tr.show~.example-quick-error:not([hidden]){display:block;font-size:12px;line-height:1.4;margin:5px 0 0}
+.example-quick-confirm [data-quick-confirm]{color:var(--ac);font-weight:650}
+.example-quick-confirm [data-quick-confirm].danger{color:var(--bad)}
+.example-quick-actions .pill:disabled,.example-quick-confirm .pill:disabled{opacity:.55}
+:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .example-quick-actions{animation:example-actions-in .16s ease-out}
+@keyframes example-actions-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.example-quick-actions{animation:none!important}}
+
 
 .drive-awake{display:flex;align-items:center;gap:8px;font-size:13px;margin:12px 0 0}.drive-awake input{width:auto;flex:none;accent-color:var(--ac)}#drvAwakeStatus{font-size:12px;margin:4px 0}#drvAwakeStatus:empty{display:none}
