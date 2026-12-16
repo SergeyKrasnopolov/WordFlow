@@ -422,11 +422,16 @@ function irregularDefinitionParts(value){
  const note=/(?:\b(?:past participle|past simple|simple past|past tense)\s+)?\(V[23]\)\s+of\s+[A-Za-z]+(?:[-'][A-Za-z]+)*(?:[.!:;])?/gi;
  const hasLabel=/(?:\(V[23]\)\s+of\s+[A-Za-z])/i.test(raw);
  const visible=hasLabel?raw.replace(/\s*Used after have,\s*has,\s*or had\.?(?=\s|$)/gi,' ').replace(/\s{2,}/g,' ').trim():raw;
+ const pos='(?:noun|verb|adjective|adverb|pronoun|preposition|conjunction|interjection|article|determiner|numeral|particle|auxiliary(?: verb)?|modal(?: verb)?|phrasal verb|transitive verb|intransitive verb|countable noun|uncountable noun|proper noun|n\\.|v\\.|adj\\.|adv\\.|pron\\.|prep\\.|conj\\.|interj\\.|det\\.)';
+ const prefix=new RegExp('(?:^|\\|\\|)(\\s*)(\\('+pos+'\\)|\\['+pos+'\\]|'+pos+'(?:\\s*[:–—-]|(?=[\\t ]*\\r?\\n)))','gi');
+ const labels=[...visible.matchAll(note)].map(m=>({start:m.index,end:m.index+m[0].length}));
+ for(const m of visible.matchAll(prefix)){const start=m.index+m[0].length-m[2].length;labels.push({start,end:start+m[2].length})}
+ labels.sort((a,b)=>a.start-b.start);
  let last=0,parts=[];
- for(const m of visible.matchAll(note)){parts.push({text:visible.slice(last,m.index),label:false},{text:m[0],label:true});last=m.index+m[0].length}
+ for(const m of labels){if(m.start<last)continue;parts.push({text:visible.slice(last,m.start),label:false},{text:visible.slice(m.start,m.end),label:true});last=m.end}
  parts.push({text:visible.slice(last),label:false});
- const spoken=parts.filter(p=>!p.label).map(p=>p.text).join(' ').replace(/\s+([.,;:!?])/g,'$1').replace(/^[\s.,;:!?–—-]+/,'').replace(/\s{2,}/g,' ').trim();
- return {visible,parts,spoken:hasLabel?spoken:raw,changed:hasLabel&&spoken!==raw};
+ const spoken=labels.length?parts.filter(p=>!p.label).map(p=>p.text).join(' ').replace(/\s+([.,;:!?])/g,'$1').replace(/^[\s.,;:!?–—-]+/,'').replace(/\s{2,}/g,' ').trim():raw;
+ return {visible,parts,spoken,changed:labels.length>0&&spoken!==raw};
 }
 function spokenDefinition(value){return irregularDefinitionParts(value).spoken.replace(/\s+\|\|\s+/g,'. ')}
 function displayDefinition(value,render=esc){return irregularDefinitionParts(value).parts.map(p=>p.label?'<span class="definition-form-note" style="color:var(--mu);font-weight:400">'+render(p.text)+'</span>':render(p.text)).join('')}
@@ -715,13 +720,29 @@ function bindOwnExample(root,w){
   finally{writing=false;buttons()}
  };
 }
+
+function duplicateCardReport(words=W){
+ const groups=new Map();
+ for(const w of words){const key=String(w.en||w.stem||'').normalize('NFKC').trim().toLowerCase().replace(/^to\s+/,'').replace(/\s+/g,' ');if(!key)continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(w)}
+ const duplicates=[...groups].filter(([,cards])=>cards.length>1).map(([word,cards])=>({word,count:cards.length,cards:cards.map(w=>({id:w.id,deck:L.en.blockNames[w.block]||'',word:w.en}))}));
+ return {total:words.length,duplicateWords:duplicates.length,duplicateCards:duplicates.reduce((n,g)=>n+g.count,0),extraCards:duplicates.reduce((n,g)=>n+g.count-1,0),groups:duplicates};
+}
+window.WordSkillDuplicateReport=()=>duplicateCardReport();
+function cardSourceHTML(w){
+ const full=String(t('blockNames')[w.block]||'').replace(/^Anki\s*·\s*/i,'').trim();if(!full)return '';
+ const root=full.split('::')[0].trim();
+ let short=/4000\s+essential\s+english\s+words?/i.test(root)?'4000 EEW':/new\s+general\s+(?:service|english)|\bNGSL\b/i.test(root)?'NGSL':/harry\s+potter/i.test(root)?'Harry Potter':root;
+ if(short.length>18)short=short.slice(0,17)+'…';
+ return '<span class="pill card-source" title="'+esc(full).replace(/"/g,'&quot;')+'" style="margin:0;padding:4px 7px;font-size:10px;line-height:1.2;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;background:var(--s1);color:var(--mu);border:1px solid var(--ln)">'+esc(short)+'</span>';
+}
+
 function cardHTML(w,mode){
  const firstLearn=!state(w).seen||!!state(w).deferredUntil;
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${cardTranslationContent(w.ru,!!w.en)}</div></div>`;
- return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span></div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
+ return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div>${definitionCreditHTML(w.definitionCredit,true)}
@@ -2088,7 +2109,8 @@ function renderBlocks(){
   $('#vocabSort').value=VOCAB_SORT;$('#vocabSort').onchange=e=>{VOCAB_SORT=e.target.value;renderBlocks()};
  }else{
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
-  list.innerHTML=`<div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
+  const audit=duplicateCardReport();
+  list.innerHTML=`<p class="mu" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p><div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
   list.querySelectorAll('.vocab-deck').forEach((el,j)=>{const root=[...groups.keys()][j];el.addEventListener('toggle',()=>{if(!el.isConnected||VOCAB_BULK)return;if(el.open)VOCAB_DECK_OPEN.add(root);else VOCAB_DECK_OPEN.delete(root)})});
   list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
  }
