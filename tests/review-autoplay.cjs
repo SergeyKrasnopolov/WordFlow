@@ -26,7 +26,7 @@ function app(seed={},{prep}={}){
  assert.equal(cleaned('(noun) A place to live.'),'A place to live.');
  assert.equal(cleaned('[verb] To move quickly.'),'To move quickly.');
  assert.equal(cleaned('adjective: Very cold.'),'Very cold.');
- assert.equal(cleaned('(adverb) Quietly. || (noun) A quiet place.'),'Quietly.. A quiet place.'); 
+ assert.equal(cleaned('(adverb) Quietly. || (noun) A quiet place.'),'Quietly. A quiet place.'); 
  assert.equal(cleaned('A noun is a word.'),'A noun is a word.');
  assert.equal(cleaned('Past participle (V3) of go. Used after have, has, or had. To move somewhere.'),'To move somewhere.');
  assert(labels.ev('displayDefinition("(noun) A place to live.")').includes('definition-form-note'));
