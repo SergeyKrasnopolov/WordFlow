@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.26',date:'2026-12-16',changes:[{en:'Optional example actions by swipe or buttons, direct editor access, and Drive screen wake lock and media-based response intervals.',ru:'Действия с примерами по свайпу или кнопками, переход к конкретному примеру в редакторе, удержание экрана и звуковые паузы Drive.'}]},
   {version:'2.6.25',date:'2026-12-15',changes:[{en:'Copy English text beside translation generation in study cards and the card editor.',ru:'Копирование английского текста рядом с генерацией перевода в карточках и редакторе.'}]},
   {version:'2.6.24',date:'2026-12-15',changes:[{en:'Show duplicate card choices and comparisons near Save; keep cards separately or copy meanings and examples without deleting originals. Invert keyboard suggestion toggle to match its Hide label.',ru:'Выбор при совпадении карточек рядом с сохранением, сравнение и копирование содержимого без удаления оригиналов. Переключатель скрытия подсказок клавиатуры.'}]},
   {version:'2.6.23',date:'2026-12-15',changes:[{en:'Respect personal recording preference and explicit left/right playback for irregular verb definitions; generate missing original audio even when a personal recording exists.',ru:'Исправлен выбор личной и оригинальной записи, в том числе у определений неправильных глаголов. Личная запись больше не препятствует генерации оригинальной озвучки.'}]},
