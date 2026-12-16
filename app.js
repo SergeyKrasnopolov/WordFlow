@@ -751,7 +751,7 @@ function mergeLibraryPlan(words,onlyIds=null,names=L.en.blockNames){
  for(const w of words){const k=mergeWordKey(w);if(!k)continue;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(w)}
  for(const group of groups.values()){
   if(group.length<2||onlyIds&&!group.some(w=>onlyIds.has(w.id)))continue;
-  const ordered=group.slice().sort((a,b)=>mergePriority(a,names)-mergePriority(b,names)||(onlyIds?Number(onlyIds.has(a.id))-Number(onlyIds.has(b.id)):0)||a.block-b.block||String(a.id).localeCompare(String(b.id)));
+  const ordered=group.slice().sort((a,b)=>mergePriority(a,names)-mergePriority(b,names)||(onlyIds?Number(onlyIds.has(a.id))-Number(onlyIds.has(b.id)):0)||String(a.ankiDeckName||names[a.block]||'').localeCompare(String(b.ankiDeckName||names[b.block]||''))||String(a.id).localeCompare(String(b.id)));
   const main=ordered[0],others=ordered.slice(1),next={...main};
   const all=ordered.flatMap(w=>String(w.def||'').split(/\s+\|\|\s+/));
   next.def=uniqueMergeTexts(all).join(' || ');
@@ -1073,7 +1073,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  }
  const indexFor=id=>id.startsWith('builtin:')?Number(id.slice(8)):blocks.get(id)?.index;
  const writes=[],deletes=[],stale=new Set(),rawIds=new Set(raw.cards.map(c=>c.id));
- const historyChanges=[];
+ const historyChanges=[],transferredExamples=new Set();
  const formerExamples=new Map(initial.words.flatMap(w=>(w.ex||[]).map((x,i)=>[x[5]||w.id+':ex'+i,x])));
  const remoteCardIds=new Set(changes.filter(r=>r.kind==='card').map(r=>r.item_id));
  for(const r of changes.filter(r=>r.kind==='card')){
@@ -1088,7 +1088,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
   const next=WFLibrarySync.mergeCard(old,r,i);
   next.card.extraBlocks=(r.payload.extraBlockIds||[]).map(indexFor);
   if(next.card.extraBlocks.some(n=>!Number.isSafeInteger(n)||n<0))throw Error('Invalid shared block');
-  next.card.ex=next.card.ex.map(x=>{const source=formerExamples.get(x[5]);return source&&source.slice(0,3).join('')===x.slice(0,3).join('')?[...x.slice(0,4),source[4]||x[4],x[5]]:x});
+  next.card.ex=next.card.ex.map(x=>{const source=formerExamples.get(x[5]);if(source&&source.slice(0,3).join('')===x.slice(0,3).join('')){transferredExamples.add(x[5]);return [...x.slice(0,4),source[4]||x[4],x[5]]}return x});
   historyChanges.push([old,next.card]);for(const k of next.stale)stale.add(k);
   deleted.delete(id);
   if(builtins.has(id)||Object.hasOwn(users,id)){users[id]=next.card;if(rawIds.has(id))writes.push(next.card)}
@@ -1101,11 +1101,14 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  const check=()=>{for(const [k,v] of Object.entries(initial.local))if(storage.getItem(k)!==v)throw Error('Local text changed; retry sync.')};
  const set=values=>{for(const [k,v] of Object.entries(values)){if(v===null)storage.removeItem(k);else if(storage.getItem(k)!==v)storage.setItem(k,v)}};
  // Archive displaced local recordings under unused keys rather than playing them against new text.
- const keepExamples=new Set([...writes,...Object.values(users)].flatMap(w=>(w.ex||[]).map((x,i)=>x[5]||w.id+':ex'+i)));
+ const keepExamples=transferredExamples;
  const pairs=[],archive=[],audioKeys=[...stale].filter(k=>!keepExamples.has(k)).flatMap(k=>[k,generatedKey(k)]),stamp=window.crypto?.randomUUID?.()||Date.now().toString(36);
  const body=document.body,wasInert=body.inert;let applied=false;body.inert=true;
  try{
   check();if(!rememberCardChanges(historyChanges,'sync'))throw Error('Card history could not be saved');
+  const mergeAliases=new Set(changes.filter(r=>r.kind==='card'&&r.payload).flatMap(r=>r.payload.mergedIds||[]));
+  const originals=initial.words.filter(w=>mergeAliases.has(w.id));
+  if(originals.length)await WFImports.stage([['archive:merge:remote:'+stamp,new Blob([JSON.stringify({version:1,createdAt:new Date().toISOString(),cards:originals,progress:PROG})],{type:'application/json'})]]);
   if(audioKeys.length){const existing=new Map(await WFAudio.all());for(const k of audioKeys){const blob=existing.get(k);if(blob){pairs.push([k,blob]);archive.push(['archive:library:'+stamp+':'+k,blob])}}}
   if(pairs.length)await WFAudio.putMany(archive,pairs.map(x=>x[0]));
   try{await WFImports.applyLibrary(raw,[...blocks.values()],writes,deletes,()=>set(nextLocal),()=>set(initial.local),check)}
