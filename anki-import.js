@@ -187,17 +187,74 @@ const WFAnki = (() => {
     }
     return matches;
   }
-  async function restoreMedia(current,targets,saved,keys){
+  function linkPlan(pkg,opt,cards){
+    const picked=selection(pkg,opt);
+    const byId=new Map(cards.map(w=>[w.id,w]));
+    const targets=mediaTargets(picked.fresh,opt.mapping,cards);
+    const words=new Set(cards.map(w=>normalized(w.stem)));
+    const notes=[];let linked=0,skipped=0;
+    for(const n of picked.fresh){
+      const k=normalized(plain(n.fields[opt.mapping.word])).replace(/^to /,'');
+      const target=targets.get(n.id);
+      if(!target&&(byId.has(n.id)||words.has(k))){skipped++;continue}
+      if(target){
+        if(!byId.has(n.id)&&opt.matchDefinition){
+          const d=normalized(plain(n.fields[opt.mapping.definition]));
+          if(!d||d!==normalized(target.def)){skipped++;continue}
+        }
+        linked++;
+      }
+      notes.push(n);
+      if(opt.limit!=='all'&&notes.length>=Number(opt.limit))break;
+    }
+    return {notes,targets,linked,skipped,added:notes.length-linked};
+  }
+  async function restoreMedia(current,targets,saved,keys,links=null){
     const storage=globalThis.WFProfiles?.storage??localStorage;
     const was=storage.getItem('wf_user_words'),users=JSON.parse(was||'{}');
     const base=new Map(current.cards.map(w=>[w.id,JSON.parse(JSON.stringify(w))])),writes=[],used=new Set();
     const missing=src=>!src||[].concat(src).some(x=>WFImports.isMedia(x)&&!keys.has(x));
-    let count=0,edited=false;
+    const blocks=current.blocks.slice(),byId=new Map(blocks.map(b=>[b.id,b])),added=[];
+    let nextIndex=Math.max(links?.baseBlockCount||0,...blocks.map(b=>b.index+1));
+    function blockFor(id){
+      if(!byId.has(id)){
+        const block={id,index:nextIndex++,name:links.blockNames.get(id)};
+        blocks.push(block);byId.set(id,block);
+      }
+      return byId.get(id);
+    }
+    const deckName=name=>name?.replace(/ · \d+–\d+$/,'');
+    const names=new Map(blocks.map(b=>[b.index,deckName(b.name)]));
+    function destination(target,id){
+      if(target){
+        const name=deckName(links.blockNames.get(id));
+        const present=[target.block,...(target.linkedBlocks||[])].find(i=>names.get(i)===name);
+        if(present!==undefined)return present;
+      }
+      return blockFor(id).index;
+    }
+    let count=0,edited=false,linked=0;
     for(const incoming of saved){
-      const target=targets.get(incoming.id),id=target.id;
+      const target=targets.get(incoming.id);
+      const indices=links?[incoming.importBlock,...(incoming.otherDecks||[])].map(id=>destination(target,id)):[];
+      delete incoming.otherDecks;
+      if(!target){
+        if(!links)throw Error('Missing media target');
+        incoming.block=indices[0];incoming.linkedBlocks=indices.slice(1);
+        added.push(incoming);writes.push(incoming);
+        for(const ref of [incoming.image,...Object.values(incoming.importAudio).map(x=>x.src),...incoming.ex.flatMap(x=>x[4]||[])])if(ref)used.add(ref);
+        continue;
+      }
+      const id=target.id;
+      if(links)linked++;
       let changed=false;
       const patch=w=>{
-        if(!w||normalized(w.stem)!==incoming.stem)return;
+        if(!w||normalized(w.stem)!==normalized(incoming.stem))return;
+        for(const i of indices){
+          if(w.block!==i&&!w.linkedBlocks?.includes(i)){
+            w.linkedBlocks=[...(w.linkedBlocks||[]),i];changed=true;
+          }
+        }
         const keep=src=>{changed=true;for(const ref of [].concat(src))used.add(ref);return src};
         if(incoming.image&&missing(w.image))w.image=keep(incoming.image);
         for(const [slot,field] of [['word','stem'],['definition','def']]){
@@ -224,16 +281,21 @@ const WFAnki = (() => {
       if(changed)count++;
     }
     const next=edited?JSON.stringify(users):was;
-    if(count)await WFImports.applyLibrary(current,current.blocks,writes,[],
+    if(count||added.length)await WFImports.applyLibrary(current,blocks,writes,[],
       ()=>{if(edited)storage.setItem('wf_user_words',next)},
       ()=>{if(edited){if(was===null)storage.removeItem('wf_user_words');else storage.setItem('wf_user_words',was)}},
       ()=>{if(storage.getItem('wf_user_words')!==was)throw Error('Cards changed. Retry import.')});
-    return {count,used};
+    return {count,used,blocks,added,linked};
   }
   async function importSelected(pkg, options, { signal, progress = () => {}, baseBlockCount = 0 } = {}) {
     const current = await WFImports.readAll();
     const picked = selection(pkg, options, new Set(options.mediaOnly?[]:current.cards.map(c => c.id)));
-    let targets,keys;
+    let targets,keys,plan;
+    if(options.linkCards&&!options.mediaOnly){
+      plan=linkPlan(pkg,options,options.linkCards);
+      targets=plan.targets;keys=await WFImports.mediaKeys();
+      picked.fresh=plan.notes;
+    }
     if(options.mediaOnly){
       keys=await WFImports.mediaKeys();
       targets=mediaTargets(picked.fresh,options.mapping,options.mediaOnly);
@@ -276,7 +338,15 @@ const WFAnki = (() => {
         const start = Number.isFinite(splitSize) ? chunk * splitSize + 1 : 1;
         const end = Number.isFinite(splitSize) ? Math.min((chunk + 1) * splitSize, picked.candidates.length) : picked.candidates.length;
         blockNames.set(blockId, Number.isFinite(splitSize) ? `Anki · ${deckName} · ${start}–${end}` : 'Anki · ' + deckName);
-        const w = { id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: p.synonyms, ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename, ankiDeckName: deckName, ankiPart: Number.isFinite(splitSize) ? {start,end} : null };
+        const otherDecks=[];
+        if(plan&&!options.deck)for(const did of note.decks.slice(1)){
+          const name=pkg.decks.find(d=>d.id===did)?.name;if(!name)continue;
+          const bid='anki-deck-'+identity(name)+(Number.isFinite(splitSize)?'-part-'+chunk:'');
+          if(bid===blockId||otherDecks.includes(bid))continue;
+          blockNames.set(bid,Number.isFinite(splitSize)?'Anki · '+name+' · '+start+'–'+end:'Anki · '+name);
+          otherDecks.push(bid);
+        }
+        const w = { ...(otherDecks.length?{otherDecks}:{}),id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: p.synonyms, ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename, ankiDeckName: deckName, ankiPart: Number.isFinite(splitSize) ? {start,end} : null };
         w.image = await mediaRef(picture(get('image') || get('word')), 'image') || '';
         const wordAudio = await mediaRef(sound(get('wordAudio') || get('word')), 'audio');
         const defAudio = await mediaRef(sound(get('definitionAudio') || get('definition')), 'audio');
@@ -295,6 +365,13 @@ const WFAnki = (() => {
       }
       abort(signal); if (entries.length) await WFImports.stage(entries);
       abort(signal);
+      if(plan){
+        const result=await restoreMedia(current,targets,saved,keys,{blockNames,baseBlockCount});
+        committed=true;
+        if(result.used.size!==refs.size)await WFImports.discard(batch,result.used).catch(()=>{});
+        globalThis.WFCloud?.libraryChanged?.();
+        return {cards:result.added,blocks:result.blocks,linked:result.linked,skipped:plan.skipped,warnings:[...warnings]};
+      }
       if(options.mediaOnly){
         const {count,used}=await restoreMedia(current,targets,saved,keys);
         committed=true;
@@ -312,5 +389,5 @@ const WFAnki = (() => {
       if (!committed) await WFImports.discard(batch).catch(() => {});
     }
   }
-  return { inspect, guess, roles, plain, selection, preview, importSelected, planSynonyms, mergeSynonyms };
+  return { inspect, guess, linkPlan, roles, plain, selection, preview, importSelected, planSynonyms, mergeSynonyms };
 })();

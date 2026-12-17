@@ -55,7 +55,8 @@ if(typeof WFImports!=='undefined')WFImports.register?.(Object.values(USERW).filt
 let DELETED_WORDS=new Set();try{const d=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_deleted_words')||'[]');if(Array.isArray(d))DELETED_WORDS=new Set(d.filter(x=>typeof x==='string'))}catch(e){}
 for(let i=W.length-1;i>=0;i--)if(DELETED_WORDS.has(W[i].id))W.splice(i,1);
 let FAV=new Set();try{const f=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_favorites'));FAV=new Set(Array.isArray(f)?f:W.filter(w=>w.block===2).map(w=>w.id))}catch(e){}
-const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i;
+const cardBlocks=w=>[...new Set([w.block,...(w.linkedBlocks||[])])];
+const inBlock=(w,i)=>i===2?FAV.has(w.id):w.block===i||!!w.linkedBlocks?.includes(i);
 let PTAB=null;
 let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0;
 let VOCAB_BULK=null,VOCAB_SELECTED=new Set(),VOCAB_DELETING=false;
@@ -729,12 +730,47 @@ function duplicateCardReport(words=W){
  return {total:words.length,duplicateWords:duplicates.length,duplicateCards:duplicates.reduce((n,g)=>n+g.count,0),extraCards:duplicates.reduce((n,g)=>n+g.count-1,0),groups:duplicates};
 }
 window.WordSkillDuplicateReport=()=>duplicateCardReport();
+function showCardDecks(w,fromInfo=false){
+ const names=t('blockNames'),selected=new Set(cardBlocks(w)),sh=$('#sheet');
+ WFSpeech.stop();restoreSheet();
+ const other=W.filter(c=>c.id!==w.id&&c.stem.toLowerCase()===w.stem.toLowerCase());
+ const row=i=>`<label class="srow"><span style="overflow-wrap:anywhere">${esc(names[i])}${i===w.block?' · '+tx('Primary','Основная'):''}</span><input type="checkbox" data-link-index="${i}" ${selected.has(i)?'checked':''} ${i===w.block?'disabled':''}></label>`;
+ const available=names.map((n,i)=>n&&i>=3&&!selected.has(i)?row(i):'').join('');
+ sh.innerHTML=`<h2>${tx('Card decks','Колоды карточки')}</h2>
+ <p class="mu">${tx('One progress record and shared audio','Общий прогресс и озвучка')}</p>
+ <div class="sbox">${[...selected].filter(i=>names[i]).map(row).join('')}</div>
+ ${available?'<details><summary class="srow">'+tx('Add to a deck','Добавить в подборку')+'</summary>'+available+'</details>':''}
+ ${other.length?'<details><summary class="srow">'+tx('Separate cards with this spelling','Отдельные карточки с тем же написанием')+' · '+other.length+'</summary>'+other.map(c=>'<p class="mu">'+esc(cardBlocks(c).map(i=>names[i]).join(' · '))+'</p>').join('')+'</details>':''}
+ <p role="status" id="linkStatus"></p><div class="wf-data-actions"><button class="pill" id="sCancel">${tx('Close','Закрыть')}</button><button class="pill" id="saveLinks">${tx('Save links','Сохранить связи')}</button></div>`;
+ const finish=()=>fromInfo?openWordInfo(w):closeSheet();
+ $('#sCancel').onclick=finish;
+ $('#saveLinks').onclick=async e=>{
+  const button=e.currentTarget,notice=$('#linkStatus');
+  try{
+   button.disabled=true;
+   const indices=[...sh.querySelectorAll('[data-link-index]:checked')].map(x=>Number(x.dataset.linkIndex));
+   w.linkedBlocks=await WFImports.setLinks(w,indices);
+   if(USERW[w.id])USERW[w.id].linkedBlocks=w.linkedBlocks;
+   else if(!w.importBlock)USERW[w.id]=w;
+   document.querySelectorAll('[data-card-decks]').forEach(b=>{if(b.dataset.cardDecks===w.id)b.outerHTML=cardSourceHTML(w)});
+   renderBlocks();renderHome();if(button.isConnected)finish();
+  }catch(err){notice.textContent=String(err.message||err);button.disabled=false}
+ };
+ $('#ovl').classList.add('on');sh.scrollTop=0;
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-card-decks]');if(!b)return;
+ e.preventDefault();e.stopPropagation();
+ const w=W.find(c=>c.id===b.dataset.cardDecks);
+ if(w)showCardDecks(w,!!b.closest('.vocab-word-detail'));
+},true);
 function cardSourceHTML(w){
  const full=String(t('blockNames')[w.block]||'').replace(/^Anki\s*·\s*/i,'').trim();if(!full)return '';
  const root=full.split('::')[0].trim();
  let short=/4000\s+essential\s+english\s+words?/i.test(root)?'4000 EEW':/new\s+general\s+(?:service|english)|\bNGSL\b/i.test(root)?'NGSL':/harry\s+potter/i.test(root)?'Harry Potter':root;
  if(short.length>18)short=short.slice(0,17)+'…';
- return '<span class="pill card-source" title="'+esc(full).replace(/"/g,'&quot;')+'" style="margin:0;padding:4px 7px;font-size:10px;line-height:1.2;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;background:var(--s1);color:var(--mu);border:1px solid var(--ln)">'+esc(short)+'</span>';
+ const extra=cardBlocks(w).length-1;
+ return '<button type="button" class="pill card-source" data-card-decks="'+esc(String(w.id||'')).replace(/"/g,'&quot;')+'" title="'+esc(full).replace(/"/g,'&quot;')+'" style="margin:0;padding:4px 7px;font-size:10px;line-height:1.2;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;background:var(--s1);color:var(--mu);border:1px solid var(--ln)">'+ (extra?'+'+extra+' · ':'')+esc(short)+'</button>';
 }
 
 function cardHTML(w,mode){
@@ -953,7 +989,7 @@ function deck(steps,box,mode,screenId){
   root.addEventListener('input',()=>save());root.addEventListener('click',()=>queueMicrotask(save));
   if(!skipAutoplay)setTimeout(()=>{if(root.isConnected)audio.start()},0);
  }
- function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&SEL.has(w.block)){queue.push(w);draw()}}
+ function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&[...SEL].some(i=>inBlock(w,i))){queue.push(w);draw()}}
  NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
@@ -991,13 +1027,13 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
    deletes.push(id);continue;
   }
   const i=indexFor(r.payload.blockId);if(!Number.isSafeInteger(i)||i<0||(r.payload.blockId.startsWith('builtin:')&&i>=baseCount))throw Error('Invalid remote block');
-  const next=WFLibrarySync.mergeCard(old,r,i);historyChanges.push([old,next.card]);for(const k of next.stale)stale.add(k);
+  const next=WFLibrarySync.mergeCard(old,r,i,indexFor);historyChanges.push([old,next.card]);for(const k of next.stale)stale.add(k);
   deleted.delete(id);
   if(builtins.has(id)||Object.hasOwn(users,id)){users[id]=next.card;if(rawIds.has(id))writes.push(next.card)}
   else writes.push(next.card);
  }
  const removedIndices=new Set(raw.blocks.filter(b=>!blocks.has(b.id)).map(b=>b.index));
- for(const w of initial.words)if(!remoteCardIds.has(w.id)&&removedIndices.has(w.block))throw Error('Local cards still use a removed block.');
+ for(const w of initial.words)if(!remoteCardIds.has(w.id)&&cardBlocks(w).some(i=>removedIndices.has(i)))throw Error('Local cards still use a removed block.');
  const nextLocal={wf_user_words:JSON.stringify(users),wf_deleted_words:JSON.stringify([...deleted]),wf_blocks:initial.local.wf_blocks};
  if(nextLocal.wf_blocks!==null)nextLocal.wf_blocks=JSON.stringify(JSON.parse(nextLocal.wf_blocks).filter(i=>!removedIndices.has(i)));
  const check=()=>{for(const [k,v] of Object.entries(initial.local))if(storage.getItem(k)!==v)throw Error('Local text changed; retry sync.')};
@@ -1724,7 +1760,7 @@ window.WordFlowHandleBack=()=>{
 };
 function openWordInfo(w){
  const sh=$('#sheet');WFSpeech.stop();
- sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${esc(t('blockNames')[w.block]||'')}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2><div class="vocab-example"><p class="wdef">${displayDefinition(w.def)}</p><button class="round o" id="wiDef" aria-label="${t('defListen')}">${PLAY}</button></div>${definitionCreditHTML(w.definitionCredit)}${w.defRu?`<p class="mu">${esc(w.defRu)}</p>`:''}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
+ sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${cardSourceHTML(w)}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2><div class="vocab-example"><p class="wdef">${displayDefinition(w.def)}</p><button class="round o" id="wiDef" aria-label="${t('defListen')}">${PLAY}</button></div>${definitionCreditHTML(w.definitionCredit)}${w.defRu?`<p class="mu">${esc(w.defRu)}</p>`:''}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
  <div class="sbox vocab-word-actions">${status(w)!=='known'?`<button class="srow link" id="wiKnown">${tx('Mark as already known','Отметить как знакомое')}</button>`:''}<button class="srow link" id="wiStudy">${tx('Start learning','Начать изучение')}</button>${!learned(w)?`<button class="srow link" id="learnNext">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Learn next','Учить следующим')}</button>`:''}<button class="srow link" id="wiFavorite">${FAV.has(w.id)?tx('Remove from My words','Убрать из Моих слов'):tx('Add to My words','Добавить в Мои слова')}</button><button class="srow link" id="wiEdit">${tx('Edit','Редактировать')}</button><button class="srow link danger" id="wiDelete">${tx('Remove word','Удалить слово')}</button></div>`;
  $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#wiDef').onclick=()=>playFor('d:'+w.id,w.def);
  sh.querySelectorAll('[data-wi-example]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wiExample,x=w.ex[i];playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4])});
@@ -1781,7 +1817,7 @@ function purgeWordState(w){
 }
 function refreshAfterDelete(){storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();updateRecordingCount()}
 async function deleteWordFromApp(w){
- if(!confirm(tx(`Delete “${w.en}” and its progress, examples and recordings?`,`Удалить «${w.en}» вместе с прогрессом, примерами и записями?`)))return;
+ if(!confirm(tx(`Delete “${w.en}” from all decks and remove its progress, examples and recordings?`,`Удалить «${w.en}» из всех колод вместе с прогрессом, примерами и записями?`)))return;
  try{
   const result=await WFImports.deleteWord(w.id);if(result.blocks?.length)for(const b of result.blocks){L.en.blockNames[b.index]='';L.ru.blockNames[b.index]='';SEL.delete(b.index)}
   purgeWordState(w);const at=W.findIndex(x=>x.id===w.id);if(at>=0)W.splice(at,1);
@@ -1789,14 +1825,7 @@ async function deleteWordFromApp(w){
   refreshAfterDelete();toast(tx('Word deleted','Слово удалено'));
  }catch(error){toast(tx('Could not delete this word','Не удалось удалить слово')+': '+error.message)}
 }
-async function deleteImportedBlock(index){
- const name=t('blockNames')[index];if(!name||!confirm(tx(`Delete the imported block “${name}” and all its words?`,`Удалить импортированный блок «${name}» и все слова в нём?`)))return;
- try{
-  const result=await WFImports.deleteBlock(index);const removed=W.filter(w=>w.block===index);removed.forEach(purgeWordState);for(const w of removed)if(!w.ankiSource&&!w.importBlock)DELETED_WORDS.add(w.id);storeJSON('wf_deleted_words',[...DELETED_WORDS]);
-  for(let i=W.length-1;i>=0;i--)if(W[i].block===index)W.splice(i,1);
-  L.en.blockNames[index]='';L.ru.blockNames[index]='';SEL.delete(index);refreshAfterDelete();toast(tx('Block deleted','Блок удалён'));
- }catch(error){toast(tx('Could not delete this block','Не удалось удалить блок')+': '+error.message)}
-}
+function deleteImportedBlock(index){return deleteVocabSelection({blocks:[index]})}
 function closeVocabularyBlock(){if(VOCAB_DELETING)return;clearVocabBulk();VOCAB_BLOCK=null;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=VOCAB_SCROLL}
 function openVocabularyBlock(i){if(VOCAB_DELETING||!t('blockNames')[i])return;clearVocabBulk();VOCAB_SCROLL=$('main').scrollTop;VOCAB_BLOCK=i;VOCAB_SORT='default';$('#bSearch').value='';WFSpeech.stop();renderBlocks();$('main').scrollTop=0}
 function clearVocabBulk(){VOCAB_BULK=null;VOCAB_SELECTED.clear()}
@@ -1833,15 +1862,21 @@ async function deleteVocabSelection(explicit=null){
  if(VOCAB_DELETING||(!explicit&&(!VOCAB_BULK||!VOCAB_SELECTED.size)))return;
  const blocks=(explicit?explicit.blocks||[]:VOCAB_BULK==='blocks'?[...VOCAB_SELECTED].map(Number):[]).filter(i=>i>=3&&t('blockNames')[i]);
  const wordIds=explicit?new Set(explicit.words||[]):VOCAB_BULK==='words'?VOCAB_SELECTED:new Set();
- const words=W.filter(w=>blocks.includes(w.block)||wordIds.has(w.id));
+ const words=W.filter(w=>cardBlocks(w).every(i=>blocks.includes(i))||wordIds.has(w.id));
+ const shared=W.filter(w=>cardBlocks(w).some(i=>blocks.includes(i))&&cardBlocks(w).some(i=>!blocks.includes(i))).length;
  if(!blocks.length&&!words.length)return;
  const count=words.length,bc=blocks.length;
- const question=bc?tx('Delete '+bc+' categories and '+count+' words? Their progress, examples, recordings and My words entries will also be removed.','Удалить подборки ('+bc+') и все их слова ('+count+')? Прогресс, примеры, записи и эти слова в «Моих словах» тоже удалятся.'):tx('Delete '+count+' words from the entire vocabulary, including their progress, examples and recordings?','Удалить слова ('+count+') из всего словаря вместе с прогрессом, примерами и записями?');
+ const question=bc?tx('Delete '+bc+' categories? Shared cards kept: '+shared+'. Cards losing their last deck: '+count+'. Their progress, examples and recordings will be deleted.','Удалить подборки ('+bc+')? Общих карточек сохранится '+shared+'. Карточек без других колод будет удалено '+count+' вместе с прогрессом, примерами и записями.'):tx('Delete '+count+' words from the entire vocabulary, including their progress, examples and recordings?','Удалить слова ('+count+') из всего словаря вместе с прогрессом, примерами и записями?');
  if(!confirm(question))return;
  VOCAB_DELETING=true;WFSpeech.stop();renderBlocks();
  let deleted=false,audioError=false;
  try{
   const result=await WFImports.deleteSelection(words.map(w=>w.id),blocks);deleted=true;
+  for(const w of W){
+    const moved=result.moved?.get(w.id);if(!moved)continue;
+    for(const k of ['block','linkedBlocks','importBlock','ankiDeckName','ankiPart'])w[k]=moved[k];
+    if(USERW[w.id])USERW[w.id]=w;
+  }
   const ids=new Set(words.map(w=>w.id)),removedBlocks=new Set([...blocks,...(result.blocks||[]).map(b=>b.index)]);
   for(const w of words)if(!w.ankiSource&&!w.importBlock)DELETED_WORDS.add(w.id);
   storeJSON('wf_deleted_words',[...DELETED_WORDS]);
@@ -2128,7 +2163,7 @@ function vocabularyDecks(indices){
  return {standalone,groups};
 }
 function vocabularyDeckHTML(root,indices){
- const count=W.filter(w=>indices.includes(w.block)).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
+ const count=W.filter(w=>indices.some(i=>inBlock(w,i))).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
  const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks';
  return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button><button type="button" class="pill" data-deck-translations="${groupKey}">${tx('Generate missing translations','Создать недостающие переводы')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
 }
@@ -2166,8 +2201,8 @@ $('#blist').addEventListener('click',e=>{
  if(handleVocabBulkClick(e))return;
  const groupStudy=e.target.closest('[data-study-group]');if(groupStudy){e.preventDefault();e.stopPropagation();toggleStudyBlocks(groupStudy.dataset.studyGroup.split(',').map(Number));return}
  const hit=sel=>e.target.closest(sel),word=id=>W.find(w=>w.id===id);
- let b=hit('[data-deck-definitions]');if(b){const ids=b.dataset.deckDefinitions.split(',').map(Number);openDefinitionBatch(W.filter(w=>ids.includes(w.block)));return}
- b=hit('[data-deck-translations]');if(b){const ids=b.dataset.deckTranslations.split(',').map(Number);openTranslationBatch(W.filter(w=>ids.includes(w.block)));return}
+ let b=hit('[data-deck-definitions]');if(b){const ids=b.dataset.deckDefinitions.split(',').map(Number);openDefinitionBatch(W.filter(w=>ids.some(i=>inBlock(w,i))));return}
+ b=hit('[data-deck-translations]');if(b){const ids=b.dataset.deckTranslations.split(',').map(Number);openTranslationBatch(W.filter(w=>ids.some(i=>inBlock(w,i))));return}
  b=hit('[data-block-translations]');if(b){openTranslationBatch(W.filter(w=>inBlock(w,+b.dataset.blockTranslations)));return}
  b=hit('[data-block-definitions]');if(b){openDefinitionBatch(W.filter(w=>inBlock(w,+b.dataset.blockDefinitions)));return}
  b=hit('[data-exp]');if(b){openVocabularyBlock(+b.dataset.exp);return}
@@ -2331,9 +2366,9 @@ function storyParts(s){
 function storyAudioTexts(s){return [...new Set([...storyParts(s),...storySentenceParts(s).map(p=>p.text)])].filter(Boolean)}
 function storyGenerationRows(scope){const all=getPracticeStories('all',true);return scope==='stories-ready'?all.filter(storyUnlocked):scope==='stories-mine'?all.filter(s=>s.kind==='mine'):all}
 function storyGroupCards(group){
- const words=W.filter(w=>w.ankiDeckName===group.deck),used=new Set();
+ const words=W.filter(w=>w.ankiDeckName===group.deck||w.linkedBlocks?.some(i=>L.en.blockNames[i]?.replace(/^Anki · /,'').replace(/ · \d+–\d+$/,'')===group.deck)),used=new Set();
  return group.words.map((word,i)=>{
-  if(group.guids){const id='anki-'+Array.from(group.guids[i]).map(c=>c.codePointAt(0).toString(16)).join('-');return words.find(w=>w.id===id)||null}
+  if(group.guids){const id='anki-'+Array.from(group.guids[i]).map(c=>c.codePointAt(0).toString(16)).join('-');const exact=words.find(w=>w.id===id);if(exact)return exact}
   const match=words.find(w=>!used.has(w.id)&&String(w.stem||w.en).toLowerCase()===word.toLowerCase());
   if(match)used.add(match.id);return match||null;
  });

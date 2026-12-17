@@ -61,3 +61,12 @@ function device(initial){
  phone.rows=snap([],[block()]);await phone.sync();r=await pc.sync();assert.equal(r.downloaded,1);assert(!pc.rows.has(k));const oldCount=uploaded;await pc.sync();assert.equal(uploaded,oldCount);
  await pc.reset();console.log('PASS: incremental library, stable block IDs, media exclusion, automatic card revision selection, two-device sync and tombstones');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+{
+ const linked=snap([{...word('alpha'),linkedBlocks:[7]}],[block(),{...block(7),id:'second'}]).get(k);
+ assert.deepEqual(linked.payload.linkedBlockIds,['second']);
+ const copy=lib.mergeCard(null,linked,11,id=>id==='second'?24:undefined);
+ assert.deepEqual(copy.card.linkedBlocks,[24]);
+ assert.throws(()=>lib.mergeCard(null,linked,11,()=>undefined),/linked block/);
+ assert.throws(()=>lib.validate('card','alpha',{...linked.payload,linkedBlockIds:['__proto__']}),/linked block/);
+}

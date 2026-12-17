@@ -43,8 +43,8 @@ const WFImports = (() => {
   async function discard(prefix, keep = new Set()) {
     const db = await open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('media', 'readwrite'), req = tx.objectStore('media').openCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
-      req.onsuccess = () => { const c = req.result; if (c) { if (!keep.has(c.key)) c.delete(); c.continue(); } };
+      const tx = db.transaction('media', 'readwrite'), req = tx.objectStore('media').getAllKeys(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+      req.onsuccess = () => { for(const key of req.result)if(!keep.has(key))tx.objectStore("media").delete(key); };
       tx.oncomplete = resolve; tx.onerror = tx.onabort = () => reject(tx.error);
     });
   }
@@ -113,23 +113,71 @@ const WFImports = (() => {
     const db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction('blocks','readwrite'),st=tx.objectStore('blocks'),req=st.getAll();let block;
       req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)),index,name,custom:true};st.add(block)};tx.oncomplete=()=>resolve(block);tx.onerror=tx.onabort=()=>reject(tx.error)})
   }
+  const memberships=w=>[...new Set([w.block,...(w.linkedBlocks||[])])];
+  function detach(w,removed,blocks){
+    const keep=memberships(w).filter(i=>!removed.includes(i));
+    if(!keep.length)return null;
+    const out={...w,block:keep[0],linkedBlocks:keep.slice(1)};
+    if(w.block!==out.block){
+      const b=blocks.find(b=>b.index===out.block);
+      if(!b)throw Error('Missing destination block');
+      out.importBlock=b.id;
+      out.ankiDeckName=b.name.startsWith('Anki · ')?b.name.slice(7).replace(/ · \d+–\d+$/,''):'';
+      out.ankiPart=null;
+    }
+    return out;
+  }
+  async function setLinks(w,indices){
+    const current=await readAll(),card=current.cards.find(c=>c.id===w.id);
+    const linkedBlocks=[...new Set(indices)].filter(i=>i!==w.block);
+    if(linkedBlocks.some(i=>!current.blocks.some(b=>b.index===i)))throw Error('Unknown block');
+    const storage=globalThis.WFProfiles?.storage??localStorage;
+    const old=storage.getItem('wf_user_words'),users=JSON.parse(old||'{}');
+    const local=!card||Object.hasOwn(users,w.id);
+    if(local)users[w.id]={...(users[w.id]||w),linkedBlocks};
+    await applyLibrary(current,current.blocks,card?[{...card,linkedBlocks}]:[],[],
+      ()=>{if(local)storage.setItem('wf_user_words',JSON.stringify(users))},
+      ()=>{if(local){if(old===null)storage.removeItem('wf_user_words');else storage.setItem('wf_user_words',old)}},
+      ()=>{if(storage.getItem('wf_user_words')!==old)throw Error('Library changed')});
+    return linkedBlocks;
+  }
   async function deleteCards(predicate,explicitBlocks=[],preserveEmpty=false) {
     const db = await open();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['cards', 'blocks', 'media'], 'readwrite');
       const cardsStore = tx.objectStore('cards'), blocksStore = tx.objectStore('blocks'), mediaStore = tx.objectStore('media');
       const cardsReq = cardsStore.getAll(), blocksReq = blocksStore.getAll();
+      const storage=globalThis.WFProfiles?.storage??localStorage;
+      let old,extra=[],updated=false,error;
+      const moved=new Map();
       let removed = [], removedBlocks = [], mediaToCheck = [], ready = 0;
       const finish = () => {
         if (++ready !== 2) return;
         const all = cardsReq.result, ids = new Set();
-        removed = all.filter(predicate);
+        try{
+          old=storage.getItem('wf_user_words');
+          const users=JSON.parse(old||'{}');
+          const affected=w=>memberships(w).some(i=>explicitBlocks.includes(i));
+          for(const w of all)if(affected(w)){
+            const next=detach(w,explicitBlocks,blocksReq.result);
+            if(next){Object.assign(w,next);cardsStore.put(w);moved.set(w.id,next)}
+          }
+          let dirty=false;
+          for(const w of Object.values(users))if(affected(w)){
+            const next=detach(w,explicitBlocks,blocksReq.result);
+            if(next){users[w.id]=next;moved.set(w.id,next);dirty=true}
+          }
+          if(dirty){storage.setItem('wf_user_words',JSON.stringify(users));updated=true}
+          removed = all.filter(w=>!moved.has(w.id)&&(predicate(w)||affected(w)));
+          for(const w of removed)delete users[w.id];
+          extra=Object.values(users).filter(w=>!predicate(w));
+        }catch(e){error=e;tx.abort();return}
         for (const card of removed) { ids.add(card.id); mediaToCheck.push(...mediaRefs(card)); cardsStore.delete(card.id); }
         const remaining = all.filter(card => !ids.has(card.id));
-        const usedBlocks = new Set(remaining.map(card => card.block));
+        const usedBlocks = new Set([...remaining,...extra].flatMap(memberships));
         removedBlocks = blocksReq.result.filter(block => explicitBlocks.includes(block.index)||(!preserveEmpty&&!block.custom&&!usedBlocks.has(block.index)&&removed.some(card => card.block === block.index)));
         removedBlocks.forEach(block => blocksStore.delete(block.id));
-        const usedMedia = new Set(remaining.flatMap(mediaRefs));
+        const usedMedia = new Set([...remaining,...extra].flatMap(mediaRefs));
         for (const ref of new Set(mediaToCheck)) if (!usedMedia.has(ref)) {
           mediaStore.delete(ref);
           const cached = urls.get(ref); urls.delete(ref);
@@ -137,8 +185,9 @@ const WFImports = (() => {
         }
       };
       cardsReq.onsuccess = blocksReq.onsuccess = finish;
-      tx.oncomplete = () => { unregister(removed); resolve({ cards: removed, blocks: removedBlocks }); };
-      tx.onerror = tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => { unregister(removed); resolve({ cards: removed, blocks: removedBlocks, moved }); };
+      tx.onerror=()=>{};
+      tx.onabort=()=>{try{if(updated)storage.setItem('wf_user_words',old)}finally{reject(error||tx.error)}};
     });
   }
   function deleteWord(id) { return deleteCards(card => card.id === id); }
@@ -215,5 +264,5 @@ const WFImports = (() => {
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
   const changed=fn=>async(...args)=>{const result=await fn(...args);globalThis.WFCloud?.libraryChanged?.();return result};
-  return { readAll, mediaKeys, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
+  return { readAll, setLinks:changed(setLinks), mediaKeys, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
 })();

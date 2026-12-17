@@ -7,7 +7,13 @@ const equal=(a,b)=>canonical(a??null)===canonical(b??null);
 const strings=['en','stem','tr','ru','def','defRu','ankiSource','ankiDeckName'];
 const validId=id=>typeof id==='string'&&id.length>0&&id.length<=512&&!['__proto__','constructor','prototype'].includes(id)&&/^[a-zA-Z0-9:_-]+$/.test(id);
 function cardText(w,blockId){
- const p={blockId};for(const k of strings)p[k]=k==='ankiSource'?(w[k]?'anki':''):String(w[k]??'');
+ const p={blockId};
+ if(w.linkedBlockIds!==undefined){
+  if(!Array.isArray(w.linkedBlockIds)||w.linkedBlockIds.some(id=>!validId(id)||id.startsWith('builtin:')))throw Error('Invalid linked block');
+  const links=[...new Set(w.linkedBlockIds)].filter(id=>id!==blockId).sort();
+  if(links.length)p.linkedBlockIds=links;
+ }
+ for(const k of strings)p[k]=k==='ankiSource'?(w[k]?'anki':''):String(w[k]??'');
  p.syn=(w.syn||[]).map(String);
  p.ex=(w.ex||[]).map((x,i)=>[...Array.from({length:4},(_,j)=>String(x[j]??'')),null,String(x[5]||w.id+':ex'+i)]);
  p.ankiPart=w.ankiPart&&Number.isFinite(Number(w.ankiPart.start))&&Number.isFinite(Number(w.ankiPart.end))?{start:Number(w.ankiPart.start),end:Number(w.ankiPart.end)}:null;
@@ -27,7 +33,7 @@ function validate(kind,id,p){
 function snapshot(words,blocks,baseCount,deleted=[]){
  const m=new Map(),ids=new Map(Array.from({length:baseCount},(_,i)=>[i,'builtin:'+i]));
  for(const b of blocks){ids.set(b.index,b.id);m.set(key('block',b.id),{kind:'block',item_id:b.id,payload:validate('block',b.id,{name:b.name,custom:!!b.custom})})}
- for(const w of words){const id=ids.get(w.block);if(!id)throw Error('Card belongs to an unknown block');m.set(key('card',w.id),{kind:'card',item_id:w.id,payload:validate('card',w.id,cardText(w,id))})}
+ for(const w of words){const id=ids.get(w.block);if(!id)throw Error('Card belongs to an unknown block');m.set(key('card',w.id),{kind:'card',item_id:w.id,payload:validate('card',w.id,cardText({...w,linkedBlockIds:(w.linkedBlocks||[]).map(i=>ids.get(i))},id))})}
  for(const id of deleted)if(!m.has(key('card',id)))m.set(key('card',id),{kind:'card',item_id:id,payload:validate('card',id,null)});
  return m;
 }
@@ -52,9 +58,12 @@ function compare(local,base,remote,choice){
  return {push,pull,conflicts};
 }
 function cardConflictSide({row,b}){return row.kind==='card'?(b?'local':'cloud'):undefined}
-function mergeCard(old,row,index){
+function mergeCard(old,row,index,indexFor){
  const p=row.payload,w={...(old||{}),...p,id:row.item_id,block:index};
  delete w.blockId;
+ delete w.linkedBlockIds;
+ w.linkedBlocks=(p.linkedBlockIds||[]).map(id=>indexFor(id));
+ if(w.linkedBlocks.some(i=>!Number.isSafeInteger(i)||i<0))throw Error('Missing linked block');
  if(p.blockId.startsWith('builtin:'))delete w.importBlock;else w.importBlock=p.blockId;
  if(!p.ankiSource)delete w.ankiSource;else w.ankiSource=old?.ankiSource||'anki';
  if(!p.ankiDeckName)delete w.ankiDeckName;
@@ -93,6 +102,7 @@ async function run({account,request,choice,canApply,onProgress=()=>{}}){
  // Reject orphaned cards before any upload, including a locally added card in a remotely deleted block.
  const final=new Map(local);for(const r of plan.pull){const k=key(r.kind,r.item_id);if(r.payload===null)final.delete(k);else final.set(k,r)}
  for(const r of final.values())if(r.kind==='card'&&r.payload!==null&&!r.payload.blockId.startsWith('builtin:')&&!final.has(key('block',r.payload.blockId)))throw Error('A changed block still has local cards. Move those cards before synchronizing.');
+ for(const r of final.values())if(r.kind==='card'&&r.payload?.linkedBlockIds?.some(id=>!final.has(key('block',id))))throw Error('Missing linked block');
  // Upload only individual changes in bounded batches. Do not advance the pull cursor to push responses.
  const batch=[],committed=new Map();let bytes=0,uploaded=0,safeCursor=cursor;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length});
  const flush=async()=>{if(!batch.length)return;const rows=await request('/rest/v1/rpc/wordflow_library_push_v1',{method:'POST',body:{p_changes:batch.slice()}});if(!Array.isArray(rows)||rows.length!==batch.length)throw Error('Incomplete library upload');for(const [k,r] of mapRows(rows)){remote.set(k,r);committed.set(k,r);if(r.revision===safeCursor+1)safeCursor=r.revision}uploaded+=batch.length;batch.length=0;bytes=0;onProgress({uploaded,total:plan.push.length,downloads:plan.pull.length})};
