@@ -46,6 +46,15 @@ async function mediaCount(a) {
   assert.equal(a.store.audioFor('d:' + card.id, 'changed definition'), undefined);
   const reloaded = context(a.idb), restored = await reloaded.store.readAll();
   assert.equal(restored.cards.length, 1); assert.equal(restored.cards[0].id, card.id); assert.deepEqual(Array.from(restored.cards[0].syn), ['alternative','related term']);assert.equal(restored.cards[0].ex[0][4].length,2); assert.match(await reloaded.store.mediaURL(card.image), /^blob:/);
+  const repair=context(), dest=JSON.parse(JSON.stringify(card));
+  dest.id='merged';dest.def='Edited definition';dest.image='';dest.importAudio={};dest.ex[0][4]=null;
+  await repair.store.commit([dest],new Map([[dest.importBlock,'Existing']]),6);
+  const run=async()=>repair.api.importSelected(pkg,{...opt,limit:'all',mediaOnly:(await repair.store.readAll()).cards});
+  assert.equal((await run()).files,4);
+  assert.equal((await run()).files,0);
+  const repaired=(await repair.store.readAll()).cards;
+  assert.equal(repaired.length,1);assert.equal(repaired[0].def,dest.def);assert(!repaired[0].importAudio.definition);
+  assert(repaired[0].image);assert(repaired[0].importAudio.word);assert.equal(repaired[0].ex[0][4].length,2);
   // Updating synonyms never imports new cards and preserves their media.
   const source={...pkg,notes:pkg.notes.map(n=>({...n,fields:n.fields.map((v,i)=>i===mapping.synonyms?'fresh term; alternative':v)}))};
   const plan=a.api.planSynonyms(source,opt,[card]);

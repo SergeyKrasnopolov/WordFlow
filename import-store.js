@@ -25,6 +25,13 @@ const WFImports = (() => {
       tx.onerror = tx.onabort = () => reject(tx.error);
     });
   }
+  async function mediaKeys(){
+    const db=await open();
+    return new Promise((resolve,reject)=>{
+      const req=db.transaction('media').objectStore('media').getAllKeys();
+      req.onsuccess=()=>resolve(new Set(req.result));req.onerror=()=>reject(req.error);
+    });
+  }
   async function stage(entries) {
     const db = await open();
     return new Promise((resolve, reject) => {
@@ -208,5 +215,5 @@ const WFImports = (() => {
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
   const changed=fn=>async(...args)=>{const result=await fn(...args);globalThis.WFCloud?.libraryChanged?.();return result};
-  return { readAll, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
+  return { readAll, mediaKeys, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
 })();

@@ -14,8 +14,8 @@ const WFSpeech=(()=>{
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
  function pause(){if(!current||current.paused)return false;current.paused=true;if(active)active.pause();if(systemSpeaking)try{speechSynthesis.pause()}catch(_){}announce();return true}
  function resume(){if(!current?.paused)return false;current.paused=false;announce();const next=pendingResume;pendingResume=null;if(next)next();else if(active)active.play()?.catch(()=>stop());else if(systemSpeaking)try{speechSynthesis.resume()}catch(_){}return true}
- function play(text,{src,onend,onerror,recording=false,preferSrc=false,allowGenerate=true,skipOriginal=false,key=null,lead,engine}={}){
-  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs,...(['kokoro','system'].includes(engine)?{engine}: {})};let finished=false,fallingBack=false,useGenerated=false,kokoroRequested=false;
+ function play(text,{src,onend,onerror,recording=false,preferSrc=false,allowGenerate=true,skipOriginal=false,key=null,lead,engine,storyVoice}={}){
+  stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs,...(storyVoice?{kokoroVoice:storyVoice}:{}),...(['kokoro','system'].includes(engine)?{engine}: {})};let finished=false,fallingBack=false,useGenerated=false,kokoroRequested=false;
   const valid=()=>ticket===serial&&!finished;const defer=fn=>{if(!valid())return true;if(current.paused){pendingResume=fn;return true}return false};
   const finish=err=>{if(!valid())return;const callbacks=[...finishListeners];finishListeners.clear();finished=true;pendingResume=null;systemSpeaking=false;active=null;if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}current=null;announce();try{if(err)onerror?.(err);else onend?.()}finally{if(serial===ticket&&!current)for(const cb of callbacks)cb()}};
   const fallback=()=>{if(defer(fallback)||fallingBack)return;fallingBack=true;realClip=false;
@@ -26,10 +26,10 @@ const WFSpeech=(()=>{
    try{const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang));const male=/\b(david|mark|daniel|alex|aaron|guy|george|james|thomas|ryan)\b/i;
     const female=/\b(female|zira|samantha|karen|moira|tessa|susan|jenny|aria|jane|emma|olivia|sara|amy|joanna)\b/i;
     const score=v=>(/^en[-_]US$/i.test(v.lang)?10:0)+(/natural|neural|online/i.test(v.name)?5:0);
-    const ordered=voices.sort((a,b)=>score(b)-score(a)),dialogue=String(text).match(/^\s*A\s*:\s*([\s\S]+?)\s+B\s*:\s*([\s\S]+)$/i);
+    const ordered=voices.sort((a,b)=>score(b)-score(a)),dialogue=!storyVoice&&String(text).match(/^\s*A\s*:\s*([\s\S]+?)\s+B\s*:\s*([\s\S]+)$/i);
     const turns=dialogue?[dialogue[1],dialogue[2]]:[text];
     const maleVoice=ordered.find(v=>/\bmale\b/i.test(v.name)||male.test(v.name)),otherVoice=ordered.find(v=>female.test(v.name))||ordered.find(v=>v!==maleVoice);
-    const wantFemale=p.kokoroVoice==='af_heart'||(p.kokoroVoice==='alternate'&&nextSystemFemale);
+    const wantFemale=storyVoice==='story:af_heart'||p.kokoroVoice==='af_heart'||(p.kokoroVoice==='alternate'&&nextSystemFemale);
     if(!dialogue&&p.kokoroVoice==='alternate')nextSystemFemale=!nextSystemFemale;
     const speakTurn=i=>{if(defer(()=>speakTurn(i)))return;try{
       const u=new SpeechSynthesisUtterance(turns[i]);u.lang='en-US';u.rate=p.speed;u.pitch=1;

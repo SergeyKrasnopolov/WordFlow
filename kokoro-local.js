@@ -3,7 +3,9 @@
  const VOICES=['am_michael','af_heart'],MODEL='kokoro-82m-v1.0-q8',READY='wordflow.kokoro.ready.v1';
  const MAX_BYTES=256*1024*1024,PACK_LIMIT=1024*1024*1024,MANIFEST_LIMIT=16*1024*1024,PACK_MAGIC='WFAUDIO1';
  const alternateVoice=next=>next==='am_michael'?'am_michael':'af_heart';
- function voiceFor(text,voice){return /^\s*A\s*:[\s\S]+?\s+B\s*:/i.test(text)?'dialogue':voice==='alternate'?'alternate':VOICES.includes(voice)?voice:VOICES[0]}
+ function voiceFor(text,voice){
+  if(voice==='story:am_michael'||voice==='story:af_heart')return voice.slice(6);
+  return /^\s*A\s*:[\s\S]+?\s+B\s*:/i.test(text)?'dialogue':voice==='alternate'?'alternate':VOICES.includes(voice)?voice:VOICES[0]}
  function cacheKey(text,voice){return JSON.stringify([MODEL,voiceFor(text,voice),String(text).trim()])}
  function cacheInventory(urls){
   const has=re=>urls.some(url=>re.test(url));
@@ -13,6 +15,7 @@
  }
  function eligible(text){return typeof text==='string'&&text.trim().length>0&&text.length<=1500&&/[A-Za-z]/.test(text)&&!/[\u0400-\u04ff]/.test(text)}
  function cacheKeys(text,voice){
+  if(String(voice).startsWith('story:'))return [cacheKey(text,voice)];
   const first=voiceFor(text,voice);
   return (first==='dialogue'?['dialogue']:[first,...['alternate',...VOICES].filter(v=>v!==first)]).map(v=>cacheKey(text,v));
  }
@@ -20,16 +23,18 @@
  function keyInTexts(key,texts){try{const a=JSON.parse(key);return validKey(key)&&texts.has(a[2])}catch(_){return false}}
  function filterAudioRows(rows,texts){if(texts==null)return rows;const wanted=audioTextSet(texts);return rows.filter(([key])=>keyInTexts(key,wanted))}
  function validKey(key){
-  try{const a=JSON.parse(key);return Array.isArray(a)&&a.length===3&&a[0]===MODEL&&['alternate','dialogue',...VOICES].includes(a[1])&&eligible(a[2])&&cacheKey(a[2],a[1])===key}catch(_){return false}
+  try{const a=JSON.parse(key);return Array.isArray(a)&&a.length===3&&a[0]===MODEL&&['alternate','dialogue',...VOICES].includes(a[1])&&eligible(a[2])&&(cacheKey(a[2],a[1])===key||(VOICES.includes(a[1])&&cacheKey(a[2],"story:"+a[1])===key))}catch(_){return false}
  }
  function validType(type){return /^audio\/(?:wav|wave|x-wav|webm(?:;codecs=opus)?)$/i.test(type)}
  async function checkAudio(blob){
   if(!blob?.size||blob.size>20*1024*1024||!validType(blob.type))return false;
-  const h=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+  return validHeader(blob,new Uint8Array(await blob.slice(0,12).arrayBuffer()));
+ }
+ function validHeader(blob,h){
   return blob.type.includes('webm')?h[0]===0x1a&&h[1]===0x45&&h[2]===0xdf&&h[3]===0xa3:
    h.length>=12&&String.fromCharCode(...h.slice(0,4))==='RIFF'&&String.fromCharCode(...h.slice(8,12))==='WAVE';
  }
- async function audioDigest(blob){const subtle=globalThis.crypto?.subtle;if(!subtle)return null;const digest=await subtle.digest('SHA-256',await blob.arrayBuffer());return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')}
+ async function audioDigest(blob){const subtle=globalThis.crypto?.subtle;if(!subtle)return null;const digest=await subtle.digest('SHA-256',ArrayBuffer.isView(blob)?blob:await blob.arrayBuffer());return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')}
  async function makePack(rows,onProgress=()=>{}){
   const seen=new Set(),items=[],blobs=[];let total=0;
   for(const [key,row] of rows){const blob=row?.blob;if(!validKey(key)||seen.has(key)||!await checkAudio(blob))throw Error('Invalid cached audio');seen.add(key);total+=blob.size;if(total>PACK_LIMIT)throw Error('Audio package exceeds 1 GiB');const sha256=await audioDigest(blob);items.push({key,size:blob.size,type:blob.type,...(sha256?{sha256}:{})});blobs.push(blob);if(items.length%32===0||items.length===rows.length)onProgress({stage:'exporting',done:items.length,total:rows.length})}
@@ -47,9 +52,31 @@
   const m=JSON.parse(await file.slice(12,12+length).text());if(m?.version!==1||!Array.isArray(m.items)||!m.items.length||m.items.length>100000)throw Error('Unsupported audio package');
   const seen=new Set(),rows=[];let offset=12+length;
   for(const item of m.items){if(!item||!validKey(item.key)||seen.has(item.key)||!Number.isSafeInteger(item.size)||item.size<=0||item.size>20*1024*1024||!validType(item.type)||offset+item.size>file.size)throw Error('Invalid package entry');
-   const blob=file.slice(offset,offset+item.size,item.type);if(!await checkAudio(blob))throw Error('Invalid audio data');if(item.sha256!==undefined){if(typeof item.sha256!=='string'||!/^[a-f0-9]{64}$/.test(item.sha256))throw Error('Invalid audio checksum');const digest=await audioDigest(blob);if(!digest)throw Error('Checksum verification unavailable');if(digest!==item.sha256)throw Error('Audio checksum mismatch')}seen.add(item.key);rows.push([item.key,{blob,size:blob.size,at:Date.now(),pinned:true}]);offset+=item.size;if(rows.length%64===0||rows.length===m.items.length)onProgress({stage:'validating',done:rows.length,total:m.items.length})
+   const blob=file.slice(offset,offset+item.size,item.type);
+   seen.add(item.key);rows.push([item.key,{blob,size:item.size,at:Date.now(),pinned:true}]);offset+=item.size;
   }
-  if(offset!==file.size)throw Error('Unexpected package data');return rows
+  if(offset!==file.size)throw Error('Unexpected package data');
+  // One sequential read per group. WebCrypto schedules independent hashes on native workers.
+  offset=12+length;
+  const parallel=hardwareLimit();
+  for(let i=0;i<rows.length;){
+   const start=offset,group=[];
+   while(i<rows.length&&group.length<256&&offset-start<4*1024*1024){
+    group.push({item:m.items[i],blob:rows[i][1].blob,pos:offset-start});offset+=m.items[i++].size;
+   }
+   const bytes=new Uint8Array(await file.slice(start,offset).arrayBuffer());
+   await runParallel(group,parallel,async({item,blob,pos})=>{
+    const data=bytes.subarray(pos,pos+item.size);
+    if(!validHeader(blob,data))throw Error('Invalid audio data');
+    if(item.sha256===undefined)return;
+    if(typeof item.sha256!=='string'||!/^[a-f0-9]{64}$/.test(item.sha256))throw Error('Invalid audio checksum');
+    const digest=await audioDigest(data);
+    if(!digest)throw Error('Checksum verification unavailable');
+    if(digest!==item.sha256)throw Error('Audio checksum mismatch');
+   });
+   onProgress({stage:'validating',done:i,total:rows.length,parallel});
+  }
+  return rows
  }
  function parallelLimit(value){return [1,2,3,4,6,8,12,16].includes(Number(value))?Number(value):2}
  function laneCount(value){return Math.max(1,Math.min(16,Math.floor(Number(value)||1)))}
@@ -252,7 +279,7 @@
   }finally{transfer=false;notify()}
  }
  async function size(){try{const d=await db();return await new Promise((resolve,reject)=>{let n=0;const r=d.transaction('audio').objectStore('audio').openCursor();r.onsuccess=()=>{const c=r.result;if(c){n+=c.value.size||0;c.continue()}else resolve(n)};r.onerror=()=>reject(r.error)})}catch(_){return 0}}
- root.WFKokoro={hardwareLimit,allowedParallel,ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,deleteAudio,hasAnyCached,isBusy:()=>!!inflight.size||!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,startedAt,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
+ root.WFKokoro={validKey,hardwareLimit,allowedParallel,ready,prepare,cancelPrepare,verify,get,getCached,hasCached,refreshKeys,cacheKnown:()=>cacheKnown,size,eligible,voiceFor,generateMissing,cancelBatch,exportPack,importPack,deleteAudio,hasAnyCached,isBusy:()=>!!inflight.size||!!pending||!!prepareTask||!!batch?.running||transfer,status:()=>({stage,detail,phase,percent,inventory,installing:!!prepareTask,batch:batch?{...batch}:null,transfer,startedAt,elapsed:startedAt?Math.floor((Date.now()-startedAt)/1000):0,ready:ready()}),subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}};
  verify();refreshKeys();
  root.addEventListener('pagehide',()=>{if(!pending)release()});
  root.document?.addEventListener('visibilitychange',()=>{if(root.document.hidden&&!pending&&!batch?.running&&!prepareTask&&!transfer)release()});

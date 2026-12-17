@@ -41,5 +41,31 @@ function read(db,name,key){return new Promise((resolve,reject)=>{const q=db.tran
  const recovered=await open(idb,'wordflow-imports',['cards','blocks','media']);assert.equal((await read(recovered,'cards','anki-1')).en,'recovered');recovered.close();
  console.log('PASS: rollback after failed storage write and interrupted restore recovery');
 
+ Object.assign(w,{Blob,TextEncoder,TextDecoder,WFKokoro:require('../kokoro-local.js')});
+ Object.defineProperty(w.crypto,'subtle',{value:crypto.subtle});
+ const voiceKey=w.WFKokoro.cacheKey('Hello.','am_michael');
+ const cache=await open(idb,'wordflow-kokoro-cache-v1',['audio']);
+ await write(cache,'audio',st=>{
+   st.put({blob:new Blob(['Hello audio'],{type:'audio/webm'})},voiceKey);
+   st.put({blob:new Blob(['unrelated'],{type:'audio/webm'})},w.WFKokoro.cacheKey('Other.','af_heart'));
+ });
+ w.localStorage.setItem('wf_stories','[{"text":"Hello."}]');
+ const fullAudio=await open(idb,'wordflow-audio',['recordings']);
+ await write(fullAudio,'recordings',st=>st.put(new Blob(['mine'],{type:'audio/ogg'}),'story-1'));
+ const fullImports=await open(idb,'wordflow-imports',['cards','blocks','media']);
+ await write(fullImports,'media',st=>st.put(new Blob([new Uint8Array(4200000)],{type:'image/png'}),'wfmedia:photo'));
+ const pack=await w.WFBackup.buildFull(new Set(['Hello.']));
+ w.localStorage.clear();w.indexedDB=new IDBFactory();
+ const broken=new Uint8Array(await pack.arrayBuffer());broken[broken.length-1]^=1;
+ await assert.rejects(w.WFBackup.importFull(new Blob([broken])),/checksum/);
+ assert.equal(w.localStorage.length,0);
+ assert.equal(await w.WFBackup.importFull(pack),1);
+ assert.equal(w.localStorage.wf_progress,'{"recovered":true}');
+ assert.equal(JSON.parse(w.localStorage.wf_stories)[0].text,'Hello.');
+ const dst=await open(w.indexedDB,'wordflow-kokoro-cache-v1',['audio']);
+ assert.equal(await (await read(dst,'audio',voiceKey)).blob.text(),'Hello audio');
+ assert.equal(await (await read(await open(w.indexedDB,'wordflow-audio',['recordings']),'recordings','story-1')).text(),'mine');
+ assert.equal((await read(await open(w.indexedDB,'wordflow-imports',['cards','blocks','media']),'media','wfmedia:photo')).size,4200000);
+ console.log('PASS: full profile, story voice, personal recording, picture, cache scope and checksum');
  dom.window.close();console.log('PASS: WordFlow backup exports/restores localStorage, personal audio, imported cards, blocks and media; rejects invalid files');
 })().catch(e=>{console.error(e);process.exitCode=1});

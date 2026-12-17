@@ -67,3 +67,16 @@ assert(cacheKeys('Hello','am_michael').includes(cacheKey('Hello','alternate')));
 
 /* Story-only packages retain all cached voice variants and exclude unrelated text. */
 (async()=>{const {filterAudioRows,keyInTexts,audioTextSet}=require('../kokoro-local.js');const wav=new Blob([Buffer.from('RIFF0000WAVEdata')],{type:'audio/wav'}),rows=['af_heart','am_michael','alternate'].map(v=>[cacheKey('Story sentence.',v),{blob:wav}]);rows.push([cacheKey('Unrelated card.','am_michael'),{blob:wav}]);const selected=filterAudioRows(rows,[' Story sentence. ','Story sentence.']);assert.equal(selected.length,3);assert.equal(filterAudioRows(rows,null).length,4);assert.equal(filterAudioRows(rows,[]).length,0);assert(!keyInTexts(rows[3][0],audioTextSet(['Story sentence.'])));const roundTrip=await parsePack(await makePack(selected));assert.deepEqual(roundTrip.map(r=>r[0]),selected.map(r=>r[0]));console.log('PASS: story-only package preserves all voice variants and excludes unrelated cards')})().catch(e=>{console.error(e);process.exitCode=1});
+
+(async()=>{
+ const k=require('../kokoro-local.js');
+ assert.deepEqual(k.cacheKeys('Hello.','story:am_michael'),[k.cacheKey('Hello.','am_michael')]);
+ assert.equal(k.voiceFor('A: Hi! B: Bye!','story:af_heart'),'af_heart');
+ const blob=new Blob(['RIFF0000WAVEdata'],{type:'audio/wav'});
+ const pack=await k.makePack(Array.from({length:600},(_,i)=>[k.cacheKey('Word '+i,'am_michael'),{blob}]));
+ let reads=0,last;
+ const file={size:pack.size,slice:(...args)=>{const b=pack.slice(...args);const read=b.arrayBuffer.bind(b);b.arrayBuffer=()=>{reads++;return read()};return b}};
+ assert.equal((await k.parsePack(file,p=>last=p)).length,600);
+ assert(reads<10);assert.equal(last.done,600);assert(last.parallel>0);
+ console.log('PASS: strict story narrator and batched audio reads');
+})().catch(e=>{console.error(e);process.exitCode=1});

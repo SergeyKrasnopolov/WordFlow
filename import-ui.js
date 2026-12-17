@@ -41,6 +41,7 @@
       }
       p.append(card);
     }
+    ctx.dialog.querySelector('#ankiMedia').disabled=!ctx.pkg.media.size;
     const n = opt.limit === 'all' ? chosen.fresh.length : Math.min(Number(opt.limit), chosen.fresh.length);
     ctx.dialog.querySelector('#ankiCount').textContent = tx(
       `${chosen.fresh.length} new words · ${chosen.duplicates} already imported · ${chosen.invalid} without a usable word · ${ctx.pkg.notes.length} total in file`,
@@ -158,6 +159,8 @@
       <p id="ankiStatus" role="status" aria-live="polite"></p><p id="ankiPackage" class="mu"></p>
       <section id="ankiOptions" hidden><label>${tx('Note type', 'Тип записей')}<select id="ankiModel"></select></label>
       <label>${tx('Deck', 'Колода')}<select id="ankiDeck"></select></label>
+      <button type="button" class="btn g" id="ankiMedia">${tx('Import pictures and audio only','Импортировать только картинки и аудио')}</button>
+      <p class="mu">${tx('Fills missing media in matching cards. Keeps text, progress and existing files.','Добавит недостающие файлы в совпавшие карточки. Текст, прогресс и имеющиеся файлы сохранятся.')}</p>
       <label>${tx('Words to add', 'Сколько слов добавить')}<select id="ankiLimit"><option value="50">50</option><option value="100">100</option><option value="500">500</option><option value="all" selected>${tx('All remaining', 'Все оставшиеся')}</option></select></label>
       <label>${tx('Split imported deck into blocks', 'Разбивать импорт на блоки')}<select id="ankiSplitSize"><option value="100">100 ${tx('words per block', 'слов в блоке')}</option><option value="500">500 ${tx('words per block', 'слов в блоке')}</option><option value="all">${tx('Do not split', 'Не разбивать')}</option></select></label>
       <p id="ankiCount" class="mu"></p><details><summary>${tx('Match Anki fields', 'Соответствие полей Anki')}</summary><div id="ankiFields"></div></details>
@@ -175,6 +178,22 @@
     dialog.querySelector('#ankiSplitSize').value = ['100','500','all'].includes(splitSize) ? splitSize : '100';
     for (const id of ['ankiDeck', 'ankiLimit']) dialog.querySelector('#' + id).onchange = () => updatePreview(ctx);
     dialog.querySelector('#ankiSplitSize').onchange = () => { try { (globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_anki_split_size', dialog.querySelector('#ankiSplitSize').value); } catch (_) {} updatePreview(ctx); };
+    dialog.querySelector('#ankiMedia').onclick=async()=>{
+      if(ctx.busy||!ctx.pkg)return;
+      if(globalThis.WFCloud?.isBusy?.()){ctx.status.textContent=tx('Wait for sync','Дождитесь синхронизации');return}
+      ctx.busy=true;ctx.controller=new AbortController();
+      const controls=dialog.querySelectorAll('#ankiOptions select,#ankiOptions button,#ankiFile');
+      controls.forEach(el=>el.disabled=true);
+      ctx.status.classList.remove('import-error');ctx.status.textContent=tx('Matching cards…','Сопоставление карточек…');
+      ctx.status.scrollIntoView?.({block:'center'});
+      try{
+        const result=await WFAnki.importSelected(ctx.pkg,{...options(ctx),limit:'all',mediaOnly:W},{
+          signal:ctx.controller.signal,progress:(n,total)=>{ctx.status.textContent=tx('Media ','Медиа ')+n+'/'+total+' · '+Math.floor(100*n/total)+'%'}});
+        ctx.status.textContent=tx('Cards updated · files added','Обновлено карточек · добавлено файлов')+' — '+result.count+' · '+result.files;
+        if(result.count){dialog.querySelector('#ankiOptions').hidden=true;setTimeout(()=>location.reload(),1800)}
+      }catch(e){showError(ctx,e)}
+      finally{ctx.busy=false;controls.forEach(el=>el.disabled=false);updatePreview(ctx)}
+    };
     dialog.querySelector('#ankiCommit').onclick = () => commit(ctx);
     dialog.querySelector('#ankiSynPlan').onclick = () => previewSynonyms(ctx);
     dialog.querySelector('#ankiSynApply').onclick = () => commitSynonyms(ctx);

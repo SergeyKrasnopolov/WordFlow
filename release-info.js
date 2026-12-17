@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.28',date:'2026-12-17',changes:[{en:'Transfer a full profile with saved media, restore pictures and audio from Anki, check audio in parallel and use one narrator per story.',ru:'Перенос профиля со всеми сохранёнными медиа, восстановление картинок и аудио из Anki, параллельная проверка аудио и единый голос для каждой истории.'}]},
   {version:'2.6.27',date:'2026-12-16',changes:[{en:'Compact example actions under the expanded translation; edit and confirm saving or deleting directly in the card. Changed English text invalidates its old original and personal recordings.',ru:'Компактные действия под раскрытым переводом: редактирование, подтверждение сохранения и удаления прямо в карточке. При изменении английского текста прежняя оригинальная и личная озвучка удаляются.'}]},
   {version:'2.6.26',date:'2026-12-16',changes:[{en:'Optional example actions by swipe or buttons, direct editor access, and Drive screen wake lock and media-based response intervals.',ru:'Действия с примерами по свайпу или кнопками, переход к конкретному примеру в редакторе, удержание экрана и звуковые паузы Drive.'}]},
   {version:'2.6.25',date:'2026-12-15',changes:[{en:'Copy English text beside translation generation in study cards and the card editor.',ru:'Копирование английского текста рядом с генерацией перевода в карточках и редакторе.'}]},

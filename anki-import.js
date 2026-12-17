@@ -170,9 +170,76 @@ const WFAnki = (() => {
     return {updates,...stats};
   }
   const mediaTypes = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm', flac: 'audio/flac' };
+  const normalized = value => String(value||'').trim().replace(/\s+/g,' ').toLowerCase();
+  function uniqueIndex(items,key){
+    const map=new Map();
+    for(const item of items){const k=key(item);if(k)map.set(k,map.has(k)?null:item)}
+    return map;
+  }
+  // An ID match still needs the same word. After a merge, only accept one-to-one matches.
+  function mediaTargets(notes,mapping,cards){
+    const stem=n=>normalized(plain(n.fields[mapping.word])).replace(/^to /,'');
+    const source=uniqueIndex(notes,stem),target=uniqueIndex(cards,w=>normalized(w.stem));
+    const ids=new Map(cards.map(w=>[w.id,w])),matches=new Map();
+    for(const note of notes){
+      const k=stem(note),w=ids.get(note.id)||(source.get(k)&&target.get(k));
+      if(w&&normalized(w.stem)===k)matches.set(note.id,w);
+    }
+    return matches;
+  }
+  async function restoreMedia(current,targets,saved,keys){
+    const storage=globalThis.WFProfiles?.storage??localStorage;
+    const was=storage.getItem('wf_user_words'),users=JSON.parse(was||'{}');
+    const base=new Map(current.cards.map(w=>[w.id,JSON.parse(JSON.stringify(w))])),writes=[],used=new Set();
+    const missing=src=>!src||[].concat(src).some(x=>WFImports.isMedia(x)&&!keys.has(x));
+    let count=0,edited=false;
+    for(const incoming of saved){
+      const target=targets.get(incoming.id),id=target.id;
+      let changed=false;
+      const patch=w=>{
+        if(!w||normalized(w.stem)!==incoming.stem)return;
+        const keep=src=>{changed=true;for(const ref of [].concat(src))used.add(ref);return src};
+        if(incoming.image&&missing(w.image))w.image=keep(incoming.image);
+        for(const [slot,field] of [['word','stem'],['definition','def']]){
+          const a=incoming.importAudio[slot];
+          if(a&&normalized(a.text)===normalized(w[field])&&missing(w.importAudio?.[slot]?.src)){
+            w.importAudio??={};w.importAudio[slot]={text:w[field],src:keep(a.src)};
+          }
+        }
+        for(const ex of w.ex||[]){
+          if(!missing(ex[4]))continue;
+          const found=incoming.ex.find(x=>x[4]&&normalized(x.slice(0,3).join(''))===normalized(ex.slice(0,3).join('')));
+          if(found)ex[4]=keep(found[4]);
+        }
+      };
+      const card=base.get(id);
+      patch(card);
+      if(card&&changed)writes.push(card);
+      if(Object.hasOwn(users,id)){patch(users[id]);if(changed)edited=true}
+      else if(!card){
+        const copy=JSON.parse(JSON.stringify(target));
+        patch(copy);
+        if(changed){users[id]=copy;edited=true}
+      }
+      if(changed)count++;
+    }
+    const next=edited?JSON.stringify(users):was;
+    if(count)await WFImports.applyLibrary(current,current.blocks,writes,[],
+      ()=>{if(edited)storage.setItem('wf_user_words',next)},
+      ()=>{if(edited){if(was===null)storage.removeItem('wf_user_words');else storage.setItem('wf_user_words',was)}},
+      ()=>{if(storage.getItem('wf_user_words')!==was)throw Error('Cards changed. Retry import.')});
+    return {count,used};
+  }
   async function importSelected(pkg, options, { signal, progress = () => {}, baseBlockCount = 0 } = {}) {
     const current = await WFImports.readAll();
-    const picked = selection(pkg, options, new Set(current.cards.map(c => c.id)));
+    const picked = selection(pkg, options, new Set(options.mediaOnly?[]:current.cards.map(c => c.id)));
+    let targets,keys;
+    if(options.mediaOnly){
+      keys=await WFImports.mediaKeys();
+      targets=mediaTargets(picked.fresh,options.mapping,options.mediaOnly);
+      picked.fresh=picked.fresh.filter(n=>targets.has(n.id));
+      if(!picked.fresh.length)return {count:0,files:0};
+    }
     const count = options.limit === 'all' ? picked.fresh.length : Number(options.limit);
     if (!Number.isInteger(count) || count < 0 || (count === 0 && options.limit !== 'all')) throw new Error('Choose how many words to import.');
     const notes = picked.fresh.slice(0, count), saved = [], blockNames = new Map(), warnings = new Set();
@@ -228,6 +295,12 @@ const WFAnki = (() => {
       }
       abort(signal); if (entries.length) await WFImports.stage(entries);
       abort(signal);
+      if(options.mediaOnly){
+        const {count,used}=await restoreMedia(current,targets,saved,keys);
+        committed=true;
+        if(used.size!==refs.size)await WFImports.discard(batch,used).catch(()=>{});
+        return {count,files:used.size};
+      }
       const result = await WFImports.commit(saved, blockNames, baseBlockCount); committed = true;
       if (result.cards.length < saved.length) {
         const used = new Set(result.cards.flatMap(w => [w.image, ...Object.values(w.importAudio).map(a => a.src), ...w.ex.flatMap(x => x[4]||[])]).filter(Boolean));

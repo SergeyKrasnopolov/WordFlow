@@ -63,7 +63,7 @@
   }
   function openDatabase(spec) {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(globalThis.WFProfiles?.dbName(spec.name) ?? spec.name, spec.version);
+      const request = indexedDB.open(spec.shared?spec.name:globalThis.WFProfiles?.dbName(spec.name) ?? spec.name, spec.version);
       request.onupgradeneeded = () => {
         const db = request.result;
         for (const store of spec.stores) if (!db.objectStoreNames.contains(store))
@@ -76,9 +76,9 @@
   }
   async function readStore(db, name) {
     return new Promise((resolve, reject) => {
-      const out = [], tx = db.transaction(name, 'readonly'), request = tx.objectStore(name).openCursor();
-      request.onsuccess = () => { const cursor = request.result; if (cursor) { out.push([cursor.key, cursor.value]); cursor.continue(); } };
-      tx.oncomplete = () => resolve(out);
+      const tx=db.transaction(name,'readonly'),store=tx.objectStore(name);
+      const keys=store.getAllKeys(),values=store.getAll();
+      tx.oncomplete=()=>resolve(keys.result.map((key,i)=>[key,values.result[i]]));
       tx.onerror = tx.onabort = () => reject(tx.error);
     });
   }
@@ -181,5 +181,144 @@
     catch(error){try{await recoverUnlocked()}catch(rollback){throw Error('Restore interrupted. Recovery required; reload without clearing data. '+String(rollback.message||rollback))}throw Error('Restore failed; original data restored. '+String(error.message||error))}
     return {createdAt:data.createdAt,keys:Object.keys(next.localStorage).length};
   })}
-  window.WFBackup = { exportBackup, importBackup, recoverPending, isBusy:()=>busy };
+  // WFPROF01: header, SHA-256 table, then UTF-8 metadata and raw media in table order.
+  const CACHE={name:'wordflow-kokoro-cache-v1',version:1,stores:['audio'],shared:true};
+  const CHUNK=4*1024*1024, MAGIC='WFPROF01', MAX_META=192*1024*1024;
+  async function checksums(payload,progress,expected){
+    if(!globalThis.crypto?.subtle)throw Error('SHA-256 unavailable');
+    const n=Math.ceil(payload.size/CHUNK),table=new Uint8Array(n*32);
+    let next=0,done=0;
+    async function worker(){
+      while(next<n){
+        const i=next++,bytes=await payload.slice(i*CHUNK,(i+1)*CHUNK).arrayBuffer();
+        const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+        if(expected&&hash.some((v,j)=>v!==expected[i*32+j]))throw Error('Backup checksum mismatch');
+        table.set(hash,i*32);progress(++done,n);
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(n,4,globalThis.WFKokoro?.hardwareLimit?.()||1)},worker));
+    return table;
+  }
+  async function buildFull(texts,progress=()=>{}){
+    const data=await snapshot(),parts=[],cache=await openDatabase(CACHE);
+    delete data.localStorage.wf_language_model_files_v1;
+    // Carry the current preferences to a new device unless it has its own saved preset.
+    const mode=globalThis.WFDeviceSettings?.mode;
+    if(mode){
+      const prefix='wf_device_'+mode+'_';
+      for(const [key,value] of Object.entries(data.localStorage)){
+        if(key.startsWith(prefix))data.localStorage['wf_'+key.slice(prefix.length)]=value;
+      }
+    }
+    function pack(blob){
+      if(!isBlob(blob))throw Error('Invalid stored media');
+      parts.push(blob);return [blob.size,blob.type];
+    }
+    try{
+      for(const db of data.databases)for(const name of ['recordings','media']){
+        if(db.stores[name])db.stores[name]=db.stores[name].map(([key,b])=>[key,...pack(b)]);
+      }
+      data.audio=[];
+      for(const [key,row] of await readStore(cache,'audio')){
+        if(!globalThis.WFKokoro.validKey(key))continue;
+        if(texts&&!texts.has(JSON.parse(key)[2]))continue;
+        data.audio.push([key,...pack(row.blob)]);
+      }
+    }finally{cache.close()}
+    data.createdAt=new Date().toISOString();
+    const meta=new TextEncoder().encode(JSON.stringify(data));
+    if(meta.length>MAX_META)throw Error('Backup metadata too large');
+    const payload=new Blob([meta,...parts]),header=new Uint8Array(20);
+    header.set(new TextEncoder().encode(MAGIC));
+    const view=new DataView(header.buffer);
+    view.setUint32(8,meta.length,true);view.setFloat64(12,payload.size,true);
+    const table=await checksums(payload,progress);
+    return new Blob([header,table,payload],{type:'application/octet-stream'});
+  }
+  async function readFull(file,progress){
+    const bad=()=>{throw Error('Invalid or incomplete WordSkill package')};
+    const h=new Uint8Array(await file.slice(0,20).arrayBuffer());
+    if(h.length!==20||new TextDecoder().decode(h.subarray(0,8))!==MAGIC)bad();
+    const view=new DataView(h.buffer),length=view.getUint32(8,true),size=view.getFloat64(12,true);
+    const start=20+32*Math.ceil(size/CHUNK);
+    if(!Number.isSafeInteger(size)||!length||length>MAX_META||length>size||file.size!==start+size)bad();
+    await checksums(file.slice(start),progress,new Uint8Array(await file.slice(20,start).arrayBuffer()));
+    const data=JSON.parse(await file.slice(start,start+length).text());
+    let pos=start+length;
+    function unpack(rows,generated=false){
+      const seen=new Set();
+      return rows.map(([key,n,type])=>{
+        if(typeof key!=='string'||seen.has(key)||!Number.isSafeInteger(n)||n<0||pos+n>file.size||typeof type!=='string')bad();
+        if(generated&&(!WFKokoro.validKey(key)||!type.startsWith('audio/')||!n))bad();
+        seen.add(key);
+        const blob=file.slice(pos,pos+n,type);pos+=n;
+        return [key,generated?{blob,size:n,pinned:true,at:Date.now()}:blob];
+      });
+    }
+    if(!Array.isArray(data.databases)||data.databases.length!==DATABASES.length||!Array.isArray(data.audio)||!data.localStorage||Array.isArray(data.localStorage)||typeof data.localStorage!=='object')bad();
+    for(const [key,value] of Object.entries(data.localStorage))if(!key.startsWith('wf_')||typeof value!=='string')bad();
+    // Cloud linkage belongs to the destination device.
+    for(const key of Object.keys(data.localStorage))if(key.startsWith('wf_library_sync_'))delete data.localStorage[key];
+    const models=profileStorage.getItem('wf_language_model_files_v1');
+    if(models!==null)data.localStorage.wf_language_model_files_v1=models;
+    DATABASES.forEach((spec,i)=>{
+      const db=data.databases[i];
+      if(db?.name!==spec.name)bad();
+      for(const name of spec.stores){
+        const rows=db.stores[name];if(!Array.isArray(rows))bad();
+        if(name==='media'||name==='recordings')db.stores[name]=unpack(rows);
+        else{
+          const seen=new Set();
+          for(const [key,obj] of rows){
+            if(typeof key!=='string'||obj?.id!==key||seen.has(key))bad();
+            seen.add(key);
+          }
+        }
+      }
+    });
+    data.audio=unpack(data.audio,true);
+    if(pos!==file.size)bad();
+    return data;
+  }
+  async function importFull(file,progress=()=>{}){
+    return exclusive(async()=>{
+      await recoverUnlocked();
+      const data=await readFull(file,progress),previous=await snapshot();
+      const cache=await openDatabase(CACHE);
+      try{
+        await journal(true,previous);
+        try{
+          await apply(data);
+          // Keep unrelated profiles' cache rows. One atomic transaction for incoming voices.
+          await new Promise((resolve,reject)=>{
+            const tx=cache.transaction('audio','readwrite'),store=tx.objectStore('audio');
+            tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||Error('Kokoro restore failed'));
+            try{for(const [key,row] of data.audio)store.put(row,key)}catch(e){tx.abort();reject(e)}
+          });
+          await journal(true,null);
+        }catch(e){await recoverUnlocked();throw e}
+      }finally{cache.close()}
+      return data.audio.length;
+    });
+  }
+  async function exportFull(texts,progress){
+    return exclusive(async()=>{
+      const file=await buildFull(texts,progress),path='WordSkill-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wfpack';
+      const cap=window.Capacitor,plugins=cap?.Plugins;
+      if(cap?.isNativePlatform?.()&&plugins?.Filesystem&&plugins.Share){
+        let uri;
+        for(let i=0;i<file.size;i+=786432){
+          const data=bytesToBase64(await blobBytes(file.slice(i,i+786432))),opts={path,directory:'CACHE',data};
+          if(!i)uri=(await plugins.Filesystem.writeFile(opts)).uri;
+          else await plugins.Filesystem.appendFile(opts);
+        }
+        await plugins.Share.share({title:path,url:uri});
+      }else{
+        const url=URL.createObjectURL(file),link=document.createElement('a');
+        link.href=url;link.download=path;document.body.append(link);link.click();link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),120000);
+      }
+    });
+  }
+  window.WFBackup = { buildFull, exportFull, importFull, exportBackup, importBackup, recoverPending, isBusy:()=>busy };
 })();
