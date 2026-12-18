@@ -80,7 +80,7 @@ function addDailyWords(amount=5){const n=Number(amount);if(!Number.isInteger(n)|
 const queueFor=mode=>{const selected=pool();if(mode==='review')return selected.filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const allowed=new Set(selected.map(w=>w.id)),priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w)&&allowed.has(w.id));return [...priority,...selected.filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -134,6 +134,56 @@ function recorder(box,label,onSave){
 }
 
 const REC={};
+// Feed the existing Kokoro worker one clip at a time. Never start a model download here.
+let aheadTimer=null,aheadGeneration=0,aheadLoaded=false;
+function aheadEnabled(){
+ try{return devicePrefStorage().getItem('wf_audio_ahead')!=='false'}catch(_){return false}
+}
+function aheadCards(screen,preview){
+ if(preview){
+  const words=W.filter(w=>VOCAB_BLOCK===null||inBlock(w,VOCAB_BLOCK));
+  const at=words.indexOf(preview);
+  return at<0?[preview]:words.slice(at,at+11);
+ }
+ if(screen==='home')return audioPriorityWords().words.slice(0,10);
+ if(screen==='learn'||screen==='review')return NAV[screen]?.remaining?.().slice(0,11)||[];
+ return [];
+}
+function scheduleAhead(preview=null){
+ clearTimeout(aheadTimer);
+ const run=++aheadGeneration,api=globalThis.WFKokoro;
+ if(!aheadLoaded||!api?.get||!aheadEnabled()||WFSpeech.settings().engine!=='kokoro')return;
+ const screen=document.querySelector('.scr.on')?.id;
+ if(!preview&&!['home','learn','review'].includes(screen))return;
+ const voice=WFSpeech.settings().kokoroVoice;
+ const valid=()=>run===aheadGeneration&&!document.hidden&&!restoringBackup&&!VOCAB_DELETING&&
+   document.querySelector('.scr.on')?.id===screen&&(!preview||!!document.querySelector('#sheet .vocab-word-detail'))&&
+   WFSpeech.settings().engine==='kokoro'&&WFSpeech.settings().kokoroVoice===voice;
+ let texts,retries=0;
+ const later=delay=>{if(valid())aheadTimer=setTimeout(()=>step().catch(()=>{}),delay)};
+ async function step(){
+  if(!valid())return;
+  if(!api.ready?.()||!api.cacheKnown?.()){
+   if(++retries<5)later(1000);
+   return;
+  }
+  if(cardRecorders.size||api.isBusy()||WFSpeech.current()||document.querySelector('dialog[open],#wfCloud[open],#sheet.card-popover')||
+      (!preview&&document.querySelector('#ovl.on'))){later(800);return}
+  if(!texts)texts=missingKokoroTexts(aheadCards(screen,preview));
+  while(texts.length){
+   const text=texts.shift();
+   if(api.hasCached(text,voice))continue;
+   await api.get(text,voice,()=>true,true);
+   if(texts.length)later(250);
+   return;
+  }
+ }
+ later(650);
+}
+document.addEventListener('visibilitychange',()=>scheduleAhead());
+window.addEventListener('pagehide',()=>{clearTimeout(aheadTimer);aheadGeneration++});
+window.addEventListener('pageshow',()=>scheduleAhead());
+
 // Generated original audio and the learner's own recordings have independent durable keys.
 const generatedKey=key=>'kokoro:'+key;
 const exampleKey=(w,i)=>w.ex[i][5]||w.id+':ex'+i;
@@ -859,7 +909,7 @@ function deck(steps,box,mode,screenId){
      const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),exampleKey(w,idx));play.hidden=true;
    });
  }
- function draw(cardTransition=false,skipAutoplay=false){const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+ function draw(cardTransition=false,skipAutoplay=false){if(document.querySelector('.scr.on')?.id===screenId)scheduleAhead();const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
   const dailyEl=$('#ldaily');if(dailyEl){if(mode==='learn'){const count=dailyCount(),limit=dailyLimit(),pct=Math.min(100,Math.round(count/limit*100));dailyEl.innerHTML=`<div class="daily-head"><span>${tx('Today','Сегодня')}</span><b>${count} / ${limit}</b></div><div class="daily-bar" role="progressbar" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${pct}%"></i></div>`;dailyEl.hidden=false}else dailyEl.hidden=true}
   if(mode==='learn'&&i<queue.length&&(!state(queue[i]).seen||state(queue[i]).deferredUntil)&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><label class="daily-amount" for="dailyAmount"><span>${tx('Extra words','Дополнительные слова')}</span><input id="dailyAmount" type="number" inputmode="numeric" min="1" max="100" step="1" value="5"></label><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;const amount=$('#dailyAmount'),more=$('#dailyMore');const update=()=>{const n=Number(amount.value);more.disabled=!Number.isInteger(n)||n<1||n>100;more.textContent=more.disabled?tx('Enter 1–100 words','Введите от 1 до 100 слов'):tx('Add '+n+' more '+(n===1?'word':'words'),'Добавить ещё: '+n);return !more.disabled};amount.oninput=update;amount.onchange=update;more.onclick=()=>{if(update())addDailyWords(Number(amount.value))};amount.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){e.preventDefault();more.click()}};$('#dailyReview').onclick=()=>go('review');update();return}
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
@@ -1418,6 +1468,7 @@ function openAudioSettings(block=null){
  $('#sheet').innerHTML=`${settingsHeading(tx('Audio','Озвучка'),true)}<div class="sbox">
  <div class="srow col"><span>${tx('Autoplay (Learning / before Review answer)','Автоозвучка (Learning / до ответа Review)')}</span>${autoplaySelect(prefs.autoplayLevel)}</div>
  <div class="srow col"><span>${tx('Review: after answer','Review: после ответа')}</span>${reviewRevealSelect(prefs.reviewRevealLevel)}</div>
+ ${sw('audioAhead',tx('Kokoro · prepare the next 10 cards in the background','Kokoro · готовить следующие 10 карточек в фоне'),aheadEnabled())}
  ${sw('finishReviewClip',tx('Finish current audio when changing Review cards','Доигрывать текущий фрагмент при смене карточки Review'),prefs.finishReviewClip)}
  <div class="srow"><label for="speechEngine">${tx('Engine','Движок')}</label><select id="speechEngine"><option value="system">${tx('System TTS','Системная озвучка')}</option><option value="kokoro">Kokoro · ${tx('local AI','локальная ИИ')}</option></select></div><div class="engine-source engine-source-inset" id="audioEngineSource"></div>
  <div class="srow col" id="kokoroOptions" hidden><label for="kokoroVoice">${tx('Voice','Голос')}</label><select id="kokoroVoice"><option value="am_michael">${tx('Male','Мужской')}</option><option value="af_heart">${tx('Female','Женский')}</option><option value="alternate">${tx('Male / Female (mixed)','Мужской / женский (вперемешку)')}</option></select></div> ${sw('audioMine',tx('Prefer my recording','Предпочитать мою запись'),prefs.myVoice)}<div class="srow col" id="kokoroInstall" hidden><div class="kokoro-install-state" id="kokoroInstallState" role="status"></div><progress id="kokoroProgress" max="100" hidden></progress><div class="two"><button type="button" class="btn g" id="kokoroDownload">${tx('Download model','Скачать модель')}</button><button type="button" class="btn g" id="kokoroCancel" hidden>${tx('Cancel','Отмена')}</button></div><p class="mu" id="kokoroStatus" role="status"></p></div><div class="srow col" id="kokoroBatch"><div class="audio-generation-controls" id="kokoroGenerationControls" hidden><strong>${tx('Audio generation','Генерация озвучки')}</strong><div class="audio-block-selection"><label for="kokoroScope">${tx('Selection','Выбор')}</label><select id="kokoroScope" aria-label="${tx('Selection','Выбор')}"></select></div><p class="mu" id="kokoroScopeCount"></p><div class="audio-parallel-row"><label for="kokoroParallel">${tx('Parallel tasks','Параллельные задачи')}</label><select id="kokoroParallel" aria-label="${tx('Parallel audio tasks','Параллельные задачи озвучки')}"><option value="auto">Auto</option>${(globalThis.WFDeviceSettings?.mode==='desktop'?[1,2,3,4,6,8,12,16]:[1,2,3,4,6]).map(n=>`<option value="${n}">${n}</option>`).join('')}</select></div><p class="mu" id="kokoroParallelHint" hidden></p><details class="audio-priority-preview"><summary><span>${tx('Priority queue','Приоритетная очередь')}</span><span class="mu" id="kokoroPriorityCount"></span></summary><div id="kokoroPriorityWords"></div></details><button type="button" class="btn g" id="kokoroGenerateMissing">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><progress id="kokoroBatchProgress" max="1" value="0" hidden></progress><button type="button" class="pill" id="kokoroStopBatch" hidden>${tx('Stop generation','Остановить генерацию')}</button><p class="mu" id="kokoroBatchStatus" role="status"></p><p class="mu" id="kokoroCoverage"></p></div><label class="srow col" for="kokoroExportScope"><span>${tx('Export contents','Что экспортировать')}</span><select id="kokoroExportScope"><option value="all">${tx('All audio','Вся озвучка')}</option><option value="stories-all">${tx('All stories only','Только истории — все')}</option><option value="stories-mine">${tx('My Write stories only','Только мои истории Write')}</option><option value="stories-generated">${tx('Generated stories only','Только готовые истории')}</option></select></label><div class="two"><button type="button" class="btn g" id="kokoroImportPack">${tx('Import audio pack','Импорт аудио')}</button><button type="button" class="btn g" id="kokoroExportPack">${tx('Export audio pack','Экспорт аудио')}</button></div><label class="srow"><span>${tx('Replace matching audio on import','Заменять совпадающую озвучку при импорте')}</span><input type="checkbox" id="kokoroReplaceAudio"></label><small class="mu">${tx('Off adds missing clips only. Both modes check the entire pack.','Без галочки добавляются только недостающие записи. Проверка одинакова в обоих режимах.')}</small><input id="kokoroPackFile" type="file" accept=".wfaudio,application/octet-stream" hidden><details class="audio-priority-preview"><summary>${tx('Audio pack details','О пакете аудио')}</summary><p class="mu">${tx('Audio only. Export on PC and import on phone. No cards, progress or personal recordings. Batch audio is outside the 256 MB automatic cache limit.','Только озвучка. Экспорт на ПК, импорт на телефон. Без карточек, прогресса и личных записей. Пакеты не ограничены автоматическим кэшем 256 МБ.')}</p></details><p class="mu" id="kokoroPackStatus" role="status"></p></div>
@@ -1431,6 +1482,10 @@ function openAudioSettings(block=null){
  <div class="srow col"><div class="preset-label"><span>${tx('Pause between parts','Пауза между частями')}</span><span>${tx('sec','с')}</span></div>${chips('gap',[300,600,1000,1500].map(n=>[n,String(n/1000)]),prefs.playAllPauseMs,'pause-options')}</div>
 
  </div><div class="two"><button type="button" class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button type="button" class="btn" id="audioClose">${tx('Done','Готово')}</button></div>${settingsReturn()}`;
+ $('#audioAhead').onchange=e=>{
+  try{devicePrefStorage().setItem('wf_audio_ahead',JSON.stringify(e.target.checked))}catch(_){e.target.checked=aheadEnabled()}
+  scheduleAhead();
+ };
  $('#speechEngine').value=prefs.engine||'system';$('#kokoroVoice').value=prefs.kokoroVoice||'am_michael';
  const update=()=>{WFSpeech.configure({engine:$('#speechEngine').value,kokoroVoice:$('#kokoroVoice').value,showRecordButtons:$('#showRecordButtons').checked,myVoice:$('#audioMine').checked,skipDefinitionWithWord:$('#skipDefinitionWithWord').checked,finishReviewClip:$('#finishReviewClip').checked});try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_show_transcription',$('#showTranscription').checked?'1':'0')}catch(e){}applyRecordingVisibility()};
  for(const id of ['speechEngine','kokoroVoice','audioMine','skipDefinitionWithWord','showRecordButtons','showTranscription','finishReviewClip'])$('#'+id).oninput=update;bindAutoplaySelect($('#sheet'));bindReviewRevealSelect($('#sheet'));
@@ -1543,7 +1598,7 @@ function closeSheet(){
  if(CARD_EDITOR?.saving||CARD_EDITOR?.audioGenerating)return;
  if(CARD_EDITOR&&!CARD_EDITOR.saved&&[...CARD_EDITOR.audio.values()].some(entry=>entry.generated&&!entry.cacheOnly)&&!confirm(tx('Generated audio is not saved yet. Discard it? Choose Cancel and Save to keep it.','Созданная озвучка ещё не сохранена. Удалить её? Нажмите «Отмена», затем «Сохранить», чтобы оставить аудио.')))return false;
  stopCardRecording();WFSpeech.stop();restoreSheet();if(CARD_EDITOR)for(const entry of CARD_EDITOR.audio.values())URL.revokeObjectURL(entry.url);
- CARD_EDITOR=null;CARD_MENU=null;CARD_SECTION_PARENT='settings';SETTINGS_PAGE='root';SETTINGS_PARENT='close';$('#sheet').classList.remove('card-editor-sheet');$('#ovl').classList.remove('on');
+ CARD_EDITOR=null;CARD_MENU=null;CARD_SECTION_PARENT='settings';SETTINGS_PAGE='root';SETTINGS_PARENT='close';$('#sheet').classList.remove('card-editor-sheet');$('#ovl').classList.remove('on');scheduleAhead();
 }
 function finishSettings(){WFSpeech.stop();if(CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet();SETTINGS_PAGE='root'}
 function leaveCardEditor(){captureCardEditor();stopCardRecording();restoreSheet();$('#sheet').classList.remove('card-editor-sheet')}
@@ -1590,7 +1645,7 @@ function moreHTML(){
  const seg=(attr,items,sel)=>`<div class="mm-seg" role="group">${items.map(([v,l])=>`<button type="button" data-m="${attr}" data-v="${v}" aria-pressed="${String(sel)===String(v)}">${l}</button>`).join('')}</div>`;
  const audio=`${row('play','c1',tx('Autoplay','Автоозвучка'),tx('Review reads the definition only: the word is hidden before the answer.','Review читает только определение: до ответа слово скрыто.'))}${autoplaySelect(prefs.autoplayLevel)}
   ${row('play','c1',tx('Review: after answer','Review: после ответа'),tx('Also while typing My sentence.','Также при наборе своего предложения.'))}${reviewRevealSelect(prefs.reviewRevealLevel)}
-  ${sw('finishReviewClip','speaker','c1',tx('Finish current audio on card change','Доигрывать текущий фрагмент при смене карточки'),tx('Review only · cancel remaining queue','Только Review · остальная очередь отменяется'),prefs.finishReviewClip)}
+ ${sw('finishReviewClip','speaker','c1',tx('Finish current audio on card change','Доигрывать текущий фрагмент при смене карточки'),tx('Review only · cancel remaining queue','Только Review · остальная очередь отменяется'),prefs.finishReviewClip)}
   ${sw('skipDefinitionWithWord','eyeoff','c1',tx('Skip definition that contains the word','Не читать определение со словом'),tx('Review only, before the answer.','Только в Review, до ответа.'),prefs.skipDefinitionWithWord)}
   ${row('list','c1',tx('Pause between parts','Пауза между частями'),tx('Autoplay sequences and Continue audio · sec','Автоозвучка и «Продолжить аудио» · с'),seg('gap',[300,600,1000,1500].map(n=>[n,String(n/1000)]),prefs.playAllPauseMs),true)}
   ${row('speaker','c1',tx('Voice when audio is missing','Голос при отсутствии озвучки'),tx('Original recordings stay unchanged.','Готовые записи не изменяются.'),seg('kokoroVoice',[['am_michael',tx('Male','Мужской')],['af_heart',tx('Female','Женский')],['alternate',tx('Male / Female','М / Ж')]],prefs.kokoroVoice),true)}
@@ -1759,6 +1814,7 @@ window.WordFlowHandleBack=()=>{
  return !window.WordFlowCanExit();
 };
 function openWordInfo(w){
+ setTimeout(()=>{if(document.querySelector('#sheet .vocab-word-detail'))scheduleAhead(w)},0);
  const sh=$('#sheet');WFSpeech.stop();
  sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${cardSourceHTML(w)}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2><div class="vocab-example"><p class="wdef">${displayDefinition(w.def)}</p><button class="round o" id="wiDef" aria-label="${t('defListen')}">${PLAY}</button></div>${definitionCreditHTML(w.definitionCredit)}${w.defRu?`<p class="mu">${esc(w.defRu)}</p>`:''}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
  <div class="sbox vocab-word-actions">${status(w)!=='known'?`<button class="srow link" id="wiKnown">${tx('Mark as already known','Отметить как знакомое')}</button>`:''}<button class="srow link" id="wiStudy">${tx('Start learning','Начать изучение')}</button>${!learned(w)?`<button class="srow link" id="learnNext">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Learn next','Учить следующим')}</button>`:''}<button class="srow link" id="wiFavorite">${FAV.has(w.id)?tx('Remove from My words','Убрать из Моих слов'):tx('Add to My words','Добавить в Мои слова')}</button><button class="srow link" id="wiEdit">${tx('Edit','Редактировать')}</button><button class="srow link danger" id="wiDelete">${tx('Remove word','Удалить слово')}</button></div>`;
@@ -2969,7 +3025,7 @@ function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=
 function initLocalFeatures(){
  try{const theme=JSON.parse(devicePrefStorage().getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}
  L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
- WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{if(!key.startsWith('archive:library:'))REC[key]=URL.createObjectURL(blob)});updateRecordingCount();syncEditorAudio();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
+ WFAudio.all().then(rows=>{rows.forEach(([key,blob])=>{if(!key.startsWith('archive:library:'))REC[key]=URL.createObjectURL(blob)});updateRecordingCount();syncEditorAudio();aheadLoaded=true;scheduleAhead();}).catch(()=>toast(tx('Audio storage is unavailable on this device','Хранилище аудио недоступно на этом устройстве')));
  initWriting();showTab(PTAB);
 }
 
