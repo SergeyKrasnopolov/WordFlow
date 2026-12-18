@@ -29,12 +29,13 @@ function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=
 const UKEY='wf_user_words';
 let CARD_EDITOR=null,CARD_MENU=null,CARD_SECTION_PARENT="settings",SETTINGS_PAGE="root",SETTINGS_PARENT="close";
 const NAV_STYLE_KEY='wf_navigation_style';let NAV_STYLE='compact',NAV_EXPANDED=false;try{const v=JSON.parse(devicePrefStorage().getItem(NAV_STYLE_KEY)||'null');if(['normal','compact','collapsed'].includes(v))NAV_STYLE=v}catch(_){}
+const builtinDefinitions=new Map(W.map(w=>[w.id,w.def]));
 let USERW={};try{USERW=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(UKEY)||'{}')}catch(e){}
 const OWN_EX_KEY='wf_own_examples';let OWN_EX={};try{OWN_EX=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(OWN_EX_KEY)||'{}')}catch(e){}
 const CARD_HISTORY_KEY='wf_card_history',CARD_HISTORY_MAX=200,CARD_HISTORY_BYTES=500000;
 function cardHistorySnapshot(w){
  if(!w)return null;
- return {en:w.en||'',tr:w.tr||'',ru:w.ru||'',def:w.def||'',defRu:w.defRu||'',syn:[...(w.syn||[])],ex:(w.ex||[]).map((x,i)=>[...x.slice(0,4),null,x[5]||w.id+':ex'+i])};
+ return {en:w.en||'',tr:w.tr||'',ru:w.ru||'',def:w.def||'',defRu:w.defRu||'',definitionCredit:w.definitionCredit,definitionCredits:w.definitionCredits,syn:[...(w.syn||[])],ex:(w.ex||[]).map((x,i)=>[...x.slice(0,4),null,x[5]||w.id+':ex'+i])};
 }
 function cardHistoryRead(){try{const data=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(CARD_HISTORY_KEY)||'[]');return Array.isArray(data)?data.filter(x=>x&&typeof x.id==='string'&&x.text&&typeof x.text.en==='string'&&Array.isArray(x.text.ex)&&Array.isArray(x.text.syn)):[]}catch(_){return []}}
 function rememberCardChanges(changes,source){
@@ -504,8 +505,54 @@ function definitionHTML(w){
  const re=new RegExp('(?<![A-Za-z])'+pattern+'(?![A-Za-z])','gi');
  return displayDefinition(w.def,text=>{let out='',last=0;for(const m of text.matchAll(re)){out+=esc(text.slice(last,m.index))+hiddenHTML(esc(m[0]),'');last=m.index+m[0].length}return out+esc(text.slice(last))});
 }
-function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.querySelector('.definition-play'),voice=root.querySelector('.defaudio'),nav=root.querySelector('.definition-pages');let index=-1,x=0,y=0,active=false,suppress=0;
- const paint=n=>{if(n===index||!parts[n])return;index=n;const p=parts[index];area.classList.remove('playing-original','playing-mine','recording-text');area.innerHTML=definitionHTML({...w,def:p.text});
+function bindMeaningSwipe(area,translation,move,current,count){
+ let drag=null,suppress=0;
+ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const targets=[area,translation];
+ function finish(e,cancel=false){
+  const g=drag;if(!g||g.id!==e.pointerId)return;drag=null;
+  const dx=e.clientX-g.x,dy=e.clientY-g.y;
+  const horizontal=Math.abs(dx)>Math.abs(dy)*1.25;
+  const commit=!cancel&&horizontal&&Math.abs(dx)>=(e.timeStamp-g.time<210?22:34);
+  if(g.moved||commit)suppress=Date.now()+320;
+  const old=current();
+  if(commit){move(dx<0?1:-1);e.stopPropagation()}
+  for(const el of targets){
+   el.style.translate='';
+   if(!reduced()&&el.animate&&(commit||g.moved)){
+    const offset=old===current()?g.offset:Math.sign(-dx)*22;
+    el.animate([{translate:offset+'px',opacity:old===current()?1:.65},{translate:'0px',opacity:1}],{duration:165,easing:'ease-out'});
+   }
+  }
+ }
+ for(const el of targets){
+  el.addEventListener('pointerdown',e=>{
+   if(e.button>0||e.isPrimary===false||e.target.closest('.translation-actions'))return;
+   e.stopPropagation();drag={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,offset:0};
+   try{el.setPointerCapture?.(e.pointerId)}catch(_){}
+  });
+  el.addEventListener('pointermove',e=>{
+   const g=drag;if(!g||g.id!==e.pointerId)return;
+   const dx=e.clientX-g.x,dy=e.clientY-g.y;
+   if(!g.moved&&Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)){finish(e,true);return}
+   if(Math.abs(dx)<7&&!g.moved)return;
+   g.moved=true;
+   const edge=dx>0?current()===0:current()===count-1;
+   g.offset=Math.max(-48,Math.min(48,dx*(edge ? .14 : .55)));
+   if(!reduced())for(const item of targets)item.style.translate=g.offset+'px';
+  });
+  el.addEventListener('pointerup',e=>finish(e));
+  for(const type of ['pointercancel','lostpointercapture'])el.addEventListener(type,e=>{if(type==='pointercancel'||e.target===el)finish(e,true)});
+  el.addEventListener('click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true);
+ }
+}
+function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.querySelector('.definition-play'),voice=root.querySelector('.defaudio'),nav=root.querySelector('.definition-pages');let index=-1;
+ const translation=root.querySelector('.def-translation'),credit=root.querySelector('.sense-credit');
+ const paint=n=>{if(n===index||!parts[n])return;index=n;const p=parts[index];
+  translation.dataset.translationIndex=String(index);
+  translation.innerHTML=cardTranslationContent(definitionTranslation(w,index),!!p.text);
+  credit.innerHTML=definitionCreditHTML(w.definitionCredits?.[index]||(!index?w.definitionCredit:null),true);
+  area.classList.remove('playing-original','playing-mine','recording-text');area.innerHTML=definitionHTML({...w,def:p.text});
   voiceRow(voice,p.key,p.text);voice.querySelector('.vplay').hidden=true;area.classList.add('defplay');bindAudioText(area,voice,p.key);
   if(nav){nav.querySelector('span').textContent=(index+1)+' / '+parts.length;nav.querySelector('[data-def-prev]').disabled=index===0;nav.querySelector('[data-def-next]').disabled=index===parts.length-1}
  };
@@ -513,10 +560,7 @@ function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.qu
  root.activeDefinitionKey=()=>parts[index]?.key;
  const move=d=>{const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();root.studyAudio?.cancelQueue();if(parts.some(p=>p.key===WFSpeech.current()?.key)||root.studyAudio?.ownsCurrent())WFSpeech.stop();paint(n);root.studyAudio?.select(parts[n].key)};
  if(nav){nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
- area.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY;active=true});
- area.addEventListener('pointercancel',()=>active=false);
- area.addEventListener('pointerup',e=>{if(!active)return;active=false;const dx=e.clientX-x,dy=e.clientY-y;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3){suppress=Date.now()+450;move(dx<0?1:-1);e.stopPropagation()}});
- area.addEventListener('click',e=>{if(Date.now()<suppress){e.preventDefault();e.stopImmediatePropagation()}},true)}
+ bindMeaningSwipe(area,translation,move,()=>index,parts.length)}
  paint(0);
 }
 
@@ -529,7 +573,7 @@ function exampleQuickHTML(){
  <div class="example-quick-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}">${[['edit',tx('Correct','Исправить')],['copy',tx('Copy','Копировать')],['delete',tx('Delete','Удалить')]].map(([key,label])=>`<button type="button" class="pill example-quick-${key}" data-example-action="${key}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg><span>${label}</span></button>`).join('')}<button type="button" class="pill" data-example-action="cancel" hidden>${t('cancel')}</button></div>
  <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
 }
-function exampleGesture(dx,dy){return Math.abs(dx)>=42&&Math.abs(dx)>Math.abs(dy)*1.5}
+function exampleGesture(dx,dy){return Math.abs(dx)>=30&&Math.abs(dx)>Math.abs(dy)*1.3}
 let quickExampleSaving=false;
 function quickExampleVisible(root,row){return root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&row.querySelector('.ex-tr').classList.contains('show')&&EXAMPLE_ACTION_MODE!=='hidden'}
 function quickExampleDraft(w,item,sentence,translation){
@@ -622,13 +666,14 @@ function bindExampleQuick(root,w){
   };
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click()}});
   row.addEventListener('pointerdown',e=>{
-   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,[data-card-translation],input,textarea'))return;
+   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
   });
-  row.addEventListener('pointermove',e=>{const g=gesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){gesture=null;return}if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.5){g.horizontal=true;try{row.setPointerCapture?.(e.pointerId)}catch(_){}}});
-  row.addEventListener('pointerup',e=>{const g=gesture;gesture=null;if(!g||g.id!==e.pointerId||EXAMPLE_ACTION_MODE!=='swipe')return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}const wasOpen=row.classList.contains('example-quick-open');root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});row.classList.toggle('example-quick-open',dx<0||!wasOpen);suppress=Date.now()+450;e.stopPropagation()});
-  row.addEventListener('pointercancel',()=>gesture=null);
-  row.addEventListener('lostpointercapture',()=>gesture=null);
+  const resetDrag=()=>{gesture=null;q('.exhead').style.translate=''};
+  row.addEventListener('pointermove',e=>{const g=gesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){resetDrag();return}if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)*1.3){g.horizontal=true;if(!matchMedia('(prefers-reduced-motion: reduce)').matches)q('.exhead').style.translate=Math.max(-34,Math.min(34,dx*.45))+'px';try{row.setPointerCapture?.(e.pointerId)}catch(_){}}});
+  row.addEventListener('pointerup',e=>{const g=gesture;resetDrag();if(!g||g.id!==e.pointerId||EXAMPLE_ACTION_MODE!=='swipe')return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}const wasOpen=row.classList.contains('example-quick-open');root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});row.classList.toggle('example-quick-open',dx<0||!wasOpen);suppress=Date.now()+450;e.stopPropagation()});
+  row.addEventListener('pointercancel',resetDrag);
+  row.addEventListener('lostpointercapture',e=>{if(e.target===row)resetDrag()});
   row.addEventListener('click',e=>{if(Date.now()<suppress&&!e.target.closest('[data-example-action],.example-quick-editor,.example-quick-confirm,.trex,[data-card-translation]')){e.preventDefault();e.stopImmediatePropagation()}},true);
  });
 }
@@ -642,7 +687,13 @@ function exampleHTML(x,idx){
  </div>`;
 }
 
-function definitionTranslation(w){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};return w.defRu||m[w.id]||''}
+function definitionTranslation(w,index=0){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};const raw=String(w.defRu||'');
+ if(raw||w.definitionCredits)return raw.split('||')[index]?.trim()||'';
+ return !index&&definitionPages(w)[0]===builtinDefinitions.get(w.id)?m[w.id]||'':''
+}
+function translatedDefinitions(w,index,value){
+ return definitionPages(w).map((_,i)=>i===index?value:definitionTranslation(w,i)).join(' || ').trim()
+}
 const OWN_EXAMPLE_VIS_KEY='wf_own_example_visibility',OWN_EXAMPLE_MODES_KEY='wf_own_example_modes';
 let OWN_EXAMPLE_VIS='collapsed',OWN_EXAMPLE_MODES={learn:false,review:true};
 try{const v=JSON.parse(devicePrefStorage().getItem(OWN_EXAMPLE_VIS_KEY)||'null');if(['expanded','collapsed'].includes(v))OWN_EXAMPLE_VIS=v;const modes=JSON.parse(devicePrefStorage().getItem(OWN_EXAMPLE_MODES_KEY)||'null');for(const mode of ['learn','review'])if(typeof modes?.[mode]==='boolean')OWN_EXAMPLE_MODES[mode]=modes[mode]}catch(_){}
@@ -832,7 +883,7 @@ function cardHTML(w,mode){
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div>${definitionCreditHTML(w.definitionCredit,true)}
+  <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div><div class="sense-credit">${definitionCreditHTML(w.definitionCredit,true)}</div>
   ${ex}
   ${synonymsHTML}
   <div class="entry closedonly">
@@ -865,11 +916,19 @@ function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){
   const fly=()=>{if(!el.isConnected)return;el.style.willChange='transform, opacity';el.style.transition=motion?'transform 240ms cubic-bezier(.22,.65,.36,1), opacity 240ms ease-out':'none';el.style.transform=motion?`translate3d(${dir*(width+60)}px,0,0) rotate(${dir*4}deg)`:'none';el.style.opacity=motion?'0.65':'1';setTimeout(finish,duration)};
   if(delay)setTimeout(fly,delay);else fly();
  }
- function start(e){if(busy||dragging||!canAdvance()||e.button>0||e.isPrimary===false||e.target.closest('button,input,textarea,a,summary,details,select,label,[contenteditable=true],.example-quick-editor,.example-quick-confirm,.example-quick-actions')||(EXAMPLE_ACTION_MODE==='swipe'&&e.target.closest('.ex[data-idx]')))return;el.classList.remove('returning','swipe-enter');dragging=true;pointer=e.pointerId??null;dx=0;sx=e.clientX;sy=e.clientY;position();el.style.transition='none';el.style.willChange='transform';try{el.setPointerCapture?.(e.pointerId)}catch(_){}}
- function move(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>12){cancel();return}if(!raf)raf=requestAnimationFrame(paint)}
+ let exampleStart=null,blockClickUntil=0;
+ el.addEventListener('click',e=>{if(Date.now()<blockClickUntil&&e.target.closest('.example-play')){e.preventDefault();e.stopImmediatePropagation()}},true);
+ function start(e){if(busy||dragging||!canAdvance()||e.button>0||e.isPrimary===false||e.target.closest('button:not(.example-play),input,textarea,a,summary,details,select,label,[contenteditable=true],.example-quick-editor,.example-quick-confirm,.example-quick-actions')||(EXAMPLE_ACTION_MODE==='swipe'&&e.target.closest('.ex[data-idx]')))return;
+ exampleStart=e.target.closest('.example-play');
+ el.classList.remove('returning','swipe-enter');dragging=true;pointer=e.pointerId??null;dx=0;sx=e.clientX;sy=e.clientY;position();el.style.transition='none';el.style.willChange='transform';if(exampleStart)return;try{el.setPointerCapture?.(e.pointerId)}catch(_){}}
+ function move(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>12){cancel();return}if(exampleStart){
+  if(Math.abs(dx)<10)return;
+  blockClickUntil=Date.now()+350;exampleStart=null;
+  try{el.setPointerCapture?.(pointer)}catch(_){}
+ }if(!raf)raf=requestAnimationFrame(paint)}
  function cancel(){if(!dragging||busy)return;stopFrame();dragging=false;release();dx=0;el.style.transition=reduced()?'none':'transform 200ms cubic-bezier(.22,.8,.36,1)';el.style.transform='';el.style.willChange='';stL.style.opacity=stR.style.opacity=0}
- function end(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dx)>=Math.max(70,Math.min(110,width*.24))&&Math.abs(dx)>Math.abs(dy)){stopFrame();paint();run(dx>0?1:-1,dx>0?onRight:onLeft)}else cancel()}
- el.addEventListener('pointerdown',start);el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',cancel);el.addEventListener('lostpointercapture',cancel);
+ function end(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(exampleStart&&Math.abs(dx)>12)blockClickUntil=Date.now()+350;if(Math.abs(dx)>=Math.max(70,Math.min(110,width*.24))&&Math.abs(dx)>Math.abs(dy)){stopFrame();paint();run(dx>0?1:-1,dx>0?onRight:onLeft)}else cancel()}
+ el.addEventListener('pointerdown',start);el.addEventListener('pointermove',move);el.addEventListener('pointerup',end);el.addEventListener('pointercancel',cancel);el.addEventListener('lostpointercapture',e=>{if(e.target===el)cancel()});
  return {run,isBusy:()=>busy};
 }
 
@@ -1977,9 +2036,9 @@ window.WordFlowHandleBack=()=>{
 function openWordInfo(w){
  setTimeout(()=>{if(document.querySelector('#sheet .vocab-word-detail'))scheduleAhead(w)},0);
  const sh=$('#sheet');WFSpeech.stop();
- sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${cardSourceHTML(w)}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2><div class="vocab-example"><p class="wdef">${displayDefinition(w.def)}</p><button class="round o" id="wiDef" aria-label="${t('defListen')}">${PLAY}</button></div>${definitionCreditHTML(w.definitionCredit)}${w.defRu?`<p class="mu">${esc(w.defRu)}</p>`:''}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
+ sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${cardSourceHTML(w)}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2>${definitionParts(w).map((part,i)=>part.text?`<div class="vocab-example"><div><p class="wdef">${displayDefinition(part.text)}</p><p class="mu">${esc(definitionTranslation(w,i))}</p>${definitionCreditHTML(w.definitionCredits?.[i]||(!i?w.definitionCredit:null))}</div><button class="round o" data-wi-def="${i}" aria-label="${t('defListen')} ${i+1}">${PLAY}</button></div>`:'').join('')}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
  <div class="sbox vocab-word-actions">${status(w)!=='known'?`<button class="srow link" id="wiKnown">${tx('Mark as already known','Отметить как знакомое')}</button>`:''}<button class="srow link" id="wiStudy">${tx('Start learning','Начать изучение')}</button>${!learned(w)?`<button class="srow link" id="learnNext">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Learn next','Учить следующим')}</button>`:''}<button class="srow link" id="wiFavorite">${FAV.has(w.id)?tx('Remove from My words','Убрать из Моих слов'):tx('Add to My words','Добавить в Мои слова')}</button><button class="srow link" id="wiEdit">${tx('Edit','Редактировать')}</button><button class="srow link danger" id="wiDelete">${tx('Remove word','Удалить слово')}</button></div>`;
- $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);$('#wiDef').onclick=()=>playFor('d:'+w.id,w.def);
+ $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);sh.querySelectorAll('[data-wi-def]').forEach(b=>b.onclick=()=>{const p=definitionParts(w)[+b.dataset.wiDef];playFor(p.key,p.text)});
  sh.querySelectorAll('[data-wi-example]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wiExample,x=w.ex[i];playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4])});
  $('#wiStudy').onclick=()=>openStudyWord(w);$('#wiEdit').onclick=()=>openCardEditor('blocks',w);$('#wiDelete').onclick=async()=>{await deleteWordFromApp(w);if(!W.includes(w))closeSheet()};
  if($('#wiKnown'))$('#wiKnown').onclick=()=>{if(confirm(tx('Mark this word as already known?','Отметить слово как уже знакомое?'))&&deferWord(w))openWordInfo(w)};
@@ -2193,8 +2252,8 @@ function bindDefinitionLookup(ctx){
   const word=$('#eEn').value.trim(),prior=$('#eDef').value;button.disabled=true;choices.replaceChildren();status.textContent=tx('Looking up…','Поиск…');
   const current=()=>CARD_EDITOR===ctx&&button.isConnected&&$('#eEn').value.trim()===word&&$('#eDef').value===prior;
   try{
-   const candidates=await fetchDefinitions(word);if(!current())return;status.textContent=candidates.length?tx('Choose a definition','Выберите определение'):tx('No definition found','Определение не найдено');
-   definitionChoices(candidates,candidate=>{if(!current())return;$('#eDef').value=candidate.def;ctx.draft.definitionCredit=candidate.credit;$('#eDef').dispatchEvent(new Event('input',{bubbles:true}));choices.replaceChildren();status.innerHTML=definitionCreditHTML(candidate.credit)},choices)
+   const candidates=await fetchDefinitions(word);if(!current())return;status.textContent=candidates.length?tx('Tap to add a definition','Нажмите, чтобы добавить определение'):tx('No definition found','Определение не найдено');
+   definitionChoices(candidates,candidate=>{if(current())addEditorSense(ctx,candidate)},choices)
   }catch(e){if(current())status.textContent=e.message||tx('Lookup failed','Не удалось загрузить')}
   finally{if(button.isConnected)button.disabled=false}
  }
@@ -2257,7 +2316,7 @@ function cardTranslationContent(value,available,example=false){
  return available?`<div class="card-translation-missing"><div class="translation-actions"><button type="button" class="pill" data-generate-card-translation>${tx('Generate','Создать перевод')}</button>${translationCopyButton("data-copy-card-translation")}</div><small class="mu" role="status"></small></div>`:'';
 }
 function cardTranslationTask(w,kind,index){
- const source=kind==='word'?w.en:kind==='definition'?w.def:w.ex?.[index]?.slice(0,3).join('');
+ const source=kind==='word'?w.en:kind==='definition'?definitionPages(w)[index??0]:w.ex?.[index]?.slice(0,3).join('');
  return {id:w.id,kind,index,source:String(source||'').trim()}
 }
 function wordTranslationHTML(value,available=true){
@@ -2268,7 +2327,7 @@ function refreshCardTranslation(task,saved){
  document.querySelectorAll('.wc').forEach(card=>{
   if(card.querySelector('.own-example')?.dataset.ownExample!==task.id)return;
   card.querySelectorAll('[data-card-translation]').forEach(el=>{
-   if(el.dataset.cardTranslation!==task.kind||task.kind==='example'&&Number(el.dataset.translationIndex)!==task.index)return;
+   if(el.dataset.cardTranslation!==task.kind||task.kind!=='word'&&Number(el.dataset.translationIndex)!==task.index)return;
    if(el.querySelector('.word-translation-field'))return;
    el.innerHTML=task.kind==='word'?wordTranslationHTML(saved):cardTranslationContent(saved,true,task.kind==='example');
   });
@@ -2314,7 +2373,7 @@ function bindCardTranslations(root,w){
     const value=await requestTranslation(task.source);
     if(!await saveMissingTranslation(task,value)&&translationTaskCurrent(task,w))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
     const current=W.find(x=>x.id===task.id);if(!current||cardTranslationTask(current,kind,index).source!==task.source)return;
-    const saved=kind==='word'?current.ru:kind==='definition'?definitionTranslation(current):current.ex?.[index]?.[3];
+    const saved=kind==='word'?current.ru:kind==='definition'?definitionTranslation(current,index):current.ex?.[index]?.[3];
     if(!String(saved||'').trim())return;
     // Do not redraw the study card or reset its in-progress answer or example draft.
     refreshCardTranslation(task,saved);
@@ -2345,7 +2404,7 @@ function bindEditorTranslations(ctx){
 function missingTranslationTasks(words){
  const out=[];
  for(const w of words){
-  const def=String(w.def||'').trim();if(def&&!String(definitionTranslation(w)||'').trim())out.push({id:w.id,kind:'definition',source:def});
+  definitionPages(w).forEach((def,index)=>{if(def&&!definitionTranslation(w,index))out.push({id:w.id,kind:'definition',index,source:def})});
   (w.ex||[]).forEach((row,index)=>{const source=row.slice(0,3).join('').trim();if(source&&!String(row[3]||'').trim())out.push({id:w.id,kind:'example',index,source})});
  }
  return out;
@@ -2353,7 +2412,7 @@ function missingTranslationTasks(words){
 function translationTaskCurrent(task,w){
  if(!w)return false;
  if(task.kind==='word')return String(w.en||'').trim()===task.source&&!String(w.ru||'').trim();
- if(task.kind==='definition')return String(w.def||'').trim()===task.source&&!String(definitionTranslation(w)||'').trim();
+ if(task.kind==='definition')return definitionPages(w)[task.index??0]===task.source&&!definitionTranslation(w,task.index??0);
  const row=w.ex?.[task.index];return !!row&&row.slice(0,3).join('').trim()===task.source&&!String(row[3]||'').trim();
 }
 async function saveMissingTranslation(task,value){
@@ -2361,12 +2420,12 @@ async function saveMissingTranslation(task,value){
  const w=W.find(x=>x.id===task.id);if(!translationTaskCurrent(task,w))return false;
  const next={...w};
  if(task.kind==='word')next.ru=value;
- else if(task.kind==='definition')next.defRu=value;
+ else if(task.kind==='definition')next.defRu=translatedDefinitions(w,task.index??0,value);
  else{next.ex=w.ex.map(x=>x.slice());next.ex[task.index][3]=value}
  if(w.ankiSource&&w.importBlock&&!Object.hasOwn(USERW,w.id)){
   if(!await WFImports.updateTranslation(w.id,{...task,value}))return false;
  }else if(!saveUser(next))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
- if(translationTaskCurrent(task,w)){if(task.kind==='word')w.ru=value;else if(task.kind==='definition')w.defRu=value;else w.ex[task.index][3]=value}
+ if(translationTaskCurrent(task,w)){if(task.kind==='word')w.ru=value;else if(task.kind==='definition')w.defRu=translatedDefinitions(w,task.index??0,value);else w.ex[task.index][3]=value}
  return true;
 }
 function stopTranslationBatch(){
@@ -2911,15 +2970,19 @@ function openAddWord(prefill,block){
 }
 function editorKokoroText(ctx,slot){const index=ctx.examples.findIndex(x=>x.key===slot);return clean(slot==='word'?($('#eEn')?.value??ctx.draft.en).replace(/^to\s+/i,'').toLowerCase():slot==='definition'?spokenDefinition($('#eDef')?.value??ctx.draft.def):($('#eSent'+index)?.value??ctx.examples[index]?.sentence??''))}
 function editorAudioHTML(slot){return `<div class="editor-audio" data-editor-audio="${slot}"><button type="button" class="pill" data-editor-kokoro="${slot}">${tx('Generate audio','Создать озвучку')}</button><button type="button" class="pill" data-editor-restore-original="${slot}">${tx('Restore original audio','Восстановить оригинальную озвучку')}</button><span class="editor-audio-state" role="status"></span></div>`}
-function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?'d:'+ctx.word.id:slot}
+function editorSensePart(ctx){
+ const text=($('#eDef')?.value??ctx.senses[ctx.sense].text).trim();
+ return definitionParts(ctx.word).find(p=>p.text===text);
+}
+function editorAudioKey(ctx,slot){return slot==='word'?'w:'+ctx.word.id:slot==='definition'?(editorSensePart(ctx)?.key||'d:'+ctx.word.id+':sense:'+encodeURIComponent($('#eDef').value)):slot}
 function editorOriginalSource(ctx,slot){
  const key=editorAudioKey(ctx,slot),row=ctx.examples.find(x=>x.key===slot),w=ctx.word;
- const text=slot==='word'?w.stem:slot==='definition'?w.def:row?.original?.slice(0,3).join('')||'';
+ const text=slot==='word'?w.stem:slot==='definition'?editorSensePart(ctx)?.text||'':row?.original?.slice(0,3).join('')||'';
  return originalAudioSource(key,text,row?.original?.[4]);
 }
 const editorAudioTextKey=text=>String(text||'').trim().replace(/\s+/g,' ');
-function editorPreviousText(ctx,slot){return slot==='word'?ctx.word.stem:slot==='definition'?ctx.word.def:ctx.examples.find(row=>row.key===slot)?.original?.slice(0,3).join('')||''}
-function editorTextChanged(ctx,slot){if(slot==='definition')return editorAudioTextKey(irregularDefinitionParts(ctx.word.def).visible)!==editorAudioTextKey(irregularDefinitionParts($('#eDef')?.value??ctx.draft.def).visible);return editorAudioTextKey(editorPreviousText(ctx,slot))!==editorAudioTextKey(editorKokoroText(ctx,slot))}
+function editorPreviousText(ctx,slot){return slot==='word'?ctx.word.stem:slot==='definition'?editorSensePart(ctx)?.text||'':ctx.examples.find(row=>row.key===slot)?.original?.slice(0,3).join('')||''}
+function editorTextChanged(ctx,slot){if(slot==='definition')return !editorSensePart(ctx);return editorAudioTextKey(editorPreviousText(ctx,slot))!==editorAudioTextKey(editorKokoroText(ctx,slot))}
 function editorStagedAudio(ctx,slot){const entry=ctx.audio.get(slot);return entry&&editorAudioTextKey(entry.text)===editorAudioTextKey(editorKokoroText(ctx,slot))?entry:null}
 function editorAudioURL(ctx,slot){const key=editorAudioKey(ctx,slot);const staged=editorStagedAudio(ctx,slot),removed=ctx.removedPersonalAudio.has(key);return (staged&&(staged.generated||!removed)?staged.url:null)||(!editorTextChanged(ctx,slot)?(!removed?REC[key]:null)||(!definitionAudioChanged(key,editorPreviousText(ctx,slot))?(!ctx.restoredOriginalAudio.has(key)?REC[generatedKey(key)]:null)||(!ctx.removedOriginalAudio.has(key)?editorOriginalSource(ctx,slot):null):null):null)}
 function syncEditorAudio(){
@@ -3005,9 +3068,60 @@ WFSpeech.subscribe(()=>syncEditorAudio());
 globalThis.WFKokoro?.subscribe?.(()=>{syncEditorAudio();refreshLines()});
 
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
+function editorSenses(w){
+ return definitionPages(w).map((text,i)=>({text,ru:definitionTranslation(w,i),credit:w.definitionCredits?.[i]||(!i?w.definitionCredit:null)}));
+}
+function packEditorSenses(ctx){
+ const rows=ctx.senses;
+ ctx.draft.def=rows.map(r=>r.text.trim()).join(' || ');
+ ctx.draft.defRu=rows.map(r=>r.ru.trim()).join(' || ');
+ ctx.draft.definitionCredits=rows.map(r=>r.credit||null);
+ ctx.draft.definitionCredit=rows[0].credit||null;
+}
+function selectEditorSense(ctx,i,focus=false){
+ const active=ctx.senses[ctx.sense];
+ if(active&&ctx.audio.has('definition'))ctx.audio.set(active,ctx.audio.get('definition'));
+ ctx.audio.delete('definition');
+ ctx.sense=i;
+ const row=ctx.senses[i];
+ if(ctx.audio.has(row)){ctx.audio.set('definition',ctx.audio.get(row));ctx.audio.delete(row)}
+ packEditorSenses(ctx);
+ drawCardEditor();
+ if(focus)$('#eDef').focus();
+}
+function addEditorSense(ctx,candidate){
+ if(ctx.audioBusy||ctx.imagePending||ctx.saving)return;
+ captureCardEditor();
+ const text=candidate?.def?.trim()||'';
+ const existing=ctx.senses.findIndex(r=>r.text.trim().toLowerCase()===text.toLowerCase());
+ if(existing>=0){selectEditorSense(ctx,existing,true);if(text)toast(tx('Already in this card','Уже есть в карточке'));return}
+ const blank=ctx.senses.findIndex(r=>!r.text.trim()&&!r.ru.trim());
+ const row={text,ru:'',credit:candidate?.credit};
+ if(blank>=0)Object.assign(ctx.senses[blank],row);else ctx.senses.push(row);
+ selectEditorSense(ctx,blank>=0?blank:ctx.senses.length-1,!candidate);
+}
+function bindSenseEditor(ctx){
+ for(const [id,delta] of [['sensePrev',-1],['senseNext',1]])$('#'+id).onclick=()=>{
+  if(ctx.audioBusy||ctx.imagePending||ctx.saving)return;
+  captureCardEditor();selectEditorSense(ctx,ctx.sense+delta);
+ };
+ $('#senseAdd').onclick=()=>addEditorSense(ctx);
+ $('#senseRemove').onclick=()=>{$('#senseConfirm').hidden=false};
+ $('#senseCancel').onclick=()=>{$('#senseConfirm').hidden=true};
+ $('#senseDelete').onclick=()=>{
+  if(ctx.audioBusy||ctx.imagePending||ctx.saving)return;
+  captureCardEditor();
+  const entry=ctx.audio.get('definition');if(entry)URL.revokeObjectURL(entry.url);
+  ctx.audio.delete('definition');ctx.senses.splice(ctx.sense,1);
+  if(!ctx.senses.length)ctx.senses.push({text:'',ru:''});
+  selectEditorSense(ctx,Math.min(ctx.sense,ctx.senses.length-1));
+ };
+}
 function captureCardEditor(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru']])ctx.draft[key]=$('#'+id).value;
+ const row=ctx.senses[ctx.sense];row.text=$('#eDef').value;row.ru=$('#eDefRu').value;
+ packEditorSenses(ctx);
  ctx.draft.syn=$('#eSyn').value.split(',').map(s=>s.trim()).filter(Boolean);ctx.draft.block=Number($('#eBlock').value);
  ctx.examples.forEach((row,i)=>{row.sentence=$('#eSent'+i).value;row.translation=$('#eSentTr'+i).value});
  ctx.scroll=$('#sheet').scrollTop;
@@ -3018,6 +3132,9 @@ function openCardEditor(scr,word=null,focusIndex){
  const w=word||NAV[scr]?.cur?.();if(!w){toast(t('toastNoCard'));return}
  stopCardRecording();WFSpeech.stop();
  CARD_EDITOR={scr,word:w,backToMenu:$('#sheet').classList.contains('card-popover'),menuBackToEditor:false,draft:{...w,def:irregularDefinitionParts(w.def).visible,syn:[...(w.syn||[])]},examples:w.ex.map((x,i)=>({key:exampleKey(w,i),original:x.slice(),sentence:x.slice(0,3).join(''),translation:x[3]||''})),scroll:0,imageVersion:0,imagePending:false,audio:new Map(),removedPersonalAudio:new Set(),restoredOriginalAudio:new Set(),removedOriginalAudio:new Set(Array.isArray(w.removedOriginalAudio)?w.removedOriginalAudio:[]),audioBusy:false,audioSlot:null,saving:false};
+ CARD_EDITOR.senses=editorSenses(CARD_EDITOR.draft);
+ const active=document.getElementById(scr)?.querySelector('.wc')?.activeDefinitionKey?.();
+ CARD_EDITOR.sense=Math.max(0,definitionParts(w).findIndex(p=>p.key===active));
  drawCardEditor(focusIndex);
 }
 function drawCardEditor(focusIndex){
@@ -3030,13 +3147,18 @@ function drawCardEditor(focusIndex){
  <div id="editorImageSearch" hidden><div class="editor-image-backdrop" data-image-close></div><section class="editor-image-dialog" role="dialog" aria-modal="true" aria-label="${tx('Choose image','Выбрать картинку')}"><div class="editor-image-dialog-head"><button type="button" class="pill" id="editorImageClose" aria-label="${tx('Close','Закрыть')}">✕</button><span class="mu">${tx('Wikimedia Commons','Wikimedia Commons')}</span><button type="button" class="pill" id="editorImageGallery">${tx('Choose from gallery','Выбрать из галереи')}</button></div><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><div class="editor-image-query-hints" id="editorImageHints"></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></section></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
  <div class="editor-word-translation"><label for="eRu">${tx('Word translation','Перевод слова')}</label><textarea id="eRu" class="editor-translation" rows="2" lang="ru" dir="auto"></textarea></div>
- <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorTranslationHTML("definition")}${editorAudioHTML("definition")}<button type="button" class="pill" id="editorFindDefinition">${tx('Find definition','Найти определение')}</button><div id="editorDefinitionStatus" class="mu" role="status">${definitionCreditHTML(ctx.draft.definitionCredit)}</div><div id="editorDefinitionChoices"></div></div>
+ <div class="editor-definition">
+ <div class="sense-tools"><button type="button" class="pill" id="sensePrev" aria-label="${tx('Previous meaning','Предыдущее значение')}" ${ctx.sense?'':'disabled'}>‹</button><strong aria-live="polite">${tx('Meaning','Значение')} ${ctx.sense+1} / ${ctx.senses.length}</strong><button type="button" class="pill" id="senseNext" aria-label="${tx('Next meaning','Следующее значение')}" ${ctx.sense===ctx.senses.length-1?'disabled':''}>›</button><button type="button" class="pill" id="senseRemove" aria-label="${tx('Remove definition','Удалить определение')}">${trash}</button></div>
+ <div id="senseConfirm" hidden>${tx('Remove this definition and its translation?','Удалить это определение и его перевод?')}<div class="translation-actions"><button type="button" class="pill" id="senseCancel">${tx('Cancel','Отмена')}</button><button type="button" class="pill" id="senseDelete">${tx('Remove','Удалить')}</button></div></div>
+ <textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorTranslationHTML("definition")}${editorAudioHTML("definition")}<button type="button" class="pill" id="senseAdd">＋ ${tx("Add definition","Добавить определение")}</button><button type="button" class="pill" id="editorFindDefinition">${tx('Find definition','Найти определение')}</button><div id="editorDefinitionStatus" class="mu" role="status">${definitionCreditHTML(ctx.senses[ctx.sense].credit)}</div><div id="editorDefinitionChoices"></div></div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
  <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><textarea id="eSentTr${i}" aria-label="${t('translation')}" placeholder="${t('translation')}" class="editor-translation"></textarea>${editorTranslationHTML(i)}${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
  <details class="editor-extra" id="cardHistoryPanel" hidden><summary>${tx('Text history','История текста')}</summary><div id="cardHistoryEntries"></div></details>
  <div class="editor-footer"><div class="editor-duplicates" id="editorDuplicates" hidden></div><p class="serr" id="sErr" role="alert"></p>${sheetBtns()}</div></form>`;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru']])$('#'+id).value=ctx.draft[key]||'';
+ $('#eDef').value=ctx.senses[ctx.sense].text;$('#eDefRu').value=ctx.senses[ctx.sense].ru;
+ bindSenseEditor(ctx);
  $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  scheduleTextAreaFit();
@@ -3048,7 +3170,7 @@ function drawCardEditor(focusIndex){
  sh.querySelectorAll('[data-confirm-delete]').forEach(b=>b.onclick=()=>{captureCardEditor();ctx.examples.splice(Number(b.dataset.confirmDelete),1);drawCardEditor()});
  const versions=cardHistoryRead().filter(v=>v.id===ctx.word.id),historyPanel=$('#cardHistoryPanel'),historyList=$('#cardHistoryEntries');
  historyPanel.hidden=!versions.length;
- for(const v of versions){const row=document.createElement('div');row.className='card-history-entry';const title=document.createElement('small');title.textContent=new Date(v.at).toLocaleString()+' · '+(v.source==='sync'?tx('Sync','Синхронизация'):tx('Edit','Правка'));const preview=document.createElement('p');preview.textContent=v.text.en+' — '+v.text.def;const load=document.createElement('button');load.type='button';load.className='pill';load.textContent=tx('Load text','Загрузить текст');load.onclick=()=>{if(ctx.saving||ctx.audioBusy||ctx.imagePending||ctx.audioGenerating)return;if(!confirm(tx('Load this earlier text into the editor? Unsaved text will be replaced; nothing is saved until Save.','Загрузить прежний текст в редактор? Несохранённый текст будет заменён; изменения применятся только после сохранения.')))return;captureCardEditor();const {ex,...fields}=v.text;Object.assign(ctx.draft,fields,{syn:[...fields.syn]});const current=new Map(ctx.word.ex.map((x,i)=>[exampleKey(ctx.word,i),x]));ctx.examples=ex.map((x,i)=>({key:x[5]||ctx.word.id+':ex'+i,original:current.get(x[5])?.slice()||null,sentence:x.slice(0,3).join(''),translation:x[3]||''}));for(const entry of ctx.audio.values())if(entry.url)URL.revokeObjectURL(entry.url);ctx.audio.clear();ctx.removedPersonalAudio.clear();ctx.restoredOriginalAudio.clear();drawCardEditor()};row.append(title,preview,load);historyList.append(row)}
+ for(const v of versions){const row=document.createElement('div');row.className='card-history-entry';const title=document.createElement('small');title.textContent=new Date(v.at).toLocaleString()+' · '+(v.source==='sync'?tx('Sync','Синхронизация'):tx('Edit','Правка'));const preview=document.createElement('p');preview.textContent=v.text.en+' — '+v.text.def;const load=document.createElement('button');load.type='button';load.className='pill';load.textContent=tx('Load text','Загрузить текст');load.onclick=()=>{if(ctx.saving||ctx.audioBusy||ctx.imagePending||ctx.audioGenerating)return;if(!confirm(tx('Load this earlier text into the editor? Unsaved text will be replaced; nothing is saved until Save.','Загрузить прежний текст в редактор? Несохранённый текст будет заменён; изменения применятся только после сохранения.')))return;captureCardEditor();const {ex,...fields}=v.text;Object.assign(ctx.draft,fields,{syn:[...fields.syn]});ctx.senses=editorSenses(ctx.draft);ctx.sense=0;const current=new Map(ctx.word.ex.map((x,i)=>[exampleKey(ctx.word,i),x]));ctx.examples=ex.map((x,i)=>({key:x[5]||ctx.word.id+':ex'+i,original:current.get(x[5])?.slice()||null,sentence:x.slice(0,3).join(''),translation:x[3]||''}));for(const entry of ctx.audio.values())if(entry.url)URL.revokeObjectURL(entry.url);ctx.audio.clear();ctx.removedPersonalAudio.clear();ctx.restoredOriginalAudio.clear();drawCardEditor()};row.append(title,preview,load);historyList.append(row)}
  bindEditorImageSearch(ctx);
  $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';ctx.draft.noSuggestedArt=true;delete ctx.draft.imageCredit;drawCardEditor()};
  if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
@@ -3143,9 +3265,15 @@ async function readCardImage(file){
 
 function editorDuplicateMatches(w,stem){return W.filter(x=>x.id!==w.id&&String(x.stem||x.en||'').replace(/^to\s+/i,'').trim().toLowerCase()===stem)}
 function editorMergeDraft(ctx,other){
- const defs=[...new Set([...definitionPages(ctx.draft),...definitionPages(other)].map(x=>x.trim()).filter(Boolean))];
- ctx.draft.def=defs.join(' || ');
- for(const k of ['tr','ru','defRu'])if(!String(ctx.draft[k]||'').trim()&&other[k])ctx.draft[k]=other[k];
+ for(const item of editorSenses(other)){
+  if(!item.text)continue;
+  const match=ctx.senses.find(r=>r.text.toLowerCase()===item.text.toLowerCase());
+  if(!match)ctx.senses.push(item);else if(!match.ru)match.ru=item.ru;
+ }
+ ctx.senses=ctx.senses.filter(r=>r.text||r.ru||ctx.senses.length===1);
+ ctx.sense=Math.max(0,Math.min(ctx.sense,ctx.senses.length-1));
+ packEditorSenses(ctx);
+ for(const k of ['tr','ru'])if(!String(ctx.draft[k]||'').trim()&&other[k])ctx.draft[k]=other[k];
  ctx.draft.syn=[...new Set([...(ctx.draft.syn||[]),...(other.syn||[])])];
  const seen=new Set(ctx.examples.map(x=>clean(x.sentence).toLowerCase()));
  for(const row of other.ex||[]){const sentence=row.slice(0,3).join('');const k=clean(sentence).toLowerCase();if(!k||seen.has(k)||!splitSentence(sentence,clean(ctx.draft.en).replace(/^to\s+/i,'').toLowerCase()))continue;seen.add(k);ctx.examples.push({key:newExampleKey(ctx.word.id),original:null,sentence,translation:row[3]||''})}
@@ -3166,7 +3294,18 @@ async function saveCardEditor(){
  const error=(message,field)=>{$('#sErr').textContent=message;field?.focus();return false};
  const w=ctx.word,en=clean(ctx.draft.en),stem=en.replace(/^to\s+/i,'').toLowerCase();
  if(!stem)return error(t('errFill'),$('#eEn'));
+ const seenSenses=new Set();
+ for(const [i,row] of ctx.senses.entries()){
+  const key=clean(row.text).toLowerCase();
+  if(!key&&!row.ru.trim())continue;
+  const message=!key?tx('Enter the definition first','Сначала введите определение'):key.includes('||')||row.ru.includes('||')?tx('Use Add definition instead of ||','Разделите значения кнопкой «Добавить определение»'):seenSenses.has(key)?tx('Duplicate definition','Это определение уже есть'):'';
+  if(message){selectEditorSense(ctx,i);return error(message,$('#eDef'))}
+  seenSenses.add(key);
+ }
  const matches=editorDuplicateMatches(w,stem);if(matches.length&&ctx.duplicateApproved!==stem){showEditorDuplicates(ctx,stem,matches);return}$('#editorDuplicates').hidden=true;
+ const retained=ctx.senses.filter(row=>clean(row.text));
+ const kept=retained.length?retained:[{text:'',ru:''}];
+ packEditorSenses({draft:ctx.draft,senses:kept});
  const next={...ctx.draft,en,stem,tr:clean(ctx.draft.tr),ru:clean(ctx.draft.ru),def:clean(ctx.draft.def),defRu:clean(ctx.draft.defRu||''),syn:ctx.draft.syn.map(s=>clean(s).toLowerCase()).filter(Boolean),ex:[]};
  for(const [i,row] of ctx.examples.entries()){
   const sentence=clean(row.sentence),sp=splitSentence(sentence,stem);
@@ -3175,17 +3314,38 @@ async function saveCardEditor(){
   // Text edits, whitespace changes and A/B formatting never change the example's identity.
   next.ex.push([...sp,autoBold(clean(row.translation),next),editorTextChanged(ctx,row.key)?null:row.original?.[4]||null,row.key]);
  }
- const destinations=new Map([['word','w:'+w.id],['definition','d:'+w.id],...ctx.examples.map((row,i)=>[row.key,exampleKey(next,i)])]);
+ const destinations=new Map([['word','w:'+w.id],...ctx.examples.map((row,i)=>[row.key,exampleKey(next,i)])]);
+ const oldParts=definitionParts(w),newParts=definitionParts(next),copies=[],senseEntries=[];
+ // Single definitions use d:id, multiple definitions use text-based keys.
+ // Migrate the surviving clips in the same transaction that removes obsolete keys.
+ const dropped=oldParts.filter(p=>!newParts.some(n=>n.key===p.key&&n.text===p.text)).map(p=>p.key);
+ for(const [i,p] of newParts.entries()){
+  const old=oldParts.find(o=>o.text===p.text),row=kept[i];
+  const staged=ctx.audio.get(row===ctx.senses[ctx.sense]?'definition':row);
+  if(old&&old.key!==p.key){
+   if(ctx.removedOriginalAudio.has(old.key))ctx.removedOriginalAudio.add(p.key);
+   if(REC[old.key])copies.push([old.key,p.key]);
+   if(REC[generatedKey(old.key)]&&!ctx.restoredOriginalAudio.has(old.key))copies.push([generatedKey(old.key),generatedKey(p.key)]);
+  }
+  if(p.text&&staged&&!staged.cacheOnly&&editorAudioTextKey(staged.text)===editorAudioTextKey(spokenDefinition(p.text)))senseEntries.push([staged.generated?generatedKey(p.key):p.key,staged.blob]);
+ }
  const changedSlots=[...destinations.keys()].filter(slot=>editorTextChanged(ctx,slot));
  const changedKeys=changedSlots.map(slot=>destinations.get(slot));
- next.removedOriginalAudio=[...new Set([...ctx.removedOriginalAudio,...changedKeys])].filter(key=>[...destinations.values()].includes(key));
+ if(oldParts.length===1&&newParts.length===1&&oldParts[0].text!==newParts[0].text)changedKeys.push(oldParts[0].key);
+ next.removedOriginalAudio=[...new Set([...ctx.removedOriginalAudio,...changedKeys])].filter(key=>[...destinations.values(),...newParts.map(p=>p.key)].includes(key));
  const entries=[...ctx.audio].filter(([slot,entry])=>destinations.has(slot)&&editorStagedAudio(ctx,slot)===entry&&!entry.cacheOnly&&(entry.generated||!ctx.removedPersonalAudio.has(destinations.get(slot)))).map(([slot,entry])=>[entry.generated?generatedKey(destinations.get(slot)):destinations.get(slot),entry.blob]);
- const changedWithAudio=changedSlots.some(slot=>{const key=destinations.get(slot);return editorOriginalSource(ctx,slot)||REC[key]||REC[generatedKey(key)]||ctx.audio.has(slot)});
+ entries.push(...senseEntries);
+ const changedWithAudio=oldParts.some(p=>!newParts.some(n=>n.text===p.text)&&(REC[p.key]||REC[generatedKey(p.key)]||originalAudioSource(p.key,p.text)))||changedSlots.some(slot=>{const key=destinations.get(slot);return editorOriginalSource(ctx,slot)||REC[key]||REC[generatedKey(key)]||ctx.audio.has(slot)});
  const previous=USERW;if(!saveUser(next))return;
- const personalDeletes=[...new Set([...ctx.removedPersonalAudio].filter(key=>[...destinations.values()].includes(key)).concat(changedKeys,changedKeys.map(generatedKey),[...ctx.restoredOriginalAudio].map(generatedKey)))];
-  if(entries.length||personalDeletes.length){
+ const personalDeletes=[...new Set([...ctx.removedPersonalAudio].filter(key=>[...destinations.values()].includes(key)).concat(dropped,dropped.map(generatedKey),changedKeys,changedKeys.map(generatedKey),[...ctx.restoredOriginalAudio].map(generatedKey)))];
+  if(entries.length||personalDeletes.length||copies.length){
   ctx.saving=true;$('#cardEditorForm').inert=true;$('#cardSettings').disabled=true;syncEditorAudio();
-  try{await WFAudio.putMany(entries,personalDeletes)}catch(e){if(storeJSON(UKEY,previous))USERW=previous;ctx.saving=false;$('#cardEditorForm').inert=false;$('#cardSettings').disabled=false;syncEditorAudio();$('#sErr').textContent=tx('Audio could not be saved. Your draft is still here; try again.','Не удалось сохранить аудио. Черновик сохранён в этом окне — попробуйте ещё раз.');return}
+  try{
+   for(const [from,to] of copies)if(!entries.some(([key])=>key===to)){
+    const blob=await WFAudio.get(from);if(!blob)throw Error('Missing recording');entries.push([to,blob]);
+   }
+   await WFAudio.putMany(entries,personalDeletes)
+  }catch(e){if(storeJSON(UKEY,previous))USERW=previous;ctx.saving=false;$('#cardEditorForm').inert=false;$('#cardSettings').disabled=false;syncEditorAudio();$('#sErr').textContent=tx('Audio could not be saved. Your draft is still here; try again.','Не удалось сохранить аудио. Черновик сохранён в этом окне — попробуйте ещё раз.');return}
   ctx.saving=false;for(const key of personalDeletes){if(REC[key])URL.revokeObjectURL(REC[key]);delete REC[key]}for(const [key,blob] of entries){if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob)}
  }
  const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),deleted=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key)),discard=[...deleted,...deleted.map(generatedKey)];

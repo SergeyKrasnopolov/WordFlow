@@ -1236,3 +1236,16 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .word-translation-form textarea{display:block;width:100%;margin-bottom:6px;resize:vertical;font-size:17px}
 .word-translation-form [data-save-ru]{color:var(--ac)}
 .editor-word-translation label{display:block;font-size:14px;color:var(--mu)}
+
+.sense-tools{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.sense-tools strong{font-size:14px;font-variant-numeric:tabular-nums}
+.sense-tools .pill{min-width:36px;min-height:36px;font-size:21px;padding:2px 9px}
+.sense-tools .pill:disabled{opacity:.35}
+#senseRemove{margin-left:auto;color:var(--red,#e66a75)}
+#senseRemove svg{display:block;width:17px;height:17px}
+#senseConfirm{font-size:14px;margin-bottom:12px}
+#senseConfirm .translation-actions{margin-top:8px}
+#senseAdd,#editorFindDefinition{margin:8px 6px 0 0;white-space:normal}
+#senseAdd{color:var(--ac)}
+.defrow-multi .definition-play,.defrow-multi~.def-translation,.card.wc .example-play{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.sense-credit:empty{display:none}

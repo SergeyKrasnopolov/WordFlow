@@ -215,8 +215,10 @@ const WFImports = (() => {
           if(String(card.en||'').trim()!==source||String(card.ru||'').trim())return;
           card.ru=value;
         }else if(kind==='definition'){
-          if(String(card.def||'').trim()!==source||String(card.defRu||'').trim())return;
-          card.defRu=value;
+          const defs=String(card.def||'').split(/\s+\|\|\s+/).map(s=>s.trim()).filter(Boolean);
+          const ru=String(card.defRu||'').split('||').map(s=>s.trim()),i=index??0;
+          if(defs[i]!==source||ru[i])return;
+          card.defRu=defs.map((_,n)=>n===i?value:ru[n]||'').join(' || ').trim();
         }else if(kind==='example'){
           const row=card.ex?.[index];
           if(!row||row.slice(0,3).join('').trim()!==source||String(row[3]||'').trim())return;
@@ -250,7 +252,8 @@ const WFImports = (() => {
       tx.onerror=()=>{};
     });
   }
-  function audioFor(key, text) { const a = audio.get(key); return a && a.text === text ? a.src : undefined; }
+  function audioFor(key, text) { const a = audio.get(key) || (key.startsWith('d:') && key.includes(':sense:') && audio.get(key.slice(0,key.lastIndexOf(':sense:'))));
+    return a && a.text === text ? a.src : undefined; }
   function observeImages() {
     const load = root => {
       const images = [...(root.matches?.('img[data-import-image]') ? [root] : []), ...(root.querySelectorAll?.('img[data-import-image]') || [])];
