@@ -95,7 +95,11 @@ const WFImports = (() => {
   function register(cards) {
     for (const w of cards) {
       if (w.importAudio?.word) audio.set('w:' + w.id, w.importAudio.word);
-      if (w.importAudio?.definition) audio.set('d:' + w.id, w.importAudio.definition);
+      for(const [slot,clip] of Object.entries(w.importAudio||{}))if(slot.startsWith('sense:')){
+        audio.set('d:'+w.id+':'+slot,clip);
+        if(clip.text===w.def||clip.text===w.primaryAudioText)audio.set('d:'+w.id,clip);
+      }
+      if (w.importAudio?.definition && (!audio.has('d:'+w.id)||w.importAudio.definition.text===w.def||w.importAudio.definition.text===w.primaryAudioText)) audio.set('d:' + w.id, w.importAudio.definition);
       w.ex.forEach((x, i) => { if (isMedia(x[4]) || (Array.isArray(x[4])&&x[4].every(isMedia))) audio.set(x[5] || w.id + ':ex' + i, { text: x.slice(0, 3).join(''), src: x[4] }); });
     }
   }
@@ -105,6 +109,7 @@ const WFImports = (() => {
   }
   function unregister(cards) {
     for (const w of cards || []) {
+      for(const slot of Object.keys(w.importAudio||{}))if(slot.startsWith('sense:'))audio.delete('d:'+w.id+':'+slot);
       audio.delete('w:' + w.id); audio.delete('d:' + w.id);
       (w.ex || []).forEach((x, i) => audio.delete(x[5] || w.id + ':ex' + i));
     }

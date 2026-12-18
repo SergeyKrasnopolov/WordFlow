@@ -3,6 +3,7 @@
   let active = null;
   const labels = {
     word: ['Word', 'Слово'], definition: ['English definition', 'Определение на английском'], translation: ['Word translation', 'Перевод слова'], definitionTranslation: ['Definition translation', 'Перевод определения'],
+    exampleTranslation:['Example translation','Перевод примера'],example2Translation:['Second example translation','Перевод второго примера'],
     transcription: ['Transcription', 'Транскрипция'], example: ['Example', 'Пример'], example2: ['Second example', 'Второй пример'], synonyms: ['Synonyms', 'Синонимы'], image: ['Image', 'Картинка'],
     wordAudio: ['Word audio', 'Озвучка слова'], definitionAudio: ['Definition audio', 'Озвучка определения'], exampleAudio: ['Example audio', 'Озвучка примера'], example2Audio: ['Second example audio', 'Озвучка второго примера']
   };
@@ -26,14 +27,14 @@
   }
   function options(ctx) {
     const mode=ctx.dialog.querySelector('#ankiMode').value;
-    return {linkCards:mode==='separate'?null:W,matchDefinition:mode==='strict',model: ctx.dialog.querySelector('#ankiModel').value, deck: ctx.dialog.querySelector('#ankiDeck').value,
+    return {duplicateMode:mode,linkCards:mode==='separate'?null:W,matchDefinition:mode==='strict',model: ctx.dialog.querySelector('#ankiModel').value, deck: ctx.dialog.querySelector('#ankiDeck').value,
       limit: ctx.dialog.querySelector('#ankiLimit').value, splitSize: ctx.dialog.querySelector('#ankiSplitSize').value,
       mapping: Object.fromEntries(WFAnki.roles.map(role => [role, Number(ctx.dialog.querySelector('[data-anki-field="' + role + '"]').value)])) };
   }
   function updatePreview(ctx) {
     if (!ctx.pkg) return;
     ctx.synPlan=null;ctx.dialog.querySelector('#ankiSynPreview').replaceChildren();ctx.dialog.querySelector('#ankiSynApply').hidden=true;
-    const opt = options(ctx), chosen = WFAnki.selection(ctx.pkg, opt, ctx.existing), samples = chosen.fresh.length ? chosen.fresh : chosen.candidates;
+    const opt = options(ctx), chosen = WFAnki.selection(ctx.pkg, opt, opt.linkCards?new Set():ctx.existing), samples = chosen.fresh.length ? chosen.fresh : chosen.candidates;
     const p = ctx.dialog.querySelector('#ankiPreview'); p.replaceChildren();
     for (const n of samples.slice(0, 3)) {
       const data = WFAnki.preview(n, opt.mapping), card = document.createElement('article'); card.className = 'import-preview-card';
@@ -43,8 +44,22 @@
       p.append(card);
     }
     ctx.dialog.querySelector('#ankiMedia').disabled=!ctx.pkg.media.size;
+    const hint=ctx.dialog.querySelector('#ankiMatchHint');
+    hint.textContent={
+      merge:tx('Keep the original picture and progress. Add new meanings and examples and link the card to this deck.','Сохраним картинку и прогресс. Добавим новые определения и примеры, а в колоде появится ссылка на карточку.'),
+      skip:tx('Only new words will be imported. Matches will not be linked or changed.','Импортируем только новые слова. Совпадения пропустим без изменений и ссылок.'),
+      separate:tx('Create separate cards unless the Anki ID already exists.','Создадим отдельные карточки, кроме записей с уже имеющимся ID.')
+    }[opt.duplicateMode]||tx('Link matches and fill missing media without changing the text.','Свяжем совпадения и добавим недостающие медиа без изменения текста.');
     if(opt.linkCards){
-      const {notes,added,linked,skipped}=WFAnki.linkPlan(ctx.pkg,opt,W);
+      const {notes,added,linked,skipped,duplicates,conflicts}=WFAnki.linkPlan(ctx.pkg,opt,W,chosen);
+      if(conflicts){
+        const skip=opt.duplicateMode==='skip',b=ctx.dialog.querySelector('#ankiCommit');
+        const summary=tx(`New ${added} · Duplicates ${duplicates}`,`Новых слов: ${added} · Дублей: ${duplicates}`);
+        const extra=conflicts.length?tx(' · Ambiguous, skipped: ',' · Неоднозначные, пропустим: ')+conflicts.length+' ('+conflicts.slice(0,4).join(', ')+(conflicts.length>4?'…':'')+')':'';
+        ctx.dialog.querySelector('#ankiCount').textContent=summary+extra;
+        b.textContent=(skip?tx('Import new words','Импортировать новые'):linked?tx('Import and merge','Импортировать и объединить'):tx('Import','Импортировать'))+' · '+notes.length;
+        b.disabled=!notes.length;return;
+      }
       ctx.dialog.querySelector('#ankiCount').textContent=tx(
         `New ${added} · Existing ${linked} · Skipped ${skipped} (check matches)`,
         `Новых ${added} · Уже есть ${linked} · Пропущено ${skipped} (проверьте совпадения)`);
@@ -80,6 +95,7 @@
         ctx.status.textContent = tx('Reading package… ', 'Читаем колоду… ') + ({ libraries: '1/3', archive: '2/3', cards: '3/3' }[step]);
       } });
       if (active !== ctx) return;
+      ctx.dialog.querySelector('#ankiMode').value='merge';
       const pkg = ctx.pkg;
       if (!pkg.models.length || !pkg.notes.length) throw new Error(tx('There are no notes in this package.', 'В этой колоде нет записей.'));
       ctx.dialog.querySelector('#ankiPackage').textContent = `${pkg.filename} · ${pkg.notes.length} ${tx('words', 'слов')} (${pkg.cardCount} Anki ${tx('cards', 'карточек')})`;
@@ -151,7 +167,7 @@
         progress: (done, total) => { ctx.status.textContent = tx(`Saving ${done}/${total}`, `Сохраняем ${done}/${total}`)+etaText(estimate('anki',done,total))+' · '+progressPercent(done,total)+'%'; } });
       if(opt.linkCards){
         ctx.pkg=null;ctx.dialog.querySelector('#ankiOptions').hidden=true;
-        ctx.status.textContent=tx('New · matched · skipped','Новых · совпадений · пропущено')+' — '+[result.cards.length,result.linked||0,result.skipped||0].join(' · ');
+        ctx.status.textContent=tx('New · linked · skipped','Новых · связано · пропущено')+' — '+[result.cards.length,result.linked||0,result.skipped||0].join(' · ');
         setTimeout(()=>location.reload(),1900);return;
       }
       for (const b of result.blocks) { L.en.blockNames[b.index] = b.name; L.ru.blockNames[b.index] = b.name; }
@@ -170,24 +186,28 @@
     closeSheet(); WFSpeech.stop(); driveStop();
     const dialog = document.createElement('dialog'); dialog.id = 'ankiDialog'; dialog.className = 'import-dialog';
     dialog.innerHTML = `<div class="import-heading"><h2>${tx('Import from Anki', 'Импорт из Anki')}</h2><button type="button" class="pill" id="ankiClose">${tx('Close', 'Закрыть')}</button></div>
-      <p class="mu">${tx('Bring your words, pictures and recorded audio. Your existing cards and progress stay as they are.', 'Перенесите слова, картинки и готовую озвучку. Существующие карточки и прогресс сохранятся.')}</p>
+      <p class="mu">${tx('Check the file and choose how to handle duplicates before importing.','После проверки файла выберите, что делать с дублями. Изменения применятся при импорте.')}</p>
       <label class="import-file">${tx('Anki package (.apkg)', 'Файл Anki (.apkg)')}<input id="ankiFile" type="file" accept=".apkg"></label>
       <p id="ankiStatus" role="status" aria-live="polite"></p><p id="ankiPackage" class="mu"></p>
       <section id="ankiOptions" hidden><label>${tx('Note type', 'Тип записей')}<select id="ankiModel"></select></label>
       <label>${tx('Deck', 'Колода')}<select id="ankiDeck"></select></label>
-      <label>${tx('Matching cards','Совпадения')}<select id="ankiMode">
+      <p id="ankiCount" role="status"></p>
+      <label>${tx('What should happen to duplicates?','Что делать с дублями?')}<select id="ankiMode">
+        <option value="merge" selected>${tx('Merge and link','Объединить и связать')}</option>
+        <option value="skip">${tx('Skip duplicates','Не копировать дубли')}</option>
+        <optgroup label="${tx('Other options','Другие варианты')}">
         <option value="strict">${tx('Link by ID or identical word and definition','Связать по ID или слову и определению')}</option>
         <option value="word">${tx('Link unique words even if meanings differ','Связать по слову даже при разных значениях')}</option>
         <option value="separate">${tx('Separate cards, skip identical IDs','Отдельные карточки, пропустить совпавшие ID')}</option>
-      </select></label>
-      <p class="mu">${tx('Links keep the existing text and progress and fill missing media. Ambiguous matches are skipped.','Существующие карточки сохраняют текст и прогресс. Добавятся недостающие медиа. Чтобы добавить пропущенные значения, выберите «Отдельные карточки».')}</p>
+      </optgroup></select></label>
+      <p class="mu" id="ankiMatchHint"></p>
       <button type="button" class="btn g" id="ankiMedia">${tx('Import pictures and audio only','Импортировать только картинки и аудио')}</button>
       <p class="mu">${tx('Fills missing media in matching cards. Keeps text, progress and existing files.','Добавит недостающие файлы в совпавшие карточки. Текст, прогресс и имеющиеся файлы сохранятся.')}</p>
       <label>${tx('Notes to process', 'Сколько записей обработать')}<select id="ankiLimit"><option value="50">50</option><option value="100">100</option><option value="500">500</option><option value="all" selected>${tx('All remaining', 'Все оставшиеся')}</option></select></label>
       <label>${tx('Split imported deck into blocks', 'Разбивать импорт на блоки')}<select id="ankiSplitSize"><option value="100">100 ${tx('words per block', 'слов в блоке')}</option><option value="500">500 ${tx('words per block', 'слов в блоке')}</option><option value="all">${tx('Do not split', 'Не разбивать')}</option></select></label>
-      <p id="ankiCount" class="mu"></p><details><summary>${tx('Match Anki fields', 'Соответствие полей Anki')}</summary><div id="ankiFields"></div></details>
+      <details><summary>${tx('Match Anki fields', 'Соответствие полей Anki')}</summary><div id="ankiFields"></div></details>
       <h3>${tx('Preview', 'Предпросмотр')}</h3><div id="ankiPreview"></div><button type="button" class="btn" id="ankiCommit"></button><button type="button" class="btn g" id="ankiSynPlan">${tx('Update synonyms in existing cards', 'Перенести синонимы в существующие карточки')}</button><p class="mu">${tx('Synonym transfer checks all note types in the selected deck. Ambiguous meanings are skipped. Existing synonyms are kept.', 'Перенос проверяет все типы записей выбранной колоды. Неоднозначные значения пропускаются. Существующие синонимы сохраняются.')}</p><div id="ankiSynPreview" aria-live="polite"></div><button type="button" class="btn" id="ankiSynApply" hidden></button></section>
-      <p class="mu import-note">${tx('Cards are stored in this browser on this device; they do not sync to other devices. Study scheduling starts fresh in WordSkill. Re-importing the same notes skips duplicates.', 'Карточки хранятся в этом браузере на этом устройстве; на другие устройства они не синхронизируются. Расписание повторений начинается заново в WordSkill. При повторном импорте те же записи пропускаются.')}</p>
+
       <button class="btn" id="ankiDone" hidden>${tx('Open blocks', 'Открыть блоки')}</button>`;
     const ctx = { dialog, status: dialog.querySelector('#ankiStatus'), busy: false, controller: new AbortController() }; active = ctx;
     document.body.append(dialog); dialog.showModal();

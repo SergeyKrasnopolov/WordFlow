@@ -1,7 +1,7 @@
 /* Local APKG reader. Anki templates/scripts are never executed. */
 const WFAnki = (() => {
   const MB = 1024 * 1024;
-  const roles = ['word', 'definition', 'translation', 'definitionTranslation', 'transcription', 'example', 'example2', 'synonyms', 'image', 'wordAudio', 'definitionAudio', 'exampleAudio', 'example2Audio'];
+  const roles = ['word', 'definition', 'translation', 'definitionTranslation', 'transcription', 'example', 'example2', 'exampleTranslation', 'example2Translation', 'synonyms', 'image', 'wordAudio', 'definitionAudio', 'exampleAudio', 'example2Audio'];
   const aliases = {
     word: ['word', 'expression', 'vocabulary', 'front', 'english', 'слово'],
     definition: ['definition', 'meaning', 'englishdefinition', 'back', 'определение'],
@@ -9,6 +9,8 @@ const WFAnki = (() => {
     definitionTranslation: ['definitiontranslation', 'meaningtranslation', 'definitionru', 'meaningru', 'переводопределения'],
     transcription: ['transcription', 'phonetic', 'ipa', 'pronunciation', 'транскрипция'],
     example: ['example', 'sentence', 'example1', 'examplesentence', 'пример'],
+    exampleTranslation:['exampletranslation','example1translation','sentencetranslation','exampleru','example1ru','переводпримера'],
+    example2Translation:['example2translation','exampletranslation2','sentence2translation','example2ru','переводпримера2'],
     example2: ['example2', 'sentence2'], synonyms: ['synonyms', 'synonym', 'syn', 'синонимы'], image: ['image', 'picture', 'photo', 'img', 'изображение'],
     wordAudio: ['wordaudio', 'sound', 'audio', 'pronunciationaudio'],
     definitionAudio: ['definitionaudio', 'soundmeaning', 'meaningaudio'],
@@ -106,7 +108,7 @@ const WFAnki = (() => {
   }
   function selection(pkg, { model, deck = '', mapping }, existing = new Set()) {
     const candidates = pkg.notes.filter(n => n.mid === model && (!deck || n.decks.includes(deck)));
-    const valid = candidates.filter(n => plain(n.fields[mapping.word]).length > 0 && plain(n.fields[mapping.word]).length <= 120);
+    const valid = candidates.filter(n => {const word=plain(n.fields[mapping.word]);return word.length>0&&word.length<=120});
     const fresh = valid.filter(n => !existing.has(n.id));
     return { candidates, fresh, duplicates: valid.length - fresh.length, invalid: candidates.length - valid.length };
   }
@@ -187,8 +189,38 @@ const WFAnki = (() => {
     }
     return matches;
   }
-  function linkPlan(pkg,opt,cards){
-    const picked=selection(pkg,opt);
+  const wordKey=value=>normalized(value).replace(/^to /,'');
+  function duplicatePlan(picked,opt,cards){
+    const byId=new Map(cards.map(w=>[w.id,w]));
+    const byWord=uniqueIndex(cards,w=>wordKey(w.stem||w.en));
+    const targets=new Map(),notes=[],conflicts=[],seenIds=new Set();
+    let duplicates=0;
+    const batch=opt.limit==='all'?picked.fresh:picked.fresh.slice(0,Number(opt.limit));
+    for(const n of batch){
+      const word=plain(n.fields[opt.mapping.word]),key=wordKey(word);
+      const exact=byId.get(n.id);
+      if(seenIds.has(n.id)){conflicts.push(word);continue}
+      seenIds.add(n.id);
+      if(!key||(exact&&wordKey(exact.stem||exact.en)!==key)||(!exact&&byWord.get(key)===null)){
+        conflicts.push(word);continue;
+      }
+      const target=exact||byWord.get(key);
+      if(target){
+        duplicates++;
+        if(opt.duplicateMode==='skip')continue;
+        targets.set(n.id,target);
+      }else{
+        // Later notes in the file can contribute to the first newly created card.
+        const first={id:n.id,stem:key};
+        byWord.set(key,first);byId.set(n.id,first);
+      }
+      notes.push(n);
+    }
+    const linked=targets.size;
+    return {notes,targets,duplicates,linked,skipped:batch.length-notes.length,added:notes.length-linked,conflicts};
+  }
+  function linkPlan(pkg,opt,cards,picked=selection(pkg,opt)){
+    if(['merge','skip'].includes(opt.duplicateMode))return duplicatePlan(picked,opt,cards);
     const byId=new Map(cards.map(w=>[w.id,w]));
     const targets=mediaTargets(picked.fresh,opt.mapping,cards);
     const words=new Set(cards.map(w=>normalized(w.stem)));
@@ -208,6 +240,58 @@ const WFAnki = (() => {
       if(opt.limit!=='all'&&notes.length>=Number(opt.limit))break;
     }
     return {notes,targets,linked,skipped,added:notes.length-linked};
+  }
+  function mergeContent(w,incoming,keep,missing){
+    const pages=text=>String(text||'').split(/\s+\|\|\s+/).map(v=>v.trim()).filter(Boolean);
+    const defs=pages(w.def),oldLength=defs.length;
+    const translations=String(w.defRu||'').split('||');
+    const ru=defs.map((_,i)=>typeof definitionTranslation==='function'?definitionTranslation(w,i):translations[i]?.trim()||'');
+    const sourceRu=String(incoming.defRu||'').split('||');
+    let changed=false;
+    for(const [i,text] of pages(incoming.def).entries()){
+      const at=defs.findIndex(d=>senseText(d)===senseText(text));
+      const translation=sourceRu[i]?.trim()||'';
+      if(at<0){defs.push(text);ru.push(translation);changed=true}
+      else if(translation&&!ru[at]){ru[at]=translation;changed=true}
+    }
+    if(changed){
+      // A single existing definition already has recordings indexed by d:<card id>.
+      if(oldLength===1&&defs.length>1)w.primaryAudioText=defs[0];
+      // Suggested illustrations can otherwise disappear when a second sense is added.
+      if(!w.image&&typeof cardImage==='function'){
+        const currentImage=cardImage(w);
+        if(currentImage)w.image=currentImage;
+      }
+      w.def=defs.join(' || ');w.defRu=ru.join(' || ').trim();
+    }
+    const clip=incoming.importAudio.definition;
+    if(clip&&defs.length>1){
+      const text=defs.find(d=>senseText(d)===senseText(clip.text));
+      if(text){
+        const slot='sense:'+encodeURIComponent(text);
+        w.importAudio??={};
+        const original=w.importAudio.definition;
+        if(!(original?.text===text&&!missing(original.src))&&missing(w.importAudio[slot]?.src)){
+          w.importAudio[slot]={text,src:keep(clip.src)};
+        }
+      }
+    }
+    w.ex??=[];
+    const existing=new Map(w.ex.map(x=>[senseText(x.slice(0,3).join('')),x]));
+    const ids=new Set(w.ex.map((x,i)=>x[5]||w.id+':ex'+i));
+    for(const ex of incoming.ex){
+      const key=senseText(ex.slice(0,3).join(''));if(!key)continue;
+      const match=existing.get(key);
+      if(match){
+        if(!match[3]&&ex[3]){match[3]=ex[3];changed=true}
+        if(missing(match[4])&&ex[4])match[4]=keep(ex[4]);
+        continue;
+      }
+      let i=w.ex.length;while(ids.has(w.id+':merged:'+i))i++;
+      const row=[...ex.slice(0,4),ex[4]?keep(ex[4]):null,w.id+':merged:'+i];
+      ids.add(row[5]);existing.set(key,row);w.ex.push(row);changed=true;
+    }
+    return changed;
   }
   async function restoreMedia(current,targets,saved,keys,links=null){
     const storage=globalThis.WFProfiles?.storage??localStorage;
@@ -234,6 +318,7 @@ const WFAnki = (() => {
       return blockFor(id).index;
     }
     let count=0,edited=false,linked=0;
+    const merge=links?.duplicateMode==='merge';
     for(const incoming of saved){
       const target=targets.get(incoming.id);
       const indices=links?[incoming.importBlock,...(incoming.otherDecks||[])].map(id=>destination(target,id)):[];
@@ -241,7 +326,7 @@ const WFAnki = (() => {
       if(!target){
         if(!links)throw Error('Missing media target');
         incoming.block=indices[0];incoming.linkedBlocks=indices.slice(1);
-        added.push(incoming);writes.push(incoming);
+        added.push(incoming);writes.push(incoming);base.set(incoming.id,incoming);
         for(const ref of [incoming.image,...Object.values(incoming.importAudio).map(x=>x.src),...incoming.ex.flatMap(x=>x[4]||[])])if(ref)used.add(ref);
         continue;
       }
@@ -249,14 +334,15 @@ const WFAnki = (() => {
       if(links)linked++;
       let changed=false;
       const patch=w=>{
-        if(!w||normalized(w.stem)!==normalized(incoming.stem))return;
+        if(!w||wordKey(w.stem||w.en)!==wordKey(incoming.en))return;
         for(const i of indices){
           if(w.block!==i&&!w.linkedBlocks?.includes(i)){
             w.linkedBlocks=[...(w.linkedBlocks||[]),i];changed=true;
           }
         }
         const keep=src=>{changed=true;for(const ref of [].concat(src))used.add(ref);return src};
-        if(incoming.image&&missing(w.image))w.image=keep(incoming.image);
+        if(merge&&mergeContent(w,incoming,keep,missing))changed=true;
+        if(!merge&&incoming.image&&missing(w.image))w.image=keep(incoming.image);
         for(const [slot,field] of [['word','stem'],['definition','def']]){
           const a=incoming.importAudio[slot];
           if(a&&normalized(a.text)===normalized(w[field])&&missing(w.importAudio?.[slot]?.src)){
@@ -281,7 +367,7 @@ const WFAnki = (() => {
       if(changed)count++;
     }
     const next=edited?JSON.stringify(users):was;
-    if(count||added.length)await WFImports.applyLibrary(current,blocks,writes,[],
+    if(count||added.length)await WFImports.applyLibrary(current,blocks,[...new Map(writes.map(w=>[w.id,w])).values()],[],
       ()=>{if(edited)storage.setItem('wf_user_words',next)},
       ()=>{if(edited){if(was===null)storage.removeItem('wf_user_words');else storage.setItem('wf_user_words',was)}},
       ()=>{if(storage.getItem('wf_user_words')!==was)throw Error('Cards changed. Retry import.')});
@@ -289,10 +375,10 @@ const WFAnki = (() => {
   }
   async function importSelected(pkg, options, { signal, progress = () => {}, baseBlockCount = 0 } = {}) {
     const current = await WFImports.readAll();
-    const picked = selection(pkg, options, new Set(options.mediaOnly?[]:current.cards.map(c => c.id)));
+    const picked = selection(pkg, options, new Set(options.mediaOnly||options.linkCards?[]:current.cards.map(c => c.id)));
     let targets,keys,plan;
     if(options.linkCards&&!options.mediaOnly){
-      plan=linkPlan(pkg,options,options.linkCards);
+      plan=linkPlan(pkg,options,options.linkCards,picked);
       targets=plan.targets;keys=await WFImports.mediaKeys();
       picked.fresh=plan.notes;
     }
@@ -307,7 +393,7 @@ const WFAnki = (() => {
     const notes = picked.fresh.slice(0, count), saved = [], blockNames = new Map(), warnings = new Set();
     const splitSize = options.splitSize == null || options.splitSize === 'all' ? Infinity : Math.max(1, Number(options.splitSize) || 100);
     const candidatePosition = new Map(picked.candidates.map((note, index) => [note.id, index]));
-    if (!notes.length) return { cards: [], blocks: current.blocks, duplicates: picked.duplicates, warnings: [] };
+    if (!notes.length) return { cards: [], blocks: current.blocks, duplicates: plan?.duplicates??picked.duplicates, skipped:plan?.skipped||0,linked:0,warnings: [] };
     const batch = 'wfmedia:' + (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)) + ':';
     const refs = new Map(); let entries = [], totalBytes = 0, committed = false;
     async function mediaRef(name, kind) {
@@ -347,7 +433,7 @@ const WFAnki = (() => {
           otherDecks.push(bid);
         }
         const w = { ...(otherDecks.length?{otherDecks}:{}),id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: p.synonyms, ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename, ankiDeckName: deckName, ankiPart: Number.isFinite(splitSize) ? {start,end} : null };
-        w.image = await mediaRef(picture(get('image') || get('word')), 'image') || '';
+        w.image = options.duplicateMode==='merge'&&plan?.targets.has(note.id)?'':await mediaRef(picture(get('image') || get('word')), 'image') || '';
         const wordAudio = await mediaRef(sound(get('wordAudio') || get('word')), 'audio');
         const defAudio = await mediaRef(sound(get('definitionAudio') || get('definition')), 'audio');
         if (wordAudio) w.importAudio.word = { src: wordAudio, text: stem };
@@ -358,7 +444,7 @@ const WFAnki = (() => {
           const refs=[];for(const name of names){const ref=await mediaRef(name,'audio');if(ref)refs.push(ref)}
           // Keep the entire sequence, including both dialogue turns.
           const src=refs.length>1?refs:refs[0]||null;
-          w.ex.push([...splitExample(sentence, stem), '', src, w.id + ':anki:' + key]);
+          w.ex.push([...splitExample(sentence, stem), plain(get(key+'Translation')), src, w.id + ':anki:' + key]);
         }
         saved.push(w); progress(i + 1, notes.length);
         if (i % 10 === 0) await pause();
@@ -366,11 +452,13 @@ const WFAnki = (() => {
       abort(signal); if (entries.length) await WFImports.stage(entries);
       abort(signal);
       if(plan){
-        const result=await restoreMedia(current,targets,saved,keys,{blockNames,baseBlockCount});
+        // A later duplicate can refer to a card just staged in this same batch.
+        for(const ref of refs.values())keys.add(ref);
+        const result=await restoreMedia(current,targets,saved,keys,{blockNames,baseBlockCount,duplicateMode:options.duplicateMode});
         committed=true;
         if(result.used.size!==refs.size)await WFImports.discard(batch,result.used).catch(()=>{});
         globalThis.WFCloud?.libraryChanged?.();
-        return {cards:result.added,blocks:result.blocks,linked:result.linked,skipped:plan.skipped,warnings:[...warnings]};
+        return {cards:result.added,blocks:result.blocks,linked:result.linked,duplicates:plan.duplicates??plan.linked,skipped:plan.skipped,warnings:[...warnings]};
       }
       if(options.mediaOnly){
         const {count,used}=await restoreMedia(current,targets,saved,keys);

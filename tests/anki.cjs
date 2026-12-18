@@ -55,6 +55,58 @@ async function mediaCount(a) {
   const repaired=(await repair.store.readAll()).cards;
   assert.equal(repaired.length,1);assert.equal(repaired[0].def,dest.def);assert(!repaired[0].importAudio.definition);
   assert(repaired[0].image);assert(repaired[0].importAudio.word);assert.equal(repaired[0].ex[0][4].length,2);
+  // Default UI merge, preserving the original profile and media across reimport.
+  {
+  const m=context(), mergeOpt={...opt,limit:'all',duplicateMode:'merge',mapping:{...mapping,definitionTranslation:8,exampleTranslation:9}};
+  const runMerge=async(p,mode='merge')=>m.api.importSelected(p,{...mergeOpt,duplicateMode:mode,linkCards:(await m.store.readAll()).cards},{baseBlockCount:3});
+  const main=(await runMerge(pkg)).cards[0];
+  const donor={...pkg,decks:[{...pkg.decks[0],name:'New deck'}],notes:[{...pkg.notes[0],id:'donor',fields:[...pkg.notes[0].fields]}]};
+  const f=donor.notes[0].fields;
+  f[0]='Blood';f[1]='family relation';f[2]='<img src="new.png">';f[3]='They are related by blood.';f[8]='родство';f[9]='Они кровные родственники.';
+  const plan=m.api.linkPlan(donor,mergeOpt,[main]);
+  assert.equal(plan.duplicates,1);assert.equal(plan.added,0);
+  assert.equal(m.api.linkPlan(donor,mergeOpt,[main,{...main,id:'conflict'}]).conflicts.length,1);
+  const skipped=await runMerge(donor,'skip');assert.equal(skipped.skipped,1);
+  assert.equal((await m.store.readAll()).blocks.length,1);
+  const progress=JSON.stringify({[main.id]:{seen:true}});m.w.localStorage.setItem('wf_progress',progress);
+  const merged=await runMerge(donor);assert.equal(merged.linked,1);assert.equal(merged.cards.length,0);assert.equal(merged.warnings.length,0);
+  const getMain=async()=> (await m.store.readAll()).cards.find(w=>w.id===main.id);
+  const combined=await getMain();
+  assert.equal(combined.def,main.def+' || family relation');assert.equal(combined.defRu,'|| родство');
+  assert.equal(combined.primaryAudioText,main.def);assert.equal(combined.image,main.image);
+  assert.equal(combined.ex.length,2);assert.equal(combined.ex[1][3],f[9]);assert.equal(combined.ex[1][4].length,2);
+  assert.equal(combined.ex[0][5],main.ex[0][5]);assert.notEqual(combined.ex[1][5],combined.ex[0][5]);
+  assert.equal(combined.linkedBlocks.length,1);assert.equal(m.w.localStorage.getItem('wf_progress'),progress);
+  const beforeCount=await mediaCount(m);
+  await runMerge(donor);assert.deepEqual(await getMain(),combined);assert.equal(await mediaCount(m),beforeCount);
+  await m.store.deleteBlock(main.block);const moved=await getMain();
+  assert.equal(moved.block,combined.linkedBlocks[0]);assert.equal(moved.image,main.image);assert.equal(moved.def,combined.def);
+  assert((await m.store.mediaKeys()).has(main.image));assert((await m.store.mediaKeys()).has(moved.ex[1][4][0]));
+  const batch=context(),together={...pkg,notes:[pkg.notes[0],donor.notes[0]]};
+  const inside=await batch.api.importSelected(together,{...mergeOpt,linkCards:[]},{baseBlockCount:3});
+  assert.equal(inside.duplicates,1);assert.equal(inside.cards.length,1);assert.equal(inside.cards[0].ex.length,2);
+  const local=context(),user={id:'local',en:'blood',stem:'blood',block:0,def:'my text',ex:[],image:'old.png'};
+  local.w.localStorage.setItem('wf_user_words',JSON.stringify({local:user}));
+  await local.api.importSelected(donor,{...mergeOpt,linkCards:[user]},{baseBlockCount:3});
+  const updated=JSON.parse(local.w.localStorage.getItem('wf_user_words')).local;
+  assert.equal(updated.def,'my text || family relation');assert.equal(updated.image,user.image);assert.equal(updated.linkedBlocks.length,1);
+  console.log('PASS: merge and skip, per-sense translations, media retention, local cards, same-file matches and deck promotion');
+  }
+  {
+    const ui=context(),win=ui.w,q=id=>win.document.getElementById(id);
+    win.document.body.innerHTML='<button id="importAnkiBtn"></button>';
+    win.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+    Object.assign(win,{W:[card],tx:(_,ru)=>ru,closeSheet(){},WFSpeech:{stop(){}},driveStop(){}});
+    vm.runInContext(fs.readFileSync(path.join(root,'import-ui.js'),'utf8'),ui.dom.getInternalVMContext());
+    q('importAnkiBtn').click();
+    q('ankiFile').onchange({target:{files:[file]}});
+    for(let i=0;i<200&&q('ankiFile').disabled;i++)await new Promise(r=>setTimeout(r,10));
+    assert.equal(q('ankiOptions').hidden,false,q('ankiStatus').textContent);
+    assert.equal(q('ankiMode').value,'merge');assert.match(q('ankiCount').textContent,/Новых слов: 1 · Дублей: 1/);
+    assert.match(q('ankiCommit').textContent,/объединить · 2/);
+    q('ankiMode').value='skip';q('ankiMode').onchange();assert.match(q('ankiCommit').textContent,/новые · 1/);
+    assert.equal((await ui.store.readAll()).cards.length,0);win.close();
+  }
   const links=context(),opts={...opt,limit:'all',matchDefinition:true};
   const linkImport=async(p)=>links.api.importSelected(p,{...opts,linkCards:(await links.store.readAll()).cards},{baseBlockCount:3});
   const first=await linkImport(pkg);

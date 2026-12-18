@@ -495,7 +495,7 @@ function definitionHasWord(w){
  return new RegExp('(?<![A-Za-z])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z])','i').test(spokenDefinition(w.def));
 }
 function definitionPages(w){const raw=String(w.def||'');const pages=raw.split(/\s+\|\|\s+/).map(s=>s.trim()).filter(Boolean);return pages.length?pages:[raw]}
-function definitionParts(w){const pages=definitionPages(w);return pages.map(text=>({key:pages.length>1?'d:'+w.id+':sense:'+encodeURIComponent(text):'d:'+w.id,text}))}
+function definitionParts(w){const pages=definitionPages(w);return pages.map(text=>({key:pages.length>1&&text!==w.primaryAudioText?'d:'+w.id+':sense:'+encodeURIComponent(text):'d:'+w.id,text}))}
 function definitionRecordingKeys(w){return [...new Set(['d:'+w.id,...definitionParts(w).map(p=>p.key),...Object.keys(REC).filter(k=>k.startsWith('d:'+w.id+':sense:'))])]}
 
 function definitionHTML(w){

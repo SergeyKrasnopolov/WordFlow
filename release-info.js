@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.34',date:'2026-12-18',changes:[{en:'Anki import counts duplicates and merges new meanings and examples by default. Keep the original picture and progress or skip duplicates.',ru:'Импорт Anki показывает число дублей. По умолчанию добавляет новые определения и примеры, сохраняя картинку и прогресс. Дубли можно пропустить.'}]},
   {version:'2.6.33',date:'2026-12-18',changes:[{en:'Switch between definitions and their translations. Add dictionary results without replacing existing meanings. Swipe directly on examples.',ru:'У каждого определения свой перевод. Добавляйте значения из словаря без замены прежних и листайте карточки свайпом по примерам.'}]},
   {version:'2.6.32',date:'2026-12-18',changes:[{en:'Edit the Russian word translation with the pencil on the card or in the card editor.',ru:'Редактируйте перевод слова карандашом на карточке или в настройках карточки.'}]},
   {version:'2.6.31',date:'2026-12-18',changes:[{en:'Study calendar, daily streak and charts on Home. Tap a day, bar or total to see the words.',ru:'Календарь занятий, серия дней и график на главном экране. Нажмите на день, столбец или итог, чтобы открыть список слов.'}]},
