@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.31',date:'2026-12-18',changes:[{en:'Study calendar, daily streak and charts on Home. Tap a day, bar or total to see the words.',ru:'Календарь занятий, серия дней и график на главном экране. Нажмите на день, столбец или итог, чтобы открыть список слов.'}]},
   {version:'2.6.30',date:'2026-12-18',changes:[{en:'Installed Kokoro prepares missing audio for the next ten cards on Home, in Learn, Review and card previews. Switch it off in Audio settings.',ru:'Установленный Kokoro готовит недостающую озвучку десяти ближайших карточек на главном экране, в учёбе, повторении и предпросмотре. Отключается в настройках аудио.'}]},
   {version:'2.6.29',date:'2026-12-17',changes:[{en:'Link cards across decks from the source badge or Anki import. Shared cards survive deck deletion. Import fills missing media.',ru:'Ссылки на одну карточку в разных колодах через значок на карточке или импорт Anki. При удалении колоды общие карточки остаются. Импорт добавляет недостающие медиа.'}]},
   {version:'2.6.28',date:'2026-12-17',changes:[{en:'Transfer a full profile with saved media, restore pictures and audio from Anki, check audio in parallel and use one narrator per story.',ru:'Перенос профиля со всеми сохранёнными медиа, восстановление картинок и аудио из Anki, параллельная проверка аудио и единый голос для каждой истории.'}]},

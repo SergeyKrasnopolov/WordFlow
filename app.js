@@ -80,7 +80,7 @@ function addDailyWords(amount=5){const n=Number(amount);if(!Number.isInteger(n)|
 const queueFor=mode=>{const selected=pool();if(mode==='review')return selected.filter(w=>(!HIDE_LEARNED||!learned(w))&&WFStudy.isDue(PROG[w.id])).sort((a,b)=>state(a).due-state(b).due);const allowed=new Set(selected.map(w=>w.id)),priority=NEXT.map(id=>W.find(w=>w.id===id)).filter(w=>w&&!learned(w)&&allowed.has(w.id));return [...priority,...selected.filter(w=>!state(w).seen&&!priority.includes(w))]};
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;renderHome();renderBlocks();return true}
-function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='home')window.dispatchEvent(new Event('wf:home'));if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();renderHome();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='home'){if(from!=='home')renderActivity(pool());window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -1232,6 +1232,166 @@ function buildNav(){
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===activeId));
 }
 function counts(){return{nNew:queueFor('learn').length,nRev:queueFor('review').length,known:pool().filter(w=>status(w)==='known').length}}
+// Treat local calendar days as integers, including across daylight-saving changes.
+const dayMs=86400000;
+function studyDay(time){
+ const date=new Date(time);
+ return Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/dayMs;
+}
+function activityHistory(words,progress,today){
+ const days=new Map();
+ function add(time,w,kind){
+  if(!time)return;
+  const day=studyDay(time);if(!Number.isFinite(day)||day>today)return;
+  if(!days.has(day))days.set(day,new Map());
+  const events=days.get(day);
+  if(!events.has(w))events.set(w,new Set());
+  events.get(w).add(kind);
+ }
+ for(const w of words){
+  const s=progress[w.id];if(!s)continue;
+  add(s.introducedAt,w,0);
+  let successes=0;
+  for(const log of s.history||[]){
+   if(!['review','manual'].includes(log.source))continue;
+   add(log.review,w,1);
+   if(log.rating>=3&&++successes===6)add(log.review,w,2);
+  }
+ }
+ return days;
+}
+const studyLocale=()=>LANG==='ru'?'ru-RU':'en-GB';
+const activityFormats=new Map();
+function studyDate(day,format={day:'numeric',month:'short'}){
+ const key=studyLocale()+JSON.stringify(format);
+ if(!activityFormats.has(key))activityFormats.set(key,new Intl.DateTimeFormat(studyLocale(),{...format,timeZone:'UTC'}));
+ return activityFormats.get(key).format(day*dayMs).replace(/\.$/,'');
+}
+const activityNames=()=>[tx('New','Новые'),tx('Reviewed','Повторены'),tx('Learned','Выучены')];
+function activityRange(days,start,end){
+ const groups=[new Set(),new Set(),new Set()],all=new Set();
+ for(let d=start;d<=end;d++)days.get(d)?.forEach((types,w)=>{
+  all.add(w);types.forEach(k=>groups[k].add(w));
+ });
+ return {groups,all};
+}
+function activityWords(title,rows){
+ const sh=$('#sheet');restoreSheet();WFSpeech.stop();
+ sh.innerHTML='<div class="act-head"><strong></strong><button class="pill" id="sCancel">×</button></div><div class="act-list"></div>';
+ sh.querySelector('strong').textContent=title+' · '+rows.size;
+ const close=$('#sCancel');close.onclick=closeSheet;close.setAttribute('aria-label',tx('Close','Закрыть'));
+ const list=sh.querySelector('.act-list');
+ if(!rows.size)list.textContent=tx('No words for this period.','За этот период слов нет.');
+ const entries=[...rows].sort(([a],[b])=>a.en.localeCompare(b.en,'en'));
+ let at=0;
+ function page(){
+  const fragment=document.createDocumentFragment(),limit=Math.min(at+60,entries.length);
+  for(;at<limit;at++){
+   const [word,note]=entries[at],b=document.createElement('button');
+   b.className='srow link';
+   b.innerHTML='<span><b>'+esc(word.en)+'</b><small>'+esc(word.ru||'')+'</small></span><small>'+esc(note)+'</small>';
+   b.onclick=()=>openWordInfo(word);
+   fragment.append(b);
+  }
+  if(at<entries.length){
+   const more=document.createElement('button');more.className='btn g';more.textContent=tx('Show more','Показать ещё');
+   more.onclick=()=>{more.remove();page()};fragment.append(more);
+  }
+  list.append(fragment);
+ }
+ page();$('#ovl').classList.add('on');sh.scrollTop=0;
+}
+let activityOffset=0,activityPeriod=0;
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&$('#home.on')&&$('#studyActivity')?.dataset.localDay!==String(studyDay(Date.now())))renderHome();
+});
+function renderActivity(words){
+ const host=$('#studyActivity');if(!host)return;
+ const today=studyDay(Date.now()),days=activityHistory(words,PROG,today),names=activityNames();
+ host.dataset.localDay=String(today);
+ if(!days.size)activityOffset=0;
+ const monday=today-(new Date(today*dayMs).getUTCDay()+6)%7;
+ const mondayStart=monday-12*7-activityOffset*91,end=Math.min(today,mondayStart+90);
+ let streak=0,first=today;
+ for(const d of days.keys())first=Math.min(first,d);
+ for(let d=days.has(today)?today:today-1;days.has(d);d--)streak++;
+ const labels=[tx('Mon','Пн'),' ',tx('Wed','Ср'),' ',tx('Fri','Пт'),' ',tx('Sun','Вс')];
+ const months=[],cells=[];
+ let lastMonth=-1;
+ for(let i=0;i<13;i++){
+  const start=mondayStart+7*i,date=new Date(start*dayMs),month=date.getUTCMonth();
+  if(month!==lastMonth){
+   if(i<12&&(i||date.getUTCDate()<21))months.push('<span style="grid-column:'+(i+1)+' / span 2">'+studyDate(start,{month:'short'})+'</span>');
+   lastMonth=month;
+  }
+  for(let j=0;j<7;j++){
+   const day=start+j,n=days.get(day)?.size||0,level=n>=20?4:n>=10?3:n>=5?2:n?1:0;
+   const description=studyDate(day,{day:'numeric',month:'long',year:'numeric'})+' · '+n;
+   cells.push(day>today?'<i></i>':'<button data-study-day="'+day+'" data-level="'+level+'" title="'+description+'" aria-label="'+description+'"'+(day===today?' aria-current="date"':'')+'></button>');
+  }
+ }
+ const periodNames=[tx('7 days','7 дней'),tx('12 weeks','12 недель'),tx('12 months','12 месяцев')];
+ const bars=[],now=new Date(today*dayMs);
+ for(let i=activityPeriod===0?6:11;i>=0;i--){
+  let start,finish,label;
+  if(activityPeriod===0){
+   start=finish=today-i;label=studyDate(start,{weekday:'short'});
+  }else if(activityPeriod===1){
+   start=monday-7*i;finish=Math.min(today,start+6);label=studyDate(start,{day:'2-digit',month:'2-digit'});
+  }else{
+   const y=now.getUTCFullYear(),m=now.getUTCMonth()-i;
+   start=Date.UTC(y,m,1)/dayMs;finish=Math.min(today,Date.UTC(y,m+1,1)/dayMs-1);label=studyDate(start,{month:'short'});
+  }
+  const title=start===finish?studyDate(start):studyDate(start)+' – '+studyDate(finish);
+  const range=activityRange(days,start,finish);
+  // One segment per card in each column. The detail view retains every activity type.
+  const counts=[0,0,0];
+  range.all.forEach(w=>counts[range.groups[2].has(w)?2:range.groups[0].has(w)?0:1]++);
+  bars.push({start,finish,title,label,range,counts});
+ }
+ const max=Math.max(2,...bars.map(b=>b.range.all.size)),scale=2*Math.ceil(max/2);
+ const total=activityRange(days,bars[0].start,today);
+ const dateRange=studyDate(mondayStart)+' – '+studyDate(end,{day:'numeric',month:'short',year:'numeric'});
+ host.innerHTML=`<section class="card act-calendar">
+  <div class="act-head"><strong>${tx('Activity','Активность')}</strong><span class="act-streak">${tx('Streak','Дней подряд')} · ${streak}</span></div>
+  <div class="act-head act-dates"><button data-shift="1" aria-label="${tx('Earlier','Раньше')}" ${first>=mondayStart?'disabled':''}>‹</button><span>${dateRange}</span><button data-shift="-1" aria-label="${tx('Later','Позже')}" ${activityOffset?'':'disabled'}>›</button></div>
+  <div class="act-months">${months.join('')}</div>
+  <div class="act-grid"><div class="act-week">${labels.map(l=>'<span>'+l+'</span>').join('')}</div><div class="act-days">${cells.join('')}</div></div>
+  <div class="act-key">${tx('Words per day','Слов за день')}${[0,1,5,10,20].map((n,i)=>'<span><i data-level="'+i+'"></i>'+n+(i?'+':'')+'</span>').join('')}</div>
+ </section>
+ <section class="card act-chart">
+  <div class="act-head"><strong>${tx('Words','Слова')}</strong><select aria-label="${tx('Period','Период')}">${periodNames.map((name,i)=>'<option value="'+i+'" '+(i===activityPeriod?'selected':'')+'>'+name+'</option>').join('')}</select></div>
+  <div class="act-plot">
+   <div class="act-axis"><span>${scale}</span><span>${scale/2}</span><span>0</span></div>
+   <div class="act-bars">${bars.map((bar,i)=>{
+    const n=bar.range.all.size;
+    return `<button data-bar="${i}" title="${bar.title} · ${n}" aria-label="${bar.title} · ${n}"><span class="act-stack" style="height:${100*n/scale}%">${bar.counts.map((v,k)=>v?'<i data-kind="'+k+'" style="flex:'+v+'"></i>':'').join('')}</span>${n?'<b style="bottom:'+100*n/scale+'%">'+n+'</b>':''}<small>${bars.length===7||i%2===0?bar.label:''}</small></button>`;
+   }).join('')}</div>
+  </div>
+  <div class="act-breakdown">${names.map((name,i)=>'<button data-group="'+i+'"><i data-kind="'+i+'"></i>'+name+'<b>'+total.groups[i].size+'</b></button>').join('')}</div>
+  <p>${tx('Each bar counts distinct words. Tap a bar or category to see the list.','Столбец показывает число разных слов. Нажми на него или на категорию, чтобы открыть список.')}</p>
+ </section>`;
+ function show(title,range){
+  activityWords(title,new Map([...range.all].map(w=>[w,names.filter((_,k)=>range.groups[k].has(w)).join(' · ')])));
+ }
+ function showGroup(title,items){activityWords(title,new Map([...items].map(w=>[w,'›'])))}
+ host.querySelector('select').onchange=e=>{activityPeriod=Number(e.target.value);renderActivity(words)};
+ host.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const {shift,studyDay:day,bar,group}=b.dataset;
+  if(shift){activityOffset=Math.max(0,activityOffset+Number(shift));renderActivity(words)}
+  else if(day)show(studyDate(+day,{day:'numeric',month:'long',year:'numeric'}),activityRange(days,+day,+day));
+  else if(bar!==undefined)show(bars[bar].title,bars[bar].range);
+  else if(group!==undefined)showGroup(names[group]+' · '+periodNames[activityPeriod],total.groups[group]);
+ };
+ const summary=$('#home .progress-summary');
+ summary.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const which=[...summary.children].indexOf(b);
+  showGroup(b.querySelector('span').textContent,which===2?activityRange(days,today,today).groups[1]:words.filter(w=>which===1?learned(w):state(w).seen&&!learned(w)));
+ };
+}
+
 function renderHome(){
   const c=counts(),rev=c.nRev>0,n=rev?c.nRev:c.nNew;
   $('#hiText').textContent=t('hi');
@@ -1247,6 +1407,7 @@ function renderHome(){
   if(n===0){$('#dueLabel').textContent=tx('All caught up','На сегодня всё');$('#dueCount').textContent='✓';const upcoming=pool().filter(w=>state(w).seen).sort((a,b)=>state(a).due-state(b).due);$('#estimateLabel').textContent=upcoming.length?dueText(upcoming[0]):tx('Choose another block or practice','Выберите другой блок или практику');hb.textContent=t('navFree');hb.dataset.go='free'}
   const day=new Date().toDateString(),words=pool();$('#learningCount').textContent=words.filter(w=>state(w).seen&&!learned(w)).length;$('#learnedCount').textContent=c.known;$('#todayCount').textContent=words.filter(w=>(state(w).history||[]).some(h=>['review','manual'].includes(h.source)&&new Date(h.review).toDateString()===day)).length;
   $('#learningLabel').textContent=tx('Learning','Изучается');$('#learnedLabel').textContent=tx('Learned','Выучено');$('#todayLabel').textContent=tx('Reviewed today','Повторено сегодня');
+  if($('#home').classList.contains('on'))renderActivity(words);
   const continueBtn=$('#continueBtn');let last=null;try{last=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_last_study'));const q=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_session_'+last)||'null');if(!q||q.i>=q.ids.length)last=null}catch(e){}continueBtn.hidden=!['learn','review'].includes(last);continueBtn.textContent=tx('Continue learning','Продолжить занятие');continueBtn.onclick=()=>go(last);
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
