@@ -14,7 +14,7 @@ function app(seed={},db=new IDBFactory()){
 (async()=>{
  const a=app({wf_progress:JSON.stringify({attempt:'learning'})});const originalTranslation=a.ev('W[0].ru');a.click('[data-go="review"]');const progress=a.w.localStorage.getItem('wf_progress');
  a.$('#review .kbinput').value='att';a.$('#review .kbinput').dispatchEvent(new a.w.Event('input'));
- a.click('#review .card-edit');a.click('#menuEditCard');assert.equal(a.$('#eEn').value,'to attempt');assert.equal(a.$('.editor-example').length,2);assert.equal(a.$('#eRu'),null);assert(a.$('#eDefRu'));assert(a.$('#eEn').placeholder);assert(a.$('#review .trword').nextElementSibling.matches('.word-play'));assert(a.$('#review .trdef').nextElementSibling.matches('.definition-play'));
+ a.click('#review .card-edit');a.click('#menuEditCard');assert.equal(a.$('#eEn').value,'to attempt');assert.equal(a.$$('.editor-example').length,2);assert.equal(a.$('#eRu').value,originalTranslation);assert(a.$('#eDefRu'));assert(a.$('#eEn').placeholder);assert(a.$('#review .trword').nextElementSibling.matches('.word-play'));assert(a.$('#review .trdef').nextElementSibling.matches('.definition-play'));
  // Delete needs an explicit confirmation, and Cancel abandons all card edits.
  a.click('[data-delete-example="0"]');assert(!a.$('[data-example-row="0"] .editor-delete-confirm').hidden);
  a.click('[data-cancel-delete="0"]');assert.equal(a.$$('.editor-example').length,2);
@@ -26,10 +26,10 @@ function app(seed={},db=new IDBFactory()){
  await a.ev('WFAudio.put("attempt:ex0",new Blob(["first"]));');await a.ev('WFAudio.put("attempt:ex1",new Blob(["second"]));');a.ev('REC["attempt:ex0"]="blob:first";REC["attempt:ex1"]="blob:second"');
  a.click('#review .card-edit');a.click('#menuEditCard');a.click('[data-delete-example="0"]');a.click('[data-confirm-delete="0"]');
  a.click('#addCardExample');a.$('#eSent1').value='I will attempt it tomorrow.';a.$('#eSentTr1').value='Я попробую это завтра.';
- a.$('#eDef').value='to try to do something tomorrow';a.$('#eEn').value='attempt';a.$('#eTr').value='[attempt]';assert.equal(a.$('#eRu'),null);a.$('#eSyn').value='try, test';a.$('#eBlock').value='1';a.click('#sSave');await wait(30);
+ a.$('#eDef').value='to try to do something tomorrow';a.$('#eEn').value='attempt';a.$('#eTr').value='[attempt]';assert.equal(a.$('#eRu').value,originalTranslation);a.$('#eRu').value='пытаться';a.$('#eSyn').value='try, test';a.$('#eBlock').value='1';a.click('#sSave');await wait(30);
  assert.equal(a.$('#ovl').classList.contains('on'),false);assert.equal(a.ev('W[0].ex.length'),2);assert.equal(a.ev('exampleKey(W[0],0)'),'attempt:ex1');assert.equal(a.ev('REC[exampleKey(W[0],0)]'),'blob:second');assert.equal(a.ev('REC["attempt:ex0"]'),undefined);
  assert.deepEqual([...await a.ev('WFAudio.all()')].map(x=>x[0]),['attempt:ex1']);assert.equal(a.w.localStorage.getItem('wf_progress'),progress);
- const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="review"]');b.click('#review .showbtn');assert.equal(b.$('#review .example-play').dataset.playbackKey,'attempt:ex1');assert.equal(b.$('#review .example-play').dataset.mine,'1');assert.equal(b.ev('W[0].def'),'to try to do something tomorrow');assert.equal(b.ev('W[0].en'),'attempt');assert.equal(b.ev('W[0].ru'),originalTranslation);assert.equal(b.ev('W[0].tr'),'[attempt]');assert.equal(b.ev('W[0].block'),1);assert.equal(b.ev('W[0].syn.join(",")'),'try,test');
+ const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="review"]');b.click('#review .showbtn');assert.equal(b.$('#review .example-play').dataset.playbackKey,'attempt:ex1');assert.equal(b.$('#review .example-play').dataset.mine,'1');assert.equal(b.ev('W[0].def'),'to try to do something tomorrow');assert.equal(b.ev('W[0].en'),'attempt');assert.equal(b.ev('W[0].ru'),'пытаться');assert.equal(b.ev('W[0].tr'),'[attempt]');assert.equal(b.ev('W[0].block'),1);assert.equal(b.ev('W[0].syn.join(",")'),'try,test');
  // An edited sentence cannot reuse the old recording, and invalid input must not save.
  b.click('#review .card-edit');b.click('#menuEditCard');b.$('#eSent0').value='She will attempt the task again.';b.$('#eSent1').value='A sentence without the word.';b.click('#sSave');assert(b.$('#ovl').classList.contains('on'));assert(b.$('#sErr').textContent);assert.match(b.ev('W[0].ex[0].slice(0,3).join("")'),/She attempted/);
  b.$('#eSent1').value='I will attempt it tomorrow.';b.click('#sSave');await wait(30);assert.equal(b.ev('exampleKey(W[0],0)'),'attempt:ex1');assert.equal(b.ev('REC[exampleKey(W[0],0)]'),undefined);assert.equal((await b.ev('WFAudio.all()')).length,0);
@@ -43,8 +43,13 @@ function app(seed={},db=new IDBFactory()){
  // Missing translation actions appear only inside the disclosure and persist without resetting recall.
  const tr=app();tr.click('[data-go="learn"]');tr.ev("W[0].ru='';W[0].ex[0][3]='';NAV.learn.redraw()");tr.w.confirm=()=>true;tr.w.translateMock=async()=> 'Проверочный перевод';tr.ev('requestTranslation=translateMock');
  const inputBefore=tr.$('#learn .learn-input');inputBefore.value='att';tr.click('#learn .trword');const wordPanel=tr.$('#learn .word-translation');assert(wordPanel.classList.contains('show'));assert(wordPanel.querySelector('[data-generate-card-translation]'));assert(!tr.$('#learn .def-translation [data-generate-card-translation]'),'Existing built-in translation is preserved');
- await wordPanel.onclick({target:wordPanel.querySelector('button')});assert.equal(wordPanel.textContent,'Проверочный перевод');assert(!wordPanel.querySelector('button'));assert.equal(inputBefore.value,'att');
- tr.click('#learn .ex[data-idx="0"] .trex');const exPanel=tr.$('#learn .ex[data-idx="0"] .ex-tr');await exPanel.onclick({target:exPanel.querySelector('button')});assert.equal(exPanel.textContent,'Проверочный перевод');assert.equal(tr.ev('W[0].ex[0][3]'),'Проверочный перевод');assert.equal(JSON.parse(tr.w.localStorage.getItem('wf_user_words')).attempt.ru,'Проверочный перевод');tr.w.close();
+ await wordPanel.onclick({target:wordPanel.querySelector('button')});assert.equal(wordPanel.textContent,'Проверочный перевод');assert(wordPanel.querySelector('.edit-word-translation'));
+ const editRu=()=>tr.click('#learn .edit-word-translation');
+ editRu();assert.equal(wordPanel.querySelector('textarea').value,'Проверочный перевод');
+ wordPanel.querySelector('textarea').value='отмена';tr.click('#learn [data-cancel-ru]');assert.equal(wordPanel.textContent,'Проверочный перевод');
+ editRu();wordPanel.querySelector('textarea').value='пытаться, пробовать';tr.click('#learn [data-save-ru]');
+ assert.equal(wordPanel.textContent,'пытаться, пробовать');assert.equal(tr.ev('USERW[W[0].id].ru'),'пытаться, пробовать');assert.equal(inputBefore.value,'att');
+ tr.click('#learn .ex[data-idx="0"] .trex');const exPanel=tr.$('#learn .ex[data-idx="0"] .ex-tr');await exPanel.onclick({target:exPanel.querySelector('button')});assert.equal(exPanel.textContent,'Проверочный перевод');assert.equal(tr.ev('W[0].ex[0][3]'),'Проверочный перевод');assert.equal(JSON.parse(tr.w.localStorage.getItem('wf_user_words')).attempt.ru,'пытаться, пробовать');tr.w.close();
  // Correct-answer feedback and retry survive navigation/reload without changing FSRS.
  for(const mode of ['learn','review']){
   const r=app(mode==='review'?{wf_progress:JSON.stringify({attempt:'learning'})}:{});r.click('[data-go="'+mode+'"]');

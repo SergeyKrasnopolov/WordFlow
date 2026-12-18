@@ -828,7 +828,7 @@ function cardHTML(w,mode){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i)).join('');
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${cardTranslationContent(w.ru,!!w.en)}</div></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${wordTranslationHTML(w.ru,!!w.en)}</div></div>`;
  return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
@@ -2260,10 +2260,51 @@ function cardTranslationTask(w,kind,index){
  const source=kind==='word'?w.en:kind==='definition'?w.def:w.ex?.[index]?.slice(0,3).join('');
  return {id:w.id,kind,index,source:String(source||'').trim()}
 }
+function wordTranslationHTML(value,available=true){
+ const label=tx('Edit word translation','Изменить перевод слова');
+ return cardTranslationContent(value,available)+'<button type="button" class="edit-word-translation" aria-label="'+label+'" title="'+label+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></button>';
+}
+function refreshCardTranslation(task,saved){
+ document.querySelectorAll('.wc').forEach(card=>{
+  if(card.querySelector('.own-example')?.dataset.ownExample!==task.id)return;
+  card.querySelectorAll('[data-card-translation]').forEach(el=>{
+   if(el.dataset.cardTranslation!==task.kind||task.kind==='example'&&Number(el.dataset.translationIndex)!==task.index)return;
+   if(el.querySelector('.word-translation-field'))return;
+   el.innerHTML=task.kind==='word'?wordTranslationHTML(saved):cardTranslationContent(saved,true,task.kind==='example');
+  });
+ });
+}
+function editWordTranslation(panel,w){
+ if(quickExampleSaving||panel.querySelector('[data-generate-card-translation]:disabled'))return;
+ const before=w.ru||'';
+ panel.innerHTML=`<div class="word-translation-form"><textarea class="word-translation-field" rows="2" lang="ru" dir="auto" aria-label="${tx('Word translation','Перевод слова')}"></textarea><div class="translation-actions"><button type="button" class="pill" data-save-ru>${tx('Save','Сохранить')}</button><button type="button" class="pill" data-cancel-ru>${tx('Cancel','Отмена')}</button></div><small role="status" class="serr"></small></div>`;
+ const field=panel.querySelector('textarea'),form=field.parentElement;
+ const close=()=>{panel.innerHTML=wordTranslationHTML(w.ru);panel.querySelector('.edit-word-translation').focus({preventScroll:true})};
+ const save=()=>{
+  const value=clean(field.value);
+  if(value===before)return close();
+  const status=form.querySelector('[role=status]');
+  if(quickExampleSaving||!W.includes(w)||(w.ru||'')!==before){status.textContent=tx('Card changed. Reopen the translation.','Карточка изменилась. Откройте перевод заново.');return}
+  if(!saveUser({...w,ru:value})){status.textContent=tx('Could not save translation.','Не удалось сохранить перевод.');return}
+  w.ru=value;
+  refreshCardTranslation({kind:'word',id:w.id},value);
+  close();
+ };
+ form.querySelector('[data-save-ru]').onclick=save;
+ form.querySelector('[data-cancel-ru]').onclick=close;
+ form.onkeydown=e=>{
+  e.stopPropagation();
+  if(e.isComposing)return;
+  if(e.key==='Escape'){e.preventDefault();close()}
+  else if(e.target===field&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();save()}
+ };
+ field.value=before;field.focus();
+}
 function bindCardTranslations(root,w){
  root.querySelectorAll('[data-card-translation]').forEach(panel=>{
   panel.onclick=async e=>{
    if(!panel.classList.contains('show'))return;
+   if(e.target.closest('.edit-word-translation')){editWordTranslation(panel,w);return}
    const kind=panel.dataset.cardTranslation,index=Number(panel.dataset.translationIndex),task=cardTranslationTask(w,kind,index);
    if(e.target.closest('[data-copy-card-translation]')){const text=kind==='definition'?(root.querySelector('.definition-play')?.audioPart?.text||task.source):task.source;await copyTranslationSource(kind==='definition'?spokenDefinition(text):text,panel.querySelector('[role=status]'));return}
    const button=e.target.closest('[data-generate-card-translation]');if(!button||button.disabled)return;
@@ -2276,12 +2317,7 @@ function bindCardTranslations(root,w){
     const saved=kind==='word'?current.ru:kind==='definition'?definitionTranslation(current):current.ex?.[index]?.[3];
     if(!String(saved||'').trim())return;
     // Do not redraw the study card or reset its in-progress answer or example draft.
-    document.querySelectorAll('.wc').forEach(card=>{
-     if(card.querySelector('.own-example')?.dataset.ownExample!==task.id)return;
-     card.querySelectorAll('[data-card-translation]').forEach(el=>{
-      if(el.dataset.cardTranslation===kind&&(kind!=='example'||Number(el.dataset.translationIndex)===index))el.innerHTML=cardTranslationContent(saved,true,kind==='example')
-     });
-    });
+    refreshCardTranslation(task,saved);
    }catch(error){if(button.isConnected)status.textContent=error.message||tx('Translation failed','Не удалось перевести')}
    finally{if(button.isConnected){button.disabled=false;button.textContent=tx('Generate','Создать перевод')}}
   }
@@ -2971,7 +3007,7 @@ globalThis.WFKokoro?.subscribe?.(()=>{syncEditorAudio();refreshLines()});
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 function captureCardEditor(){
  const ctx=CARD_EDITOR;if(!ctx||!$('#cardEditorForm'))return;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])ctx.draft[key]=$('#'+id).value;
  ctx.draft.syn=$('#eSyn').value.split(',').map(s=>s.trim()).filter(Boolean);ctx.draft.block=Number($('#eBlock').value);
  ctx.examples.forEach((row,i)=>{row.sentence=$('#eSent'+i).value;row.translation=$('#eSentTr'+i).value});
  ctx.scroll=$('#sheet').scrollTop;
@@ -2993,13 +3029,14 @@ function drawCardEditor(focusIndex){
  <div class="editor-image-actions"><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
  <div id="editorImageSearch" hidden><div class="editor-image-backdrop" data-image-close></div><section class="editor-image-dialog" role="dialog" aria-modal="true" aria-label="${tx('Choose image','Выбрать картинку')}"><div class="editor-image-dialog-head"><button type="button" class="pill" id="editorImageClose" aria-label="${tx('Close','Закрыть')}">✕</button><span class="mu">${tx('Wikimedia Commons','Wikimedia Commons')}</span><button type="button" class="pill" id="editorImageGallery">${tx('Choose from gallery','Выбрать из галереи')}</button></div><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><div class="editor-image-query-hints" id="editorImageHints"></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></section></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
+ <div class="editor-word-translation"><label for="eRu">${tx('Word translation','Перевод слова')}</label><textarea id="eRu" class="editor-translation" rows="2" lang="ru" dir="auto"></textarea></div>
  <div class="editor-definition"><textarea id="eDef" aria-label="${t('fDef')}" placeholder="${t('fDef')}" class="editor-definition-input"></textarea><textarea id="eDefRu" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation','Перевод определения')}" class="editor-translation"></textarea>${editorTranslationHTML("definition")}${editorAudioHTML("definition")}<button type="button" class="pill" id="editorFindDefinition">${tx('Find definition','Найти определение')}</button><div id="editorDefinitionStatus" class="mu" role="status">${definitionCreditHTML(ctx.draft.definitionCredit)}</div><div id="editorDefinitionChoices"></div></div>
  <details class="editor-extra"><summary>${tx('Block and synonyms','Блок и синонимы')}</summary><input id="eSyn" aria-label="${t('fSyn')}" placeholder="${t('fSyn')}" autocapitalize="off"><label for="eBlock">${t('fBlock')}</label><select id="eBlock">${t('blockNames').map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></details>
  <div class="editor-examples">${ctx.examples.map((row,i)=>`<section class="ex editor-example" data-example-row="${i}"><div class="editor-example-heading"><label for="eSent${i}">${tx('Example','Пример')} ${i+1}</label><button type="button" class="editor-delete" data-delete-example="${i}" aria-label="${tx('Delete example','Удалить пример')} ${i+1}" title="${tx('Delete example','Удалить пример')}">${trash}</button></div><textarea id="eSent${i}" class="editor-sentence" autocapitalize="sentences" spellcheck="false" placeholder="${t('fSentPh')}"></textarea><textarea id="eSentTr${i}" aria-label="${t('translation')}" placeholder="${t('translation')}" class="editor-translation"></textarea>${editorTranslationHTML(i)}${editorAudioHTML(row.key)}<div class="editor-delete-confirm" hidden role="alert"><p>${tx('Delete this example?','Удалить этот пример?')}</p><div class="two"><button type="button" class="pill" data-cancel-delete="${i}">${t('cancel')}</button><button type="button" class="pill danger" data-confirm-delete="${i}">${tx('Delete','Удалить')}</button></div></div></section>`).join('')}</div>
  <button type="button" class="btn g editor-add" id="addCardExample">+ ${t('menuAdd')}</button>
  <details class="editor-extra" id="cardHistoryPanel" hidden><summary>${tx('Text history','История текста')}</summary><div id="cardHistoryEntries"></div></details>
  <div class="editor-footer"><div class="editor-duplicates" id="editorDuplicates" hidden></div><p class="serr" id="sErr" role="alert"></p>${sheetBtns()}</div></form>`;
- for(const [id,key] of [['eEn','en'],['eTr','tr'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
+ for(const [id,key] of [['eEn','en'],['eTr','tr'],['eRu','ru'],['eDef','def'],['eDefRu','defRu']])$('#'+id).value=ctx.draft[key]||'';
  $('#eSyn').value=(ctx.draft.syn||[]).join(', ');$('#eBlock').value=ctx.draft.block;
  ctx.examples.forEach((row,i)=>{$('#eSent'+i).value=row.sentence;$('#eSentTr'+i).value=row.translation});
  scheduleTextAreaFit();

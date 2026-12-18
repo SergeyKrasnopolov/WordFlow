@@ -1228,3 +1228,11 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .act-list .srow>small{max-width:40%;text-align:right}
 @media(min-width:760px){#studyActivity{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:365px){#studyActivity .card{padding:12px;--gap:2px}.act-key{font-size:10px;gap:4px}.act-bars b{font-size:9px}}
+
+.word-translation{overflow-wrap:anywhere}
+.word-translation .edit-word-translation{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;width:34px;height:34px;margin:-4px 0 -4px 3px;padding:0;color:var(--ac);background:transparent;border:0;border-radius:50%}
+.edit-word-translation:hover,.edit-word-translation:focus-visible{background:var(--ac2)}
+.word-translation-form{font-size:15px;letter-spacing:normal}
+.word-translation-form textarea{display:block;width:100%;margin-bottom:6px;resize:vertical;font-size:17px}
+.word-translation-form [data-save-ru]{color:var(--ac)}
+.editor-word-translation label{display:block;font-size:14px;color:var(--mu)}
