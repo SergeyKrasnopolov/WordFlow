@@ -88,6 +88,13 @@
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
     status.textContent=message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='offline'?tr('Offline mode is ready','Офлайн-режим готов'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):message==='deferred'?tr('Update queued · finish active work first','Обновление ожидает завершения активной работы'):message==='installing'?tr('Downloading update…','Загрузка обновления…'):message==='retry'?tr('Update not applied · retry or Ctrl+Shift+R on desktop','Обновление не применилось · повторите или Ctrl+Shift+R на ПК'):message==='outdated'?tr('New build published · retry or Ctrl+Shift+R on desktop','Есть новая сборка · повторите или Ctrl+Shift+R на ПК'):'';
   }
+  let updateMeter=null;
+  function endMeter(ok){updateMeter?.end(ok);updateMeter=null}
+  navigator.serviceWorker?.addEventListener('message',e=>{
+    if(e.data?.type!=='WF_UPDATE_PROGRESS'||!reg?.installing||e.source!==reg.installing)return;
+    updateMeter??=root.WFTaskMeter?.(tr('App update','Обновление приложения'),status);
+    updateMeter?.update(e.data.done,e.data.total,tr('Files','Файлы'));
+  });
   function reload(){if(reloading)return;clearTimeout(activationTimer);reloading=true;location.reload()}
   function activate(){
     if(!safeHome()||reloading||requested)return;
@@ -108,13 +115,13 @@
   async function checkUpdates(manual=false){
     if(!reg||!navigator.onLine||checking||reloading||requested)return;
     if(reg.waiting){showUpdate();if(manual){offer.clear();draw()}return}
-    checking=true;if(manual)message='checking';draw();
+    checking=true;if(manual){message='checking';updateMeter??=root.WFTaskMeter?.(tr('App update','Обновление приложения'),status);updateMeter?.update(0,2)}draw();
     try{
       if(manual){try{const response=await fetch('./release.json?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});if(response.ok){const info=await response.json();if(typeof info.release==='string')remoteRelease=info.release}}catch(_){}}
-      await reg.update();
+      if(manual)updateMeter?.update(1,2);await reg.update();
       if(!showUpdate()&&!externalChange&&!requested){if(reg.installing)message='installing';else if(remoteRelease&&release&&remoteRelease!==release){message='outdated';const active=navigator.serviceWorker.controller;if(active){try{active.postMessage({type:'WF_RELEASE'})}catch(_){}}}else if(navigator.serviceWorker.controller)message='current'}
     }catch(_){if(manual)message='error'}
-    finally{checking=false;draw()}
+    finally{if(!reg.installing)endMeter(message!=='error');checking=false;draw()}
   }
   toggle.onchange=()=>{auto=toggle.checked;offer.clear();try{localStorage.setItem(AUTO_KEY,auto?'1':'0')}catch(_){}draw();if(auto){maybeApply();checkUpdates()}};
   function acceptUpdate(){observeOffer();if(!offeredWorker())return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;message=safeHome()?'ready':'deferred';draw();maybeApply()}
@@ -145,7 +152,7 @@
   draw();
   (async()=>{try{
     reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
-    reg.addEventListener('updatefound',()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed'){if(navigator.serviceWorker.controller){showUpdate();setTimeout(showUpdate,250)}else if(!message){message='offline';draw()}}else if(worker.state==='redundant'&&!reg.waiting){message='retry';draw()}})});
+    reg.addEventListener('updatefound',()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed'){endMeter(true);if(navigator.serviceWorker.controller){showUpdate();setTimeout(showUpdate,250)}else if(!message){message='offline';draw()}}else if(worker.state==='redundant'&&!reg.waiting){endMeter(false);message='retry';draw()}})});
     if(!showUpdate()&&navigator.serviceWorker.controller&&!message)message='offline';
     draw();checkUpdates();
   }catch(error){console.warn('WordFlow PWA:',error);message='error';draw()}})();

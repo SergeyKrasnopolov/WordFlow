@@ -106,17 +106,19 @@
   if(busy||!home()){libraryWanted=true;libraryMessage=tr('Return to Home to sync safely.','Вернитесь на главный экран для безопасной синхронизации.');drawLibrary();return}
   if(libraryConflict&&!choice){drawLibrary();return}
   clearTimeout(libraryTimer);libraryTimer=null;libraryWanted=false;libraryBusy=true;busy=true;libraryLastCheck=Date.now();
+  const meter=root.WFTaskMeter?.(tr('Library sync','Синхронизация библиотеки'),q('[data-library-status]'),true);
+  let synced=false;
   libraryDone=0;libraryTotal=null;libraryStarted=Date.now();libraryMessage=tr('Comparing text library…','Сравнение текстовой библиотеки…');draw();
   try{
    const access=await token(),accountId=session.user.id;
-   const result=await root.WFLibrarySync.run({account:accountId,request:(path,opts={})=>request(path,{...opts,token:access}),choice,canApply:()=>home()&&!reloading&&session?.user?.id===accountId&&root.WFLibrarySync.enabled(),onProgress:p=>{libraryDone=p.uploaded+(p.applied||0);libraryTotal=p.total+p.downloads;drawLibrary()}});
+   const result=await root.WFLibrarySync.run({account:accountId,request:(path,opts={})=>request(path,{...opts,token:access}),choice,canApply:()=>home()&&!reloading&&session?.user?.id===accountId&&root.WFLibrarySync.enabled(),onProgress:p=>{libraryDone=p.uploaded+(p.applied||0);libraryTotal=p.total+p.downloads;meter?.update(libraryDone,libraryTotal);drawLibrary()}});
    if(result.conflicts){libraryConflict=result;libraryMessage=tr('Conflicting changes: ','Конфликтующих изменений: ')+result.conflicts.length+' · '+tr('Nothing overwritten. Choose only for these items.','Ничего не заменено. Выбор касается только этих записей.');return}
    libraryConflict=null;
    if(result.waiting){libraryWanted=true;libraryMessage=tr('Local changes detected; return to Home or tap Sync library.','Обнаружены локальные изменения; вернитесь на главную или нажмите синхронизацию.');return}
-   if(result.checkpointError){libraryMessage=tr('Library sync failed: ','Ошибка синхронизации библиотеки: ')+result.checkpointError}else{const count=(result.uploaded||0)+(result.downloaded||0);write('librarySyncSummary',{account:accountId,at:new Date().toISOString(),count});libraryMessage=tr('Synced','Синхронизировано')}
+   synced=!result.checkpointError;if(result.checkpointError){libraryMessage=tr('Library sync failed: ','Ошибка синхронизации библиотеки: ')+result.checkpointError}else{const count=(result.uploaded||0)+(result.downloaded||0);write('librarySyncSummary',{account:accountId,at:new Date().toISOString(),count});libraryMessage=tr('Synced','Синхронизировано')}
    if(result.reload){root.WordFlowPrepareCloudReload?.(true);reloading=true;draw();root.location.reload()}
   }catch(e){libraryMessage=tr('Library sync failed: ','Ошибка синхронизации библиотеки: ')+String(e.message).slice(0,200);libraryConflict=null}
-  finally{busy=libraryBusy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'))}
+  finally{meter?.end(synced);busy=libraryBusy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'))}
  }
  const libraryToggle=q('[data-library-enable]');
  if(libraryToggle)libraryToggle.onchange=async()=>{
@@ -199,9 +201,11 @@
   if(choice&&!home()){report('error',tr('Close settings and return to Home before choosing a version.','Закройте настройки и вернитесь на главную для выбора версии.'));return}
   clearTimeout(timer);timer=null;queued=false;lastCheck=Date.now();
   const expected=remoteVersion;
+  const meter=root.WFTaskMeter?.(tr('Progress sync','Синхронизация прогресса'),status,true);
+  meter?.update(0,4);
   busy=true;report('busy');
   try{
-   const access=await token(),row=await remote(access),payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
+   const access=await token();meter?.update(1,4);const row=await remote(access);meter?.update(2,4);const payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
    const localMeaningful=await hash(meaningful(payload)),remoteMeaningful=row?await hash(meaningful(row.payload)):null;
    let baseMeaningful=base?.meaningfulHash;
    if(baseMeaningful&&root.WFLibrarySync?.enabled()){
@@ -209,7 +213,7 @@
     else if(row&&baseMeaningful===await hash(meaningful(row.payload,false)))baseMeaningful=remoteMeaningful;
    }
    const action=row&&localMeaningful===remoteMeaningful?'equal':baseMeaningful?plan(localMeaningful,remoteMeaningful,{revision:base.revision,hash:baseMeaningful},row?.revision??null):plan(localHash,remoteHash,base,row?.revision??null);
-   remoteVersion=row?row.revision+':'+remoteHash:null;
+   meter?.update(3,4);remoteVersion=row?row.revision+':'+remoteHash:null;
    if(choice&&expected!==remoteVersion){decision=null;conflict=true;report(row?'choice':'first');return}
    if(choice==='local'){
     // First upload is an explicit click, never an overwrite. Existing cloud copies require inline confirmation.
@@ -228,7 +232,7 @@
    if(action==='download'){await pull(row,localHash,remoteHash,remoteMeaningful);return}
    conflict=true;decision=null;report(row?'choice':'first');
   }catch(e){decision=null;report('error',tr('Sync failed: ','Синхронизация не выполнена: ')+String(e.message).slice(0,180))}
-  finally{busy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'));
+  finally{meter?.end(message==='ok');busy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'));
    const dirty=verifiedSnapshot!==fingerprint(snapshot(local));
    if(!conflict&&!reloading&&session&&dirty&&(queued||verifiedSnapshot!==null)&&message!=='waiting'){
     const delay=message==='error'?retryDelay:900;if(message==='error')retryDelay=Math.min(retryDelay*2,300000);schedule(delay);

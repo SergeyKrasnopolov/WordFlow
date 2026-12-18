@@ -1249,3 +1249,17 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 #senseAdd{color:var(--ac)}
 .defrow-multi .definition-play,.defrow-multi~.def-translation,.card.wc .example-play{touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .sense-credit:empty{display:none}
+
+.card.wc .inline-tools{gap:4px;margin:5px 0 0;letter-spacing:normal}
+.card.wc .inline-tools .pill{display:inline-flex;align-items:center;justify-content:center;min-height:34px;min-width:34px;height:auto;width:auto;margin:0;padding:5px 7px;font-size:13px;border-radius:10px}
+.card.wc .inline-tools .edit-inline-translation,.card.wc .inline-tools .edit-word-translation{color:var(--ac)}
+.card.wc .inline-tools .trash-inline-translation{margin-left:9px;color:var(--bad)}
+.wc.open:not(.practicing) .quick-direct.example-quick-editing .ex-tr.show~.example-quick-actions{display:grid}
+
+:root[data-example-actions=buttons] .wc .ex .inline-tools .edit-inline-translation,:root[data-example-actions=buttons] .wc .ex .inline-tools .trash-inline-translation,:root[data-example-actions=buttons] .wc .ex .inline-tools .translation-copy{display:none}
+:root[data-example-actions=buttons] .wc .ex .inline-tools:not(:has([data-generate-card-translation])){display:none}
+:root[data-example-actions=swipe] .example-quick-open .inline-tools button:not([data-generate-card-translation]){display:none}
+#wfTaskTray{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));width:min(92vw,440px);pointer-events:none;z-index:20000}
+.wf-task-meter{display:grid;gap:6px;min-width:0;margin:6px 0;font:500 13px/1.35 system-ui;color:var(--tx)}
+.wf-task-meter progress{width:100%;height:8px;accent-color:var(--ac)}
+#wfTaskTray .wf-task-meter{background:var(--s1);padding:11px 15px;border-radius:14px;box-shadow:0 3px 22px #0003}

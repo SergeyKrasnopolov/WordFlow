@@ -82,7 +82,8 @@
       tx.onerror = tx.onabort = () => reject(tx.error);
     });
   }
-  async function collect() {
+  async function collect(progress) {
+    let completed=0;const total=DATABASES.reduce((a,d)=>a+d.stores.length,0);
     const localStorageData = {};
     for (let i = 0; i < profileStorage.length; i++) {
       const key = profileStorage.key(i);
@@ -95,15 +96,21 @@
       try {
         for (const name of spec.stores) {
           const rows = await readStore(db, name);
-          stores[name] = await Promise.all(rows.map(async ([key, value]) => [await encode(key), await encode(value)]));
+          let n=0;
+          stores[name] = await Promise.all(rows.map(async ([key,value])=>{
+            const row=[await encode(key),await encode(value)];
+            if(++n%50===0)progress?.(completed+n/rows.length,total);
+            return row;
+          }));
+          progress?.(++completed,total);
         }
       } finally { db.close(); }
       databases.push({ name: spec.name, version: spec.version, stores });
     }
     return { format: 'WordFlowBackup', version: VERSION, createdAt: new Date().toISOString(), localStorage: localStorageData, databases };
   }
-  async function exportBackup() {
-    const payload = await collect();
+  async function exportBackup(progress) {
+    const payload = await collect(progress);
     const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
     const filename = 'WordSkill-backup-' + (globalThis.WFProfiles?.id === 'default' || !globalThis.WFProfiles ? '' : 'profile-') + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
     const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -143,8 +150,9 @@
   }
   function localSnapshot(){const data={};for(let i=0;i<profileStorage.length;i++){const key=profileStorage.key(i);if(key?.startsWith('wf_'))data[key]=profileStorage.getItem(key)}return data}
   function writeLocal(data){for(const key of Object.keys(localSnapshot()))profileStorage.removeItem(key);for(const [key,value] of Object.entries(data))if(key.startsWith('wf_'))profileStorage.setItem(key,value)}
-  async function snapshot(){
-    const databases=[];for(const spec of DATABASES){const db=await openDatabase(spec),stores={};try{for(const name of spec.stores)stores[name]=await readStore(db,name)}finally{db.close()}databases.push({name:spec.name,stores})}
+  async function snapshot(progress){
+    let done=0;const total=DATABASES.reduce((n,db)=>n+db.stores.length,0);
+    const databases=[];for(const spec of DATABASES){const db=await openDatabase(spec),stores={};try{for(const name of spec.stores){stores[name]=await readStore(db,name);progress?.(++done,total,'read')}}finally{db.close()}databases.push({name:spec.name,stores})}
     return {localStorage:localSnapshot(),databases};
   }
   async function writeDatabase(db,spec,stores){
@@ -200,7 +208,7 @@
     return table;
   }
   async function buildFull(texts,progress=()=>{}){
-    const data=await snapshot(),parts=[],cache=await openDatabase(CACHE);
+    const data=await snapshot(progress),parts=[],cache=await openDatabase(CACHE);
     delete data.localStorage.wf_language_model_files_v1;
     // Carry the current preferences to a new device unless it has its own saved preset.
     const mode=globalThis.WFDeviceSettings?.mode;
@@ -232,6 +240,7 @@
     header.set(new TextEncoder().encode(MAGIC));
     const view=new DataView(header.buffer);
     view.setUint32(8,meta.length,true);view.setFloat64(12,payload.size,true);
+    progress(0,Math.ceil(payload.size/CHUNK));
     const table=await checksums(payload,progress);
     return new Blob([header,table,payload],{type:'application/octet-stream'});
   }
@@ -311,6 +320,7 @@
           const data=bytesToBase64(await blobBytes(file.slice(i,i+786432))),opts={path,directory:'CACHE',data};
           if(!i)uri=(await plugins.Filesystem.writeFile(opts)).uri;
           else await plugins.Filesystem.appendFile(opts);
+          progress?.(Math.min(file.size,i+786432),file.size,'write');
         }
         await plugins.Share.share({title:path,url:uri});
       }else{
@@ -322,3 +332,39 @@
   }
   window.WFBackup = { buildFull, exportFull, importFull, exportBackup, importBackup, recoverPending, isBusy:()=>busy };
 })();
+// Shared status strip. A percentage refers to the labelled stage of the operation.
+window.WFTaskMeter=function(label,anchor,background=false){
+ const el=document.createElement('div'),line=document.createElement('div'),bar=document.createElement('progress');
+ el.className='wf-task-meter';line.setAttribute('role','status');bar.max=100;bar.setAttribute('aria-label',label);
+ el.append(line,bar);
+ const ru=document.documentElement.lang==='ru';
+ let started=Date.now(),stage='',last=0,ended=false;
+ function attach(){
+  if(ended)return;
+  if(anchor?.isConnected&&anchor.getClientRects().length){anchor.after(el)}
+  else{
+   let tray=document.getElementById('wfTaskTray');
+   if(!tray){tray=document.createElement('div');tray.id='wfTaskTray';document.body.append(tray)}
+   tray.append(el);
+  }
+ }
+ function update(done,total,name=''){
+  if(ended)return;
+  if(name!==stage||done<last){stage=name;started=Date.now()}
+  last=done;
+  const pct=total>0?Math.min(done===total?100:99,Math.floor(done*100/total)):0;
+  if(total>0)bar.value=pct;else bar.removeAttribute('value');
+  const elapsed=Date.now()-started;
+  const ms=done>0&&total>done&&elapsed>350?elapsed*(total-done)/done:0;
+  const finish=ms?new Date(Date.now()+ms).toLocaleTimeString(ru?'ru-RU':'en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+  line.textContent=[label,name,total>0?pct+'%':'',finish?(ru?'≈ до ':'≈ by ')+finish:''].filter(Boolean).join(' · ');
+ }
+ update(0,0);
+ const timer=setTimeout(attach,background?900:0);
+ return {update,end(ok=true){
+  clearTimeout(timer);
+  if(ok)update(1,1);
+  ended=true;
+  if(ok)setTimeout(()=>el.remove(),1100);else el.remove();
+ }};
+};

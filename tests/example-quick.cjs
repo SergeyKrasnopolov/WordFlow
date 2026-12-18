@@ -34,6 +34,8 @@ function app(seed={},db=new IDBFactory()){
  // A translation-only change keeps English audio and unrelated draft data.
  await a.ev('WFAudio.put("attempt:ex0",new Blob(["new mine"]))');click('[data-example-action=edit]');q('.example-quick-translation').value='Я попробую завтра.';click('[data-example-action=edit]');assert.match(q('.example-quick-confirm p').textContent,/Audio will be kept/);click('[data-quick-confirm]');await wait(30);assert(await a.ev('WFAudio.get("attempt:ex0")'));
  click('[data-example-action=delete]');assert(!q('.example-quick-confirm').hidden);assert.equal(a.ev('W[0].ex.length'),2);click('[data-quick-cancel]');assert.equal(a.ev('W[0].ex.length'),2);click('[data-example-action=delete]');click('[data-quick-confirm]');await wait(50);
+ assert.equal(a.ev('W[0].ex.length'),2);assert.equal(a.ev('W[0].ex[0][3]'),'');assert(await a.ev('WFAudio.get("attempt:ex0")'));
+ click('[data-example-action=delete]');click('[data-quick-confirm]');await wait(50);
  assert.equal(a.ev('W[0].ex.length'),1);assert.equal(a.ev('exampleKey(W[0],0)'),'attempt:ex1');assert(await a.ev('WFAudio.get("attempt:ex1")'));assert.equal(await a.ev('WFAudio.get("attempt:ex0")'),undefined);assert.equal(a.w.localStorage.getItem('wf_progress'),progress);
  const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="review"]');assert.equal(b.ev('exampleKey(W[0],0)'),'attempt:ex1');assert(b.ev('!!REC["attempt:ex1"]'));
  // Swipe mode requires the translation plus a gesture, and collapsing it resets the controls.

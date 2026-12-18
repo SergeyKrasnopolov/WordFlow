@@ -527,7 +527,7 @@ function bindMeaningSwipe(area,translation,move,current,count){
  }
  for(const el of targets){
   el.addEventListener('pointerdown',e=>{
-   if(e.button>0||e.isPrimary===false||e.target.closest('.translation-actions'))return;
+   if(e.button>0||e.isPrimary===false||e.target.closest('.translation-actions,textarea,input'))return;
    e.stopPropagation();drag={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,offset:0};
    try{el.setPointerCapture?.(e.pointerId)}catch(_){}
   });
@@ -558,7 +558,7 @@ function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.qu
  };
  root.showDefinitionAudio=key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)paint(n)};
  root.activeDefinitionKey=()=>parts[index]?.key;
- const move=d=>{const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();root.studyAudio?.cancelQueue();if(parts.some(p=>p.key===WFSpeech.current()?.key)||root.studyAudio?.ownsCurrent())WFSpeech.stop();paint(n);root.studyAudio?.select(parts[n].key)};
+ const move=d=>{if(translation.querySelector('textarea')){toast(tx('Save or cancel the translation first','Сохраните или отмените правку перевода'));return}const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();root.studyAudio?.cancelQueue();if(parts.some(p=>p.key===WFSpeech.current()?.key)||root.studyAudio?.ownsCurrent())WFSpeech.stop();paint(n);root.studyAudio?.select(parts[n].key)};
  if(nav){nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
  bindMeaningSwipe(area,translation,move,()=>index,parts.length)}
  paint(0);
@@ -575,7 +575,7 @@ function exampleQuickHTML(){
 }
 function exampleGesture(dx,dy){return Math.abs(dx)>=30&&Math.abs(dx)>Math.abs(dy)*1.3}
 let quickExampleSaving=false;
-function quickExampleVisible(root,row){return root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&row.querySelector('.ex-tr').classList.contains('show')&&EXAMPLE_ACTION_MODE!=='hidden'}
+function quickExampleVisible(root,row){return root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&row.querySelector('.ex-tr').classList.contains('show')&&(EXAMPLE_ACTION_MODE!=='hidden'||row.classList.contains('quick-direct'))}
 function quickExampleDraft(w,item,sentence,translation){
  const text=clean(sentence),original=item.slice(0,3).join('');
  if(!text)throw Error(t('errFill'));
@@ -643,13 +643,13 @@ function bindExampleQuick(root,w){
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
   const label=value=>{correct.querySelector('span').textContent=value;correct.title=value;correct.setAttribute('aria-label',value)};
   function dismissConfirmation(){pending=null;banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
-  function reset(closeSwipe=false){dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
+  function reset(closeSwipe=false){dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing','quick-direct');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
   row.resetQuickExample=()=>{if(!quickExampleSaving)reset(true)};
-  const available=()=>quickExampleVisible(root,row)&&(EXAMPLE_ACTION_MODE!=='swipe'||row.classList.contains('example-quick-open'))&&!quickExampleSaving;
+  const available=()=>quickExampleVisible(root,row)&&(EXAMPLE_ACTION_MODE!=='swipe'||row.classList.contains('example-quick-open')||row.classList.contains('quick-direct'))&&!quickExampleSaving;
   const anotherDraft=()=>[...root.querySelectorAll('.ex[data-idx]')].some(other=>other!==row&&(other.classList.contains('example-quick-editing')||!other.querySelector('.example-quick-confirm').hidden));
   const finishOther=()=>{if(!anotherDraft())return true;toast(tx('Finish or cancel the current example first.','Сначала сохраните или отмените правку текущего примера.'));return false};
   const current=()=>w.ex.find((_,i)=>exampleKey(w,i)===key);
-  function prompt(draft){pending={draft};banner.hidden=false;banner.querySelector('p').textContent=draft?(draft.changed?tx('Save changes? The original audio and your recording for this example will be deleted.','Сохранить изменения? Оригинальная озвучка и ваша запись этого примера будут удалены.'):tx('Save changes? Audio will be kept.','Сохранить изменения? Аудио сохранится.')):tx('Delete this example and both audio recordings?','Удалить этот пример и обе аудиозаписи?');confirm.textContent=draft?tx('Confirm','Подтвердить'):tx('Delete','Удалить');confirm.classList.toggle('danger',!draft);sentence.disabled=translation.disabled=true;correct.disabled=copy.disabled=del.disabled=abort.disabled=true;confirm.focus({preventScroll:true})}
+  function prompt(draft,removeTranslation=false){pending={draft};banner.hidden=false;banner.querySelector('p').textContent=removeTranslation?tx('Delete just the translation? The sentence and audio will stay.','Удалить только перевод? Предложение и аудио останутся.'):draft?(draft.changed?tx('Save changes? The original audio and your recording for this example will be deleted.','Сохранить изменения? Оригинальная озвучка и ваша запись этого примера будут удалены.'):tx('Save changes? Audio will be kept.','Сохранить изменения? Аудио сохранится.')):tx('Delete this example and both audio recordings?','Удалить этот пример и обе аудиозаписи?');confirm.textContent=draft?tx('Confirm','Подтвердить'):tx('Delete','Удалить');confirm.classList.toggle('danger',!draft);sentence.disabled=translation.disabled=true;correct.disabled=copy.disabled=del.disabled=abort.disabled=true;confirm.focus({preventScroll:true})}
   correct.onclick=()=>{
    if(!available())return;report('');
    if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
@@ -658,9 +658,10 @@ function bindExampleQuick(root,w){
    catch(e){report(e.message);sentence.focus({preventScroll:true})}
   };
   copy.onclick=()=>{if(available()&&current())copyTranslationSource(current().slice(0,3).join(''))};
-  del.onclick=()=>{if(!available()||!current()||!finishOther())return;before=current().slice();report('');prompt(null)};
+  del.onclick=()=>{if(!available()||!current()||!finishOther())return;before=current().slice();report('');
+   if(String(before[3]||'').trim())prompt({split:before.slice(0,3),translation:'',changed:false},true);else prompt(null)};
   abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
-  cancel.onclick=()=>{if(!quickExampleSaving){dismissConfirmation();(editor.hidden?del:correct).focus({preventScroll:true})}};
+  cancel.onclick=()=>{if(!quickExampleSaving){dismissConfirmation();if(editor.hidden)row.classList.remove('quick-direct');(editor.hidden?del:correct).focus({preventScroll:true})}};
   confirm.onclick=async()=>{if(!available()||!pending||!before)return;const {draft}=pending;confirm.disabled=cancel.disabled=true;
    try{await commitQuickExample(w,key,before,draft)}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
   };
@@ -1486,7 +1487,7 @@ function openSettings(){
  <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language engine','Языковой движок')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
 ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device settings','Настройки устройства')}</div><div class="sbox"><label class="srow"><span>${tx('Device','Устройство')}</span><select id="deviceMode"><option value="auto">Auto · ${globalThis.WFDeviceSettings.detected==='desktop'?tx('Computer','Компьютер'):tx('Phone','Телефон')}</option><option value="desktop">${tx('Computer','Компьютер')}</option><option value="phone">${tx('Phone','Телефон')}</option></select></label></div>`:''}
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('New words / day','Новых слов в день')}</span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words','Скрыть выученные слова')}</span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
- <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><div class="srow"><label for="sentenceLine">${tx('Line under sentences','Линия под предложением')}</label><select id="sentenceLine">${[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]].map(([v,label])=>`<option value="${v}" ${LINE===v?'selected':''}>${label}</option>`).join('')}</select></div><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><label class="srow"><span>${tx('My sentence in Learning','Моё предложение в Learning')}</span><input type="checkbox" class="swi" id="ownExampleLearnToggle" ${ownExampleEnabled('learn')?'checked':''}></label><label class="srow"><span>${tx('My sentence in Review','Моё предложение в Review')}</span><input type="checkbox" class="swi" id="ownExampleReviewToggle" ${ownExampleEnabled('review')?'checked':''}></label><label class="srow"><span>${tx('My sentence: display','Моё предложение: отображение')}</span><select id="ownExampleVisibility" ${!OWN_EXAMPLE_MODES.learn&&!OWN_EXAMPLE_MODES.review?'disabled':''}><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option></select></label><label class="srow"><span>${tx('Edit examples from card','Править примеры из карточки')}</span><select id="exampleActionsMode">${[['hidden',tx('Hidden','Скрыто')],['buttons',tx('Show actions','Показать действия')],['swipe',tx('Swipe','Свайп')]].map(([v,label])=>`<option value="${v}" ${EXAMPLE_ACTION_MODE===v?'selected':''}>${label}</option>`).join('')}</select></label><label class="srow"><span>${tx('Keyboard suggestion hide','Скрывать подсказки клавиатуры')}</span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${!KEYBOARD_HINTS?'checked':''}></label>
+ <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><div class="srow"><label for="sentenceLine">${tx('Line under sentences','Линия под предложением')}</label><select id="sentenceLine">${[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]].map(([v,label])=>`<option value="${v}" ${LINE===v?'selected':''}>${label}</option>`).join('')}</select></div><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><label class="srow"><span>${tx('My sentence in Learning','Моё предложение в Learning')}</span><input type="checkbox" class="swi" id="ownExampleLearnToggle" ${ownExampleEnabled('learn')?'checked':''}></label><label class="srow"><span>${tx('My sentence in Review','Моё предложение в Review')}</span><input type="checkbox" class="swi" id="ownExampleReviewToggle" ${ownExampleEnabled('review')?'checked':''}></label><label class="srow"><span>${tx('My sentence: display','Моё предложение: отображение')}</span><select id="ownExampleVisibility" ${!OWN_EXAMPLE_MODES.learn&&!OWN_EXAMPLE_MODES.review?'disabled':''}><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option></select></label><label class="srow"><span>${tx('Edit examples from card','Править примеры из карточки')}</span><select id="exampleActionsMode">${[['hidden',tx('Compact icons','Компактные значки')],['buttons',tx('Text buttons','Кнопки с текстом')],['swipe',tx('Swipe','Свайп')]].map(([v,label])=>`<option value="${v}" ${EXAMPLE_ACTION_MODE===v?'selected':''}>${label}</option>`).join('')}</select></label><label class="srow"><span>${tx('Keyboard suggestion hide','Скрывать подсказки клавиатуры')}</span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${!KEYBOARD_HINTS?'checked':''}></label>
  ${globalThis.WFDeviceSettings?.mode==='desktop'?`<label class="srow"><span>${tx('Shortcut hints on hover','Горячие клавиши при наведении')}</span><input type="checkbox" class="swi" id="shortcutHoverToggle" ${shortcutHintsEnabled()?'checked':''}></label>`:''}
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
@@ -1763,7 +1764,7 @@ function openAudioSettings(block=null){
   try{if(install)await api.prepare();await api.generateMissing(texts,voice,parallel.value==='auto'?'auto':Number(parallel.value),cardRequirements,currentScopeKey);if(ks.isConnected){engineSelect.value='kokoro';update();paint()}}catch(e){paint();if(batchStatus.isConnected){batchStatus.hidden=false;batchStatus.dataset.state='error';batchStatus.textContent=tx('Error: ','Ошибка: ')+String(e.message||e)}}finally{measure()}
  };
  stopBatch.onclick=()=>api?.cancelBatch();
- exportPack.onclick=async()=>{transferRun++;try{WFSpeech.stop();const selection=$('#kokoroExportScope').value,texts=selection==='all'?null:getPracticeStories(selection==='stories-mine'?'mine':selection==='stories-generated'?'generated':'all',true).flatMap(storyAudioTexts);packStatus.textContent=tx('Preparing audio file…','Подготовка файла аудио…');const blob=await api.exportPack(p=>showTransfer(p),texts);const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='WordSkill-'+(selection==='all'?'audio':selection)+'-'+new Date().toISOString().slice(0,10)+'.wfaudio';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);if(packStatus.isConnected){packStatus.dataset.state='ready';packStatus.textContent=tx('✓ Export ready','✓ Экспорт готов')+' · '+(blob.size/1048576).toFixed(1)+' MB · 100%'}}catch(e){if(packStatus.isConnected)packStatus.textContent=tx('Export failed: ','Ошибка экспорта: ')+e.message}};
+ exportPack.onclick=async()=>{transferRun++;const meter=window.WFTaskMeter?.(tx('Audio export','Экспорт аудио'),packStatus);try{WFSpeech.stop();const selection=$('#kokoroExportScope').value,texts=selection==='all'?null:getPracticeStories(selection==='stories-mine'?'mine':selection==='stories-generated'?'generated':'all',true).flatMap(storyAudioTexts);packStatus.textContent=tx('Preparing audio file…','Подготовка файла аудио…');const blob=await api.exportPack(p=>{meter?.update(p.done,p.total);showTransfer(p)},texts);meter?.end();const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='WordSkill-'+(selection==='all'?'audio':selection)+'-'+new Date().toISOString().slice(0,10)+'.wfaudio';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);if(packStatus.isConnected){packStatus.dataset.state='ready';packStatus.textContent=tx('✓ Export ready','✓ Экспорт готов')+' · '+(blob.size/1048576).toFixed(1)+' MB · 100%'}}catch(e){meter?.end(false);if(packStatus.isConnected)packStatus.textContent=tx('Export failed: ','Ошибка экспорта: ')+e.message}};
  importPack.onclick=()=>packFile.click();packFile.onchange=async()=>{const file=packFile.files?.[0];packFile.value='';if(!file)return;const replace=$('#kokoroReplaceAudio').checked;if(replace&&!confirm(tx('Replace matching generated audio? Personal recordings and stories are unchanged.','Заменить совпадающие сгенерированные записи? Истории и личные записи не изменятся.')))return;WFSpeech.stop();transferRun++;try{packStatus.textContent=tx('Checking audio package…','Проверка пакета…');const result=await api.importPack(file,p=>showTransfer(p),replace);if(ks.isConnected){engineSelect.value='kokoro';update();packStatus.dataset.state='ready';packStatus.textContent=tx('✓ Imported','✓ Импортировано')+' · '+tx('New: ','Новых: ')+result.added+' · '+tx('Replaced: ','Заменено: ')+result.replaced+' · 100%'}}catch(e){if(packStatus.isConnected){packStatus.dataset.state='error';packStatus.textContent=tx('Import failed: ','Ошибка импорта: ')+e.message+' · '+tx('Retry same file','Повторите с тем же файлом')}}finally{paint();measure()}};
  paint();measure();api?.verify?.();api?.refreshKeys?.();
  $('#audioSample').onclick=()=>speak(W[0].def);$('#audioClose').onclick=finishSettings;bindSettingsBack();$('#ovl').classList.add('on');
@@ -1956,14 +1957,16 @@ function fullCopyTexts(){
  return texts;
 }
 async function transferProfile(file){
- const status=$('#fullCopyStatus'),estimate=progressEstimator();
+ const status=$('#fullCopyStatus');
  if(restoringBackup||WFBackup.isBusy()||globalThis.WFCloud?.isBusy?.()||globalThis.WFKokoro?.isBusy?.()){
    status.textContent=tx('Wait for sync or audio to finish','Дождитесь завершения синхронизации или озвучки');return;
  }
  if(file&&!confirm(tx('Replace all data in this profile with the contents of the file?','Заменить все данные текущего профиля содержимым файла?')))return;
- const progress=(done,total)=>{
-   status.textContent=tx('Checking ','Проверка ')+progressPercent(done,total)+'%'+etaText(estimate('copy',done,total));
-   if(done===total)status.textContent=file?tx('Restoring…','Восстановление…'):tx('Saving…','Сохранение…');
+ const meter=window.WFTaskMeter?.(file?tx('Import','Импорт'):tx('Export','Экспорт'),status);
+ const progress=(done,total,stage)=>{
+   const label=stage==='read'?tx('Reading data','Чтение данных'):stage==='write'?tx('Writing file','Запись файла'):tx('Checking','Проверка');
+   meter?.update(done,total,label);
+   status.textContent=done===total&&!stage?(file?tx('Restoring…','Восстановление…'):tx('Saving…','Сохранение…')):'';
  };
  try{
    WFSpeech.stop();stopCardRecording();restoringBackup=true;$('#app').inert=true;
@@ -1971,12 +1974,12 @@ async function transferProfile(file){
    if(file){
      await WFBackup.importFull(file,progress);
      await window.WFLibrarySync?.reset?.().catch(()=>{});
-     status.textContent=tx('Restored. Reloading…','Готово. Перезагрузка…');
+     meter?.end();status.textContent=tx('Restored. Reloading…','Готово. Перезагрузка…');
      setTimeout(()=>location.reload(),350);return;
    }
    await WFBackup.exportFull(fullCopyTexts(),progress);
-   status.textContent=tx('Package ready. Check Downloads.','Пакет готов. Проверьте загрузки.');
- }catch(e){status.textContent=tx('Error · ','Ошибка · ')+String(e.message||e)}
+   meter?.end();status.textContent=tx('Package ready. Check Downloads.','Пакет готов. Проверьте загрузки.');
+ }catch(e){meter?.end(false);status.textContent=tx('Error · ','Ошибка · ')+String(e.message||e)}
  restoringBackup=false;$('#app').inert=false;
 }
 function renderProfileData(){const h=$('#profileDataHeading');if(!h)return;h.textContent=tx('Data','Данные');
@@ -1985,7 +1988,7 @@ function renderProfileData(){const h=$('#profileDataHeading');if(!h)return;h.tex
  $('#importBackupBtn span').textContent=tx('Import','Импорт');$('#importBackupBtn').title=tx('Import backup (replace current profile data)','Импорт копии (замена данных текущего профиля)');$('#exportBackupBtn span').textContent=tx('Export','Экспорт');$('#exportBackupBtn').title=tx('Export backup','Экспорт резервной копии');$('#resetBtn').textContent=tx('Reset progress','Сбросить прогресс');$('#profileSupportHeading').textContent=tx('Developer','Разработчик');$('#profileLegalHeading').textContent=tx('Legal','Правовая информация');$('#profileLicenseLink').textContent=tx('Terms of use ↗','Условия использования ↗');$('#profileNoticesLink').textContent=tx('Third-party notices ↗','Сторонние лицензии ↗');$('#reportProblemLink').textContent=tx('Report a problem ↗','Сообщить о проблеме ↗');$('#supportDeveloper').textContent=tx('Support the developer','Поддержать разработчика');$('#supportNote').textContent=tx('Payment link not configured yet. Reports on GitHub are public; do not include personal data.','Ссылка для перевода пока не настроена. Сообщения на GitHub публичные: не указывайте личные данные.')}
 if($('#exportBackupBtn')){
  $('#exportBackupBtn').onclick=()=>transferProfile();
- $('#legacyBackup').onclick=async()=>{const b=$('#legacyBackup');if(b.disabled||restoringBackup||window.WFCloud?.isBusy?.())return;b.disabled=true;try{await WFBackup.exportBackup();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
+ $('#legacyBackup').onclick=async()=>{const b=$('#legacyBackup');if(b.disabled||restoringBackup||window.WFCloud?.isBusy?.())return;b.disabled=true;const meter=window.WFTaskMeter?.(tx('JSON export','Экспорт JSON'),b);try{await WFBackup.exportBackup(meter?.update);meter?.end();toast(tx('Backup is ready to save','Резервная копия подготовлена к сохранению'))}catch(e){meter?.end(false);toast(tx('Backup failed: ','Не удалось создать копию: ')+e.message)}finally{b.disabled=false}};
  $('#importBackupBtn').onclick=()=>{if(!restoringBackup&&!window.WFCloud?.isBusy?.())$('#backupFileInput').click()};
  $('#backupFileInput').onchange=async e=>{const file=e.target.files?.[0];e.target.value='';if(file&&!/\.json$/i.test(file.name))return transferProfile(file);if(!file||restoringBackup||window.WFCloud?.isBusy?.()||window.WFKokoro?.isBusy?.())return;const ok=confirm(tx('Restore this backup? Data in the current profile will be replaced.','Восстановить эту копию? Данные текущего профиля будут заменены.'));if(!ok)return;try{WFSpeech.stop();stopCardRecording();restoringBackup=true;$('#app').inert=true;const result=await WFBackup.importBackup(file);await window.WFLibrarySync?.reset?.().catch(()=>{});toast(tx('Backup restored. Reloading…','Копия восстановлена. Перезагрузка…'));setTimeout(()=>location.reload(),350)}catch(err){if(String(err.message||err).startsWith('Restore interrupted.')){toast(tx('Recovery required. Reload without clearing data.','Требуется восстановление. Перезагрузите страницу без очистки данных.'));location.reload();return}restoringBackup=false;$('#app').inert=false;toast(tx('Restore failed: ','Не удалось восстановить: ')+err.message)}};
 
@@ -2047,14 +2050,30 @@ function openWordInfo(w){
  $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');sh.scrollTop=0;
 }
 function openStudyWord(w){closeSheet();if(!pool().includes(w)){SEL.add(w.block);storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome()}NAV.learn.startWith(w);go('learn')}
+function searchKey(value){return String(value||'').normalize('NFC').toLowerCase().replace(/ё/g,'е').replace(/[*\u0301]/g,'').trim()}
 function renderSearch(){
-  const q=$('#bSearch').value.trim().toLowerCase(),box=$('#bResults');
+  const q=searchKey($('#bSearch').value),box=$('#bResults');
   $('#blist').style.display=q?'none':'';
   if(!q){box.innerHTML='';paintVocabBulk();return}
   const names=t('blockNames');
-  const hits=W.filter(w=>(VOCAB_BLOCK===null||inBlock(w,VOCAB_BLOCK))&&[w.en,w.stem,w.ru,(w.syn||[]).join(' ')].join(' ').toLowerCase().includes(q));
+  const russian=/[а-я]/.test(q),results=[];
+  for(const w of W){
+   if(VOCAB_BLOCK!==null&&!inBlock(w,VOCAB_BLOCK))continue;
+   const fields=[w.en,w.stem,w.ru,...(w.syn||[])];
+   if(russian)fields.push(...definitionPages(w).map((_,i)=>definitionTranslation(w,i)),...w.ex.map(x=>x[3]));
+   let rank=Infinity,snippet=w.ru||'';
+   for(const [i,field] of fields.entries()){
+    if(!field)continue;
+    const value=searchKey(field),at=value.indexOf(q);if(at<0)continue;
+    const score=(i<3?0:3)+(value===q?0:at===0?1:2);
+    if(score<rank){rank=score;if(russian)snippet=String(field).replace(/[*]/g,'')}
+   }
+   if(Number.isFinite(rank))results.push({w,rank,snippet});
+  }
+  if(russian)results.sort((a,b)=>a.rank-b.rank);
+  const hits=results.map(r=>r.w);
   if(VOCAB_BULK==='words'){box.innerHTML=hits.length?`<div class="vocab-word-list">${hits.map(vocabularyWordRow).join('')}</div>`:`<p class="mu">${t('noResults')}</p>`;paintVocabBulk();return}
-  box.innerHTML=hits.length?hits.map(w=>vocabSwipeHTML(`<div class="search-hit"><button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(w.ru)} · ${names[w.block]||''}</span></span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`,'word',w.id)).join('')
+  box.innerHTML=hits.length?hits.map((w,i)=>vocabSwipeHTML(`<div class="search-hit"><button class="row" data-w="${w.id}"><span class="ic">${esc((w.stem[0]||'?').toUpperCase())}</span><span class="t"><b>${esc(w.en)}</b><span class="mu">${esc(results[i].snippet)} · ${esc(names[w.block]||'')}</span></span><span class="pill">${t('st_'+status(w))}</span></button>${!learned(w)?`<button class="pill next-toggle${NEXT.includes(w.id)?' sel':''}" data-next="${w.id}" aria-pressed="${NEXT.includes(w.id)}">${NEXT.includes(w.id)?'✓ Next':'+ Next'}</button>`:''}</div>`,'word',w.id)).join('')
     :`<p class="mu" style="margin:8px 0 12px">${t('noResults')}</p><button class="btn" id="bAddQ">${t('addQ',esc(q))}</button>`;
   const b=$('#bAddQ');if(b)b.onclick=()=>openAddWord(q,VOCAB_BLOCK??2);
 }
@@ -2311,17 +2330,20 @@ async function copyTranslationSource(text,status){
  }catch(e){if(status?.isConnected)status.textContent=tx('Could not copy text','Не удалось скопировать текст');toast(tx('Could not copy text','Не удалось скопировать текст'))}
 }
 
-function cardTranslationContent(value,available,example=false){
- const text=String(value||'');if(text.trim())return example?md(esc(text)):esc(text);
- return available?`<div class="card-translation-missing"><div class="translation-actions"><button type="button" class="pill" data-generate-card-translation>${tx('Generate','Создать перевод')}</button>${translationCopyButton("data-copy-card-translation")}</div><small class="mu" role="status"></small></div>`:'';
+function cardTranslationContent(value,available,example=false,word=false){
+ const text=String(value||''),filled=!!text.trim();
+ const label=example?tx('Edit example and translation','Править пример и перевод'):tx('Edit translation','Править перевод');
+ const del=filled?tx('Delete translation','Удалить перевод'):tx('Delete example','Удалить пример');
+ const icon=(cls,title,path)=>`<button type="button" class="pill ${cls}" title="${title}" aria-label="${title}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+ const generate=available&&!filled?`<button type="button" class="pill" data-generate-card-translation>${tx('Generate','Создать перевод')}</button>`:'';
+ return (filled?(example?md(esc(text)):esc(text)):'')+`<div class="translation-actions inline-tools">${generate}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${filled||example?icon('trash-inline-translation',del,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'):''}</div><small class="mu" role="status"></small>`;
 }
 function cardTranslationTask(w,kind,index){
  const source=kind==='word'?w.en:kind==='definition'?definitionPages(w)[index??0]:w.ex?.[index]?.slice(0,3).join('');
  return {id:w.id,kind,index,source:String(source||'').trim()}
 }
 function wordTranslationHTML(value,available=true){
- const label=tx('Edit word translation','Изменить перевод слова');
- return cardTranslationContent(value,available)+'<button type="button" class="edit-word-translation" aria-label="'+label+'" title="'+label+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></svg></button>';
+ return cardTranslationContent(value,available,false,true);
 }
 function refreshCardTranslation(task,saved){
  document.querySelectorAll('.wc').forEach(card=>{
@@ -2333,20 +2355,29 @@ function refreshCardTranslation(task,saved){
   });
  });
 }
-function editWordTranslation(panel,w){
+function editWordTranslation(panel,w,task,remove=false){
  if(quickExampleSaving||panel.querySelector('[data-generate-card-translation]:disabled'))return;
- const before=w.ru||'';
+ panel.closest('.wc')?.studyAudio?.cancelQueue();WFSpeech.stop();
+ const def=task.kind==='definition',index=task.index;
+ const read=()=>def?definitionTranslation(w,index):(w.ru||'');
+ const render=()=>def?cardTranslationContent(read(),!!task.source):wordTranslationHTML(read());
+ const before=read();
+ if(remove&&!confirm(tx('Delete only this translation?','Удалить только этот перевод?')))return;
  panel.innerHTML=`<div class="word-translation-form"><textarea class="word-translation-field" rows="2" lang="ru" dir="auto" aria-label="${tx('Word translation','Перевод слова')}"></textarea><div class="translation-actions"><button type="button" class="pill" data-save-ru>${tx('Save','Сохранить')}</button><button type="button" class="pill" data-cancel-ru>${tx('Cancel','Отмена')}</button></div><small role="status" class="serr"></small></div>`;
  const field=panel.querySelector('textarea'),form=field.parentElement;
- const close=()=>{panel.innerHTML=wordTranslationHTML(w.ru);panel.querySelector('.edit-word-translation').focus({preventScroll:true})};
+ if(def)field.setAttribute('aria-label',tx('Definition translation','Перевод определения'));
+ const close=()=>{panel.innerHTML=render();panel.querySelector('.edit-word-translation,.edit-inline-translation').focus({preventScroll:true})};
  const save=()=>{
   const value=clean(field.value);
   if(value===before)return close();
   const status=form.querySelector('[role=status]');
-  if(quickExampleSaving||!W.includes(w)||(w.ru||'')!==before){status.textContent=tx('Card changed. Reopen the translation.','Карточка изменилась. Откройте перевод заново.');return}
-  if(!saveUser({...w,ru:value})){status.textContent=tx('Could not save translation.','Не удалось сохранить перевод.');return}
-  w.ru=value;
-  refreshCardTranslation({kind:'word',id:w.id},value);
+  if(quickExampleSaving||!W.includes(w)||read()!==before||cardTranslationTask(w,task.kind,index).source!==task.source){status.textContent=tx('Card changed. Reopen the translation.','Карточка изменилась. Откройте перевод заново.');return}
+  if(def&&value.includes('||')){status.textContent=tx('Remove the || separator','Уберите разделитель ||');return}
+  if(!remove&&!value&&before&&!confirm(tx('Delete only this translation?','Удалить только этот перевод?')))return;
+  const patch=def?{defRu:translatedDefinitions(w,index,value),definitionCredits:w.definitionCredits||definitionPages(w).map((_,i)=>i?null:w.definitionCredit||null)}:{ru:value};
+  if(!saveUser({...w,...patch})){status.textContent=tx('Could not save translation.','Не удалось сохранить перевод.');return}
+  Object.assign(w,patch);
+  refreshCardTranslation(task,value);
   close();
  };
  form.querySelector('[data-save-ru]').onclick=save;
@@ -2357,14 +2388,22 @@ function editWordTranslation(panel,w){
   if(e.key==='Escape'){e.preventDefault();close()}
   else if(e.target===field&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();save()}
  };
- field.value=before;field.focus();
+ field.value=remove?'':before;if(remove)save();else field.focus();
 }
 function bindCardTranslations(root,w){
  root.querySelectorAll('[data-card-translation]').forEach(panel=>{
   panel.onclick=async e=>{
    if(!panel.classList.contains('show'))return;
-   if(e.target.closest('.edit-word-translation')){editWordTranslation(panel,w);return}
    const kind=panel.dataset.cardTranslation,index=Number(panel.dataset.translationIndex),task=cardTranslationTask(w,kind,index);
+   if(e.target.closest('.edit-word-translation,.edit-inline-translation,.trash-inline-translation')){
+    const remove=!!e.target.closest('.trash-inline-translation');
+    if(kind==='example'){
+     const row=panel.closest('.ex');
+     if(panel.querySelector('[data-generate-card-translation]:disabled'))return;
+     row.classList.add('quick-direct');row.querySelector(remove?'[data-example-action=delete]':'[data-example-action=edit]').click();
+    }else editWordTranslation(panel,w,task,remove);
+    return;
+   }
    if(e.target.closest('[data-copy-card-translation]')){const text=kind==='definition'?(root.querySelector('.definition-play')?.audioPart?.text||task.source):task.source;await copyTranslationSource(kind==='definition'?spokenDefinition(text):text,panel.querySelector('[role=status]'));return}
    const button=e.target.closest('[data-generate-card-translation]');if(!button||button.disabled)return;
    if(!task.source||!translationTaskCurrent(task,w)||!translationConsentOK())return;
@@ -2488,7 +2527,7 @@ function renderBlocks(){
  const names=t('blockNames');if(VOCAB_BLOCK!==null&&!names[VOCAB_BLOCK])VOCAB_BLOCK=null;
  const detail=VOCAB_BLOCK!==null,header=$('#vocabBack'),list=$('#blist');
  header.hidden=!detail;header.setAttribute('aria-label',tx('Back to categories','Назад к подборкам'));$('#vocabAddCategory').textContent=tx('+ Add category','+ Создать подборку');$('#blocksTitle').textContent=detail?names[VOCAB_BLOCK]:tx('Vocabulary','Словарь');$('#blocksSub').textContent=detail?'':tx('Choose categories for learning separately from browsing.','Выбор категорий для обучения не зависит от просмотра.');$('#blocksSub').hidden=detail;
- $('#bSearch').placeholder=detail?tx('Search in this category…','Поиск в этой подборке…'):t('searchPh');$('#createBlockBtn').textContent=tx('+ Word','+ Слово');
+ $('#bSearch').placeholder=detail?tx('Search this deck · EN / RU','Поиск в колоде · EN / RU'):tx('Search words · EN / RU','Поиск слов · EN / RU');$('#createBlockBtn').textContent=tx('+ Word','+ Слово');
  $('#vocabAddCategory').hidden=detail;$('#importAnkiBtn').textContent=tx('Import deck (.apkg)','Импорт колоды (.apkg)');
  if(detail){const i=VOCAB_BLOCK,ws=W.filter(w=>inBlock(w,i));
   if(VOCAB_SORT==='az')ws.sort((a,b)=>a.en.localeCompare(b.en,'en'));else if(VOCAB_SORT==='status')ws.sort((a,b)=>['new','next','learning','known'].indexOf(status(a))-['new','next','learning','known'].indexOf(status(b)));
@@ -2804,8 +2843,9 @@ function openStoryCorrection(){
 
 async function exportStoryAudio(rows,status){
  const api=globalThis.WFKokoro;if(!api||api.isBusy())return;WFSpeech.stop();
- try{status(tx('Preparing story audio…','Подготовка озвучки историй…'));const blob=await api.exportPack(p=>status(tx('Export: ','Экспорт: ')+p.done+'/'+p.total),rows.flatMap(storyAudioTexts));const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='WordSkill-stories-'+new Date().toISOString().slice(0,10)+'.wfaudio';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status(tx('Export ready','Экспорт готов')+' · '+(blob.size/1048576).toFixed(1)+' MB')}
- catch(e){status(tx('Export failed: ','Ошибка экспорта: ')+String(e.message||e))}
+ const meter=window.WFTaskMeter?.(tx('Story audio','Аудио историй'));
+ try{status(tx('Preparing story audio…','Подготовка озвучки историй…'));const blob=await api.exportPack(p=>{meter?.update(p.done,p.total);status(tx('Export: ','Экспорт: ')+p.done+'/'+p.total)},rows.flatMap(storyAudioTexts));meter?.end();const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='WordSkill-stories-'+new Date().toISOString().slice(0,10)+'.wfaudio';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status(tx('Export ready','Экспорт готов')+' · '+(blob.size/1048576).toFixed(1)+' MB')}
+ catch(e){meter?.end(false);status(tx('Export failed: ','Ошибка экспорта: ')+String(e.message||e))}
 }
 async function deleteStoryAudio(row,status){
  const api=globalThis.WFKokoro;if(!row||!api||api.isBusy())return;

@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {JSDOM}=require('jsdom'),{IDBFactory}=require('fake-indexeddb');
+const root=path.join(__dirname,'..'),wait=ms=>new Promise(r=>setTimeout(r,ms));
+function app(seed={},db=new IDBFactory()){
+ const dom=new JSDOM(fs.readFileSync(path.join(root,'index.html'),'utf8'),{runScripts:'outside-only',url:'https://wordflow.test'}),w=dom.window;
+ Object.entries({wf_audio_settings:JSON.stringify({autoplay:false}),...seed}).forEach(([k,v])=>w.localStorage.setItem(k,v));
+ w.Audio=class{play(){return Promise.resolve()}pause(){}};w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){},speak(){}};w.indexedDB=db;
+ w.URL.createObjectURL=()=>`blob:test-${Math.random()}`;w.URL.revokeObjectURL=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+ for(const file of ['data.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext());
+ const $=s=>w.document.querySelector(s),$$=s=>[...w.document.querySelectorAll(s)],ev=c=>vm.runInContext(c,dom.getInternalVMContext());
+ return {dom,w,db,$,$$,ev,click:s=>$(s).click(),snapshot:()=>Object.fromEntries(Array.from({length:w.localStorage.length},(_,i)=>{const k=w.localStorage.key(i);return[k,w.localStorage.getItem(k)]}))};
+}
+(async()=>{
+ const a=app(),{$,click,w,ev}=a;
+ click('[data-go="learn"]');w.confirm=()=>true;
+ ev("W[0].def='first || second';W[0].defRu='осень || ёлка';NAV.learn.redraw()");
+ click('#learn .trdef');click('#learn [data-def-next]');
+ const def='#learn .def-translation ';
+ click(def+'.edit-inline-translation');$(def+'textarea').value='ёлочка';click(def+'[data-save-ru]');
+ assert.equal(ev('W[0].defRu'),'осень || ёлочка');
+ $('#bSearch').value='ЕЛОЧ';ev('renderSearch()');assert.match($('#bResults').textContent,/ёлочка/);
+ w.confirm=()=>false;click(def+'.trash-inline-translation');assert.equal(ev('definitionTranslation(W[0],1)'),'ёлочка');
+ w.confirm=()=>true;click(def+'.trash-inline-translation');assert.equal(ev('definitionTranslation(W[0],1)'),'');
+ assert.equal(ev('definitionTranslation(W[0],0)'),'осень');assert.equal(ev('W[0].def'),'first || second');
+ click('#learn .trword');const en=ev('W[0].en');click('#learn .word-translation .trash-inline-translation');
+ assert.equal(ev('W[0].ru'),'');assert.equal(ev('W[0].en'),en);
+ const ex='#learn .ex[data-idx="0"] ';
+ click(ex+'.trex');click(ex+'.edit-inline-translation');assert(!$(ex+'.example-quick-editor').hidden);
+ $(ex+'.example-quick-sentence').value='I attempt the climb.';$(ex+'.example-quick-translation').value='Пробую подъём.';
+ click(ex+'[data-example-action=edit]');click(ex+'[data-quick-confirm]');await wait(60);
+ $('#bSearch').value='подъем';ev('renderSearch()');assert.match($('#bResults').textContent,/подъём/);
+ click(ex+'.trash-inline-translation');click(ex+'[data-quick-confirm]');await wait(40);
+ assert.equal(ev('W[0].ex[0][3]'),'');assert.equal(ev('W[0].ex.length'),2);
+ click(ex+'.trash-inline-translation');click(ex+'[data-quick-cancel]');assert.equal(ev('W[0].ex.length'),2);
+ click(ex+'.trash-inline-translation');click(ex+'[data-quick-confirm]');await wait(50);assert.equal(ev('W[0].ex.length'),1);
+ vm.runInContext(fs.readFileSync(path.join(root,'backup.js'),'utf8'),a.dom.getInternalVMContext());
+ const meter=w.WFTaskMeter('Export');await wait(380);meter.update(1,4);assert.match($('#wfTaskTray').textContent,/25%.*≈/);meter.end();assert.equal($('#wfTaskTray progress').value,100);
+ w.close();console.log('PASS: Russian search, selected definition, word and two-step sentence deletion, ETA');
+})().catch(err=>{console.error(err);process.exit(1)});

@@ -7,7 +7,18 @@ const allowed = new Set(urls);
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
-    await cache.addAll(urls.map(url=>new Request(url,{cache:'reload'})));
+    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const pages=clients.filter(c=>c.url.startsWith(ROOT));
+    const notify=done=>pages.forEach(c=>c.postMessage({type:'WF_UPDATE_PROGRESS',done,total:urls.length}));
+    notify(0);
+    // Keep the new cache isolated until every batch succeeds.
+    try{
+      for(let i=0;i<urls.length;i+=8){
+        const batch=urls.slice(i,i+8);
+        await cache.addAll(batch.map(url=>new Request(url,{cache:'reload'})));
+        notify(i+batch.length);
+      }
+    }catch(error){await caches.delete(CACHE);throw error}
   })());
 });
 self.addEventListener('activate',event=>{
