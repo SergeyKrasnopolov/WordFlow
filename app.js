@@ -387,7 +387,7 @@ function voiceRow(container,key,text,src){
  const recording=recordingController({valid:()=>container.isConnected,
   onstart:()=>{container.closest('.wc')?.studyAudio?.select(key);rec.classList.add('on');rec.audioText?.classList.add('recording-text');rec.setAttribute('aria-pressed','true')},
   onidle:()=>{rec.classList.remove('on');rec.audioText?.classList.remove('recording-text');rec.setAttribute('aria-pressed','false')},
-  onstop:async blob=>{try{await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}},
+  onstop:async blob=>{try{await WFAudio.put(key,blob);window.dispatchEvent(new CustomEvent('wf:voice-save',{detail:key}));if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}},
   onerror:()=>toast(t('toastNoMic'))
  });
  rec.toggleRecording=()=>recording.toggle();
@@ -426,6 +426,10 @@ function cardAudio(root,w,mode){
   playFor(p.key,p.text,p.src,{source,lead,onend:()=>{if(ticket!==clipToken||!valid())return;completed=true;const next=afterCurrent;afterCurrent=null;setPlayAll(root.classList.contains('playing-all'));if(next)next();else onend?.()},onerror:e=>{if(ticket===clipToken){completed=false;cancelAll();speechError(e)}}});ownedClip=WFSpeech.current();
  }
  /* Autoplay still follows its configured level; Continue is an independent explicit action. */
+ function randomReviewParts(){
+  const examples=parts.map((p,i)=>i>=firstExample&&p.text.trim()?i:-1).filter(i=>i>=0);
+  return examples.length?[0,examples[Math.floor(Math.random()*examples.length)]]:[0]
+ }
  function seq(list){list=list.filter(n=>n>=0&&n<parts.length);if(!list.length){cancelAll();return}
   cancelAll();const token=++allToken;setPlayAll(true);
   const step=(k,lead)=>{if(token!==allToken)return;if(!valid()||locked()&&!defIndices.includes(list[k])||k>=list.length){cancelAll();return}
@@ -452,7 +456,7 @@ function cardAudio(root,w,mode){
    if(mode==='review'){if(prefs.skipDefinitionWithWord&&definitionHasWord(w))return;const startDefinition=()=>{if(valid()&&!root.classList.contains('open'))play(activeDefinition())};if(!afterCarry(startDefinition))play(activeDefinition());return}
    // Learn cards are revealed before initial autoplay.
    seq(levelParts(prefs.autoplayLevel))},
-  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=({word:[0],def:[0,activeDefinition()],first:[0,firstExample],examples:[0,...parts.map((_,i)=>i).slice(firstExample)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},
+  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=level==='random'?randomReviewParts():({word:[0],def:[0,activeDefinition()],first:[0,firstExample],examples:[0,...parts.map((_,i)=>i).slice(firstExample)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},
   correctWord:()=>{const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},continueAudio,playAll:continueAudio};
  root.studyAudio=api;setPlayAll(false);return api;
 }
@@ -1629,6 +1633,7 @@ function openMicSettings(){
  closeMicTest();SETTINGS_PARENT=settingsSource();SETTINGS_PAGE='microphone';leaveCardEditor();driveStop();stopCardRecording();WFSpeech.stop();
  const sh=$('#sheet'),switches=[['noiseSuppression',tx('Noise suppression','Шумоподавление')],['autoGainControl',tx('Auto gain control','Автоматическая громкость')],['echoCancellation',tx('Echo cancellation','Эхоподавление')],['trimStart',tx('Shorten initial silence (~0.25 sec)','Сократить тишину в начале (~0,25 с)')],['trim',tx('Trim trailing silence','Обрезать тишину в конце')],['normalize',tx('Normalize quiet recordings','Выравнивать тихие записи')]];
  sh.innerHTML=`${settingsHeading(tx('Microphone','Микрофон'),true)}<div class="sbox"><div class="srow col"><label for="micMode">${tx('Recording mode','Режим записи')}</label><select id="micMode"><option value="enhanced">${tx('Enhanced voice','Улучшенный голос')}</option><option value="natural">${tx('Natural voice','Естественный голос')}</option><option value="custom">${tx('Custom','Пользовательский')}</option></select></div>${switches.map(([key,label])=>`<label class="srow"><span>${label}</span><input type="checkbox" class="swi" data-mic-pref="${key}"></label>`).join('')}<div class="srow"><label for="micBitrate">${tx('Target quality','Качество записи')}</label><select id="micBitrate">${[64,96,128,160].map(n=>`<option value="${n}">${n} kbps</option>`).join('')}</select></div><details class="audio-priority-preview"><summary>${tx('Details','Подробнее')}</summary><p class="mu">${tx('Natural mode preserves pronunciation. Trimming keeps pauses inside speech. Processing may increase WAV size. Actual format depends on your device.','Естественный режим сохраняет произношение. Обрезка сохраняет паузы внутри речи. Обработка может увеличить размер WAV. Формат зависит от устройства.')}</p></details></div><div class="sgroup">${tx('Test microphone','Проверка микрофона')}</div><div class="sbox"><div class="srow col"><div class="mic-test-phrase">I would like to improve my pronunciation.</div><label for="micLevel">${tx('Input level','Уровень микрофона')}</label><meter id="micLevel" min="0" max="1" low=".1" high=".75" optimum=".45" value="0"></meter><p class="mu" id="micActual"></p><p class="mu" id="micStatus" role="status"></p><button class="btn" type="button" id="micRecord">${tx('Record test','Записать тест')}</button><audio id="micPlayback" controls hidden></audio></div></div>${settingsReturn()}`;
+ recordingPanel(sh);
  const mode=$('#micMode'),rate=$('#micBitrate'),fields=[...sh.querySelectorAll('[data-mic-pref]')],button=$('#micRecord'),status=$('#micStatus'),meter=$('#micLevel'),audio=$('#micPlayback');
  const test={audio,url:null,timer:null,capture:null,stopMeter:null,recording:false};MIC_TEST=test;
  const active=()=>MIC_TEST===test&&button.isConnected;
@@ -1773,7 +1778,83 @@ const AUTOPLAY_LEVELS=[['off','Off','Выкл.','Nothing plays','Ничего н
 function autoplayLabel(level){const a=AUTOPLAY_LEVELS.find(x=>x[0]===level)||AUTOPLAY_LEVELS[1];return tx(a[1],a[2])}
 function autoplaySelect(level){return `<select class="autoplay-select" data-autoplay-select aria-label="${tx('Autoplay','Автоозвучка')}">${AUTOPLAY_LEVELS.map(([v,en,ru])=>`<option value="${v}" ${v===level?'selected':''}>${tx(en,ru)}</option>`).join('')}</select>`}
 function bindAutoplaySelect(root,after){const select=root.querySelector('[data-autoplay-select]');if(select)select.onchange=()=>{WFSpeech.configure({autoplayLevel:select.value});after?.(select.value)}}
-const REVIEW_REVEAL_LEVELS=[['off','Off','Выкл.'],['word','Word only','Только слово'],['def','Word → definition','Слово → определение'],['first','Word → 1st example','Слово → 1-й пример'],['examples','Word → all examples','Слово → все примеры'],['all','Word → definition → all examples','Озвучить всё']];
+// A recording follows a stable clip id AND its text. Never import generated
+// clips, overwrite a local take, or attach a clip to an edited sentence.
+function recordingIndex(){
+ const m=new Map();
+ for(const w of W){
+  m.set('w:'+w.id,w.en.replace(/^to /,''));
+  for(const p of definitionParts(w))m.set(p.key,p.text);
+  w.ex.forEach((x,i)=>m.set(exampleKey(w,i),x.slice(0,3).join('')));
+ }
+ return m
+}
+function recordingText(index,key){
+ if(typeof key!=='string'||!key||key.startsWith('kokoro:')||key.startsWith('archive:')||Object.hasOwn(Object.prototype,key))return '';
+ if(key.startsWith('story-record:')){
+  try{const a=JSON.parse(key.slice(13));return Array.isArray(a)&&typeof a[2]==='string'?a[2]:''}catch{return ''}
+ }
+ return index.get(key)||''
+}
+function validVoice(type){return /^audio\/(webm|wav|x-wav|ogg|mp4|mpeg|aac|m4a|x-m4a|opus|3gpp)(;[^\r\n]{1,100})?$/i.test(type)}
+async function mergeVoices(rows){
+ const index=recordingIndex(),entries=rows.filter(([k,b,text])=>text&&recordingText(index,k)===text&&validVoice(b.type)&&b.size);
+ const saved=await WFAudio.addMissing(entries);
+ for(const [key,blob] of saved)REC[key]=URL.createObjectURL(blob);
+ if(saved.length){updateRecordingCount();syncEditorAudio();if(PTAB==='stories'&&storyList[stI])paintStoryControls()}
+ return saved.length
+}
+async function myVoicePack(){
+ const index=recordingIndex(),manifest=[],blobs=[];
+ for(const [key,blob] of await WFAudio.all()){
+  const text=recordingText(index,key);
+  if(!text||!blob.size||!validVoice(blob.type))continue;
+  manifest.push([key,blob.type,blob.size,text]);blobs.push(blob)
+ }
+ if(!blobs.length)return null;
+ const header=new Blob([JSON.stringify({format:'WordSkillVoice1',manifest})]);
+ if(header.size>32*1024*1024)throw Error('Index > 32 MB');
+ const size=new DataView(new ArrayBuffer(4));size.setUint32(0,header.size);
+ return {file:new Blob([size.buffer,header,...blobs],{type:'application/octet-stream'}),count:blobs.length}
+}
+async function unpackVoices(file){
+ const bad=()=>{throw Error(tx('Invalid recording pack','Повреждённый пакет записей'))};
+ if(file.size<4)bad();
+ const len=new DataView(await file.slice(0,4).arrayBuffer()).getUint32(0);
+ if(len>32*1024*1024||len+4>file.size)bad();
+ let pos=4+len;
+ const {format,manifest}=JSON.parse(await file.slice(4,pos).text());
+ if(format!=='WordSkillVoice1'||!Array.isArray(manifest))bad();
+ const rows=[],seen=new Set();
+ for(const [key,type,size,text] of manifest){
+  if(typeof key!=='string'||typeof text!=='string'||typeof type!=='string'||!validVoice(type)||!Number.isSafeInteger(size)||size<=0||pos+size>file.size||seen.has(key))bad();
+  seen.add(key);rows.push([key,file.slice(pos,pos+size,type),text]);pos+=size
+ }
+ if(pos!==file.size)bad();
+ return {count:await mergeVoices(rows),total:rows.length}
+}
+function recordingPanel(sh){
+ const panel=document.createElement('details');panel.className='sbox';
+ panel.innerHTML=`<summary>${tx('My recordings','Мои записи')}</summary><p class="mu">${tx('Cards and stories. Import on a device with the same texts. Existing recordings stay.','Карточки и истории. Сначала перенесите сами тексты. Импорт добавляет только недостающие записи.')}</p>
+ <div class="wf-data-actions"><button class="pill" data-in>${tx('Import','Импорт')}</button><button class="pill" data-out>${tx('Export','Экспорт')}</button></div><input hidden type="file" accept=".wfvoice" /><p class="mu" role="status"></p>`;
+ sh.querySelector('#micMode').closest('.sbox').after(panel);
+ const input=panel.querySelector('input'),status=panel.querySelector('[role=status]');
+ async function run(fn){
+  const buttons=panel.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);
+  status.textContent=tx('Preparing…','Подготовка…');
+  try{status.textContent=await fn()}catch(e){status.textContent=e.message}finally{buttons.forEach(b=>b.disabled=false);input.value=''}
+ }
+ panel.querySelector('[data-out]').onclick=()=>run(async()=>{
+  const result=await myVoicePack();if(!result)return tx('No recordings','Нет записей');
+  const a=document.createElement('a');a.href=URL.createObjectURL(result.file);a.download='WordSkill-'+new Date().toISOString().slice(0,10)+'.wfvoice';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  return tx('Exported: ','Выгружено записей: ')+result.count
+ });
+ panel.querySelector('[data-in]').onclick=()=>input.click();
+ input.onchange=()=>{if(input.files[0])run(async()=>{const {count,total}=await unpackVoices(input.files[0]);return tx('Added: ','Добавлено: ')+count+tx(' · Skipped: ',' · Пропущено: ')+(total-count)})}
+}
+
+const REVIEW_REVEAL_LEVELS=[['off','Off','Выкл.'],['word','Word only','Только слово'],['def','Word → definition','Слово → определение'],['first','Word → 1st example','Слово → 1-й пример'],['random','Word → random example','Слово → случайный пример'],['examples','Word → all examples','Слово → все примеры'],['all','Word → definition → all examples','Озвучить всё']];
 function reviewRevealSelect(level){return `<select class="autoplay-select" data-review-reveal-select aria-label="${tx('Review: after answer','Review: после ответа')}">${REVIEW_REVEAL_LEVELS.map(([v,en,ru])=>`<option value="${v}" ${v===level?'selected':''}>${tx(en,ru)}</option>`).join('')}</select>`}
 function bindReviewRevealSelect(root){const select=root.querySelector('[data-review-reveal-select]');if(select)select.onchange=()=>WFSpeech.configure({reviewRevealLevel:select.value})}
 function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,i)=>(i?'<small>+</small>':'')+`<kbd>${esc(key)}</kbd>`).join('')}</span>`}
@@ -2819,7 +2900,7 @@ function toggleStoryRecord(){
   onstart:stream=>{streamRef=stream;storyPending=false;storyRecording=true;storyRecordPaused=false;paintStoryControls();recognize(stream)},
   onidle:session=>{storyRecording=storyRecordPaused=false;storyPending=!!session?.saveRequested&&!session?.cancelled;if(storyPending)stopStoryRecognition(false);else stopStoryRecognition();paintStoryControls()},
   onstop:async blob=>{
-   try{if(!blob.size)return;await WFAudio.put(key,blob);if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);storyDrafts.set(key,captured);updateRecordingCount();if(valid())toast(tx('Recording saved','Запись сохранена'))}
+   try{if(!blob.size)return;await WFAudio.put(key,blob);window.dispatchEvent(new CustomEvent('wf:voice-save',{detail:key}));if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);storyDrafts.set(key,captured);updateRecordingCount();if(valid())toast(tx('Recording saved','Запись сохранена'))}
    catch(e){if(valid())toast(tx('Could not save recording','Не удалось сохранить запись'))}
    finally{if(storyCapture===capture){storyPending=false;storyCapture=null;stopStoryRecognition();paintStoryControls()}}
   },
@@ -3384,7 +3465,7 @@ async function saveCardEditor(){
    for(const [from,to] of copies)if(!entries.some(([key])=>key===to)){
     const blob=await WFAudio.get(from);if(!blob)throw Error('Missing recording');entries.push([to,blob]);
    }
-   await WFAudio.putMany(entries,personalDeletes)
+   await WFAudio.putMany(entries,personalDeletes);for(const [key] of entries)if(!key.startsWith("kokoro:")&&!copies.some(([,to])=>to===key))window.dispatchEvent(new CustomEvent("wf:voice-save",{detail:key}))
   }catch(e){if(storeJSON(UKEY,previous))USERW=previous;ctx.saving=false;$('#cardEditorForm').inert=false;$('#cardSettings').disabled=false;syncEditorAudio();$('#sErr').textContent=tx('Audio could not be saved. Your draft is still here; try again.','Не удалось сохранить аудио. Черновик сохранён в этом окне — попробуйте ещё раз.');return}
   ctx.saving=false;for(const key of personalDeletes){if(REC[key])URL.revokeObjectURL(REC[key]);delete REC[key]}for(const [key,blob] of entries){if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob)}
  }

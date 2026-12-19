@@ -25,6 +25,17 @@ const WFAudio=(function(){
   const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings');removeKeys.forEach(key=>store.delete(key));entries.forEach(([key,blob])=>store.put(blob,key));
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
- return {put,get,all,remove,putMany};
+ async function addMissing(entries){
+  const db=await open();
+  return new Promise((resolve,reject)=>{
+   const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings'),saved=[];
+   for(const [key,blob] of entries){
+    const req=store.getKey(key);
+    req.onsuccess=()=>{if(req.result===undefined){store.add(blob,key);saved.push([key,blob])}}
+   }
+   tx.oncomplete=()=>resolve(saved);tx.onabort=()=>reject(tx.error)
+  })
+ }
+ return {put,get,all,remove,putMany,addMissing};
 })();
 

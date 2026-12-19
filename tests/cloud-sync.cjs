@@ -34,13 +34,13 @@ assert.equal(shortState({...synced,conflict:true,message:'error'}),'error');
 (async()=>{
  const vm=require('node:vm'),fs=require('node:fs'),{webcrypto}=require('node:crypto');
  const nodes=new Map();
- function node(k){if(!nodes.has(k))nodes.set(k,{hidden:false,disabled:false,textContent:'',value:'',dataset:{},classList:{toggle(){}},setAttribute(){},focus(){},querySelector:node});return nodes.get(k)}
+ function node(k){if(!nodes.has(k))nodes.set(k,{hidden:false,disabled:false,textContent:'',value:'',dataset:{},classList:{toggle(){}},setAttribute(){},focus(){},after(){},querySelector:node});return nodes.get(k)}
  const el=node('wfCloud'),panel=node('wfSyncPanel'),storage=new Map();
  const raw={get length(){return storage.size},key:i=>[...storage.keys()][i],getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)};
  raw.setItem('wf_progress','{"example":1}');
  raw.setItem('wordflow.cloud.v1.default.session',JSON.stringify({access_token:'test',refresh_token:'test',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'test',email:'test@example.invalid'}}));
  let row=null,posts=0,patches=0,gets=0,reloads=0,polls=0;
- const ctx={document:{getElementById:node,documentElement:{lang:'en'},hidden:false,querySelector:k=>k==='.scr.on'?{id:'home'}:null,addEventListener(){}},localStorage:raw,navigator:{onLine:true},crypto:webcrypto,TextEncoder,AbortController,setTimeout,clearTimeout,setInterval(){polls++},addEventListener(){},dispatchEvent(){},Event:class{},location:{reload(){reloads++}},WordFlowPrepareCloudReload(){},confirm(){throw Error('Native confirm must not be used')},fetch:async(url,options)=>{
+ const ctx={document:{createElement:node,getElementById:node,documentElement:{lang:'en'},hidden:false,querySelector:k=>k==='.scr.on'?{id:'home'}:null,addEventListener(){}},localStorage:raw,navigator:{onLine:true},crypto:webcrypto,TextEncoder,AbortController,setTimeout,clearTimeout,setInterval(){polls++},addEventListener(){},dispatchEvent(){},Event:class{},location:{reload(){reloads++}},WordFlowPrepareCloudReload(){},confirm(){throw Error('Native confirm must not be used')},fetch:async(url,options)=>{
   if(options.method==='POST'){posts++;const p=JSON.parse(options.body);row={revision:p.revision,payload:p.payload}}
   else if(options.method==='PATCH'){patches++;const p=JSON.parse(options.body);row={revision:p.revision,payload:p.payload}}
   else gets++;

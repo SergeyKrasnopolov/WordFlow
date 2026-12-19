@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.36',date:'2026-12-19',changes:[{en:'Review can play a random example after the word. Transfer personal recordings in Microphone settings or opt in to seven-day voice sync.',ru:'В Review можно слушать слово и случайный пример. В настройках микрофона доступен перенос записей файлом. В профиле можно включить передачу новых записей на 7 дней.'}]},
   {version:'2.6.35',date:'2026-12-18',changes:[{en:'Search Russian translations, edit examples and translations inline, and track export, update and sync progress.',ru:'Поиск по русским переводам, правка примеров и переводов в карточке, ход экспорта, обновления и синхронизации.'}]},
   {version:'2.6.34',date:'2026-12-18',changes:[{en:'Anki import counts duplicates and merges new meanings and examples by default. Keep the original picture and progress or skip duplicates.',ru:'Импорт Anki показывает число дублей. По умолчанию добавляет новые определения и примеры, сохраняя картинку и прогресс. Дубли можно пропустить.'}]},
   {version:'2.6.33',date:'2026-12-18',changes:[{en:'Switch between definitions and their translations. Add dictionary results without replacing existing meanings. Swipe directly on examples.',ru:'У каждого определения свой перевод. Добавляйте значения из словаря без замены прежних и листайте карточки свайпом по примерам.'}]},

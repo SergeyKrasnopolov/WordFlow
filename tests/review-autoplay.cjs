@@ -43,6 +43,13 @@ function app(seed={},{prep}={}){
   a.players.at(-1).onended();await wait(20);const expected=kind==='definition'?root.querySelector('.definition-play').dataset.playbackKey:kind==='example'?root.querySelector('.example-play').dataset.playbackKey:undefined;
   assert.equal(current(a),expected);assert.deepEqual(clips(a),expected?[word,expected]:[word]);if(expected){a.players.at(-1).onended();await wait(20);assert.equal(current(a),undefined)}
  }
+ {
+  const a=await enter('random'),root=a.$('#review .wc');
+  assert.equal(current(a),root.querySelector('.word-play').dataset.playbackKey);
+  a.players.at(-1).onended();await wait(20);
+  assert(Array.from(root.querySelectorAll('.example-play'),el=>el.dataset.playbackKey).includes(current(a)));
+  a.players.at(-1).onended();await wait(20);assert.equal(current(a),undefined);assert.equal(clips(a).length,2)
+ }
  for(const level of ['examples','all']){
   const a=await enter(level);const root=a.$('#review .wc'),word=root.querySelector('.word-play').dataset.playbackKey;
   const expected=[word,...(level==='all'?[root.querySelector('.definition-play').dataset.playbackKey]:[]),...Array.from(root.querySelectorAll('.example-play'),el=>el.dataset.playbackKey)];

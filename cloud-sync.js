@@ -52,7 +52,87 @@
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
  let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false,libraryDone=0,libraryTotal=null,libraryStarted=0;
  const hash=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))),b=>b.toString(16).padStart(2,'0')).join('');
+ // This queue is device- and account-local. Only explicit microphone saves enqueue.
+ const voicePanel=document.createElement('section');
+ voicePanel.innerHTML='<label class="srow"><span></span><input type="checkbox" class="swi"></label><small class="mu"></small><p class="mu" role="status"></p>';
+ controls.after(voicePanel);
+ const toggle=voicePanel.querySelector('input'),vstatus=voicePanel.querySelector('p');
+ const enabled=()=>!!session&&read('voiceOpt')===session.user.id;
+ let voiceTimer=null;
+ function drawVoice(){
+  voicePanel.hidden=!session;
+  toggle.checked=enabled();toggle.disabled=busy||reloading;
+  voicePanel.querySelector('span').textContent=tr('Transfer my recordings','Перенос моих записей');
+  voicePanel.querySelector('small').textContent=tr('New takes up to 4 MB, 7 days in the cloud. Enable on both devices. Only fills missing clips.','Новые записи до 4 МБ хранятся в облаке 7 дней. Включите на обоих устройствах. Только недостающие записи.');
+  if(!session)vstatus.textContent=''
+ }
+ toggle.onchange=()=>{
+  if(!session)return;
+  write('voiceOpt',toggle.checked?session.user.id:null);
+  vstatus.textContent='';
+  if(toggle.checked)sync();else write('voiceQueue',null)
+ };
+ function kick(){
+  clearTimeout(voiceTimer);
+  voiceTimer=setTimeout(()=>{if(!enabled()||!navigator.onLine||reloading)return;if(busy){kick();return}sync()},1800)
+ }
+ root.addEventListener('wf:voice-save',e=>{
+  if(!enabled())return;
+  try{
+   const key=e.detail,queue=(read('voiceQueue')||[]).filter(r=>r.key!==key);
+   queue.push({key,id:crypto.randomUUID(),account:session.user.id});
+   write('voiceQueue',queue);kick()
+  }catch{vstatus.textContent=tr('Saved locally only','Сохранено только на устройстве')}
+ });
+ function encodeVoice(blob){
+  return new Promise((resolve,reject)=>{
+   const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)
+  })
+ }
+ async function relay(access){
+  if(!enabled())return;
+  const account=session.user.id,route='/rest/v1/wordflow_voice_relay',seenKey='voiceSeen.'+account;
+  const valid=()=>enabled()&&session.user.id===account&&!reloading;
+  let sent=0,received=0,skipped=0;
+  try{
+   const index=recordingIndex(),seen=read(seenKey)||{};
+   for(const id in seen)if(Date.now()-seen[id]>8*86400000)delete seen[id];
+   for(const {key,id,account:owner} of read('voiceQueue')||[]){
+    if(!valid())return;
+    if(account!==owner)continue;
+    const blob=await WFAudio.get(key),text=recordingText(index,key);
+    if(blob&&text&&validVoice(blob.type)&&blob.size>0&&blob.size<=4194304&&key.length<=8192){
+     const body={id,clip_key:key,mime:blob.type,audio:await encodeVoice(blob),text_hash:await hash(text)};
+     if(!valid()||!(read('voiceQueue')||[]).some(r=>r.id===id))continue;
+     try{await request(route,{method:'POST',token:access,body})}catch(e){if(e.code!=='23505')throw e}
+     seen[id]=Date.now();sent++
+    }else skipped++;
+    write('voiceQueue',(read('voiceQueue')||[]).filter(r=>r.id!==id))
+   }
+   for(let offset=0;valid();offset+=100){
+    const rows=await request(route+'?select=id,clip_key,text_hash&order=created_at.desc,id.desc&limit=100&offset='+offset,{token:access});
+    for(const {id,clip_key:key,text_hash} of rows){
+     if(!valid())return;
+     if(seen[id])continue;
+     const text=recordingText(index,key);
+     if(!text||await hash(text)!==text_hash)continue;
+     if(await WFAudio.get(key)){seen[id]=Date.now();continue}
+     const [row]=await request(route+'?select=audio,mime&id=eq.'+encodeURIComponent(id),{token:access});
+     if(!valid())return;
+     if(!row||!validVoice(row.mime))continue;
+     const bytes=Uint8Array.from(atob(row.audio),c=>c.charCodeAt(0));
+     received+=await mergeVoices([[key,new Blob([bytes],{type:row.mime}),text]]);
+     seen[id]=Date.now()
+    }
+    write(seenKey,seen);
+    if(rows.length<100)break
+   }
+   vstatus.textContent=tr('Recordings','Записи')+' ↑ '+sent+' · ↓ '+received+(skipped?tr(' · local only: ',' · только на устройстве: ')+skipped:'')
+  }catch{vstatus.textContent=tr('Recording transfer incomplete. Retry sync.','Перенос записей не завершён. Повторите синхронизацию.')}
+ }
+
  function draw(){
+  drawVoice();
   drawLibrary();
   q('.wf-sync-title').textContent=tr('Sync','Синхронизация');
   email.placeholder=tr('Email','Электронная почта');password.placeholder=tr('Password (8+ characters)','Пароль (от 8 символов)');
@@ -110,7 +190,7 @@
   let synced=false;
   libraryDone=0;libraryTotal=null;libraryStarted=Date.now();libraryMessage=tr('Comparing text library…','Сравнение текстовой библиотеки…');draw();
   try{
-   const access=await token(),accountId=session.user.id;
+   const access=await token(),accountId=session.user.id;await relay(access);
    const result=await root.WFLibrarySync.run({account:accountId,request:(path,opts={})=>request(path,{...opts,token:access}),choice,canApply:()=>home()&&!reloading&&session?.user?.id===accountId&&root.WFLibrarySync.enabled(),onProgress:p=>{libraryDone=p.uploaded+(p.applied||0);libraryTotal=p.total+p.downloads;meter?.update(libraryDone,libraryTotal);drawLibrary()}});
    if(result.conflicts){libraryConflict=result;libraryMessage=tr('Conflicting changes: ','Конфликтующих изменений: ')+result.conflicts.length+' · '+tr('Nothing overwritten. Choose only for these items.','Ничего не заменено. Выбор касается только этих записей.');return}
    libraryConflict=null;
@@ -205,7 +285,7 @@
   meter?.update(0,4);
   busy=true;report('busy');
   try{
-   const access=await token();meter?.update(1,4);const row=await remote(access);meter?.update(2,4);const payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
+   const access=await token();await relay(access);meter?.update(1,4);const row=await remote(access);meter?.update(2,4);const payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
    const localMeaningful=await hash(meaningful(payload)),remoteMeaningful=row?await hash(meaningful(row.payload)):null;
    let baseMeaningful=base?.meaningfulHash;
    if(baseMeaningful&&root.WFLibrarySync?.enabled()){

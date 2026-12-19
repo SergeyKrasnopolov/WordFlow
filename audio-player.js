@@ -3,7 +3,7 @@ const WFSpeech=(()=>{
  let serial=0,active=null,current=null,generatedURL=null,pendingResume=null,systemSpeaking=false;let realClip=false,nextSystemFemale=true;const listeners=new Set(),finishListeners=new Set();
  const announce=()=>{for(const fn of listeners)fn(current)};
  const LEVELS=['off','word','def','ex1','wordex','all'];   // autoplay: nothing · word · word+definition · +1st example · everything
- const REVIEW_LEVELS=['off','word','def','first','examples','all'];
+ const REVIEW_LEVELS=['off','word','def','first','random','examples','all'];
  const defaults={engine:'system',kokoroVoice:'am_michael',speed:1,pauseMs:300,myVoice:false,learnDefinition:false,autoplay:true,showRecordButtons:true,skipDefinitionWithWord:false,playAllPauseMs:600};let prefs={...defaults};
  function normalize(p){const level=LEVELS.includes(p.autoplayLevel)?p.autoplayLevel:(p.autoplay===false?'off':(p.learnDefinition===true?'def':'word'));   // older saved settings only had autoplay + learnDefinition
   return {engine:p.engine==='kokoro'?'kokoro':'system',kokoroVoice:['af_heart','alternate'].includes(p.kokoroVoice)?p.kokoroVoice:'am_michael',showRecordButtons:p.showRecordButtons!==false,autoplayLevel:level,reviewRevealLevel:REVIEW_LEVELS.includes(p.reviewRevealLevel)?p.reviewRevealLevel:(level==='off'?'off':'word'),finishReviewClip:p.finishReviewClip===true,autoplay:level!=='off',learnDefinition:level==='def'||level==='ex1'||level==='all',myVoice:p.myVoice===true,speed:Number.isFinite(+p.speed)?Math.max(.5,Math.min(2,+p.speed)):1,pauseMs:[0,150,300,600].includes(+p.pauseMs)?+p.pauseMs:300,skipDefinitionWithWord:p.skipDefinitionWithWord===true,playAllPauseMs:[0,300,500,600,1000,1500,2500].includes(+p.playAllPauseMs)?+p.playAllPauseMs:600}}
