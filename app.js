@@ -188,6 +188,83 @@ window.addEventListener('pageshow',()=>scheduleAhead());
 // Generated original audio and the learner's own recordings have independent durable keys.
 const generatedKey=key=>'kokoro:'+key;
 const exampleKey=(w,i)=>w.ex[i][5]||w.id+':ex'+i;
+/* Favorites refer to the same stable example keys used for audio and edits. */
+const SENTENCE_FAV_KEY='wf_sentence_favorites';
+let sentenceFavorites=new Set();
+try{
+ const saved=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(SENTENCE_FAV_KEY));
+ if(Array.isArray(saved))sentenceFavorites=new Set(saved.filter(k=>typeof k==='string'));
+}catch{}
+function paintSentenceStar(b){
+ const on=sentenceFavorites.has(b.dataset.sentenceStar);
+ b.setAttribute('aria-pressed',String(on));
+ b.title=on?tx('Remove sentence from favorites','Убрать предложение из избранного'):tx('Save sentence to favorites','Добавить предложение в избранное');
+ b.setAttribute('aria-label',b.title);
+}
+function sentenceStar(w,i){
+ const b=document.createElement('button'),key=exampleKey(w,i);
+ b.type='button';b.className='sentence-star';b.dataset.sentenceStar=key;
+ b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.4 7 1-5.1 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5.1-5 7-1Z"/></svg>';
+ paintSentenceStar(b);
+ b.onclick=e=>{
+  e.stopPropagation();
+  const next=new Set(sentenceFavorites);
+  if(next.has(key))next.delete(key);else next.add(key);
+  if(!storeJSON(SENTENCE_FAV_KEY,[...next]))return;
+  sentenceFavorites=next;
+  document.querySelectorAll('[data-sentence-star]').forEach(paintSentenceStar);
+  document.getElementById('sentenceFavorites')?.refresh?.();
+ };
+ return b;
+}
+function mountSentenceFavorites(group){
+ const section=document.createElement('details');section.id='sentenceFavorites';
+ const summary=document.createElement('summary'),title=document.createElement('strong'),count=document.createElement('span');
+ title.textContent=tx('Favorite sentences','Избранные предложения');
+ count.className='mu';summary.append(title,count);
+ const body=document.createElement('div'),query=document.createElement('input'),rows=document.createElement('div');
+ query.type='search';query.className='search';query.placeholder=tx('Search sentences · EN / RU','Поиск по предложениям · EN / RU');query.setAttribute('aria-label',query.placeholder);
+ body.append(query,rows);section.append(summary,body);group.after(section);
+ let entries=[],limit=30;
+ function render(){
+  rows.replaceChildren();
+  const term=searchKey(query.value),hits=term?entries.filter(({w,x})=>searchKey([w.en,x.slice(0,3).join(''),x[3]].join(' ')).includes(term)):entries;
+  if(!hits.length){
+   const msg=document.createElement('p');msg.className='mu';
+   msg.textContent=entries.length?t('noResults'):tx('Reveal an example translation and tap the star.','Раскройте перевод примера в карточке и нажмите на звёздочку.');
+   rows.append(msg);return;
+  }
+  for(const {w,x,i} of hits.slice(0,limit)){
+   const row=document.createElement('div');row.className='vocab-example saved-sentence';
+   const text=document.createElement('div'),word=document.createElement('button'),details=document.createElement('details'),line=document.createElement('summary'),bold=document.createElement('b');
+   word.className='pill';word.type='button';word.textContent=w.en;word.onclick=()=>openWordInfo(w);
+   bold.textContent=x[1];line.append(x[0],bold,x[2]);text.append(word);
+   if(x[3]){
+    const ru=document.createElement('p');ru.className='mu';ru.textContent=x[3].replace(/\*/g,'');details.append(line,ru);text.append(details);
+   }else{const p=document.createElement('div');p.append(...line.childNodes);text.append(p)}
+   const audio=document.createElement('button');audio.type='button';audio.className='round o';audio.innerHTML=PLAY;
+   audio.setAttribute('aria-label',tx('Play example','Слушать пример'));
+   audio.onclick=()=>playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4]);
+   row.append(text,audio,sentenceStar(w,i));rows.append(row);
+  }
+  if(hits.length>limit){
+   const more=document.createElement('button');more.className='btn g';more.textContent=tx('Show more','Показать ещё');more.onclick=()=>{limit+=30;render()};rows.append(more);
+  }
+ }
+ section.refresh=()=>{
+  const found=new Map();
+  if(sentenceFavorites.size)for(const w of W)for(let i=0;i<w.ex.length;i++){
+   const k=exampleKey(w,i);if(sentenceFavorites.has(k))found.set(k,{w,i,x:w.ex[i]});
+  }
+  entries=[...sentenceFavorites].reverse().map(k=>found.get(k)).filter(Boolean);
+  count.textContent=String(entries.length);query.hidden=entries.length<5&&!query.value;
+  if(section.open)render();
+ };
+ query.oninput=()=>{limit=30;render()};
+ section.ontoggle=()=>{if(section.open)section.refresh()};
+ section.refresh();
+}
+
 // Original app illustrations, suggested only for clear concrete senses.
 function suggestedArt(w){const word=String(w.stem||w.en||'').toLowerCase().trim(),def=String(w.def||'').toLowerCase(),ru=String(w.ru||'').toLowerCase();if(def.includes(' || '))return '';if(word==='boat'&&(/\b(water|vessel|sail|ship)\b/.test(def)||/лодк|судно/.test(ru)))return 'images/boat.svg';if(word==='camera'&&(/\b(photograph|photographs|photo|photos|pictures|images|video)\b/.test(def)||/камер|фотоаппарат/.test(ru)))return 'images/camera.svg';if(word==='breakfast'&&(/\b(meal|morning)\b/.test(def)||/завтрак/.test(ru)))return 'images/breakfast.svg';return ''}
 const cardImage=w=>typeof w.image==='string'&&w.image?w.image:typeof w.image!=='string'&&WORD_ART[w.id]?WORD_ART[w.id]:w.noSuggestedArt||WORD_ART[w.id]||Object.hasOwn(USERW,w.id)&&w.image===''?'':suggestedArt(w);
@@ -648,6 +725,9 @@ function bindExampleQuick(root,w){
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
   const idx=Number(row.dataset.idx),key=exampleKey(w,idx),q=s=>row.querySelector(s);
   row.quickExampleKey=key;
+  const footer=document.createElement('div');footer.className='sentence-footer';
+  const sourceLabel=q('.wf-source');if(sourceLabel)footer.append(sourceLabel);
+  footer.append(sentenceStar(w,idx));q('.exhead').after(footer);
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
@@ -677,7 +757,7 @@ function bindExampleQuick(root,w){
   };
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click()}});
   row.addEventListener('pointerdown',e=>{
-   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
+   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
   });
   const resetDrag=()=>{gesture=null;q('.exhead').style.translate=''};
@@ -2132,7 +2212,7 @@ function openWordInfo(w){
  sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${cardSourceHTML(w)}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2>${definitionParts(w).map((part,i)=>part.text?`<div class="vocab-example"><div><p class="wdef">${displayDefinition(part.text)}</p><p class="mu">${esc(definitionTranslation(w,i))}</p>${definitionCreditHTML(w.definitionCredits?.[i]||(!i?w.definitionCredit:null))}</div><button class="round o" data-wi-def="${i}" aria-label="${t('defListen')} ${i+1}">${PLAY}</button></div>`:'').join('')}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
  <div class="sbox vocab-word-actions">${status(w)!=='known'?`<button class="srow link" id="wiKnown">${tx('Mark as already known','Отметить как знакомое')}</button>`:''}<button class="srow link" id="wiStudy">${tx('Start learning','Начать изучение')}</button>${!learned(w)?`<button class="srow link" id="learnNext">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Learn next','Учить следующим')}</button>`:''}<button class="srow link" id="wiFavorite">${FAV.has(w.id)?tx('Remove from My words','Убрать из Моих слов'):tx('Add to My words','Добавить в Мои слова')}</button><button class="srow link" id="wiEdit">${tx('Edit','Редактировать')}</button><button class="srow link danger" id="wiDelete">${tx('Remove word','Удалить слово')}</button></div>`;
  $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);sh.querySelectorAll('[data-wi-def]').forEach(b=>b.onclick=()=>{const p=definitionParts(w)[+b.dataset.wiDef];playFor(p.key,p.text)});
- sh.querySelectorAll('[data-wi-example]').forEach(b=>b.onclick=()=>{const i=+b.dataset.wiExample,x=w.ex[i];playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4])});
+ sh.querySelectorAll('[data-wi-example]').forEach(b=>{b.after(sentenceStar(w,+b.dataset.wiExample));b.onclick=()=>{const i=+b.dataset.wiExample,x=w.ex[i];playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4])}});
  $('#wiStudy').onclick=()=>openStudyWord(w);$('#wiEdit').onclick=()=>openCardEditor('blocks',w);$('#wiDelete').onclick=async()=>{await deleteWordFromApp(w);if(!W.includes(w))closeSheet()};
  if($('#wiKnown'))$('#wiKnown').onclick=()=>{if(confirm(tx('Mark this word as already known?','Отметить слово как уже знакомое?'))&&deferWord(w))openWordInfo(w)};
  if($('#learnNext'))$('#learnNext').onclick=()=>{toggleNext(w);openWordInfo(w)};
@@ -2628,6 +2708,7 @@ function renderBlocks(){
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
   const audit=duplicateCardReport();
   list.innerHTML=`<p class="mu" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p><div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
+  if(!VOCAB_BULK)mountSentenceFavorites(list.querySelector('.vocab-group'));
   list.querySelectorAll('.vocab-deck').forEach((el,j)=>{const root=[...groups.keys()][j];el.addEventListener('toggle',()=>{if(!el.isConnected||VOCAB_BULK)return;if(el.open)VOCAB_DECK_OPEN.add(root);else VOCAB_DECK_OPEN.delete(root)})});
   list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
  }

@@ -4,10 +4,10 @@
  'use strict';
  const URL_BASE='https://plsjlyxyxmcgoqpdcicp.supabase.co';
  const PUBLIC_KEY='sb_publishable__hkqrdhUEPU0fkqWrWmFFw_hh0Odhk3';
- const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks'];
+ const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks','wf_sentence_favorites'];
  function snapshot(storage){return Object.fromEntries(KEYS.map(k=>[k,storage.getItem(k)]))}
  // Typed answers, hint visibility, and other temporary UI state stay local.
- function meaningful(payload,ignoreSelection=!!root.WFLibrarySync?.enabled()){const out={...payload};if(ignoreSelection)delete out.wf_blocks;for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
+ function meaningful(payload,ignoreSelection=!!root.WFLibrarySync?.enabled()){const out={...payload};if(out.wf_sentence_favorites==null)delete out.wf_sentence_favorites;if(ignoreSelection)delete out.wf_blocks;for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
  function fingerprint(payload){return JSON.stringify(meaningful(payload))}
  function shortState({signedIn,online,busy,conflict,message,dirty}){
   if(!signedIn)return message==='error'?'error':'local';
@@ -22,7 +22,7 @@
  }
  function normalized(payload){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('Invalid cloud progress');
-  const out={};for(const k of KEYS){const v=payload[k];if(v!==null&&typeof v!=='string')throw Error('Invalid progress field');if(v!==null)JSON.parse(v);out[k]=v}
+  const out={};for(const k of KEYS){const v=k==='wf_sentence_favorites'?(payload[k]??null):payload[k];if(v!==null&&typeof v!=='string')throw Error('Invalid progress field');if(v!==null)JSON.parse(v);out[k]=v}
   if(JSON.stringify(out).length>4500000)throw Error('Progress exceeds sync size limit');
   return out;
  }

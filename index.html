@@ -32,6 +32,27 @@
 .book-item progress{display:block;width:100%;height:6px;margin-bottom:8px;accent-color:var(--ac)}
 .book-item article{line-height:1.7;margin:12px 0;white-space:pre-wrap}
 .book-item[open] small{display:none}
+ .sentence-footer{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.wc:not(.open) .sentence-footer,.wc.practicing .sentence-footer,.wc .example-quick-editing .sentence-footer{display:none}
+.sentence-star{background:transparent;border:0;border-radius:10px;display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;color:var(--tx);cursor:pointer;opacity:.18;transition:opacity .15s,color .15s}
+.sentence-star svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round}
+.sentence-star[aria-pressed=true]{color:#e4a626;opacity:1}
+.sentence-star[aria-pressed=true] svg{fill:currentColor}
+.sentence-star:focus-visible{opacity:1;outline:2px solid var(--ac)}
+@media(hover:hover){.sentence-star:hover{opacity:1}}
+.sentence-footer .sentence-star{margin:-6px 0 -6px auto}
+.wc .ex:not(:has(.ex-tr.show)) .sentence-star{visibility:hidden}
+#sentenceFavorites{border-radius:16px;background:var(--s1);padding:0 14px;margin:10px 0;color:var(--tx)}
+#sentenceFavorites>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:15px 0}
+#sentenceFavorites>summary:before{content:'★';color:#e4a626}
+#sentenceFavorites>summary span{margin-left:auto}
+#sentenceFavorites>summary:after{content:'›';color:var(--mu);font-size:21px}
+#sentenceFavorites[open]>summary:after{transform:rotate(90deg)}
+#sentenceFavorites .saved-sentence{gap:4px;line-height:1.45}
+.saved-sentence>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.saved-sentence .pill{color:var(--ac);font-size:12px;margin-bottom:5px}
+#sentenceFavorites p.mu{font-size:14px;padding-bottom:10px;margin:4px 0}
+#sentenceFavorites input[hidden]{display:none}
 </style></head><body>
 <div id="app">
 <main>

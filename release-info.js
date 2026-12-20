@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.39',date:'2026-12-20',changes:[{en:'Reveal an example translation and tap the star to save it in Blocks → Favorite sentences.',ru:'Раскройте перевод примера и нажмите звёздочку. Сохранённые фразы появятся в разделе «Блоки → Избранные предложения».'}]},
   {version:'2.6.38',date:'2026-12-20',changes:[{en:'Find passages and learned vocabulary coverage in Practice → Books. Typing keeps current audio playing until you check.',ru:'В Практике появились Книги с покрытием каждого отрывка. При наборе ответа озвучка продолжается до проверки.'}]},
   {version:'2.6.37',date:'2026-12-20',changes:[{en:'Build vocabulary from books or subtitles in Blocks. Filter examples by source and assign them to meanings.',ru:'В подборках можно создавать колоды из книг и субтитров. Выбирайте источники примеров и привязывайте их к значениям.'}]},
   {version:'2.6.36',date:'2026-12-19',changes:[{en:'Review can play a random example after the word. Transfer personal recordings in Microphone settings or opt in to seven-day voice sync.',ru:'В Review можно слушать слово и случайный пример. В настройках микрофона доступен перенос записей файлом. В профиле можно включить передачу новых записей на 7 дней.'}]},
