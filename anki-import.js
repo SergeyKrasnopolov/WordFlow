@@ -288,7 +288,9 @@ const WFAnki = (() => {
         continue;
       }
       let i=w.ex.length;while(ids.has(w.id+':merged:'+i))i++;
-      const row=[...ex.slice(0,4),ex[4]?keep(ex[4]):null,w.id+':merged:'+i];
+      const suffix=ex[5]?.match(/:wfsource:[\w-]+$/)?.[0]||'';
+      while(ids.has(w.id+':merged:'+i+suffix))i++;
+      const row=[...ex.slice(0,4),ex[4]?keep(ex[4]):null,w.id+':merged:'+i+suffix];
       ids.add(row[5]);existing.set(key,row);w.ex.push(row);changed=true;
     }
     return changed;
@@ -444,7 +446,9 @@ const WFAnki = (() => {
           const refs=[];for(const name of names){const ref=await mediaRef(name,'audio');if(ref)refs.push(ref)}
           // Keep the entire sequence, including both dialogue turns.
           const src=refs.length>1?refs:refs[0]||null;
-          w.ex.push([...splitExample(sentence, stem), plain(get(key+'Translation')), src, w.id + ':anki:' + key]);
+          const code=note.reading?.code||(/harry[ _-]+potter/i.test(deckName)?'h':/the[ _-]+office\b/i.test(deckName)?'o':'');
+          const parts=note.reading?.parts[key==='example'?0:1]||splitExample(sentence,stem);
+          w.ex.push([...parts,plain(get(key+'Translation')),src,w.id+':anki:'+key+(code?':wfsource:'+code:'')]);
         }
         saved.push(w); progress(i + 1, notes.length);
         if (i % 10 === 0) await pause();

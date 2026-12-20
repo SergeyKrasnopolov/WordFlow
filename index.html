@@ -5,7 +5,22 @@
 <meta name="theme-color" content="#4a63e7">
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-</head><body>
+<style>
+.wf-reader{box-sizing:border-box;width:min(94vw,480px);max-height:86dvh;overflow:auto;overscroll-behavior:contain;background:var(--s1);color:var(--tx);border:none;border-radius:20px;padding:0 20px 20px;font:inherit}
+.wf-reader::backdrop{background:#090d1c99}
+.wf-reader header{display:flex;align-items:center;justify-content:space-between;background:var(--s1);padding:14px 0;position:sticky;top:0}
+.wf-reader p,.wf-reader small,.wf-reader article{overflow-wrap:anywhere;line-height:1.55}
+.wf-reader small,.wf-reader p{color:var(--mu);font-size:14px}
+.wf-reader label{display:block;margin:10px 0;overflow-wrap:anywhere}
+.wf-reader select,.wf-reader input:not([type=checkbox]){box-sizing:border-box;display:block;width:100%;margin:6px 0;padding:10px;border:1px solid var(--ln);border-radius:11px;background:var(--s2);color:inherit;font:inherit}
+.wf-reader fieldset{margin:14px 0;border:1px solid var(--ln);border-radius:13px;min-width:0}
+.wf-reader input[type=checkbox]{width:17px;height:17px;margin-right:10px;vertical-align:middle;accent-color:var(--ac)}
+.wf-reader details,.wf-reader .btn{margin-top:13px}
+.wf-reader summary{cursor:pointer;color:var(--ac)}
+.wc .ex[hidden],.wc .wf-more[hidden],.wc:not(.open) .wf-source,.wc.practicing .wf-source{display:none!important}
+.wc .wf-source{display:block;border:0;background:transparent;color:var(--mu);font:inherit;font-size:12px;padding:3px 8px;min-height:26px;margin-left:24px;max-width:90%;overflow-wrap:anywhere;text-align:left;cursor:pointer}
+.wc .wf-more{margin:6px 0 8px 30px}
+</style></head><body>
 <div id="app">
 <main>
 
@@ -32,6 +47,7 @@
   <div class="vocab-top-actions"><button type="button" class="btn g" id="vocabAddCategory">+ Add category</button></div><div class="list" id="bResults"></div>
   <div class="list" id="blist"></div>
   <button class="btn g" id="createBlockBtn"></button>
+  <button class="btn g" id="importReadingBtn" hidden>Book or subtitles</button>
   <button class="btn g" id="importAnkiBtn">Import from Anki (.apkg)</button>
 </section>
 
@@ -80,6 +96,7 @@
 <script src="language-engine.js"></script>
 <script src="grammar.js"></script>
 <script src="navigation.js"></script>
+<script src="reading.js"></script>
 <script src="bootstrap.js"></script>
 <script src="back-handler.bundle.js"></script>
 <script src="release-info.js"></script>
