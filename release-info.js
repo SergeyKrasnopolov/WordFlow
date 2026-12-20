@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.52',date:'2026-12-20',changes:[{en:'Open Sync in your profile to manage your account, progress, library and recordings. Larger arrows show which sections are open.',ru:'В профиле появился раскрывающийся блок «Синхронизация» для аккаунта, прогресса, библиотеки и записей. Стрелки стали заметнее.'}]},
   {version:'2.6.51',date:'2026-12-20',changes:[{en:'WordSkill remembers MyMemory permission on this device. Revoke it under Language engine.',ru:'WordSkill запоминает разрешение на перевод через MyMemory на этом устройстве. Его можно отозвать в настройках языкового движка.'}]},
   {version:'2.6.50',date:'2026-12-20',changes:[{en:'Edit an example to choose a word for study. Add or replace an image directly on the card using a file or your clipboard.',ru:'Выбирайте слова для изучения при редактировании примера. Добавляйте или меняйте картинку прямо на карточке из файла или буфера обмена.'}]},
   {version:'2.6.49',date:'2026-12-20',changes:[{en:'Translate buttons show a spinner while the translation is in progress.',ru:'Кнопка «Перевести» показывает индикатор, пока идёт перевод.'}]},

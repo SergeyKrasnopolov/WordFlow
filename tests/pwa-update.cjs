@@ -54,6 +54,14 @@ async function fixture(ready){
  try{
   assert(!a.banner.hidden);assert(a.$('#home').contains(a.banner));
   for(const id of ['learn','review','free']){await a.screen(id);assert(a.banner.hidden)}
+  const group=a.$('#wfSyncSection'),heading=group.querySelector('summary');
+  assert(!group.open && heading.querySelector('.wf-sync-state'));
+  for(const selector of ['[data-cloud-sync]', '.wf-cloud-auth', '.wf-cloud-controls', '[data-cloud-status]', '[data-library-controls]'])
+    assert(group.querySelector('.wf-sync-account '+selector),selector);
+  for(const selector of ['#wfUpdateSection','#wfProfiles','.wf-profile-data'])
+    assert(a.$(selector) && !group.contains(a.$(selector)));
+  heading.click();assert(group.open);assert(a.$('#wfUpdateDetails').hidden);
+  heading.click();assert(!group.open);
   const sync=a.w.WFTaskMeter('Sync',a.$('[data-cloud-status]'),true);
   sync.update(1,2);await new Promise(r=>setTimeout(r,950));
   assert(!a.$('#wfTaskTray'));assert(a.$('#wfCloud .wf-task-meter'));sync.end();
