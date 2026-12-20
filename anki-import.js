@@ -283,6 +283,12 @@ const WFAnki = (() => {
       const key=senseText(ex.slice(0,3).join(''));if(!key)continue;
       const match=existing.get(key);
       if(match){
+        // Keep recording and favourite keys when an existing sentence acquires a source.
+        const code=ex[5]?.match(/:wfsource:([ho])$/)?.[1];
+        const id=match[5]||w.id+':ex'+w.ex.indexOf(match);
+        if(code&&!w.exampleSources?.[id]&&!/(?:^wftext:[ho]:|:wfsource:)/.test(id)){
+          w.exampleSources={...w.exampleSources,[id]:code};changed=true;
+        }
         if(!match[3]&&ex[3]){match[3]=ex[3];changed=true}
         if(missing(match[4])&&ex[4])match[4]=keep(ex[4]);
         continue;
@@ -446,7 +452,7 @@ const WFAnki = (() => {
           const refs=[];for(const name of names){const ref=await mediaRef(name,'audio');if(ref)refs.push(ref)}
           // Keep the entire sequence, including both dialogue turns.
           const src=refs.length>1?refs:refs[0]||null;
-          const code=note.reading?.code||(/harry[ _-]+potter/i.test(deckName)?'h':/the[ _-]+office\b/i.test(deckName)?'o':'');
+          const code=note.reading?.code||(/harry[ _-]+potter/i.test(deckName)?'h':/the[ _-]+office(?=[^a-z]|$)/i.test(deckName)?'o':'');
           const parts=note.reading?.parts[key==='example'?0:1]||splitExample(sentence,stem);
           w.ex.push([...parts,plain(get(key+'Translation')),src,w.id+':anki:'+key+(code?':wfsource:'+code:'')]);
         }

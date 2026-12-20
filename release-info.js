@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.44',date:'2026-12-20',changes:[{en:'Listen to known words in Drive. Add books and shows, recover example sources, and practise speaking with 20 stories and 3–5 second pauses.',ru:'В Drive можно слушать знакомые слова. Добавляйте книги и сериалы, восстанавливайте источники примеров и тренируйте речь с 20 историями и паузами 3–5 секунд.'}]},
   {version:'2.6.43',date:'2026-12-20',changes:[{en:'See the version on Home and save examples before opening their translations. Translate missing examples and definitions on your device from Blocks.',ru:'Версия видна на главном экране. Примеры можно добавить в избранное до открытия перевода. В блоках доступен локальный перевод примеров и определений.'}]},
   {version:'2.6.42',date:'2026-12-20',changes:[{en:'Sync and Update are together at the top of your profile. Expand App updates for settings and release notes.',ru:'Синхронизация и обновление теперь рядом вверху профиля. Нажмите на название «Обновление», чтобы открыть настройки и список изменений.'}]},
   {version:'2.6.41',date:'2026-12-20',changes:[{en:'Paste photos in the card editor. The star now follows the example. Hide stars and source labels independently in Settings.',ru:'В редакторе карточки можно вставить фото из буфера. Звёздочка теперь в конце примера. Её и подпись источника можно скрыть по отдельности.'}]},

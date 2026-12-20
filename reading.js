@@ -10,7 +10,7 @@ window.WFReading=(()=>{
  applyVisibility();
  const save=next=>{if(!storeJSON(pref,next))return false;prefs=next;applyVisibility();return true};
  const hash=s=>{let h=2166136261,j=5381;for(const c of s){h=Math.imul(h^c.codePointAt(0),16777619);j=Math.imul(j,33)^c.codePointAt(0)}return (h>>>0).toString(36)+'_'+(j>>>0).toString(36)};
- const title=s=>/harry[ ._-]+potter/i.test(s)?'Harry Potter':/the[ ._-]+office\b/i.test(s)?'The Office':s;
+ const title=s=>/harry[ ._-]+potter/i.test(s)?'Harry Potter':/the[ ._-]+office(?=[^a-z]|$)/i.test(s)?'The Office':s;
  const sourceCode=s=>{const t=title(s);return t==='Harry Potter'?'h':t==='The Office'?'o':hash(t)};
  function source(w,i){
   const k=exampleKey(w,i),match=/^wftext:([ho]):|:wfsource:([\w-]+)$/.exec(k);
@@ -27,10 +27,15 @@ window.WFReading=(()=>{
    const t=name?.match(/^Anki · 📖 (.+?)::/u)?.[1];
    if(t)m.set(sourceCode(t),title(t));
   }
+  for(const [code,name] of localTitles)if(!m.has(code))m.set(code,name);
   return m;
  }
  const mark=(w,i)=>prefs.tags?.[exampleKey(w,i)]||{};
- const origin=(w,i)=>mark(w,i).source||source(w,i);
+ let inferred=new Map(),localTitles=new Map();
+ const origin=(w,i)=>{
+  const src=mark(w,i).source||source(w,i);
+  return src==='base'&&!mark(w,i).source&&inferred.size?inferred.get(exampleKey(w,i))||src:src;
+ };
  // Select by source without changing positions or the keys used by recordings.
  function visible(w,i,page){
   const src=origin(w,i);
@@ -213,18 +218,18 @@ window.WFReading=(()=>{
   const index=new Map(),found=[];
   for(const w of cards)for(const [i,x] of (w.ex||[]).entries()){
    const key=exampleKey(w,i);
-   if(!key.includes(':merged:')||origin(w,i)!=='base'||mark(w,i).source)continue;
+   if(source(w,i)!=='base'||mark(w,i).source)continue;
    const phrase=norm(x.slice(0,3).join('')),words=phrase.split(' ');
-   if(words.length<5)continue;
-   const prefix=words.slice(0,5).join(' ');
+   if(words.length<4&&!(words.length>=2&&/\b(?:potter|dumbledore|hogwarts|hagrid|hermione|voldemort|dwight|schrute|dunder|mifflin|beesly|halpert)\b/.test(phrase)))continue;
+   const prefix=words.slice(0,2).join(' ');
    if(!index.has(prefix))index.set(prefix,[]);
    index.get(prefix).push([key,phrase]);
   }
   if(!index.size)return found;
-  for(const line of raw.split(/\n+/)){
+  for(const line of [raw]){
    const words=norm(line).split(' ');
-   for(let i=0;i+5<=words.length;i++){
-    const a=index.get(words.slice(i,i+5).join(' '));if(!a)continue;
+   for(let i=0;i+2<=words.length;i++){
+    const a=index.get(words.slice(i,i+2).join(' '));if(!a)continue;
     for(const [key,phrase] of a)if(words.slice(i,i+phrase.split(' ').length).join(' ')===phrase)found.push(key);
    }
   }
@@ -271,6 +276,7 @@ window.WFReading=(()=>{
      const {pkg,opt}=prepare(data,label,+size.value,mode.value,W);
      const controls=d.querySelectorAll('button,input,select');controls.forEach(b=>b.disabled=true);d.oncancel=e=>e.preventDefault();
      try{
+      await putBooks([makeBook(label,chunks.map((text,i)=>({text,label:files.length>1?files[i].name:""})))]);
       const r=await WFAnki.importSelected(pkg,opt,{baseBlockCount:window.WF_IMPORT_BASE_BLOCKS,progress:(a,b)=>commit.textContent=Math.floor(100*a/b)+'%'});
       commit.textContent=tx('Added / linked / skipped','Новых / связано / пропущено')+' · '+[r.cards.length,r.linked||0,r.skipped||0].join(' / ');
       setTimeout(()=>location.reload(),1800);
@@ -288,42 +294,151 @@ window.WFReading=(()=>{
    }catch(e){out.textContent=e.message}finally{input.disabled=false}
   };
  }
- // A file stays in memory. Only individually saved passages enter the profile.
- let book=null,bookPage=0,savedOnly=false;
- function books(){
+ // Keep full texts outside cloud sync and the profile's localStorage quota.
+ let selected=null,bookPage=0,rows=[],generation=0;
+ function library(write){
+  return new Promise((resolve,reject)=>{
+   const key='wf-reading',open=indexedDB.open(window.WFProfiles?.dbName(key)||key,1);
+   open.onupgradeneeded=()=>open.result.createObjectStore('books',{keyPath:'id'});
+   open.onerror=()=>reject(open.error);
+   open.onsuccess=()=>{
+    const db=open.result,t=db.transaction('books',write?'readwrite':'readonly'),store=t.objectStore('books');
+    const req=write?write.forEach(b=>store.put(b)):store.getAll();
+    t.oncomplete=()=>resolve(req?.result);t.onabort=()=>reject(t.error);db.close();
+   };
+  });
+ }
+ async function putBooks(list){
+  if(!list.length||new Set(list.map(b=>b.id)).size!==list.length)throw bad();
+  const old=await library();
+  if(old.some(b=>!b.deleted&&list.some(x=>x.id===b.id))&&!confirm(tx('Replace matching titles?','Заменить совпадающие блоки?')))return false;
+  await library(list);await restoreSources();return true;
+ }
+ async function restoreSources(){
+  try{
+   const books=(await library()).filter(b=>!b.deleted);
+   const tags=new Map();
+   for(const b of books){
+    const code=sourceCode(b.name);
+    for(const key of matches(b.parts.map(p=>p.text).join(' '),W)){
+     tags.set(key,tags.has(key)&&tags.get(key)!==code?null:code);
+    }
+   }
+   localTitles=new Map(books.map(b=>[sourceCode(b.name),b.name]));
+   inferred=tags;
+   document.querySelectorAll('.wc').forEach(el=>el.refreshSources?.());
+  }catch(e){console.warn('Reading source index unavailable',e)}
+ }
+ function makeBook(name,sections){
+  if(typeof name!=='string'||!name.trim()||!Array.isArray(sections)||!sections.length||sections.length>150)throw bad();
+  name=name.trim().slice(0,100);
+  const parts=[];
+  for(const section of sections){
+   if(typeof section.text!=='string')throw bad();
+   const a=analyze(section.text,[]).parts;
+   for(let i=0;i<a.length;i+=2){
+    const text=a.slice(i,i+2).map(p=>p.text).join(' ');
+    parts.push({text,label:String(section.label||'').slice(0,100)});
+   }
+  }
+  return {id:hash(name.toLowerCase()),name,parts};
+ }
+ function vocabulary(){
+  const map=new Map();
+  for(const w of W){
+   const s=state(w);if(!s.seen)continue;
+   const key=(w.stem||w.en).toLowerCase().replace(/^to /,'');
+   const known=!!s.deferredUntil||learned(w);
+   if(!map.has(key)||known)map.set(key,{known,id:w.id});
+  }
+  return map;
+ }
+ function tokens(text){return text.toLowerCase().replace(/[’‘]/g,"'").match(token)||[]}
+ function stories(){return rows}
+ async function books(){
   const box=$('#bookCard');if(!box)return;
+  const run=++generation;
   box.replaceChildren();
   const el=(parent,tag,text,cls='')=>{
    const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n;
   };
   const top=el(box,'div','','book-top');
-  el(top,'h2',tx('Books','Книги'));
-  const file=el(box,'input','');file.type='file';file.accept='.fb2,.epub,.txt';file.hidden=true;
-  const choose=button(top,tx('Open book','Открыть книгу'),()=>file.click());choose.className='pill';
-  const notice=el(box,'p',tx('FB2, EPUB or TXT. Only saved passages stay after reload.','FB2, EPUB или TXT. После перезагрузки останутся только сохранённые отрывки.'),'mu');
+  el(top,'h2',tx('Books, Films, TV shows','Книги, фильмы, сериалы'));
+  const file=el(box,'input','');file.type='file';file.accept='.fb2,.epub,.txt,.srt,.vtt,.json';file.multiple=true;file.hidden=true;
+  const choose=button(top,tx('+ Add','+ Добавить'),()=>file.click());choose.className='pill';
+  const notice=el(box,'p',tx('FB2 · EPUB · TXT · SRT · VTT · WordSkill JSON. Saved on this device.','FB2 · EPUB · TXT · SRT · VTT · WordSkill JSON. Хранится на этом устройстве.'),'mu');
   file.onchange=async()=>{
-   const f=file.files[0];if(!f)return;
-   choose.disabled=true;notice.textContent=tx('Reading…','Чтение…');
+   const files=Array.from(file.files).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+   if(!files.length)return;
+   choose.disabled=true;
    try{
-    const raw=await extract(f);if(!box.contains(file))return;
-    const data=analyze(raw,W);
-    book={name:f.name.replace(/\.[^.]+$/,'').replace(/[<>]/g,'').slice(0,100),parts:data.parts.map(p=>p.text)};
-    savedOnly=false;bookPage=0;books();
-   }catch(e){notice.textContent=e.message;choose.disabled=false;file.value=''}
+    if(files.length>150||files.reduce((n,f)=>n+f.size,0)>32*1024*1024)throw bad();
+    const list=[];
+    for(const f of files){
+     if(/\.json$/i.test(f.name)){
+      const pack=JSON.parse(await f.text());
+      if(pack.wordskillReading!==1||!Array.isArray(pack.books)||pack.books.length>100)throw bad();
+      for(const b of pack.books)list.push(makeBook(b.name,b.sections));
+     }else{
+      const name=f.name.replace(/\.[^.]+$/,'');
+      const series=/\.(srt|vtt)$/i.test(f.name);
+      const group=series?name.replace(/[ ._-]*s\d+[ex]\d+.*$/i,'').replace(/[._]/g,' ').trim()||name:name;
+      const b=makeBook(group,[{text:await extract(f),label:series?name:''}]);
+      const prev=list.find(x=>x.id===b.id);
+      if(series&&prev)prev.parts.push(...b.parts);else list.push(b);
+     }
+    }
+    if(await putBooks(list)){selected=null;bookPage=0;books()}
+   }catch(e){notice.textContent=e.message}finally{choose.disabled=false;file.value=''}
   };
+  let savedBooks=[];
+  try{savedBooks=await library()}catch(e){notice.textContent=e.message}
+  if(run!==generation)return;
   const saved=personalStoryRows().filter(x=>x.readingTitle||x.kind==='reading');
-  const savedTexts=new Set(saved.map(x=>x.text.trim()));
-  if(book){
-   const tabs=el(box,'div','','book-top');
-   el(tabs,'b',savedOnly?tx('Saved','Сохранённые'):book.name);
-   const change=button(tabs,savedOnly?tx('Open book','К книге'):tx('Saved','Сохранённые')+' · '+saved.length,()=>{savedOnly=!savedOnly;bookPage=0;books()});
-   change.className='pill';
+  const shelf=new Map([...options()].filter(([id,name])=>id!=='base'&&(!localTitles.has(id)||id==='h'||id==='o')).map(([code,name])=>[hash(name.toLowerCase()),{id:hash(name.toLowerCase()),code,name,parts:[]}]));
+  for(const b of savedBooks)if(b.deleted)shelf.delete(b.id);else shelf.set(b.id,b);
+  if(saved.length)shelf.set('saved',{id:'saved',name:tx('Saved','Сохранённые'),parts:saved.map(s=>({text:s.text,label:s.readingTitle}))});
+  const book=shelf.get(selected);
+  if(!book){
+   selected=null;rows=[];
+   for(const b of shelf.values()){
+    const line=el(box,'div','','book-top book-item');
+    const open=button(line,b.name+' · '+(b.parts.length||tx('Card examples','Примеры карточек')),()=>{selected=b.id;bookPage=0;books()});
+    open.style.cssText='flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere';
+    if(b.id==='saved')continue;
+    const remove=async()=>{
+     if(!confirm(tx('Remove this block and its local passages? Cards and saved stories stay.','Удалить блок и его локальные отрывки? Карточки и сохранённые истории останутся.')+' '+b.name))return;
+     try{await library([{id:b.id,deleted:true}]);await restoreSources();books()}catch(e){notice.textContent=e.message}
+    };
+    const del=button(line,'×',remove);del.className='pill';del.setAttribute('aria-label',tx('Remove ','Удалить ')+b.name);
+    let start,swiped=false;
+    line.style.touchAction='pan-y';
+    line.addEventListener('click',e=>{if(swiped){e.preventDefault();e.stopPropagation()}},true);
+    line.onpointerdown=e=>{swiped=false;start=[e.clientX,e.clientY]};
+    line.onpointerup=e=>{
+     if(start&&start[0]-e.clientX>70&&Math.abs(start[1]-e.clientY)<40){swiped=true;setTimeout(()=>swiped=false,450);remove()}
+     start=null;
+    };
+    line.onpointercancel=()=>start=null;
+   }
+   return;
   }
-  const reading=book&&!savedOnly;
-  const n=reading?book.parts.length:saved.length;
-  if(!n){el(box,'p',tx('Open a book to see passages and your coverage.','Откройте книгу, чтобы увидеть отрывки и процент знакомых слов.'));return}
-  const known=new Set(W.filter(learned).map(w=>(w.stem||w.en).toLowerCase().replace(/^to /,'')));
-  el(box,'p',tx('Share of words marked learned, including repeats. Exact forms only.','Доля выученных слов с учётом повторов. Считаем точные словоформы.'),'mu');
+  button(box,'‹ '+book.name,()=>{selected=null;books()}).className='pill';
+  if(book.code){
+   const examples=new Set();
+   for(const w of W)for(const [i,x] of (w.ex||[]).entries())if(origin(w,i)===book.code)examples.add(x.slice(0,3).join('').trim());
+   notice.textContent=tx('Card examples only, in library order. Add the source for continuous passages.','Примеры из карточек в порядке словаря. Добавьте исходный файл для связных отрывков.');
+   if(examples.size&&/[a-z]/i.test([...examples].join(' ')))book.parts=makeBook(book.name,[{text:[...examples].join('\n')}]).parts;
+  }
+  const byId=new Map(W.map(w=>[w.id,w])),vocab=vocabulary(),savedTexts=new Map(saved.map(s=>[s.text.trim(),s]));
+  rows=book.parts.map(({text,label},i)=>({
+   id:'passage-'+book.id+'-'+i+'-'+hash(text),kind:'passage',text,group:book.name,
+   title:[book.name,label,i+1].filter(Boolean).join(' · '),
+   ids:[...new Set(tokens(text).map(k=>vocab.get(k)?.id).filter(Boolean))]
+  }));
+  for(const row of rows)row.cards=row.ids.map(id=>byId.get(id));
+  const n=rows.length;if(!n)return;
+  el(box,'p',tx('Green · learned or known. Underlined · in Review. Exact word forms.','Зелёный · выучено или знакомо. Подчёркивание · в Review. Точные словоформы.'),'mu');
   const size=10,last=Math.ceil(n/size)-1;bookPage=Math.min(last,bookPage);
   if(last){
    const nav=el(box,'div','','book-top');
@@ -334,28 +449,31 @@ window.WFReading=(()=>{
    const next=button(nav,'›',()=>{bookPage++;books()});next.className='pill';next.disabled=bookPage===last;
   }
   for(let i=bookPage*size;i<Math.min(n,(bookPage+1)*size);i++){
-   const text=reading?book.parts[i]:saved[i].text;
-   const name=reading?book.name+' · '+(i+1):saved[i].readingTitle||tx('Passage','Отрывок');
-   const words=(text.toLowerCase().replace(/[’‘]/g,"'").match(token)||[]).filter(x=>x.length<=60&&(x.length>1||x==='a'||x==='i'));
-   const hits=words.filter(x=>known.has(x)).length,pct=words.length?100*hits/words.length:0;
+   const {text,title:name,ids,id}=rows[i],words=tokens(text);
+   const hits=words.filter(k=>vocab.has(k)).length,pct=100*hits/Math.max(1,words.length);
    const row=el(box,'details','','book-item'),summary=el(row,'summary',''),line=el(summary,'div','','book-top');
    el(line,'strong',name);el(line,'b',pct.toFixed(1)+'%','book-score');
    const meter=el(summary,'progress','');meter.max=100;meter.value=pct;meter.setAttribute('aria-label',name);
-   el(summary,'small',hits+' / '+words.length+' · '+text.slice(0,88)+(text.length>88?'…':''),'mu');
-   el(row,'article',text);
-   const saveBtn=button(row,tx('Save passage','Сохранить отрывок'),()=>{
-    if(!appendPersonalStory(text,[],'reading','',name)){saveBtn.textContent=tx('Could not save','Не удалось сохранить');return}
-    savedTexts.add(text);saveBtn.disabled=true;saveBtn.textContent=tx('Saved','Сохранено');
-    const link=personalStoryRows().find(x=>x.text.trim()===text.trim());if(link)listen(link);
+   el(summary,'small',hits+' / '+words.length+' · '+text.slice(0,88)+'…','mu');
+   button(row,tx('Listen in Stories','Слушать в историях'),()=>{
+    storyFilter='passages';storyQuery='';storyMatch='all';storyLastId=id;
+    showTab('stories');$('#practiceBack').textContent='‹ '+book.name;$('#practiceBack').dataset.books='1';$('main').scrollTop=0;
    });
-   function listen(item){
-    button(row,tx('Open in Stories · listen','Открыть в историях · слушать'),()=>{
-     storyFilter='mine';storyQuery='';storyMatch='all';storyLastId='mine-'+item.id;
-     showTab('stories');$('#practiceBack').textContent=tx('← Books','← Книги');$('#practiceBack').dataset.books='1';$('main').scrollTop=0;
+   const article=el(row,'article','');let at=0;
+   for(const m of text.matchAll(/[a-z]+(?:['’‘][a-z]+)*/gi)){
+    const card=vocab.get(m[0].toLowerCase().replace(/[’‘]/g,"'"));if(!card)continue;
+    article.append(text.slice(at,m.index));
+    const span=el(article,'span',m[0]);span.style.cssText=card.known?'background:#34c78440;border-radius:4px':'text-decoration:underline 2px #6099ef';
+    at=m.index+m[0].length;
+   }
+   article.append(text.slice(at));
+   if(!savedTexts.has(text.trim())){
+    const saveBtn=button(row,tx('Save passage','Сохранить отрывок'),()=>{
+     if(!appendPersonalStory(text,ids,'reading','',name)){saveBtn.textContent=tx('Could not save','Не удалось сохранить');return}
+     saveBtn.disabled=true;saveBtn.textContent=tx('Saved','Сохранено');
     });
    }
-   if(savedTexts.has(text.trim())){saveBtn.remove();listen(reading?saved.find(x=>x.text.trim()===text.trim()):saved[i])}
   }
  }
- return {books,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
+ return {books,stories,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
 })();
