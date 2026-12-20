@@ -16,6 +16,11 @@ function cardText(w,blockId){
  for(const k of strings)p[k]=k==='ankiSource'?(w[k]?'anki':''):String(w[k]??'');
  p.syn=(w.syn||[]).map(String);
  p.ex=(w.ex||[]).map((x,i)=>[...Array.from({length:4},(_,j)=>String(x[j]??'')),null,String(x[5]||w.id+':ex'+i)]);
+ // The source is independent of the order of examples and their audio.
+ if(w.exampleSources){
+  const tags=p.ex.map(x=>[x[5],w.exampleSources[x[5]]]).filter(([,v])=>v==='h'||v==='o');
+  if(tags.length)p.exampleSources=Object.fromEntries(tags);
+ }
  p.ankiPart=w.ankiPart&&Number.isFinite(Number(w.ankiPart.start))&&Number.isFinite(Number(w.ankiPart.end))?{start:Number(w.ankiPart.start),end:Number(w.ankiPart.end)}:null;
  return p;
 }
@@ -60,6 +65,7 @@ function compare(local,base,remote,choice){
 function cardConflictSide({row,b}){return row.kind==='card'?(b?'local':'cloud'):undefined}
 function mergeCard(old,row,index,indexFor){
  const p=row.payload,w={...(old||{}),...p,id:row.item_id,block:index};
+ if(!p.exampleSources)delete w.exampleSources;
  delete w.blockId;
  delete w.linkedBlockIds;
  w.linkedBlocks=(p.linkedBlockIds||[]).map(id=>indexFor(id));

@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.40',date:'2026-12-20',changes:[{en:'Study up to three examples each from Harry Potter and The Office. Favorites take priority.',ru:'В карточке до трёх примеров из Harry Potter и до трёх из The Office. Приоритет у избранных.'}]},
   {version:'2.6.39',date:'2026-12-20',changes:[{en:'Reveal an example translation and tap the star to save it in Blocks → Favorite sentences.',ru:'Раскройте перевод примера и нажмите звёздочку. Сохранённые фразы появятся в разделе «Блоки → Избранные предложения».'}]},
   {version:'2.6.38',date:'2026-12-20',changes:[{en:'Find passages and learned vocabulary coverage in Practice → Books. Typing keeps current audio playing until you check.',ru:'В Практике появились Книги с покрытием каждого отрывка. При наборе ответа озвучка продолжается до проверки.'}]},
   {version:'2.6.37',date:'2026-12-20',changes:[{en:'Build vocabulary from books or subtitles in Blocks. Filter examples by source and assign them to meanings.',ru:'В подборках можно создавать колоды из книг и субтитров. Выбирайте источники примеров и привязывайте их к значениям.'}]},

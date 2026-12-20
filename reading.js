@@ -10,6 +10,8 @@ window.WFReading=(()=>{
  function source(w,i){
   const k=exampleKey(w,i),match=/^wftext:([ho]):|:wfsource:([\w-]+)$/.exec(k);
   if(match)return match[1]||match[2];
+  const legacy=w.exampleSources?.[k];
+  if(legacy==='h'||legacy==='o')return legacy;
   if(k.includes(':anki:')&&w.ankiDeckName)return ({'Harry Potter':'h','The Office':'o'})[title(w.ankiDeckName)]||'base';
   return 'base';
  }
@@ -24,9 +26,26 @@ window.WFReading=(()=>{
  }
  const mark=(w,i)=>prefs.tags?.[exampleKey(w,i)]||{};
  const origin=(w,i)=>mark(w,i).source||source(w,i);
+ // Select by source without changing positions or the keys used by recordings.
  function visible(w,i,page){
-  const tag=mark(w,i),defs=definitionPages(w);
-  return (!prefs.sources||prefs.sources.includes(origin(w,i)))&&(!tag.sense||!defs.includes(tag.sense)||defs[page]===tag.sense);
+  const src=origin(w,i);
+  if(prefs.sources&&!prefs.sources.includes(src))return false;
+  const defs=definitionPages(w);
+  const eligible=j=>{
+   const sense=mark(w,j).sense;
+   return page==null||!sense||!defs.includes(sense)||defs[page]===sense;
+  };
+  if(!eligible(i))return false;
+  if((src!=='h'&&src!=='o')||w.ex.length<=3)return true;
+  const favorite=j=>typeof sentenceFavorites!=='undefined'&&sentenceFavorites.has(exampleKey(w,j));
+  const starred=favorite(i);
+  let before=0;
+  for(let j=0;j<w.ex.length;j++){
+   if(j===i||origin(w,j)!==src||!eligible(j))continue;
+   const other=favorite(j);
+   if((other&&!starred)||(other===starred&&j<i))if(++before===3)return false;
+  }
+  return true;
  }
  function dialog(heading){
   const d=document.createElement('dialog');d.className='wf-reader';
@@ -59,7 +78,7 @@ window.WFReading=(()=>{
    const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!prefs.sources||prefs.sources.includes(id);c.value=id;checks.push(c);label.append(c,t);filters.append(label);
   }
   const limit=field(box,tx('Initially show','Показывать сразу'),[['2','2'],['1','1'],['0',tx('All','Все')]],String(prefs.limit??2));
-  const help=document.createElement('small');help.textContent=tx('Local to this profile. Clear all sources to hide examples.','Для этого профиля на устройстве. Снимите все отметки, чтобы скрыть примеры.');box.append(help);
+  const help=document.createElement('small');help.textContent=tx('Up to three per source for Harry Potter and The Office. Favorites first. Clear all sources to hide examples.','Harry Potter и The Office — до трёх примеров из каждого источника. Приоритет у избранных. Снимите все отметки, чтобы скрыть примеры.');box.append(help);
   button(box,tx('Save','Сохранить'),()=>{
    const ids=checks.filter(x=>x.checked).map(x=>x.value);
    const next={...prefs,sources:ids.length===checks.length?null:ids,limit:+limit.value};
