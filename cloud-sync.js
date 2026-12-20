@@ -6,16 +6,88 @@
  const PUBLIC_KEY='sb_publishable__hkqrdhUEPU0fkqWrWmFFw_hh0Odhk3';
  const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks','wf_sentence_favorites'];
  function snapshot(storage){return Object.fromEntries(KEYS.map(k=>[k,storage.getItem(k)]))}
- // Typed answers, hint visibility, and other temporary UI state stay local.
- function meaningful(payload,ignoreSelection=!!root.WFLibrarySync?.enabled()){const out={...payload};if(out.wf_sentence_favorites==null)delete out.wf_sentence_favorites;if(ignoreSelection)delete out.wf_blocks;for(const k of ['wf_session_learn','wf_session_review']){if(typeof out[k]!=='string')continue;try{const v=JSON.parse(out[k]);if(v&&typeof v==='object'&&!Array.isArray(v)){delete v.ui;out[k]=JSON.stringify(v)}}catch(_){}}return out}
+ // Only study results and explicit lists travel between devices. The old
+ // envelope still accepts session/settings fields for older clients.
+ const SHARED=['wf_progress','wf_next','wf_favorites','wf_sentence_favorites','wf_daily_learn'];
+ const meaningful=p=>Object.fromEntries(SHARED.map(k=>[k,p[k]??null]));
+ const same=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
+ const unique=(a,b)=>[...new Set([...a,...b])];
+ function readField(p,k,fallback){
+  if(p?.[k]==null)return fallback;
+  const v=JSON.parse(p[k]);
+  if(!v||typeof v!=='object'||Array.isArray(v)!==Array.isArray(fallback))throw Error('Invalid '+k);
+  return v;
+ }
+ function mergeList(a,b,base){
+  const old=new Set(base),left=new Set(a),right=new Set(b);
+  // A deletion only applies to entries we have actually synchronized before.
+  return unique(b,a).filter(id=>!old.has(id)||(left.has(id)&&right.has(id)));
+ }
+ function reviewKey(log){
+  // A corrected grade retains the original review timestamp.
+  return log?.review?JSON.stringify([log.review,log.source||'review']):JSON.stringify(log);
+ }
+ function events(s){
+  if(s?.history!=null&&!Array.isArray(s.history))throw Error('Invalid review history');
+  return new Map((s?.history||[]).map(x=>[reviewKey(x),x]));
+ }
+ function lastAction(s){
+  return Math.max(Number(s?.last)||0,Number(s?.introducedAt)||0,Date.parse(s?.card?.last_review)||0,Date.parse(s?.history?.at(-1)?.review)||0);
+ }
+ function mergeWord(a,b,base){
+  if(same(a,b)||same(a,base))return b;
+  if(same(b,base))return a;
+  if(a==null||b==null)return a??b;
+  // Retain the latest actual scheduler state, including intentional deferrals.
+  // Never synthesize a grade by replaying the other device's answers.
+  const newer=lastAction(a)>lastAction(b)?a:b;
+  if(!a.history&&!b.history)return newer;
+  const l=events(a),r=events(b),old=events(base);
+  const history=unique(r.keys(),l.keys()).map(key=>{
+   const x=l.get(key),y=r.get(key);
+   if(!x||!y)return x||y;
+   if(same(y,old.get(key)))return x;
+   if(same(x,old.get(key)))return y;
+   return newer===a?x:y;
+  }).sort((x,y)=>(Date.parse(x.review)||0)-(Date.parse(y.review)||0));
+  return {...newer,history};
+ }
+ function mergeProgress(local,cloud,base=null){
+  const result={...cloud};
+  for(const k of SHARED){
+   // Missing storage (e.g. a fresh browser) is not an explicit reset.
+   // WordSkill saves intentional resets as {} or [].
+   if(local[k]==null||local[k]===cloud[k])continue;
+   if(cloud[k]==null){result[k]=local[k];continue}
+   if(base&&local[k]===base[k])continue;
+   if(base&&cloud[k]===base[k]){result[k]=local[k];continue}
+   if(k==='wf_progress'){
+    const a=readField(local,k,{}),b=readField(cloud,k,{}),old=readField(base,k,{});
+    const get=(obj,id)=>Object.hasOwn(obj,id)?obj[id]:undefined;
+    const merged=Object.create(null);
+    for(const id of unique(Object.keys(b),Object.keys(a))){
+     const value=mergeWord(get(a,id),get(b,id),get(old,id));
+     if(value!=null)merged[id]=value;
+    }
+    result[k]=JSON.stringify(merged);
+   }else if(k==='wf_daily_learn'){
+    const a=readField(local,k,{}),b=readField(cloud,k,{}),old=readField(base,k,{});
+    if(!a.date||a.date<b.date)continue;
+    if(!b.date||a.date>b.date){result[k]=local[k];continue}
+    const ids=mergeList(a.ids,b.ids,old.date===a.date?old.ids:[]);
+    result[k]=JSON.stringify({date:a.date,ids,extra:Math.max(a.extra||0,b.extra||0)});
+   }else{
+    result[k]=JSON.stringify(mergeList(readField(local,k,[]),readField(cloud,k,[]),readField(base,k,[])));
+   }
+  }
+  return normalized(result);
+ }
  function fingerprint(payload){return JSON.stringify(meaningful(payload))}
- function shortState({signedIn,online,busy,conflict,message,dirty}){
+ function shortState({signedIn,online,busy,message,dirty}){
   if(!signedIn)return message==='error'?'error':'local';
   if(!online)return 'offline';
   if(busy)return 'busy';
   if(message==='error')return 'error';
-  if(message==='first')return 'first';
-  if(conflict||message==='choice')return 'choice';
   if(message==='waiting')return 'waiting';
   if(dirty||message!=='ok')return 'pending';
   return 'ok';
@@ -23,31 +95,28 @@
  function normalized(payload){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('Invalid cloud progress');
   const out={};for(const k of KEYS){const v=k==='wf_sentence_favorites'?(payload[k]??null):payload[k];if(v!==null&&typeof v!=='string')throw Error('Invalid progress field');if(v!==null)JSON.parse(v);out[k]=v}
+  for(const k of SHARED){
+   if(out[k]==null)continue;
+   const obj=readField(out,k,k==='wf_progress'||k==='wf_daily_learn'?{}:[]);
+   if(k==='wf_daily_learn'&&(typeof obj.date!=='string'||!Array.isArray(obj.ids)||!Number.isInteger(obj.extra)))throw Error('Invalid daily progress');
+  }
   if(JSON.stringify(out).length>4500000)throw Error('Progress exceeds sync size limit');
   return out;
  }
- function plan(localHash,remoteHash,base,remoteRevision){
-  if(remoteRevision===null)return base?'conflict':'first-upload';
-  if(localHash===remoteHash)return 'equal';
-  if(!base)return 'first-choice';
-  if(remoteRevision===base.revision&&remoteHash===base.hash)return 'upload';
-  if(localHash===base.hash)return 'download';
-  return 'conflict';
- }
  function apply(storage,payload){
   const next=normalized(payload),before=snapshot(storage);
-  try{for(const k of KEYS){if(k==='wf_blocks'&&root.WFLibrarySync?.enabled())continue;if(next[k]===null)storage.removeItem(k);else storage.setItem(k,next[k])}}
-  catch(e){for(const k of KEYS){try{if(before[k]===null)storage.removeItem(k);else storage.setItem(k,before[k])}catch(_){}}throw e}
+  try{for(const k of SHARED){if(next[k]===null)storage.removeItem(k);else storage.setItem(k,next[k])}}
+  catch(e){for(const k of SHARED){try{if(before[k]===null)storage.removeItem(k);else storage.setItem(k,before[k])}catch(_){}}throw e}
  }
- if(typeof module!=='undefined')module.exports={KEYS,snapshot,normalized,plan,apply,shortState,meaningful,fingerprint};
+ if(typeof module!=='undefined')module.exports={KEYS,snapshot,normalized,mergeProgress,apply,shortState,meaningful,fingerprint};
  if(typeof document==='undefined')return;
  const panel=document.getElementById('wfSyncPanel'),el=document.getElementById('wfCloud');if(!panel||!el)return;
- const q=s=>el.querySelector(s),email=q('[name=email]'),password=q('[name=password]'),login=q('[data-cloud-login]'),signup=q('[data-cloud-signup]'),logout=q('[data-cloud-logout]'),now=panel.querySelector('[data-cloud-sync]'),up=q('[data-cloud-upload]'),down=q('[data-cloud-download]'),status=q('[data-cloud-status]'),summaryState=q('.wf-sync-state'),account=q('[data-cloud-account]'),authForm=q('.wf-cloud-auth'),controls=q('.wf-cloud-controls');
+ const q=s=>el.querySelector(s),email=q('[name=email]'),password=q('[name=password]'),login=q('[data-cloud-login]'),signup=q('[data-cloud-signup]'),logout=q('[data-cloud-logout]'),now=panel.querySelector('[data-cloud-sync]'),status=q('[data-cloud-status]'),summaryState=q('.wf-sync-state'),account=q('[data-cloud-account]'),authForm=q('.wf-cloud-auth'),controls=q('.wf-cloud-controls');
  const local=root.WFProfiles?.storage??root.localStorage,raw=root.localStorage,profile=root.WFProfiles?.id||'default',prefix='wordflow.cloud.v1.'+profile+'.';
  const tr=(en,ru)=>document.documentElement.lang==='ru'?ru:en;
  function read(k){try{return JSON.parse(raw.getItem(prefix+k)||'null')}catch(_){return null}}
  function write(k,v){if(v===null)raw.removeItem(prefix+k);else raw.setItem(prefix+k,JSON.stringify(v))}
- let session=read('session'),binding=read('binding'),busy=false,conflict=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null,remoteVersion=undefined,decision=null;
+ let session=read('session'),binding=read('binding'),busy=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null;
  let observed=fingerprint(snapshot(local)),timer=null,queued=false,lastCheck=0,backgrounded=false,retryDelay=30000;
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
  let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false,libraryDone=0,libraryTotal=null,libraryStarted=0;
@@ -137,22 +206,16 @@
   q('.wf-sync-title').textContent=tr('Sync','Синхронизация');
   email.placeholder=tr('Email','Электронная почта');password.placeholder=tr('Password (8+ characters)','Пароль (от 8 символов)');
   login.textContent=tr('Sign in','Войти');signup.textContent=tr('Create account','Создать аккаунт');logout.textContent=tr('Sign out','Выйти');
-  const first=conflict&&remoteVersion===null;
-  now.textContent=busy?tr('↻ Wait','↻ Ждём'):first?tr('↑ Upload','↑ Загрузить'):tr('↻ Sync','↻ Sync');
-  now.title=first?tr('Upload this device’s progress','Загрузить прогресс этого устройства'):tr('Sync now','Синхронизировать сейчас');now.setAttribute('aria-label',now.title);
-  up.textContent=first?tr('↑ Upload progress from this device','↑ Загрузить прогресс этого устройства'):decision==='local'?tr('Confirm upload','Подтвердить загрузку'):tr('Use this device','Использовать данные этого устройства');
-  down.textContent=decision==='cloud'?tr('Confirm download','Подтвердить загрузку из облака'):tr('Use cloud version','Использовать данные облака');
-  authForm.hidden=!!session;controls.hidden=!session;up.hidden=!conflict;down.hidden=!conflict||first;
-  up.classList.toggle('wf-sync-primary',first||decision==='local');down.classList.toggle('wf-sync-primary',decision==='cloud');
+  now.textContent=busy?tr('↻ Wait','↻ Ждём'):tr('↻ Sync','↻ Синхр.');
+  now.title=tr('Merge progress','Объединить прогресс');now.setAttribute('aria-label',now.title);
+  authForm.hidden=!!session;controls.hidden=!session;
   account.textContent=session?.user?.email||binding?.email||'';
-  for(const b of [login,signup,logout,now,up,down])b.disabled=busy||reloading;
-  const lines={offline:tr('Offline · changes stay on this device','Офлайн · изменения остаются на устройстве'),busy:tr('Synchronizing…','Синхронизация…'),ok:tr('Progress synced','Прогресс сохранён')+(lastSynced?' · '+new Date(lastSynced).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):''),choice:tr('Choose which version to use. No data has been replaced.','Выберите, какую версию использовать. Данные не заменены.'),first:tr('Cloud is empty. Tap Upload to save your current progress. Nothing on this device will be erased.','Облако пустое. Нажмите «Загрузить», чтобы сохранить текущий прогресс. Данные устройства не удаляются.'),waiting:tr('Cloud has newer progress. Return to Home to apply it.','В облаке новый прогресс. Вернитесь на главный экран.'),confirm:tr('Confirm your email, then sign in here.','Подтвердите почту, затем войдите здесь.'),signedout:tr('Local progress is kept on this device.','Локальный прогресс остаётся на устройстве.'),error:lastError};
+  for(const b of [login,signup,logout,now])b.disabled=busy||reloading;
+  const lines={offline:tr('Offline · changes stay on this device','Офлайн · изменения остаются на устройстве'),busy:tr('Synchronizing…','Синхронизация…'),ok:tr('Progress synced','Прогресс сохранён')+(lastSynced?' · '+new Date(lastSynced).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):''),waiting:tr('Return to Home to apply merged progress.','Вернитесь на главный экран, чтобы применить объединённый прогресс.'),confirm:tr('Confirm your email, then sign in here.','Подтвердите почту, затем войдите здесь.'),signedout:tr('Local progress is kept on this device.','Локальный прогресс остаётся на устройстве.'),error:lastError};
   status.textContent=lines[message]||tr('Sign in on both devices to sync learning progress.','Войдите на обоих устройствах для синхронизации прогресса.');
-  if(decision==='local')status.textContent=tr('Tap Confirm upload to replace the cloud copy. The local progress stays unchanged.','Нажмите «Подтвердить загрузку», чтобы заменить облачную копию. Локальный прогресс останется.');
-  if(decision==='cloud')status.textContent=tr('Tap Confirm download to use the cloud copy. A recovery snapshot is kept before replacing local progress.','Нажмите «Подтвердить загрузку из облака». Перед заменой локального прогресса сохраняется резервный снимок.');
   status.dataset.state=message;
-  const state=shortState({signedIn:!!session,online:navigator.onLine,busy,conflict,message,dirty:verifiedSnapshot!==fingerprint(snapshot(local))});
-  const labels={local:tr('○ Local','○ Локально'),offline:tr('○ Offline','○ Офлайн'),busy:tr('↻ Syncing','↻ Синхр.'),first:tr('↑ First upload','↑ Первая загрузка'),choice:tr('! Choose version','! Выбор версии'),error:tr('! Sync error','! Ошибка'),waiting:tr('↓ Cloud update','↓ Из облака'),pending:tr('● Sync needed','● Нужна синхр.'),ok:tr('✓ Progress synced','✓ Прогресс сохранён')};
+  const state=shortState({signedIn:!!session,online:navigator.onLine,busy,message,dirty:verifiedSnapshot!==fingerprint(snapshot(local))});
+  const labels={local:tr('○ Local','○ Локально'),offline:tr('○ Offline','○ Офлайн'),busy:tr('↻ Syncing','↻ Синхр.'),error:tr('! Sync error','! Ошибка'),waiting:tr('↓ Cloud update','↓ Из облака'),pending:tr('● Sync needed','● Нужна синхр.'),ok:tr('✓ Progress synced','✓ Прогресс сохранён')};
   const combined=libraryConflict?'choice':libraryBusy?'busy':state;summaryState.dataset.syncState=combined;summaryState.textContent=libraryConflict?tr('! Conflicts: ','! Конфликты: ')+libraryConflict.conflicts.length:libraryBusy?tr('↻ Syncing','↻ Синхр.'):labels[state];
   if(message==='ok'&&state==='pending'){status.textContent=tr('Local progress has changed. Sync pending.','Локальный прогресс изменился. Ожидается синхронизация.');status.dataset.state='pending'}
  }
@@ -211,7 +274,7 @@
  };
  if(q('[data-library-now]'))q('[data-library-now]').onclick=()=>{if(libraryConflict){libraryConflict=null}syncLibrary()};
  for(const side of ['local','cloud']){const b=q('[data-library-'+side+']');if(b)b.onclick=()=>{if(!libraryConflict)return;if(root.confirm(tr('Resolve all '+libraryConflict.conflicts.length+' conflicting items using '+side+' text? Other items will still merge.','Разрешить все '+libraryConflict.conflicts.length+' конфликтующих записей в пользу '+(side==='local'?'устройства':'облака')+'? Остальные записи объединятся.')))syncLibrary({side,signature:libraryConflict.signature})}}
- root.addEventListener('wf:sync-idle',()=>{if(libraryWanted&&!libraryBusy&&!libraryConflict&&libraryMessage.indexOf('failed')<0&&libraryMessage.indexOf('Ошибка')<0&&home())scheduleLibrary()});
+ root.addEventListener('wf:sync-idle',()=>{if(queued&&!busy&&!reloading&&message!=='waiting')schedule();if(libraryWanted&&!libraryBusy&&!libraryConflict&&libraryMessage.indexOf('failed')<0&&libraryMessage.indexOf('Ошибка')<0&&home())scheduleLibrary()});
  function report(m,error=''){message=m;lastError=error;draw()}
  async function request(path,{method='GET',body,token,headers={}}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
@@ -260,27 +323,89 @@
   const body={payload,revision:revision===null?1:revision+1,updated_at:new Date().toISOString()};
   const path='/rest/v1/wordflow_progress_v1';
   const rows=await request(revision===null?path:path+'?user_id=eq.'+encodeURIComponent(session.user.id)+'&revision=eq.'+revision,{method:revision===null?'POST':'PATCH',token:access,headers:{Prefer:'return=representation'},body:revision===null?{...body,user_id:session.user.id}:body});
-  if(!Array.isArray(rows)||rows.length!==1)throw Error(tr('Cloud changed during sync. Retry to compare versions.','Облако изменилось во время синхронизации. Повторите сравнение.'));
+  if(Array.isArray(rows)&&!rows.length)throw Object.assign(Error('Revision changed'),{retryRevision:true});
+  if(!Array.isArray(rows)||rows.length!==1||rows[0].revision!==body.revision)throw Error('Invalid sync revision');
   return rows[0].revision;
  }
- function mark(revision,digest,payload,meaningfulHash){verifiedSnapshot=fingerprint(payload);write('base',{revision,hash:digest,meaningfulHash});retryDelay=30000;lastSynced=new Date().toISOString();write('lastSync',lastSynced);conflict=false;decision=null;report('ok')}
- async function pull(row,before,digest,meaningfulHash){
-  if(!home()){report('waiting');return}
-  if(await hash(snapshot(local))!==before){conflict=true;report('choice');return}
-  // No hidden overwrites. Keep a recoverable local snapshot before applying cloud progress.
-  write('previousLocal',{savedAt:new Date().toISOString(),payload:snapshot(local)});
-  // Suppress stale app session writes during reload.
-  if(typeof root.WordFlowPrepareCloudReload!=='function')throw Error('App not ready');
-  root.WordFlowPrepareCloudReload(true);
-  try{apply(local,row.payload);mark(row.revision,digest,row.payload,meaningfulHash);reloading=true;draw();root.location.reload()}
-  catch(e){root.WordFlowPrepareCloudReload(false);throw e}
+ // Keep one last common version and a recovery snapshot per profile/account.
+ // Large histories should not consume the limited localStorage quota.
+ let dbPromise;
+ async function checkpoint(account,store,value){
+  if(!root.indexedDB){
+   const key=store+'.'+account;
+   if(value===undefined)return read(key);
+   write(key,value);return;
+  }
+  if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
+   const open=root.indexedDB.open('wordflow-progress-merge-v1',1);
+   open.onupgradeneeded=()=>open.result.createObjectStore('snapshots');
+   open.onsuccess=()=>resolve(open.result);
+   open.onerror=()=>reject(open.error);
+  }).catch(e=>{dbPromise=null;throw e});
+  const db=await dbPromise;
+  return new Promise((resolve,reject)=>{
+   const tx=db.transaction('snapshots',value===undefined?'readonly':'readwrite');
+   const table=tx.objectStore('snapshots'),key=[profile,account,store];
+   const req=value===undefined?table.get(key):table.put(value,key);
+   tx.oncomplete=()=>resolve(req.result);
+   tx.onabort=()=>reject(tx.error||Error('Cannot save sync state'));
+  });
  }
- async function sync(choice){
+ async function reconcile(account,access,meter){
+  const saved=await checkpoint(account,'common');
+  for(let attempt=0;attempt<4;attempt++){
+   const row=await remote(access);meter?.update(2,4);
+   const payload=normalized(snapshot(local)),before=fingerprint(payload);
+   const cloud=row?.payload||Object.fromEntries(KEYS.map(k=>[k,null]));
+   let base=row&&saved&&row.revision>=saved.revision?saved.payload:null;
+   // Migrate old acknowledged versions when one copy still matches exactly.
+   if(row&&!saved){
+    const legacy=read('base');
+    if(legacy?.hash){
+     if(legacy.revision===row.revision&&legacy.hash===await hash(cloud))base=cloud;
+     else if(legacy.hash===await hash(payload))base=payload;
+    }
+   }
+   const merged=mergeProgress(payload,cloud,base);
+   const digest=fingerprint(merged),incoming=before!==digest;
+   const outgoing=!row||fingerprint(cloud)!==digest;
+   if(incoming||row&&outgoing){
+    await checkpoint(account,'recovery',{at:Date.now(),local:meaningful(payload),cloud:meaningful(cloud)});
+   }
+   if(before!==fingerprint(snapshot(local)))continue;
+   let revision=row?.revision;
+   if(outgoing){
+    try{revision=await push(access,merged,revision??null)}
+    catch(e){if(e.retryRevision||e.code==='23505')continue;throw e}
+   }
+   meter?.update(3,4);
+   // A concurrent answer must be included before updating the baseline.
+   if(before!==fingerprint(snapshot(local)))continue;
+   if(incoming){
+    if(!home()){report('waiting');return}
+    if(typeof root.WordFlowPrepareCloudReload!=='function')throw Error('App not ready');
+    root.WordFlowPrepareCloudReload(true);
+    try{apply(local,merged)}catch(e){root.WordFlowPrepareCloudReload(false);throw e}
+    reloading=true;
+   }
+   try{
+    if(!saved||saved.revision!==revision||fingerprint(saved.payload)!==digest){
+     await checkpoint(account,'common',{revision,payload:meaningful(merged)});
+    }
+    verifiedSnapshot=digest;observed=fingerprint(snapshot(local));retryDelay=30000;
+    lastSynced=new Date().toISOString();write('lastSync',lastSynced);report('ok');
+   }finally{
+    if(incoming)root.location.reload();
+   }
+   return;
+  }
+  throw Error(tr('Progress is still changing. Retrying shortly.','Прогресс меняется. Скоро повторим синхронизацию.'));
+ }
+ async function sync(){
   if(busy||reloading||!session)return;
   if(!navigator.onLine){report('offline');return}
-  if(choice&&!home()){report('error',tr('Close settings and return to Home before choosing a version.','Закройте настройки и вернитесь на главную для выбора версии.'));return}
   clearTimeout(timer);timer=null;queued=false;lastCheck=Date.now();
-  const expected=remoteVersion;
+
   const meter=root.WFTaskMeter?.(tr('Progress sync','Синхронизация прогресса'),status,true);
   meter?.update(0,4);
   busy=true;report('busy');
@@ -291,61 +416,36 @@
     ()=>request('/rest/v1/wordflow_reading_v1?select=title,passages&user_id=eq.'+encodeURIComponent(account),{token:access}),
     ()=>session?.user.id===account&&!reloading
    ).catch(e=>console.warn('Reading delivery will retry',e.message));
-   await relay(access);meter?.update(1,4);const row=await remote(access);meter?.update(2,4);const payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
-   const localMeaningful=await hash(meaningful(payload)),remoteMeaningful=row?await hash(meaningful(row.payload)):null;
-   let baseMeaningful=base?.meaningfulHash;
-   if(baseMeaningful&&root.WFLibrarySync?.enabled()){
-    if(baseMeaningful===await hash(meaningful(payload,false)))baseMeaningful=localMeaningful;
-    else if(row&&baseMeaningful===await hash(meaningful(row.payload,false)))baseMeaningful=remoteMeaningful;
-   }
-   const action=row&&localMeaningful===remoteMeaningful?'equal':baseMeaningful?plan(localMeaningful,remoteMeaningful,{revision:base.revision,hash:baseMeaningful},row?.revision??null):plan(localHash,remoteHash,base,row?.revision??null);
-   meter?.update(3,4);remoteVersion=row?row.revision+':'+remoteHash:null;
-   if(choice&&expected!==remoteVersion){decision=null;conflict=true;report(row?'choice':'first');return}
-   if(choice==='local'){
-    // First upload is an explicit click, never an overwrite. Existing cloud copies require inline confirmation.
-    if(row&&decision!=='local'){conflict=true;decision='local';report('choice');return}
-    if(await hash(snapshot(local))!==localHash)throw Error(tr('Local progress changed. Retry.','Локальный прогресс изменился. Повторите.'));
-    if(row)write('previousCloud',{savedAt:new Date().toISOString(),payload:row.payload});
-    mark(await push(access,payload,row?.revision??null),localHash,payload,localMeaningful);return;
-   }
-   if(choice==='cloud'){
-    if(!row){decision=null;conflict=true;report('first');return}
-    if(decision!=='cloud'){conflict=true;decision='cloud';report('choice');return}
-    await pull(row,localHash,remoteHash,remoteMeaningful);return;
-   }
-   if(action==='equal'){mark(row.revision,remoteHash,row.payload,remoteMeaningful);return}
-   if(action==='upload'){mark(await push(access,payload,row.revision),localHash,payload,localMeaningful);return}
-   if(action==='download'){await pull(row,localHash,remoteHash,remoteMeaningful);return}
-   conflict=true;decision=null;report(row?'choice':'first');
-  }catch(e){decision=null;report('error',tr('Sync failed: ','Синхронизация не выполнена: ')+String(e.message).slice(0,180))}
+   await relay(access);meter?.update(1,4);
+   await reconcile(account,access,meter);
+  }catch(e){report('error',tr('Sync failed: ','Синхронизация не выполнена: ')+String(e.message).slice(0,180))}
   finally{meter?.end(message==='ok');busy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'));
    const dirty=verifiedSnapshot!==fingerprint(snapshot(local));
-   if(!conflict&&!reloading&&session&&dirty&&(queued||verifiedSnapshot!==null)&&message!=='waiting'){
+   if(!reloading&&session&&message!=='waiting'&&(dirty||queued||message==='error')){
     const delay=message==='error'?retryDelay:900;if(message==='error')retryDelay=Math.min(retryDelay*2,300000);schedule(delay);
    }
   }
  }
  login.onclick=()=>authenticate(false);signup.onclick=()=>authenticate(true);authForm.onsubmit=e=>{e.preventDefault();authenticate(false)};
- logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);conflict=false;decision=null;remoteVersion=undefined;libraryConflict=null;libraryMessage='';clearTimeout(libraryTimer);libraryWanted=true;busy=false;report('signedout')}};
- now.onclick=async()=>{if(session&&root.WFLibrarySync?.enabled()&&home()&&!busy&&!libraryConflict){await syncLibrary();if(reloading)return}if(!session||conflict||message==='error'){el.open=true;if(!session)email.focus()}if(session){if(conflict&&remoteVersion===null)sync('local');else if(!conflict||message==='error')sync()}};
- up.onclick=()=>sync('local');down.onclick=()=>sync('cloud');
+ logout.onclick=async()=>{if(busy)return;busy=true;draw();try{if(session&&navigator.onLine)await request('/auth/v1/logout?scope=local',{method:'POST',token:await token()})}catch(_){}finally{session=null;write('session',null);verifiedSnapshot=null;libraryConflict=null;libraryMessage='';clearTimeout(libraryTimer);libraryWanted=true;busy=false;report('signedout')}};
+ now.onclick=async()=>{if(session&&root.WFLibrarySync?.enabled()&&home()&&!busy&&!libraryConflict){await syncLibrary();if(reloading)return}if(!session||message==='error'){el.open=true;if(!session)email.focus()}if(session)await sync()};
  root.WFCloud={sync,render:draw,isBusy:()=>busy||reloading,libraryChanged:()=>{if(root.WFLibrarySync?.enabled())scheduleLibrary()}};
  // No polling while idle. Only substantive changes or a genuine return to the app trigger I/O.
  function dirty(){return verifiedSnapshot!==fingerprint(snapshot(local))}
  function schedule(delay=900){
   clearTimeout(timer);timer=null;
-  if(!session||conflict||reloading||!navigator.onLine||!dirty())return;
+  if(!session||reloading||!navigator.onLine||(!dirty()&&message!=='error'))return;
   if(busy){queued=true;return}
-  timer=setTimeout(()=>{timer=null;if(session&&!conflict&&dirty())sync()},delay);
+  timer=setTimeout(()=>{timer=null;if(session&&(dirty()||message==='error'))sync()},delay);
  }
  function resume(force=false){
-  if(!session||conflict||reloading||!navigator.onLine)return;
+  if(!session||reloading||!navigator.onLine)return;
   if(busy)return;
   if(force||message==='waiting'||dirty()||Date.now()-lastCheck>=60000)sync();
  }
  root.addEventListener('online',()=>{draw();resume(true);scheduleLibrary()});root.addEventListener('offline',()=>{clearTimeout(timer);timer=null;if(session)report('offline')});
  document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){backgrounded=true;if(session&&!conflict&&dirty()&&!busy&&navigator.onLine)sync()}
+  if(document.hidden){backgrounded=true;if(session&&dirty()&&!busy&&navigator.onLine)sync()}
   else{const wasHidden=backgrounded;backgrounded=false;resume(wasHidden);if(wasHidden||Date.now()-libraryLastCheck>=60000)scheduleLibrary()}
  });
  root.addEventListener('focus',()=>{if(!document.hidden){resume(false);if(Date.now()-libraryLastCheck>=60000)scheduleLibrary()}});
