@@ -3,7 +3,12 @@ window.WFReading=(()=>{
  const pref='wf_reading_preferences',storage=()=>window.WFProfiles?.storage||localStorage;
  let prefs={};
  try{prefs=JSON.parse(storage().getItem(pref))||{}}catch{}
- const save=next=>{if(!storeJSON(pref,next))return false;prefs=next;return true};
+ function applyVisibility(){
+  document.documentElement.classList.toggle('hide-example-source',prefs.showSource===false);
+  document.documentElement.classList.toggle('hide-example-star',prefs.showStar===false);
+ }
+ applyVisibility();
+ const save=next=>{if(!storeJSON(pref,next))return false;prefs=next;applyVisibility();return true};
  const hash=s=>{let h=2166136261,j=5381;for(const c of s){h=Math.imul(h^c.codePointAt(0),16777619);j=Math.imul(j,33)^c.codePointAt(0)}return (h>>>0).toString(36)+'_'+(j>>>0).toString(36)};
  const title=s=>/harry[ ._-]+potter/i.test(s)?'Harry Potter':/the[ ._-]+office\b/i.test(s)?'The Office':s;
  const sourceCode=s=>{const t=title(s);return t==='Harry Potter'?'h':t==='The Office'?'o':hash(t)};
@@ -77,11 +82,17 @@ window.WFReading=(()=>{
   for(const [id,t] of names){
    const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!prefs.sources||prefs.sources.includes(id);c.value=id;checks.push(c);label.append(c,t);filters.append(label);
   }
+  function toggle(label,enabled){
+   const row=document.createElement('label'),check=document.createElement('input');
+   check.type='checkbox';check.checked=enabled;row.append(check,label);box.append(row);return check;
+  }
+  const showSource=toggle(tx('Show example source','Показывать источник примера'),prefs.showSource!==false);
+  const showStar=toggle(tx('Show sentence star','Показывать звёздочку у предложения'),prefs.showStar!==false);
   const limit=field(box,tx('Initially show','Показывать сразу'),[['2','2'],['1','1'],['0',tx('All','Все')]],String(prefs.limit??2));
   const help=document.createElement('small');help.textContent=tx('Up to three per source for Harry Potter and The Office. Favorites first. Clear all sources to hide examples.','Harry Potter и The Office — до трёх примеров из каждого источника. Приоритет у избранных. Снимите все отметки, чтобы скрыть примеры.');box.append(help);
   button(box,tx('Save','Сохранить'),()=>{
    const ids=checks.filter(x=>x.checked).map(x=>x.value);
-   const next={...prefs,sources:ids.length===checks.length?null:ids,limit:+limit.value};
+   const next={...prefs,showSource:showSource.checked,showStar:showStar.checked,sources:ids.length===checks.length?null:ids,limit:+limit.value};
    if(card)next.tags={...prefs.tags,[exampleKey(card.w,card.i)]:{source:src.value,sense:meaning?.value||''}};
    if(!save(next))return;
    d.close();WFSpeech.stop();document.querySelectorAll('.wc').forEach(el=>{el.studyAudio?.cancelQueue();el.refreshSources?.()});

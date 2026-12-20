@@ -727,7 +727,10 @@ function bindExampleQuick(root,w){
   row.quickExampleKey=key;
   const footer=document.createElement('div');footer.className='sentence-footer';
   const sourceLabel=q('.wf-source');if(sourceLabel)footer.append(sourceLabel);
-  footer.append(sentenceStar(w,idx));q('.exhead').after(footer);
+  q('.exhead').after(footer);
+  const play=q('.example-play'),end=document.createElement('span');
+  end.className='sentence-end';end.setAttribute('aria-hidden','true');play.append(end);
+  play.after(sentenceStar(w,idx));
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
@@ -757,7 +760,7 @@ function bindExampleQuick(root,w){
   };
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click()}});
   row.addEventListener('pointerdown',e=>{
-   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
+   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.sentence-star,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
   });
   const resetDrag=()=>{gesture=null;q('.exhead').style.translate=''};
@@ -3219,7 +3222,7 @@ function syncEditorAudio(){
   row.querySelector('.editor-audio-state').textContent=active?tx('Generating audio…','Создаём озвучку…'):restored?tx('Original restored · Save to apply','Оригинал восстановлен · Сохранить'):staged?.generated?tx('Audio ready · Save to apply','Озвучка готова · Сохранить'):changed?tx('Previous audio detached','Прежняя озвучка отвязана'):cached?tx('✓ Generated audio available','✓ Озвучка доступна'):editorAudioURL(ctx,slot)?tx('Audio saved','Аудио сохранено'):'';
 
  });
- $('#sheet').querySelectorAll('#cardSettings,#addCardExample,#changeCardImage,#searchCardImage,#removeCardImage,#resetCardImage,[data-delete-example],[data-confirm-delete],#editorImageGo,#editorImageResults button').forEach(button=>button.disabled=!!ctx.audioGenerating||ctx.imagePending||ctx.saving);
+ $('#sheet').querySelectorAll('#cardSettings,#addCardExample,#changeCardImage,#pasteCardImage,#searchCardImage,#removeCardImage,#resetCardImage,[data-delete-example],[data-confirm-delete],#editorImageGo,#editorImageResults button').forEach(button=>button.disabled=!!ctx.audioGenerating||ctx.imagePending||ctx.saving);
  $('#sSave').disabled=ctx.audioBusy||ctx.imagePending||ctx.saving;$('#sSave').textContent=ctx.saving?tx('Saving…','Сохраняем…'):t('save');
 }
 function stageEditorAudio(ctx,slot,blob,generated=false,cacheOnly=false,text=editorKokoroText(ctx,slot)){
@@ -3364,7 +3367,7 @@ function drawCardEditor(focusIndex){
  sh.innerHTML=`<div class="editor-heading"><h2>${t('editTitle')}</h2><button type="button" class="pill" id="cardSettings">‹ ${tx('Menu','Меню')}</button></div>
  <form id="cardEditorForm" class="editor-card" novalidate>
  <div id="editorImage">${cardImageHTML(ctx.draft)||`<div class="editor-image-empty">${tx('Add an illustration','Добавьте картинку')}</div>`}<button type="button" id="changeCardImage" class="editor-image-pick" title="${tx('Choose image','Выбрать картинку')}" aria-label="${tx('Choose image','Выбрать картинку')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-5 5 6"/><path d="M17 5v6M14 8h6"/></svg></button></div>
- <div class="editor-image-actions"><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
+ <div class="editor-image-actions"><button type="button" class="pill" id="pasteCardImage" title="Ctrl+V / ⌘V">${tx('Paste photo','Вставить фото')}</button><button type="button" class="pill" id="removeCardImage" ${!cardImage(ctx.draft)?'hidden':''}>${tx('Remove','Убрать')}</button>${WORD_ART[ctx.word.id]?`<button type="button" class="pill" id="resetCardImage">${tx('Original','Исходная')}</button>`:''}</div>
  <div id="editorImageSearch" hidden><div class="editor-image-backdrop" data-image-close></div><section class="editor-image-dialog" role="dialog" aria-modal="true" aria-label="${tx('Choose image','Выбрать картинку')}"><div class="editor-image-dialog-head"><button type="button" class="pill" id="editorImageClose" aria-label="${tx('Close','Закрыть')}">✕</button><span class="mu">${tx('Wikimedia Commons','Wikimedia Commons')}</span><button type="button" class="pill" id="editorImageGallery">${tx('Choose from gallery','Выбрать из галереи')}</button></div><div class="two"><input id="editorImageQuery" aria-label="${tx('Image search query','Запрос для поиска картинки')}" placeholder="${tx('Search images','Поиск картинки')}"><button type="button" class="pill" id="editorImageGo">${tx('Search','Поиск')}</button></div><div class="editor-image-query-hints" id="editorImageHints"></div><p class="mu" id="editorImageSearchStatus" role="status"></p><div class="editor-media-results" id="editorImageResults"></div></section></div><p class="mu" id="editorImageCredit"></p><input type="file" id="cardImageFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden><p class="serr" id="imageError" role="status"></p>
  <div class="editor-word"><input id="eEn" aria-label="${t('fWord')}" placeholder="${t('fWord')}" class="editor-word-input" autocomplete="off" autocapitalize="off" spellcheck="false"><input id="eTr" aria-label="${t('fTr')}" placeholder="${t('fTr')}">${editorAudioHTML("word")}</div>
  <div class="editor-word-translation"><label for="eRu">${tx('Word translation','Перевод слова')}</label><textarea id="eRu" class="editor-translation" rows="2" lang="ru" dir="auto"></textarea></div>
@@ -3395,12 +3398,25 @@ function drawCardEditor(focusIndex){
  bindEditorImageSearch(ctx);
  $('#removeCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;ctx.draft.image='';ctx.draft.noSuggestedArt=true;delete ctx.draft.imageCredit;drawCardEditor()};
  if($('#resetCardImage'))$('#resetCardImage').onclick=()=>{captureCardEditor();ctx.imageVersion++;ctx.imagePending=false;delete ctx.draft.image;delete ctx.draft.imageCredit;drawCardEditor()};
- $('#cardImageFile').onchange=async()=>{
-  const file=$('#cardImageFile').files[0];if(!file)return;
+ const loadImage=async getFile=>{
+  if(CARD_EDITOR!==ctx||ctx.imagePending||ctx.saving||ctx.audioBusy||ctx.audioGenerating)return;
   const version=++ctx.imageVersion;ctx.imagePending=true;syncEditorAudio();$('#imageError').textContent=tx('Loading image…','Загружаем картинку…');if(!$('#editorImageSearch').hidden)$('#editorImageSearchStatus').textContent=$('#imageError').textContent;
-  try{const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;delete ctx.draft.imageCredit;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
+  try{const file=await getFile();if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;
+   const image=await readCardImage(file);if(CARD_EDITOR!==ctx||version!==ctx.imageVersion)return;captureCardEditor();ctx.draft.image=image;delete ctx.draft.imageCredit;ctx.imagePending=false;if($('#cardEditorForm'))drawCardEditor()}
   catch(e){if(CARD_EDITOR===ctx&&version===ctx.imageVersion){ctx.imagePending=false;if($('#cardEditorForm')){syncEditorAudio();$('#imageError').textContent=e.message;if(!$('#editorImageSearch').hidden)$('#editorImageSearchStatus').textContent=e.message}}}
  };
+ $('#cardImageFile').onchange=e=>{const f=e.target.files[0];if(f)return loadImage(()=>f)};
+ $('#cardEditorForm').pasteImage=file=>loadImage(()=>file);
+ $('#pasteCardImage').onclick=()=>loadImage(async()=>{
+  let items;
+  try{items=await navigator.clipboard.read()}
+  catch{throw new Error(tx('Clipboard unavailable. Try Ctrl+V, ⌘V or choose from gallery.','Нет доступа к буферу. Попробуйте Ctrl+V, ⌘V или выберите фото из галереи.'))}
+  for(const item of items){
+   const type=item.types.find(t=>['image/png','image/jpeg','image/webp','image/gif'].includes(t));
+   if(type)return item.getType(type);
+  }
+  throw new Error(tx('Copy an image, not its link.','Скопируйте саму картинку, а не ссылку на неё.'));
+ });
  $('#ovl').classList.add('on');sh.scrollTop=ctx.scroll;
  if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);if(input){input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView?.({block:'nearest'})}}
 }
@@ -3475,6 +3491,15 @@ function bindEditorImageSearch(ctx){
  toggle.onclick=open;$('#editorImage').onclick=e=>{if(!e.target.closest('button,a'))open()};$('#editorImageClose').onclick=close;panel.querySelector('[data-image-close]').onclick=close;$('#editorImageGallery').onclick=()=>$('#cardImageFile').click();
  more.onclick=()=>search(true);go.onclick=()=>search();query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
 }
+document.addEventListener('paste',e=>{
+ const form=$('#cardEditorForm');
+ if(e.defaultPrevented||!form?.pasteImage||!$('#ovl').classList.contains('on')||document.querySelector('dialog[open]'))return;
+ const data=e.clipboardData;
+ const file=Array.from(data?.files||[]).find(f=>f.type.startsWith('image/'))||
+  Array.from(data?.items||[]).find(x=>x.kind==='file'&&x.type.startsWith('image/'))?.getAsFile();
+ if(!file)return;
+ e.preventDefault();form.pasteImage(file);
+});
 async function readCardImage(file){
  if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))throw new Error(tx('Choose a JPG, PNG, WebP or GIF image','Выберите картинку JPG, PNG, WebP или GIF'));
  if(file.size>12*1024*1024)throw new Error(tx('Choose an image smaller than 12 MB','Выберите картинку меньше 12 МБ'));

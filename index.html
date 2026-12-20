@@ -40,8 +40,15 @@
 .sentence-star[aria-pressed=true] svg{fill:currentColor}
 .sentence-star:focus-visible{opacity:1;outline:2px solid var(--ac)}
 @media(hover:hover){.sentence-star:hover{opacity:1}}
-.sentence-footer .sentence-star{margin:-6px 0 -6px auto}
-.wc .ex:not(:has(.ex-tr.show)) .sentence-star{visibility:hidden}
+ .hide-example-source .wc .sentence-footer,.hide-example-star .wc .sentence-star,.hide-example-star .vocab-word-detail .sentence-star,
+.wc:not(.open) .exhead .sentence-star,.wc.practicing .exhead .sentence-star,.wc .ex:not(:has(.ex-tr.show)) .sentence-star{display:none}
+.wc .exhead>.sentence-star{align-self:flex-end;width:32px;height:32px;margin:0 0 0 -4px}
+.sentence-end{display:none}
+@supports (anchor-scope: --sentence-end) and (left:anchor(--sentence-end left)){
+ .wc .exhead{position:relative;anchor-scope:--sentence-end}
+ html:not(.hide-example-star) .wc.open:not(.practicing) .ex:has(.ex-tr.show) .sentence-end{display:inline-block;width:28px;height:1em;vertical-align:middle;anchor-name:--sentence-end}
+ .wc .exhead>.sentence-star{position:absolute;left:anchor(--sentence-end left);top:anchor(--sentence-end center);transform:translateY(-50%);margin:0;width:28px;height:28px}
+}
 #sentenceFavorites{border-radius:16px;background:var(--s1);padding:0 14px;margin:10px 0;color:var(--tx)}
 #sentenceFavorites>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:15px 0}
 #sentenceFavorites>summary:before{content:'★';color:#e4a626}
