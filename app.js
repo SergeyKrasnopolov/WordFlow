@@ -1764,7 +1764,11 @@ function openLanguageTools(){
  <div class="sgroup">${tx('Speech recognition','Распознавание речи')}</div><div class="sbox language-section"><select id="langSpeech" aria-label="${tx('Speech recognition','Распознавание речи')}">${option('browser',tx('Browser recognition','Распознавание браузера'))}${option('tiny','Whisper Tiny EN')}${option('base','Whisper Base EN')}</select><div class="engine-source" id="speechSource"></div>${modelRow('tiny',api.models.tiny.name,api.models.tiny.mb)}${modelRow('base',api.models.base.name,api.models.base.mb)}</div>
  <div class="sgroup">${tx('Grammar checker','Проверка грамматики')}</div><div class="sbox language-section"><select id="langGrammar" aria-label="${tx('Grammar checker','Проверка грамматики')}">${option('rules',tx('Basic offline rules','Базовые офлайн-правила'))}${option('grammar','FLAN-T5 Small')}${option('gec','GEC-T5 Small (Beta)')}</select><div class="engine-source" id="grammarSource"></div>${modelRow('grammar','FLAN-T5 Small',api.models.grammar.mb)}${modelRow('gec','GEC-T5 Small',api.models.gec?.mb||'~97 MB')}</div>
  <div class="sgroup">${tx('Text to speech','Озвучивание')}</div><div class="sbox language-section"><select id="langAudio" aria-label="${tx('Text to speech','Озвучивание')}">${option('system',tx('System TTS','Системная озвучка'))}${option('kokoro','Kokoro')}</select><div class="engine-source" id="languageAudioSource"></div><select id="langKokoroVoice" aria-label="${tx('Voice','Голос')}">${option('am_michael',tx('Male','Мужской'))}${option('af_heart',tx('Female','Женский'))}${option('alternate',tx('Male / Female (mixed)','Мужской / женский'))}</select>${modelRow('kokoro','Kokoro','~110–150 MB')}</div>
- <div class="sgroup">${tx('Translation','Перевод')}</div><div class="sbox"><div class="srow"><span>MyMemory</span><small class="mu">EN → RU · ${tx('Online','Онлайн')}</small></div><div class="engine-source engine-source-inset">${engineSourceLinks('mymemory')}</div></div><button type="button" class="srow link" id="languageRecommended">${tx('Recommended language tools','Рекомендуемые языковые инструменты')}</button>${settingsReturn()}`;
+ <div class="sgroup">${tx('Translation','Перевод')}</div><div class="sbox"><div class="srow"><span>MyMemory</span><small class="mu">EN → RU · ${tx('Online','Онлайн')}</small></div><div class="engine-source engine-source-inset">${engineSourceLinks('mymemory')}</div><button type="button" class="srow link" id="forgetTranslationConsent" ${translationAllowed()?'':'hidden'}>${tx('Ask again before sending text to MyMemory','Снова спрашивать перед отправкой текста в MyMemory')}</button></div><button type="button" class="srow link" id="languageRecommended">${tx('Recommended language tools','Рекомендуемые языковые инструменты')}</button>${settingsReturn()}`;
+ $('#forgetTranslationConsent').onclick=e=>{
+  try{localStorage.removeItem(translationConsentKey());e.currentTarget.hidden=true;toast(tx('Permission removed','Разрешение отозвано'))}
+  catch{toast(tx('Could not remove permission','Не удалось отозвать разрешение'))}
+ };
  $('#languageRecommended').onclick=()=>{closeSheet();go('home');openLanguageOffer(true)};
  const speech=$('#langSpeech'),grammar=$('#langGrammar'),audio=$('#langAudio'),voice=$('#langKokoroVoice');
  const rows=[...sh.querySelectorAll('.language-model')],estimators=new Map(rows.map(r=>[r.dataset.model,progressEstimator()]));
@@ -2529,7 +2533,12 @@ function bindDefinitionLookup(ctx){
 }
 
 /* User-triggered English -> Russian translation. No API key; never submit translations to the provider. */
-let TRANSLATION_BATCH=null,translationConsent=false;
+let TRANSLATION_BATCH=null;
+// Device-local permission, deliberately excluded from wf_ backups and cloud progress.
+const translationConsentKey=()=>'wordskill.mymemory.en-ru.v1.'+(globalThis.WFProfiles?.id||'default');
+function translationAllowed(){
+ try{return localStorage.getItem(translationConsentKey())==='allow'}catch{return false}
+}
 const translationCache=new Map();
 async function requestTranslation(source,signal){
  const text=String(source||'').trim();
@@ -2559,9 +2568,11 @@ async function requestTranslation(source,signal){
  }finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
 }
 function translationConsentOK(){
- if(translationConsent)return true;
- translationConsent=confirm(tx('Translate English text to Russian using the online MyMemory service? The source text is sent to that service. Do not send sensitive information.','Перевести английский текст на русский через онлайн-сервис MyMemory? Исходный текст отправляется этому сервису. Не отправляйте конфиденциальную информацию.'));
- return translationConsent;
+ if(translationAllowed())return true;
+ const ok=confirm(tx('Allow WordSkill to send text you choose to translate to MyMemory? Avoid sensitive text. This profile will remember your choice on this device. You can revoke access in Settings → Language engine.', 'Разрешить WordSkill отправлять выбранный для перевода текст в MyMemory? Не отправляйте конфиденциальные данные. Разрешение сохранится для этого профиля на устройстве. Отозвать его можно в настройках языкового движка.'));
+ if(!ok)return false;
+ try{localStorage.setItem(translationConsentKey(),'allow')}catch{toast(tx('Permission applies to this request only','Разрешение действует только для этого запроса'))}
+ return true;
 }
 
 function translationCopyButton(attr){

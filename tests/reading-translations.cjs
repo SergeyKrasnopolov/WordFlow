@@ -30,7 +30,9 @@ function app(seed={},db=new IDBFactory()){
  const button=panel.querySelector('[data-generate-card-translation]');
  assert.equal(button.textContent,'Translate');
  assert(ev("editorTranslationHTML('definition')").includes('>Translate<'));
- w.confirm=()=>true;
+ let prompts=0;w.confirm=()=>{prompts++;return false};
+ button.click();assert.equal(prompts,1);assert(!ev('translationAllowed()'));
+ w.confirm=()=>{prompts++;return true};
  ev("window.originalTranslation=requestTranslation;requestTranslation=()=>new Promise((resolve,reject)=>{window.fail=reject;window.requests=(window.requests||0)+1})");
  button.click();button.click();assert.equal(w.requests,1);
  assert(button.disabled);assert.equal(button.textContent,'Translating…');assert.equal(button.getAttribute('aria-busy'),'true');
@@ -40,6 +42,14 @@ function app(seed={},db=new IDBFactory()){
  ev("requestTranslation=originalTranslation");panel.remove();
  let calls=0;
  w.Worker=class{postMessage({text}){calls++;setTimeout(()=>this.onmessage({data:{type:'result',value:text==='A test.'?'Это тест.':'Краткая проверка знаний.'}}),5)}terminate(){}};
+ assert.equal(prompts,2);assert(ev('translationAllowed()'));
+ const reopened=app(a.snapshot());reopened.w.confirm=()=>{throw Error('repeated prompt')};
+ assert(reopened.ev('translationConsentOK()'));
+ reopened.w.WFProfiles={id:'other'};assert(!reopened.ev('translationAllowed()'));
+ reopened.w.WFProfiles={id:'default'};
+ reopened.w.WFLanguageEngine={models:{tiny:{},base:{},grammar:{},gec:{}},settings:()=>({speech:'browser',grammar:'rules'}),status:()=>({}),modelStatus:()=>({}),subscribe:()=>()=>{},verifyCache(){}};
+ reopened.ev('openLanguageTools()');reopened.click('#forgetTranslationConsent');
+ assert(!reopened.ev('translationAllowed()'));reopened.w.close();
  ev('openTranslationBatch([fixture],true)');click('#translateLocal');
  for(let i=0;i<100&&$('#translationBatchProgress').value<3;i++)await wait(15);
  assert.equal(calls,2,$('#translationBatchStatus').textContent);
