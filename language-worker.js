@@ -1,5 +1,5 @@
 /* Optional local inference. No speech or text is uploaded to an inference service. */
-const MODELS={tiny:{repo:'onnx-community/whisper-tiny.en',task:'automatic-speech-recognition'},base:{repo:'onnx-community/whisper-base.en',task:'automatic-speech-recognition'},grammar:{repo:'Xenova/flan-t5-small',task:'text2text-generation'},gec:{repo:'Alfre9s/ourfamilybook-grammar',task:'text2text-generation',revision:'fe8bf12'}};
+const MODELS={ru:{repo:'Xenova/opus-mt-en-ru',task:'translation'},tiny:{repo:'onnx-community/whisper-tiny.en',task:'automatic-speech-recognition'},base:{repo:'onnx-community/whisper-base.en',task:'automatic-speech-recognition'},grammar:{repo:'Xenova/flan-t5-small',task:'text2text-generation'},gec:{repo:'Alfre9s/ourfamilybook-grammar',task:'text2text-generation',revision:'fe8bf12'}};
 const RUNTIME='https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 let pipe=null,loaded=null,busy=false;
 self.onmessage=async({data:d})=>{
@@ -24,7 +24,10 @@ self.onmessage=async({data:d})=>{
    pipe=await pipeline(m.task,m.repo,{device:'wasm',dtype:'q8',...(m.revision?{revision:m.revision}:{}),progress_callback:p=>send('progress',{detail:String(p.file||p.status||''),file:p.file,event:p.status,loaded:p.loaded,total:p.total,percent:p.progress})});
    loaded=d.model;
   }
-  if(d.type==='prepare'){
+  if(d.type==='translate'&&m.task==='translation'){
+   const r=await pipe(d.text,{max_new_tokens:192,num_beams:2,do_sample:false});
+   send('result',{value:String(r?.[0]?.translation_text||'').trim()});
+  }else if(d.type==='prepare'){
    send('progress',{detail:'Testing model',event:'testing'});
    if(m.task==='text2text-generation'){const r=await pipe(d.model==='gec'?'gec: She go to school.':'Correct the grammar of this English sentence: She go to school.',{max_new_tokens:32,do_sample:false,num_beams:1});const result=String(r?.[0]?.generated_text||'').trim();if(!result)throw Error('Model test returned no text');if(d.model==='gec'&&!/^She goes to school[.!]?$/i.test(result))throw Error('GEC model did not pass the grammar test')}
    else{await pipe(new Float32Array(16000),{max_new_tokens:8})}

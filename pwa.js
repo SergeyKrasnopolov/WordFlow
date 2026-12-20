@@ -91,7 +91,7 @@
     drawBanner();
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
     const brief=message==='offline'||!message;
-    document.getElementById('wfVersionLabel').hidden=!brief||!root.WFReleaseInfo?.label;
+    document.getElementById('wfVersionLabel').hidden=!root.WFReleaseInfo?.label;
     status.textContent=brief?'':message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):message==='deferred'?tr('Update queued · finish active work first','Обновление ожидает завершения активной работы'):message==='installing'?tr('Downloading update…','Загрузка обновления…'):message==='retry'?tr('Update not applied · retry or Ctrl+Shift+R on desktop','Обновление не применилось · повторите или Ctrl+Shift+R на ПК'):message==='outdated'?tr('New build published · retry or Ctrl+Shift+R on desktop','Есть новая сборка · повторите или Ctrl+Shift+R на ПК'):'';
   }
   let updateMeter=null;

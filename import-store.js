@@ -209,7 +209,7 @@ const WFImports = (() => {
       tx.oncomplete=()=>resolve(saved);tx.onerror=tx.onabort=()=>reject(tx.error);
     });
   }
-  async function updateTranslation(id, {kind,index,source,value}) {
+  async function updateTranslation(id, {kind,index,source,value,placeholder}) {
     const db=await open();
     return new Promise((resolve,reject)=>{
       const tx=db.transaction('cards','readwrite'),store=tx.objectStore('cards'),req=store.get(id);
@@ -222,7 +222,7 @@ const WFImports = (() => {
         }else if(kind==='definition'){
           const defs=String(card.def||'').split(/\s+\|\|\s+/).map(s=>s.trim()).filter(Boolean);
           const ru=String(card.defRu||'').split('||').map(s=>s.trim()),i=index??0;
-          if(defs[i]!==source||ru[i])return;
+          if(defs[i]!==source||ru[i]&&(ru[i]!==placeholder||typeof definitionTranslation!=='function'||definitionTranslation(card,i)))return;
           card.defRu=defs.map((_,n)=>n===i?value:ru[n]||'').join(' || ').trim();
         }else if(kind==='example'){
           const row=card.ex?.[index];

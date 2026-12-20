@@ -231,7 +231,7 @@ function mountSentenceFavorites(group){
   const term=searchKey(query.value),hits=term?entries.filter(({w,x})=>searchKey([w.en,x.slice(0,3).join(''),x[3]].join(' ')).includes(term)):entries;
   if(!hits.length){
    const msg=document.createElement('p');msg.className='mu';
-   msg.textContent=entries.length?t('noResults'):tx('Reveal an example translation and tap the star.','Раскройте перевод примера в карточке и нажмите на звёздочку.');
+   msg.textContent=entries.length?t('noResults'):tx('Tap the star at the end of an example.','Нажмите звёздочку в конце примера.');
    rows.append(msg);return;
   }
   for(const {w,x,i} of hits.slice(0,limit)){
@@ -782,8 +782,18 @@ function exampleHTML(x,idx){
 }
 
 function definitionTranslation(w,index=0){const m={"attempt":"пытаться сделать что-либо, особенно что-то трудное","maintain":"поддерживать что-либо в хорошем состоянии или на прежнем уровне","persuade":"добиться согласия человека с помощью доводов","reliable":"тот, на кого можно положиться; надёжный","discover":"впервые найти или обнаружить что-либо","improve":"сделать что-либо лучше","prepare":"подготовиться к чему-либо","notice":"осознать или заметить что-либо","share":"отдать часть чего-либо другому человеку","curious":"желающий узнать или изучить больше"};const raw=String(w.defRu||'');
- if(raw||w.definitionCredits)return raw.split('||')[index]?.trim()||'';
+ if(raw||w.definitionCredits){
+  const value=raw.split('||')[index]?.trim()||'';
+  if(!value||!w.ru)return value;
+  const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[.\s]+$/,'').trim();
+  const copy=[w.ru,...String(w.ru).split(/\|\|| · /)].some(v=>norm(String(v))===norm(value));
+  return copy&&readingCard(w)&&definitionPages(w)[index]?.split(/\s+/).length>=3?'':value;
+ }
  return !index&&definitionPages(w)[0]===builtinDefinitions.get(w.id)?m[w.id]||'':''
+}
+const readingExample=(w,i)=>['h','o'].includes(window.WFReading?.origin(w,i));
+function readingCard(w){
+ return /harry[ ._-]+potter|the[ ._-]+office\b/i.test(w.ankiDeckName||'')||!!w.ex?.some((_,i)=>readingExample(w,i));
 }
 function translatedDefinitions(w,index,value){
  return definitionPages(w).map((_,i)=>i===index?value:definitionTranslation(w,i)).join(' || ').trim()
@@ -2637,7 +2647,7 @@ async function saveMissingTranslation(task,value){
  else if(task.kind==='definition')next.defRu=translatedDefinitions(w,task.index??0,value);
  else{next.ex=w.ex.map(x=>x.slice());next.ex[task.index][3]=value}
  if(w.ankiSource&&w.importBlock&&!Object.hasOwn(USERW,w.id)){
-  if(!await WFImports.updateTranslation(w.id,{...task,value}))return false;
+  if(!await WFImports.updateTranslation(w.id,{...task,value,placeholder:task.kind==='definition'?String(w.defRu||'').split('||')[task.index??0]?.trim():undefined}))return false;
  }else if(!saveUser(next))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
  if(translationTaskCurrent(task,w)){if(task.kind==='word')w.ru=value;else if(task.kind==='definition')w.defRu=translatedDefinitions(w,task.index??0,value);else w.ex[task.index][3]=value}
  return true;
@@ -2645,19 +2655,64 @@ async function saveMissingTranslation(task,value){
 function stopTranslationBatch(){
  const batch=TRANSLATION_BATCH;if(!batch)return;TRANSLATION_BATCH=null;batch.controller.abort();redrawCards();renderBlocks();renderHome();
 }
-function openTranslationBatch(words){
- const all=missingTranslationTasks(words);
+function openTranslationBatch(words,readingOnly=false){
+ const byId=new Map(words.map(w=>[w.id,w]));
+ const all=missingTranslationTasks(words).filter(task=>!readingOnly||task.kind==='definition'||readingExample(byId.get(task.id),task.index));
  if(!all.length){toast(tx('All translations are already filled','Все переводы уже заполнены'));return}
  stopCardRecording();WFSpeech.stop();restoreSheet();
  const sh=$('#sheet'),batch={tasks:all,controller:new AbortController(),running:false,saved:0,skipped:0,processed:0,chars:0};TRANSLATION_BATCH=batch;const estimate=progressEstimator();
- sh.innerHTML=`<h2>${tx('Generate missing translations','Создать недостающие переводы')}</h2><p class="mu">${tx('English → Russian · definitions and examples. Existing translations, text, audio and progress stay unchanged. MyMemory receives the English text. Do not translate sensitive content.','Английский → русский · определения и примеры. Готовые переводы, текст, аудио и прогресс не меняются. Английский текст отправляется в MyMemory. Не переводите конфиденциальные данные.')}</p><p class="mu">${tx('Free service: limited daily requests. Up to 100 fields / 4,000 characters per run. Completed translations are saved immediately; reopen to continue.','Бесплатный сервис с дневным лимитом. До 100 полей / 4000 символов за запуск. Готовые переводы сохраняются сразу; откройте снова для продолжения.')}</p><p id="translationBatchCount" class="mu">${tx('Missing fields: ','Пустых полей: ')}${all.length}</p><progress id="translationBatchProgress" max="${Math.min(100,all.length)}" value="0"></progress><p id="translationBatchStatus" role="status" class="mu"></p><p id="translationBatchText" class="mu"></p><button class="btn" id="translationBatchStart">${tx('Start','Начать')}</button><button type="button" class="btn g" id="sCancel">${tx('Close','Закрыть')}</button>`;
+ sh.innerHTML=`<h2>${tx('Generate missing translations','Создать недостающие переводы')}</h2><p class="mu">${tx('English → Russian · definitions and examples. Local mode downloads a translation model once. Keep this window open. Only online mode sends text to MyMemory. Do not translate sensitive content.','Английский → русский · определения и примеры. Локальный режим один раз загрузит модель перевода. Оставьте окно открытым. Только онлайн-режим отправляет текст в MyMemory. Не переводите конфиденциальные данные.')}</p><p class="mu">${tx('MyMemory only. Limited daily requests. Up to 100 fields / 4,000 characters per run. Completed translations are saved immediately; reopen to continue.','Только для MyMemory действует дневной лимит. До 100 полей / 4000 символов за запуск. Готовые переводы сохраняются сразу; откройте снова для продолжения.')}</p><p id="translationBatchCount" class="mu">${tx('Missing fields: ','Пустых полей: ')}${all.length}</p><progress id="translationBatchProgress" max="${Math.min(100,all.length)}" value="0"></progress><p id="translationBatchStatus" role="status" class="mu"></p><p id="translationBatchText" class="mu"></p><button class="btn" id="translateLocal">${tx('Translate all on device','Перевести всё на устройстве')}</button><button class="btn g" id="translationBatchStart">MyMemory · ${tx('Online','Онлайн')}</button><button type="button" class="btn g" id="sCancel">${tx('Close','Закрыть')}</button>`;
  $('#ovl').classList.add('on');sh.scrollTop=0;$('#sCancel').onclick=closeSheet;
  const active=()=>TRANSLATION_BATCH===batch&&!batch.controller.signal.aborted&&$('#translationBatchStatus')?.isConnected;
- const report=(msg,finished=false)=>{if(active()){const bar=$('#translationBatchProgress'),total=bar.max;bar.value=batch.processed;$('#translationBatchStatus').textContent=msg+' · '+batch.processed+'/'+total+' · '+tx('Saved: ','Сохранено: ')+batch.saved+' · '+tx('Skipped: ','Пропущено: ')+batch.skipped+(finished?'':etaText(estimate('translation',batch.processed,total)))+' · '+progressPercent(batch.processed,total)+'%';$('#translationBatchCount').textContent=tx('Missing fields: ','Пустых полей: ')+missingTranslationTasks(words.filter(w=>W.includes(w))).length}};
+ const report=(msg,finished=false)=>{if(active()){const bar=$('#translationBatchProgress'),total=bar.max;bar.value=batch.processed;$('#translationBatchStatus').textContent=msg+' · '+batch.processed+'/'+total+' · '+tx('Saved: ','Сохранено: ')+batch.saved+' · '+tx('Skipped: ','Пропущено: ')+batch.skipped+(finished?'':etaText(estimate('translation',batch.processed,total)))+' · '+progressPercent(batch.processed,total)+'%';$('#translationBatchCount').textContent=tx('Missing fields: ','Пустых полей: ')+(all.length-batch.saved)}};
+ $('#translateLocal').onclick=async()=>{
+  if(batch.running||!active())return;
+  batch.running=true;$('#translateLocal').disabled=true;$('#translationBatchStart').disabled=true;
+  $('#translationBatchProgress').max=all.length;$('#sCancel').textContent=tx('Stop / Close','Остановить / закрыть');
+  const cache=new Map(),signal=batch.controller.signal;
+  let worker;
+  try{
+   worker=new Worker('language-worker.js',{type:'module'});
+   const translate=text=>new Promise((resolve,reject)=>{
+    const stop=()=>reject(Error('Stopped'));
+    signal.addEventListener('abort',stop,{once:true});
+    function finish(fn,value){signal.removeEventListener('abort',stop);fn(value)}
+    worker.onerror=()=>finish(reject,Error(tx('Unable to load translator','Не удалось загрузить переводчик')));
+    worker.onmessage=({data})=>{
+     if(data.type==='progress')report(tx('Loading model','Загрузка модели')+(data.percent?' '+Math.floor(data.percent)+'%':''));
+     else if(data.type==='result')finish(resolve,data.value);
+     else finish(reject,Error(data.message));
+    };
+    worker.postMessage({type:'translate',model:'ru',text});
+   });
+   for(const task of all){
+    if(!active())break;
+    const w=byId.get(task.id);
+    if(translationTaskCurrent(task,w)&&task.source.length<=800){
+     $('#translationBatchText').textContent=w.en+' · '+task.source;
+     const key=task.kind+'|'+task.source;
+     const value=cache.get(key)||await translate(task.source);
+     if(!active())break;
+     if(/[а-яё]/i.test(value)&&!value.includes('||')&&value.length<=task.source.length*3+45&&
+        (task.kind!=='definition'||value.toLowerCase()!==String(w.ru||'').trim().toLowerCase())){
+      cache.set(key,value);
+      if(await saveMissingTranslation(task,value))batch.saved++;
+     }
+    }
+    batch.processed++;batch.skipped=batch.processed-batch.saved;
+    report(tx('Translating…','Переводим…'));
+   }
+   report(tx('Finished','Готово'),true);
+  }catch(e){if(active())report(e.message,true)}
+  finally{
+   worker?.terminate();
+   if(active()){batch.running=false;$('#translationBatchText').textContent='';$('#sCancel').textContent=tx('Close','Закрыть');redrawCards();renderBlocks();renderHome()}
+  }
+ };
  $('#translationBatchStart').onclick=async()=>{
   if(batch.running||!active())return;
   if(!translationConsentOK())return;
-  batch.running=true;$('#translationBatchStart').disabled=true;$('#sCancel').textContent=tx('Stop / Close','Остановить / закрыть');
+  batch.running=true;$('#translateLocal').disabled=true;$('#translationBatchStart').disabled=true;$('#sCancel').textContent=tx('Stop / Close','Остановить / закрыть');
   try{
    for(const task of batch.tasks){
     if(!active()||batch.processed>=100||batch.chars+task.source.length>4000)break;
@@ -2713,7 +2768,16 @@ function renderBlocks(){
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
   const audit=duplicateCardReport();
   list.innerHTML=`<p class="mu" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p><div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
-  if(!VOCAB_BULK)mountSentenceFavorites(list.querySelector('.vocab-group'));
+  if(!VOCAB_BULK){
+   const group=list.querySelector('.vocab-group');
+   mountSentenceFavorites(group);
+   if(W.some(readingCard)){
+    const btn=document.createElement('button');btn.className='pill';btn.id='translateReading';
+    btn.textContent=tx('Translate · Harry Potter + The Office','Перевести · Harry Potter + The Office');
+    btn.onclick=()=>openTranslationBatch(W.filter(readingCard),true);
+    group.before(btn);
+   }
+  }
   list.querySelectorAll('.vocab-deck').forEach((el,j)=>{const root=[...groups.keys()][j];el.addEventListener('toggle',()=>{if(!el.isConnected||VOCAB_BULK)return;if(el.open)VOCAB_DECK_OPEN.add(root);else VOCAB_DECK_OPEN.delete(root)})});
   list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
  }
