@@ -285,7 +285,13 @@
   meter?.update(0,4);
   busy=true;report('busy');
   try{
-   const access=await token();await relay(access);meter?.update(1,4);const row=await remote(access);meter?.update(2,4);const payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
+   const access=await token();
+   const account=session.user.id;
+   root.WFReading?.receiveShelf?.(account,
+    ()=>request('/rest/v1/wordflow_reading_v1?select=title,passages&user_id=eq.'+encodeURIComponent(account),{token:access}),
+    ()=>session?.user.id===account&&!reloading
+   ).catch(e=>console.warn('Reading delivery will retry',e.message));
+   await relay(access);meter?.update(1,4);const row=await remote(access);meter?.update(2,4);const payload=normalized(snapshot(local)),localHash=await hash(payload),remoteHash=row?await hash(row.payload):null,base=read('base');
    const localMeaningful=await hash(meaningful(payload)),remoteMeaningful=row?await hash(meaningful(row.payload)):null;
    let baseMeaningful=base?.meaningfulHash;
    if(baseMeaningful&&root.WFLibrarySync?.enabled()){

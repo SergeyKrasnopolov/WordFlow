@@ -294,19 +294,63 @@ window.WFReading=(()=>{
    }catch(e){out.textContent=e.message}finally{input.disabled=false}
   };
  }
- // Keep full texts outside cloud sync and the profile's localStorage quota.
+ // Full texts stay in profile IndexedDB. Cloud delivery is inbound only.
  let selected=null,bookPage=0,rows=[],generation=0;
- function library(write){
+ function library(write,missingOnly=false){
   return new Promise((resolve,reject)=>{
    const key='wf-reading',open=indexedDB.open(window.WFProfiles?.dbName(key)||key,1);
    open.onupgradeneeded=()=>open.result.createObjectStore('books',{keyPath:'id'});
    open.onerror=()=>reject(open.error);
    open.onsuccess=()=>{
     const db=open.result,t=db.transaction('books',write?'readwrite':'readonly'),store=t.objectStore('books');
-    const req=write?write.forEach(b=>store.put(b)):store.getAll();
+    const req=write?write.forEach(b=>{
+     if(!missingOnly){store.put(b);return}
+     const check=store.getKey(b.id);
+     check.onsuccess=()=>{if(check.result===undefined)store.add(b)};
+    }):store.getAll();
     t.oncomplete=()=>resolve(req?.result);t.onabort=()=>reject(t.error);db.close();
    };
   });
+ }
+ // Import once per bound account and device. A deleted book keeps its tombstone.
+ let pendingShelf=null,deliveredTo=null;
+ async function receiveShelf(account,fetchRows,current){
+  if(!account||deliveredTo===account)return;
+  if(pendingShelf)return pendingShelf;
+  pendingShelf=(async()=>{
+   const saved=await library();
+   const key='wf_reading_delivery_v1';
+   if(storage().getItem(key)===account&&saved.length){deliveredTo=account;return}
+   const incoming=await fetchRows();
+   if(!current()||!Array.isArray(incoming)||!incoming.length)return;
+   const groups=new Map(),suffix=' · WordSkill full';
+   for(const row of incoming){
+    if(typeof row.title!=='string'||!Array.isArray(row.passages))continue;
+    const full=row.title.endsWith(suffix);
+    const name=full?row.title.slice(0,-suffix.length):row.title;
+    if(!groups.has(name))groups.set(name,{full:[],clips:[]});
+    groups.get(name)[full?'full':'clips']=row.passages;
+   }
+   const list=[];
+   for(const [name,{full,clips}] of groups){
+    if(saved.some(b=>b.id===hash(name.toLowerCase())))continue;
+    const items=new Map();
+    for(const item of [...clips,...full]){
+     if(!item||typeof item.text!=='string'||!item.text.trim())continue;
+     items.set(item.label||items.size,item);
+    }
+    const parts=full.some(x=>x&&!x.label)?full:[...items.values()].sort((a,b)=>String(a.label).localeCompare(String(b.label),'en',{numeric:true}));
+    if(parts.length)list.push(makeBook(name,parts));
+   }
+   if(!current())return;
+   if(list.length){
+    await library(list,true);
+    await restoreSources();
+    if(typeof PTAB!=='undefined'&&PTAB==='books')await books();
+   }
+   if(list.length||saved.length){deliveredTo=account;storage().setItem(key,account)}
+  })();
+  try{await pendingShelf}finally{pendingShelf=null}
  }
  async function putBooks(list){
   if(!list.length||new Set(list.map(b=>b.id)).size!==list.length)throw bad();
@@ -475,5 +519,5 @@ window.WFReading=(()=>{
    }
   }
  }
- return {books,stories,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
+ return {books,stories,receiveShelf,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
 })();
