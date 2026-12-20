@@ -21,6 +21,10 @@
 .wc .wf-source{display:block;border:0;background:transparent;color:var(--mu);font:inherit;font-size:12px;padding:3px 8px;min-height:26px;margin-left:24px;max-width:90%;overflow-wrap:anywhere;text-align:left;cursor:pointer}
 .wc .wf-more{margin:6px 0 8px 30px}
 #bookCard{overflow-wrap:anywhere}
+@keyframes wfTranslateSpin{to{transform:rotate(1turn)}}
+:is(.wc .translation-actions,.editor-translation-action) button.pill[aria-busy="true"]{display:inline-flex;align-items:center;gap:6px;opacity:1;color:var(--ac);background:var(--s1);box-shadow:inset 0 0 0 1px currentColor;cursor:progress}
+:is(.wc .translation-actions,.editor-translation-action) button[aria-busy="true"]::before{content:"";flex:none;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:wfTranslateSpin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){:is(.wc .translation-actions,.editor-translation-action) button[aria-busy="true"]::before{animation:none}}
 #bookCard h2{margin:0;overflow-wrap:anywhere}
 #practiceBack.book-back{display:flex;align-items:center;justify-content:center;min-height:44px;width:100%;margin:0 0 12px;background:var(--ac);color:var(--on-ac);font-size:15px;font-weight:650;border-radius:14px}
 #practiceBack.book-back[hidden]{display:none}

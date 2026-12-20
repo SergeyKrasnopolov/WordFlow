@@ -2557,12 +2557,17 @@ async function copyTranslationSource(text,status){
  }catch(e){if(status?.isConnected)status.textContent=tx('Could not copy text','Не удалось скопировать текст');toast(tx('Could not copy text','Не удалось скопировать текст'))}
 }
 
+function translationBusy(button,busy){
+ button.disabled=busy;
+ button.setAttribute('aria-busy',String(busy));
+ button.textContent=busy?tx('Translating…','Переводим…'):tx('Translate','Перевести');
+}
 function cardTranslationContent(value,available,example=false,word=false){
  const text=String(value||''),filled=!!text.trim();
  const label=example?tx('Edit example and translation','Править пример и перевод'):tx('Edit translation','Править перевод');
  const del=filled?tx('Delete translation','Удалить перевод'):tx('Delete example','Удалить пример');
  const icon=(cls,title,path)=>`<button type="button" class="pill ${cls}" title="${title}" aria-label="${title}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
- const generate=available&&!filled?`<button type="button" class="pill" data-generate-card-translation>${tx('Generate','Создать перевод')}</button>`:'';
+ const generate=available&&!filled?`<button type="button" class="pill" data-generate-card-translation>${tx('Translate','Перевести')}</button>`:'';
  return (filled?(example?md(esc(text)):esc(text)):'')+`<div class="translation-actions inline-tools">${generate}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${filled||example?icon('trash-inline-translation',del,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'):''}</div><small class="mu" role="status"></small>`;
 }
 function cardTranslationTask(w,kind,index){
@@ -2634,7 +2639,7 @@ function bindCardTranslations(root,w){
    if(e.target.closest('[data-copy-card-translation]')){const text=kind==='definition'?(root.querySelector('.definition-play')?.audioPart?.text||task.source):task.source;await copyTranslationSource(kind==='definition'?spokenDefinition(text):text,panel.querySelector('[role=status]'));return}
    const button=e.target.closest('[data-generate-card-translation]');if(!button||button.disabled)return;
    if(!task.source||!translationTaskCurrent(task,w)||!translationConsentOK())return;
-   const status=panel.querySelector('[role=status]');button.disabled=true;button.textContent=tx('Translating…','Переводим…');status.textContent='';
+   const status=panel.querySelector('[role=status]');translationBusy(button,true);status.textContent='';
    try{
     const value=await requestTranslation(task.source);
     if(!await saveMissingTranslation(task,value)&&translationTaskCurrent(task,w))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
@@ -2644,26 +2649,26 @@ function bindCardTranslations(root,w){
     // Do not redraw the study card or reset its in-progress answer or example draft.
     refreshCardTranslation(task,saved);
    }catch(error){if(button.isConnected)status.textContent=error.message||tx('Translation failed','Не удалось перевести')}
-   finally{if(button.isConnected){button.disabled=false;button.textContent=tx('Generate','Создать перевод')}}
+   finally{if(button.isConnected)translationBusy(button,false)}
   }
  });
 }
-function editorTranslationHTML(slot){return `<div class="editor-translation-action"><button type="button" class="pill" data-generate-translation="${slot}">${tx('Generate translation','Создать перевод')}</button>${translationCopyButton("data-copy-editor-translation")}<span class="mu" role="status" data-translation-status="${slot}"></span></div>`}
+function editorTranslationHTML(slot){return `<div class="editor-translation-action"><button type="button" class="pill" data-generate-translation="${slot}">${tx('Translate','Перевести')}</button>${translationCopyButton("data-copy-editor-translation")}<span class="mu" role="status" data-translation-status="${slot}"></span></div>`}
 function bindEditorTranslations(ctx){
  $('#cardEditorForm').querySelectorAll('[data-generate-translation]').forEach(button=>{
   const slot=button.dataset.generateTranslation,source=slot==='definition'?$('#eDef'):$('#eSent'+slot),target=slot==='definition'?$('#eDefRu'):$('#eSentTr'+slot),status=button.parentElement.querySelector('[role=status]');
   const copy=button.parentElement.querySelector('[data-copy-editor-translation]');if(copy)copy.onclick=()=>copyTranslationSource(source.value,status);
   button.onclick=async()=>{
-   if(CARD_EDITOR!==ctx||!button.isConnected||ctx.saving)return;
+   if(button.disabled||CARD_EDITOR!==ctx||!button.isConnected||ctx.saving)return;
    const text=source.value.trim(),before=target.value;
    if(!text){status.textContent=tx('Enter English text first.','Сначала введите английский текст.');return}
    if(before.trim()&&!confirm(tx('Replace the existing translation?','Заменить существующий перевод?')))return;
    if(!translationConsentOK())return;
-   button.disabled=true;button.textContent=tx('Translating…','Переводим…');status.textContent='';
+   translationBusy(button,true);status.textContent='';
    const current=()=>CARD_EDITOR===ctx&&button.isConnected&&source.value.trim()===text&&target.value===before&&!ctx.saving;
    try{const value=await requestTranslation(text);if(!current())return;target.value=value;target.dispatchEvent(new Event('input',{bubbles:true}));status.textContent=tx('Ready · Save to apply','Готово · нажмите «Сохранить»')}
    catch(error){if(current())status.textContent=error.message||tx('Translation failed','Не удалось перевести')}
-   finally{if(button.isConnected){button.disabled=false;button.textContent=tx('Generate translation','Создать перевод')}}
+   finally{if(button.isConnected)translationBusy(button,false)}
   }
  });
 }
@@ -2703,7 +2708,7 @@ function openTranslationBatch(words,readingOnly=false){
  if(!all.length){toast(tx('All translations are already filled','Все переводы уже заполнены'));return}
  stopCardRecording();WFSpeech.stop();restoreSheet();
  const sh=$('#sheet'),batch={tasks:all,controller:new AbortController(),running:false,saved:0,skipped:0,processed:0,chars:0};TRANSLATION_BATCH=batch;const estimate=progressEstimator();
- sh.innerHTML=`<h2>${tx('Generate missing translations','Создать недостающие переводы')}</h2><p class="mu">${tx('English → Russian · definitions and examples. Local mode downloads a translation model once. Keep this window open. Only online mode sends text to MyMemory. Do not translate sensitive content.','Английский → русский · определения и примеры. Локальный режим один раз загрузит модель перевода. Оставьте окно открытым. Только онлайн-режим отправляет текст в MyMemory. Не переводите конфиденциальные данные.')}</p><p class="mu">${tx('MyMemory only. Limited daily requests. Up to 100 fields / 4,000 characters per run. Completed translations are saved immediately; reopen to continue.','Только для MyMemory действует дневной лимит. До 100 полей / 4000 символов за запуск. Готовые переводы сохраняются сразу; откройте снова для продолжения.')}</p><p id="translationBatchCount" class="mu">${tx('Missing fields: ','Пустых полей: ')}${all.length}</p><progress id="translationBatchProgress" max="${Math.min(100,all.length)}" value="0"></progress><p id="translationBatchStatus" role="status" class="mu"></p><p id="translationBatchText" class="mu"></p><button class="btn" id="translateLocal">${tx('Translate all on device','Перевести всё на устройстве')}</button><button class="btn g" id="translationBatchStart">MyMemory · ${tx('Online','Онлайн')}</button><button type="button" class="btn g" id="sCancel">${tx('Close','Закрыть')}</button>`;
+ sh.innerHTML=`<h2>${tx('Translate missing fields','Перевести незаполненные поля')}</h2><p class="mu">${tx('English → Russian · definitions and examples. Local mode downloads a translation model once. Keep this window open. Only online mode sends text to MyMemory. Do not translate sensitive content.','Английский → русский · определения и примеры. Локальный режим один раз загрузит модель перевода. Оставьте окно открытым. Только онлайн-режим отправляет текст в MyMemory. Не переводите конфиденциальные данные.')}</p><p class="mu">${tx('MyMemory only. Limited daily requests. Up to 100 fields / 4,000 characters per run. Completed translations are saved immediately; reopen to continue.','Только для MyMemory действует дневной лимит. До 100 полей / 4000 символов за запуск. Готовые переводы сохраняются сразу; откройте снова для продолжения.')}</p><p id="translationBatchCount" class="mu">${tx('Missing fields: ','Пустых полей: ')}${all.length}</p><progress id="translationBatchProgress" max="${Math.min(100,all.length)}" value="0"></progress><p id="translationBatchStatus" role="status" class="mu"></p><p id="translationBatchText" class="mu"></p><button class="btn" id="translateLocal">${tx('Translate all on device','Перевести всё на устройстве')}</button><button class="btn g" id="translationBatchStart">MyMemory · ${tx('Online','Онлайн')}</button><button type="button" class="btn g" id="sCancel">${tx('Close','Закрыть')}</button>`;
  $('#ovl').classList.add('on');sh.scrollTop=0;$('#sCancel').onclick=closeSheet;
  const active=()=>TRANSLATION_BATCH===batch&&!batch.controller.signal.aborted&&$('#translationBatchStatus')?.isConnected;
  const report=(msg,finished=false)=>{if(active()){const bar=$('#translationBatchProgress'),total=bar.max;bar.value=batch.processed;$('#translationBatchStatus').textContent=msg+' · '+batch.processed+'/'+total+' · '+tx('Saved: ','Сохранено: ')+batch.saved+' · '+tx('Skipped: ','Пропущено: ')+batch.skipped+(finished?'':etaText(estimate('translation',batch.processed,total)))+' · '+progressPercent(batch.processed,total)+'%';$('#translationBatchCount').textContent=tx('Missing fields: ','Пустых полей: ')+(all.length-batch.saved)}};
@@ -2788,7 +2793,7 @@ function vocabularyDecks(indices){
 function vocabularyDeckHTML(root,indices){
  const count=W.filter(w=>indices.some(i=>inBlock(w,i))).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
  const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks';
- return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button><button type="button" class="pill" data-deck-translations="${groupKey}">${tx('Generate missing translations','Создать недостающие переводы')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
+ return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button><button type="button" class="pill" data-deck-translations="${groupKey}">${tx('Translate missing fields','Перевести незаполненные поля')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
 }
 function vocabularyCategory(i,insideDeck=false){const full=t('blockNames')[i],nm=insideDeck?full.replace(/^Anki · /,'').replace(/^.*?::/,''):full,ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(w=>learned(w)).length;
  if(VOCAB_BULK==='blocks')return bulkRow(String(i),nm,t('words',ws.length),i<3,blockArt(i));
@@ -2804,7 +2809,7 @@ function renderBlocks(){
  $('#vocabAddCategory').hidden=detail;$('#importAnkiBtn').textContent=tx('Import deck (.apkg)','Импорт колоды (.apkg)');
  if(detail){const i=VOCAB_BLOCK,ws=W.filter(w=>inBlock(w,i));
   if(VOCAB_SORT==='az')ws.sort((a,b)=>a.en.localeCompare(b.en,'en'));else if(VOCAB_SORT==='status')ws.sort((a,b)=>['new','next','learning','known'].indexOf(status(a))-['new','next','learning','known'].indexOf(status(b)));
-  list.innerHTML=`<div class="sbox vocab-tools"><div class="srow"><span>${tx('Include in Learn / Review','Участвует в Learn / Review')}</span>${blockSelection(i)}</div><button class="srow link" data-block-definitions="${i}">${tx('Fill missing definitions','Заполнить определения')} · ${ws.filter(definitionMissing).length}</button><button class="srow link" data-block-translations="${i}">${tx('Generate missing translations','Создать недостающие переводы')} · ${missingTranslationTasks(ws).length}</button><button class="srow link" data-block-audio="${i}">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><button class="srow link" data-image="${i}">${tx('Change category image','Изменить картинку подборки')}</button><button class="srow link" data-block-reset="${i}">${tx('Reset category progress','Сбросить прогресс подборки')}</button>${i>=3?`<button class="srow link danger" data-delete-block="${i}">${tx('Delete category','Удалить подборку')}</button>`:''}</div><div class="vocab-list-heading"><span class="mu">${t('words',ws.length)}</span><select id="vocabSort" aria-label="${tx('Sort words','Сортировка слов')}"><option value="default">${tx('Default','По умолчанию')}</option><option value="az">A–Z</option><option value="status">${tx('Status','Статус')}</option></select></div><div class="vocab-word-list">${ws.length?ws.map(vocabularyWordRow).join(''):`<p class="mu">${t('noWordsYet')}</p>`}</div>`;
+  list.innerHTML=`<div class="sbox vocab-tools"><div class="srow"><span>${tx('Include in Learn / Review','Участвует в Learn / Review')}</span>${blockSelection(i)}</div><button class="srow link" data-block-definitions="${i}">${tx('Fill missing definitions','Заполнить определения')} · ${ws.filter(definitionMissing).length}</button><button class="srow link" data-block-translations="${i}">${tx('Translate missing fields','Перевести незаполненные поля')} · ${missingTranslationTasks(ws).length}</button><button class="srow link" data-block-audio="${i}">${tx('Generate missing audio','Сгенерировать недостающую озвучку')}</button><button class="srow link" data-image="${i}">${tx('Change category image','Изменить картинку подборки')}</button><button class="srow link" data-block-reset="${i}">${tx('Reset category progress','Сбросить прогресс подборки')}</button>${i>=3?`<button class="srow link danger" data-delete-block="${i}">${tx('Delete category','Удалить подборку')}</button>`:''}</div><div class="vocab-list-heading"><span class="mu">${t('words',ws.length)}</span><select id="vocabSort" aria-label="${tx('Sort words','Сортировка слов')}"><option value="default">${tx('Default','По умолчанию')}</option><option value="az">A–Z</option><option value="status">${tx('Status','Статус')}</option></select></div><div class="vocab-word-list">${ws.length?ws.map(vocabularyWordRow).join(''):`<p class="mu">${t('noWordsYet')}</p>`}</div>`;
   $('#vocabSort').value=VOCAB_SORT;$('#vocabSort').onchange=e=>{VOCAB_SORT=e.target.value;renderBlocks()};
  }else{
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
