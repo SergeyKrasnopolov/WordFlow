@@ -34,8 +34,24 @@
 .book-pager .pill:disabled{opacity:.35}
 .book-pager select{text-align:center;text-align-last:center;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;padding:0 6px}
 .book-pager select option{background:var(--s1);color:var(--tx)}
-:root[data-record-buttons="show"] .example-play:enabled .pick-word{pointer-events:auto;-webkit-touch-callout:none}
-:root[data-record-buttons="show"] .example-play:enabled .pick-word:active{background:var(--ln);border-radius:4px}
+.wc .exhead .example-play,.wc .exhead .example-play *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}
+.wc .example-study{min-width:0}
+.example-study small{font-size:12px;color:var(--mu)}
+.study-tokens,.study-selected{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:6px 0}
+.study-tokens button,.study-selected .pill{padding:7px 10px;min-height:36px;border-radius:10px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);font-size:15px;overflow-wrap:anywhere;max-width:100%}
+.study-tokens button[aria-pressed=true],.study-selected .pill{color:var(--on-ac,#fff);background:var(--ac)}
+.study-selected .pill:disabled{opacity:.7}
+.study-selected span{font-size:14px;overflow-wrap:anywhere}
+.card.wc .card-tools .study-image-button{display:grid;place-items:center;width:36px;height:36px;color:var(--tx);background:transparent;padding:0;border-radius:9px}
+.card.wc .card-meta{max-width:calc(100% - 146px)}
+.card.wc .card-meta .card-source{min-width:0}
+.card.wc .card-meta .card-status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#studyImageFile[hidden],#studyRemove[hidden]{display:none}
+.study-image-preview{border-radius:14px;background:var(--s2);overflow:hidden;margin:12px 0;padding:12px;text-align:center;color:var(--mu)}
+.study-image-preview .art{margin:0;max-height:none;min-height:0}
+.study-image-preview img{max-height:36dvh;width:100%;object-fit:contain}
+#studyImage .btn{font-size:15px;white-space:normal;height:auto;min-height:46px}
+#studyImage button:disabled{opacity:.5}
 .sheet .add-more{margin:12px 0}
 .sheet .add-more summary{cursor:pointer;color:var(--ac);padding:8px 0;font-weight:600}
 #bookCard .mu{font-size:13px;line-height:1.55}

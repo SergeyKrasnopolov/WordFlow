@@ -23,7 +23,7 @@ const state=w=>WFStudy.read(PROG[w.id]);
 let NEXT=[];try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_next')||'[]');if(Array.isArray(a))NEXT=[...new Set(a)].filter(id=>typeof id==='string')}catch(e){}
 const learned=w=>WFStudy.successCount(PROG[w.id])>=6;
 const status=w=>learned(w)?'known':NEXT.includes(w.id)?'next':state(w).seen?'learning':'new';
-function toggleNext(w){const adding=!NEXT.includes(w.id),next=adding?[...NEXT,w.id]:NEXT.filter(id=>id!==w.id);if(!storeJSON('wf_next',next))return;NEXT=next;if(adding){if(![...SEL].some(i=>inBlock(w,i))){SEL.add(w.block);storeJSON('wf_blocks',[...SEL])}NAV.learn.prioritize(w)}renderBlocks();renderHome();if(typeof renderSearch==='function')renderSearch()}
+function toggleNext(w,keepCurrent=false){const adding=!NEXT.includes(w.id),next=adding?[...NEXT,w.id]:NEXT.filter(id=>id!==w.id);if(!storeJSON('wf_next',next))return;NEXT=next;if(adding){if(![...SEL].some(i=>inBlock(w,i))){SEL.add(w.block);storeJSON('wf_blocks',[...SEL])}if(keepCurrent)NAV.learn.queueAfterCurrent(w);else NAV.learn.prioritize(w)}renderBlocks();renderHome();if(typeof renderSearch==='function')renderSearch()}
 function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;renderBlocks();renderHome();if(typeof renderSearch==='function')renderSearch()}}
 /* user changes (edited cards, added examples, added words) are kept in localStorage */
 const UKEY='wf_user_words';
@@ -318,12 +318,8 @@ WFSpeech.subscribe(current=>{
  const status=$('#audioGenerationNotice');if(status){status.hidden=current?.phase!=='generating';status.textContent=tx('Generating Kokoro audio… tap again to stop','Kokoro создаёт озвучку… нажмите ещё раз для остановки')}
  trackProgress();
 });
-function refreshExampleTitle(button){
- button.title=WFSpeech.settings().showRecordButtons?tx('Tap to listen · Hold a word to study it · Use the microphone to record','Нажмите для озвучки · Удерживайте слово для изучения · Для записи нажмите микрофон'):button.recordTitle;
-}
 function applyRecordingVisibility(){
  document.documentElement.dataset.recordButtons=WFSpeech.settings().showRecordButtons?'show':'hide';
- document.querySelectorAll('.example-play:enabled').forEach(b=>{if(b.recordTitle)refreshExampleTitle(b)});
 }
 function bindHold(el,action){
  el.holdAction=action;if(el.holdBound)return;el.holdBound=true;
@@ -353,13 +349,10 @@ function bindAudioText(button,container,key,split=true){
   container.closest('.wc')?.studyAudio?.playKey(key,source);
  };
  if(button.matches('.example-play')){
-  button.recordTitle=button.title;
-  refreshExampleTitle(button);
+  button.title=tx('Tap to listen · Edit the example to choose a word','Нажмите для озвучки · Для выбора слова откройте правку примера');
  }
- bindHold(button,target=>{
-  if(!button.matches('.example-play')||!WFSpeech.settings().showRecordButtons||rec.classList.contains('on'))return rec.toggleRecording();
-  const word=target.closest('.pick-word');
-  if(word&&button.contains(word))button.pickExampleWord?.(word.textContent);
+ bindHold(button,()=>{
+  if(!button.matches('.example-play')||!WFSpeech.settings().showRecordButtons||rec.classList.contains('on'))rec.toggleRecording();
  });
 }
 /* Microphone preferences are per profile; the browser may ignore unsupported constraints. */
@@ -737,31 +730,51 @@ async function commitQuickExample(w,key,before,draft){
   return true;
  }finally{body.inert=wasInert;quickExampleSaving=false}
 }
-// Keep the masked answer and audio controls intact. Only wrap surrounding words.
-function bindExampleWords(play,w,idx){
- const x=w.ex[idx],text=x.slice(0,3).join('');
- const walker=document.createTreeWalker(play,4),nodes=[];
- while(walker.nextNode())if(walker.currentNode.parentNode===play)nodes.push(walker.currentNode);
- for(const node of nodes){
-  const fragment=document.createDocumentFragment(),value=node.data;
-  let at=0;
-  for(const m of value.matchAll(/[a-z]+(?:['’-][a-z]+)*/gi)){
-   // The mask may split the first letter or suffix off the headword.
-   if((!m.index&&node.previousSibling?.matches?.('.blur'))||(m.index+m[0].length===value.length&&node.nextSibling?.matches?.('.blur')))continue;
-   fragment.append(value.slice(at,m.index));
-   const span=document.createElement('span');span.className='pick-word';span.textContent=m[0];fragment.append(span);
-   at=m.index+m[0].length;
+// The study sentence is an audio control. Only the inline editor exposes words.
+function bindExampleWords(editor,w,idx){
+ const field=editor.querySelector('.example-quick-sentence');
+ const group=document.createElement('div'),choices=document.createElement('div'),action=document.createElement('div');
+ group.className='example-study';choices.className='study-tokens';action.className='study-selected';
+ const hint=document.createElement('small');hint.textContent=tx('Tap a word to study it','Нажмите на слово для изучения');
+ group.append(hint,choices,action);editor.prepend(group);
+ function render(){
+  const text=field.value;
+  choices.replaceChildren();action.replaceChildren();
+  for(const [word] of text.matchAll(/[a-z]+(?:['’-][a-z]+)*/gi)){
+   const token=document.createElement('button');token.type='button';token.textContent=word;
+   token.setAttribute('aria-pressed','false');choices.append(token);
+   token.onclick=()=>{
+    if(field.disabled)return;
+    const was=token.getAttribute('aria-pressed')==='true';
+    choices.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+    action.replaceChildren();if(was)return;
+    token.setAttribute('aria-pressed','true');
+    const norm=s=>String(s||'').trim().toLowerCase().replace(/^to /,'').replace(/’/g,"'");
+    const key=norm(word),found=W.find(v=>norm(v.stem||v.en)===key);
+    const button=document.createElement('button');button.type='button';button.className='pill';
+    if(found){
+     const info=document.createElement('span');info.textContent=[found.en,found.ru].filter(Boolean).join(' · ');
+     action.append(info);
+     const queued=()=>NEXT.includes(found.id);
+     const paint=()=>{
+      button.disabled=found.id===w.id||queued()||learned(found);
+      button.textContent=found.id===w.id?tx('Current card','Текущая карточка'):queued()?tx('✓ In Next','✓ В очереди'):learned(found)?tx('✓ Learned','✓ Выучено'):tx('+ Learn next','+ Учить следующим');
+     };
+     paint();button.onclick=()=>{if(!queued()&&!learned(found))toggleNext(found,true);paint()};
+    }else{
+     button.textContent=tx('+ Add word','+ Добавить слово')+' · '+word;
+     button.onclick=()=>{
+      const original=w.ex[idx].slice(0,3).join('');
+      openAddWord(key,2,{text,translation:editor.querySelector('.example-quick-translation').value.replace(/\*/g,''),source:text===original?window.WFReading?.origin(w,idx):null});
+     };
+    }
+    action.append(button);
+   };
   }
-  fragment.append(value.slice(at));node.replaceWith(fragment);
+  group.hidden=!choices.childElementCount;
  }
- play.pickExampleWord=word=>{
-  if(!play.closest('.wc.open:not(.practicing)'))return;
-  play.closest('.wc').studyAudio?.cancelQueue();WFSpeech.stop();
-  const key=word.toLowerCase().replace(/’/g,"'");
-  const found=W.find(item=>(item.stem||item.en).toLowerCase().replace(/^to /,'').replace(/’/g,"'")===key);
-  if(found){openWordInfo(found);return}
-  openAddWord(key,2,{text,translation:String(x[3]||'').replace(/\*/g,''),source:window.WFReading?.origin(w,idx)});
- };
+ field.addEventListener('input',render);
+ return render;
 }
 function bindExampleQuick(root,w){
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
@@ -772,7 +785,10 @@ function bindExampleQuick(root,w){
   q('.exhead').after(footer);
   const play=q('.example-play'),end=document.createElement('span');
   end.className='sentence-end';end.setAttribute('aria-hidden','true');play.append(end);
-  bindExampleWords(play,w,idx);play.after(sentenceStar(w,idx));
+  play.addEventListener('selectstart',e=>e.preventDefault());
+  play.addEventListener('contextmenu',e=>e.preventDefault());
+  const renderStudyWords=bindExampleWords(q('.example-quick-editor'),w,idx);
+  play.after(sentenceStar(w,idx));
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
@@ -788,7 +804,7 @@ function bindExampleQuick(root,w){
   correct.onclick=()=>{
    if(!available())return;report('');
    if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
-    sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));sentence.focus({preventScroll:true});return}
+    sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';renderStudyWords();editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));return}
    try{const draft=quickExampleDraft(w,before,sentence.value,translation.value);if(draft.split.join('')===before.slice(0,3).join('')&&draft.translation===(before[3]||'')){reset();return}prompt(draft)}
    catch(e){report(e.message);sentence.focus({preventScroll:true})}
   };
@@ -1026,7 +1042,7 @@ function cardHTML(w,mode){
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button></div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${wordTranslationHTML(w.ru,!!w.en)}</div></div>`;
- return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools">${starHTML(w)}<button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
+ return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools">${starHTML(w)}<button type="button" class="study-image-button" title="${tx('Edit image','Изменить картинку')}" aria-label="${tx('Edit image','Изменить картинку')}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/></svg></button><button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div><div class="sense-credit">${definitionCreditHTML(w.definitionCredit,true)}</div>
@@ -1132,6 +1148,8 @@ function deck(steps,box,mode,screenId){
   root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
   root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
   root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));const row=this.closest('.ex');row.querySelector('.ex-tr').classList.toggle('show',open);if(!open)row.resetQuickExample?.()});
+  root.studyWord=w;
+  root.querySelector('.study-image-button').onclick=()=>openStudyImage(root,w);
   bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w);
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
@@ -1246,7 +1264,12 @@ function deck(steps,box,mode,screenId){
   if(!skipAutoplay)setTimeout(()=>{if(root.isConnected)audio.start()},0);
  }
  function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&[...SEL].some(i=>inBlock(w,i))){queue.push(w);draw()}}
- NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
+ NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},queueAfterCurrent:w=>{
+  if(!started||!queue[i])return;
+  const boundary=Math.max(i+1,highWater);
+  queue=[...queue.slice(0,boundary),w,...queue.slice(boundary).filter(item=>item.id!==w.id)];
+  save();
+ },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
 let restoringBackup=false;
@@ -3362,7 +3385,7 @@ function openAddWord(prefill,block,example=null){
     if(!SEL.has(w.block)){SEL.add(w.block);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]));window.WFCloud?.changed?.('wf_blocks')}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
     else toast(t('toastWordAdded'));
     closeSheet();renderHome();renderBlocks();$('#bSearch').value='';renderSearch();
-    if(document.querySelector('.scr.on').id==='learn')NAV.learn.append(w);else NAV.learn.restart();
+    if(example)NAV.learn.queueAfterCurrent(w);else if(document.querySelector('.scr.on').id==='learn')NAV.learn.append(w);else NAV.learn.restart();
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }
@@ -3581,16 +3604,7 @@ function drawCardEditor(focusIndex){
  };
  $('#cardImageFile').onchange=e=>{const f=e.target.files[0];if(f)return loadImage(()=>f)};
  $('#cardEditorForm').pasteImage=file=>loadImage(()=>file);
- $('#pasteCardImage').onclick=()=>loadImage(async()=>{
-  let items;
-  try{items=await navigator.clipboard.read()}
-  catch{throw new Error(tx('Clipboard unavailable. Try Ctrl+V, ⌘V or choose from gallery.','Нет доступа к буферу. Попробуйте Ctrl+V, ⌘V или выберите фото из галереи.'))}
-  for(const item of items){
-   const type=item.types.find(t=>['image/png','image/jpeg','image/webp','image/gif'].includes(t));
-   if(type)return item.getType(type);
-  }
-  throw new Error(tx('Copy an image, not its link.','Скопируйте саму картинку, а не ссылку на неё.'));
- });
+ $('#pasteCardImage').onclick=()=>loadImage(clipboardCardImage);
  $('#ovl').classList.add('on');sh.scrollTop=ctx.scroll;
  if(Number.isInteger(focusIndex)){const input=$('#eSent'+focusIndex);if(input){input.focus({preventScroll:true});input.closest('.editor-example').scrollIntoView?.({block:'nearest'})}}
 }
@@ -3665,14 +3679,79 @@ function bindEditorImageSearch(ctx){
  toggle.onclick=open;$('#editorImage').onclick=e=>{if(!e.target.closest('button,a'))open()};$('#editorImageClose').onclick=close;panel.querySelector('[data-image-close]').onclick=close;$('#editorImageGallery').onclick=()=>$('#cardImageFile').click();
  more.onclick=()=>search(true);go.onclick=()=>search();query.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search()}};
 }
+async function clipboardCardImage(){
+  let items;
+  try{items=await navigator.clipboard.read()}
+  catch{throw new Error(tx('Clipboard unavailable. Try Ctrl+V, ⌘V or choose from gallery.','Нет доступа к буферу. Попробуйте Ctrl+V, ⌘V или выберите фото из галереи.'))}
+  for(const item of items){
+   const type=item.types.find(t=>['image/png','image/jpeg','image/webp','image/gif'].includes(t));
+   if(type)return item.getType(type);
+  }
+  throw new Error(tx('Copy an image, not its link.','Скопируйте саму картинку, а не ссылку на неё.'));
+}
+function openStudyImage(root,w,file){
+ if(!root.isConnected||!root.closest('.scr.on')||$('#ovl').classList.contains('on'))return;
+ if($('#sheet').classList.contains('card-popover'))closeSheet();
+ stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
+ const sh=$('#sheet');
+ sh.innerHTML=`<section id="studyImage"><h2>${tx('Card image','Картинка карточки')}</h2>
+  <div class="study-image-preview"></div>
+  <input hidden type="file" id="studyImageFile" accept="image/png,image/jpeg,image/gif,image/webp">
+  <div class="two"><button class="btn g" id="studyPaste">${tx('Paste image','Вставить из буфера')}</button>
+  <button class="btn g" id="studyChoose">${tx('Choose file','Выбрать файл')}</button></div>
+  <button class="pill" id="studyRemove">${tx('Remove image','Убрать картинку')}</button>
+  <p class="mu" role="status"></p>${sheetBtns()}</section>`;
+ const box=$('#studyImage'),preview=box.querySelector('.study-image-preview'),status=box.querySelector('[role=status]');
+ const input=$('#studyImageFile'),paste=$('#studyPaste'),choose=$('#studyChoose'),remove=$('#studyRemove'),save=$('#sSave');
+ let draft=cardImage(w),busy=false,changed=false;
+ const active=()=>box.isConnected&&$('#ovl').classList.contains('on')&&root.isConnected;
+ function draw(){
+  preview.innerHTML=draft?cardImageHTML(changed?{...w,image:draft,imageCredit:null}:w):'';
+  if(!draft)preview.textContent=tx('Paste with Ctrl+V or ⌘V, or choose an image.','Вставьте картинку через Ctrl+V, ⌘V или выберите файл.');
+  paste.disabled=choose.disabled=remove.disabled=busy;
+  remove.hidden=!draft;save.disabled=busy||!changed;
+ }
+ async function load(get){
+  if(busy||!active())return;
+  busy=true;status.textContent=tx('Loading image…','Загружаем картинку…');draw();
+  try{
+   const image=await readCardImage(await get());
+   if(!active())return;
+   draft=image;changed=true;status.textContent='';
+  }catch(e){if(active())status.textContent=e.message}
+  finally{busy=false;if(active())draw()}
+ }
+ box.pasteImage=f=>load(()=>f);
+ paste.onclick=()=>load(clipboardCardImage);
+ choose.onclick=()=>input.click();
+ input.onchange=()=>{const f=input.files[0];input.value='';if(f)box.pasteImage(f)};
+ remove.onclick=()=>{draft='';changed=true;status.textContent='';draw()};
+ save.onclick=()=>{
+  if(!active()||!changed||busy||!W.includes(w))return;
+  const next={...w,image:draft,noSuggestedArt:!draft};delete next.imageCredit;
+  if(!saveUser(next)){status.textContent=tx('Image could not be saved','Не удалось сохранить картинку');return}
+  Object.assign(w,next);delete w.imageCredit;
+  document.querySelectorAll('.wc').forEach(card=>{
+   if(card.studyWord!==w)return;
+   card.querySelector(':scope > .art')?.remove();
+   card.querySelector('.card-tools').insertAdjacentHTML('afterend',cardImageHTML(w));
+  });
+  closeSheet();toast(t('toastCardSaved'));
+ };
+ $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');sh.scrollTop=0;draw();
+ if(file)box.pasteImage(file);
+}
 document.addEventListener('paste',e=>{
- const form=$('#cardEditorForm');
- if(e.defaultPrevented||!form?.pasteImage||!$('#ovl').classList.contains('on')||document.querySelector('dialog[open]'))return;
+ if(e.defaultPrevented||document.querySelector('dialog[open]'))return;
+ const modal=$('#ovl').classList.contains('on');
+ const form=modal?$('#studyImage')||$('#cardEditorForm'):null;
+ const card=!modal&&document.querySelector('.scr.on .wc:not(.leaving)');
+ if(!form?.pasteImage&&(modal||!card?.studyWord||e.target.closest?.('input,textarea,[contenteditable=true]')))return;
  const data=e.clipboardData;
  const file=Array.from(data?.files||[]).find(f=>f.type.startsWith('image/'))||
   Array.from(data?.items||[]).find(x=>x.kind==='file'&&x.type.startsWith('image/'))?.getAsFile();
  if(!file)return;
- e.preventDefault();form.pasteImage(file);
+ e.preventDefault();if(form)form.pasteImage(file);else openStudyImage(card,card.studyWord,file);
 });
 async function readCardImage(file){
  if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type))throw new Error(tx('Choose a JPG, PNG, WebP or GIF image','Выберите картинку JPG, PNG, WebP или GIF'));
