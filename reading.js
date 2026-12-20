@@ -254,9 +254,78 @@ window.WFReading=(()=>{
     }
     const prev=button(detail,'‹',()=>{at--;page()}),next=button(detail,'›',()=>{at++;page()});
     prev.style.width=next.style.width='48%';page();
-    button(detail,tx('Save to My stories','В мои истории'),()=>{if(appendPersonalStory(parts[at].text,[],'reading','',name.value.replace(/[<>]/g,'').trim()+' · '+(at+1)))detail.querySelector('p').textContent=tx('Saved','Сохранено')});
+    button(detail,tx('Save to Books and Stories','В книги и истории'),()=>{if(appendPersonalStory(parts[at].text,[],'reading','',name.value.replace(/[<>]/g,'').trim()+' · '+(at+1)))detail.querySelector('p').textContent=tx('Saved','Сохранено')});
    }catch(e){out.textContent=e.message}finally{input.disabled=false}
   };
  }
- return {settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
+ // A file stays in memory. Only individually saved passages enter the profile.
+ let book=null,bookPage=0,savedOnly=false;
+ function books(){
+  const box=$('#bookCard');if(!box)return;
+  box.replaceChildren();
+  const el=(parent,tag,text,cls='')=>{
+   const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n;
+  };
+  const top=el(box,'div','','book-top');
+  el(top,'h2',tx('Books','Книги'));
+  const file=el(box,'input','');file.type='file';file.accept='.fb2,.epub,.txt';file.hidden=true;
+  const choose=button(top,tx('Open book','Открыть книгу'),()=>file.click());choose.className='pill';
+  const notice=el(box,'p',tx('FB2, EPUB or TXT. Only saved passages stay after reload.','FB2, EPUB или TXT. После перезагрузки останутся только сохранённые отрывки.'),'mu');
+  file.onchange=async()=>{
+   const f=file.files[0];if(!f)return;
+   choose.disabled=true;notice.textContent=tx('Reading…','Чтение…');
+   try{
+    const raw=await extract(f);if(!box.contains(file))return;
+    const data=analyze(raw,W);
+    book={name:f.name.replace(/\.[^.]+$/,'').replace(/[<>]/g,'').slice(0,100),parts:data.parts.map(p=>p.text)};
+    savedOnly=false;bookPage=0;books();
+   }catch(e){notice.textContent=e.message;choose.disabled=false;file.value=''}
+  };
+  const saved=personalStoryRows().filter(x=>x.readingTitle||x.kind==='reading');
+  const savedTexts=new Set(saved.map(x=>x.text.trim()));
+  if(book){
+   const tabs=el(box,'div','','book-top');
+   el(tabs,'b',savedOnly?tx('Saved','Сохранённые'):book.name);
+   const change=button(tabs,savedOnly?tx('Open book','К книге'):tx('Saved','Сохранённые')+' · '+saved.length,()=>{savedOnly=!savedOnly;bookPage=0;books()});
+   change.className='pill';
+  }
+  const reading=book&&!savedOnly;
+  const n=reading?book.parts.length:saved.length;
+  if(!n){el(box,'p',tx('Open a book to see passages and your coverage.','Откройте книгу, чтобы увидеть отрывки и процент знакомых слов.'));return}
+  const known=new Set(W.filter(learned).map(w=>(w.stem||w.en).toLowerCase().replace(/^to /,'')));
+  el(box,'p',tx('Share of words marked learned, including repeats. Exact forms only.','Доля выученных слов с учётом повторов. Считаем точные словоформы.'),'mu');
+  const size=10,last=Math.ceil(n/size)-1;bookPage=Math.min(last,bookPage);
+  if(last){
+   const nav=el(box,'div','','book-top');
+   const prev=button(nav,'‹',()=>{bookPage--;books()});prev.className='pill';prev.disabled=!bookPage;
+   const page=el(nav,'select','');page.setAttribute('aria-label',tx('Passages','Отрывки'));
+   for(let j=0;j<=last;j++)page.add(new Option((j*size+1)+'–'+Math.min(n,(j+1)*size)+' / '+n,String(j),false,j===bookPage));
+   page.onchange=()=>{bookPage=+page.value;books()};
+   const next=button(nav,'›',()=>{bookPage++;books()});next.className='pill';next.disabled=bookPage===last;
+  }
+  for(let i=bookPage*size;i<Math.min(n,(bookPage+1)*size);i++){
+   const text=reading?book.parts[i]:saved[i].text;
+   const name=reading?book.name+' · '+(i+1):saved[i].readingTitle||tx('Passage','Отрывок');
+   const words=(text.toLowerCase().replace(/[’‘]/g,"'").match(token)||[]).filter(x=>x.length<=60&&(x.length>1||x==='a'||x==='i'));
+   const hits=words.filter(x=>known.has(x)).length,pct=words.length?100*hits/words.length:0;
+   const row=el(box,'details','','book-item'),summary=el(row,'summary',''),line=el(summary,'div','','book-top');
+   el(line,'strong',name);el(line,'b',pct.toFixed(1)+'%','book-score');
+   const meter=el(summary,'progress','');meter.max=100;meter.value=pct;meter.setAttribute('aria-label',name);
+   el(summary,'small',hits+' / '+words.length+' · '+text.slice(0,88)+(text.length>88?'…':''),'mu');
+   el(row,'article',text);
+   const saveBtn=button(row,tx('Save passage','Сохранить отрывок'),()=>{
+    if(!appendPersonalStory(text,[],'reading','',name)){saveBtn.textContent=tx('Could not save','Не удалось сохранить');return}
+    savedTexts.add(text);saveBtn.disabled=true;saveBtn.textContent=tx('Saved','Сохранено');
+    const link=personalStoryRows().find(x=>x.text.trim()===text.trim());if(link)listen(link);
+   });
+   function listen(item){
+    button(row,tx('Open in Stories · listen','Открыть в историях · слушать'),()=>{
+     storyFilter='mine';storyQuery='';storyMatch='all';storyLastId='mine-'+item.id;
+     showTab('stories');$('#practiceBack').textContent=tx('← Books','← Книги');$('#practiceBack').dataset.books='1';$('main').scrollTop=0;
+    });
+   }
+   if(savedTexts.has(text.trim())){saveBtn.remove();listen(reading?saved.find(x=>x.text.trim()===text.trim()):saved[i])}
+  }
+ }
+ return {books,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
 })();
