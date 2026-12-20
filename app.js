@@ -318,8 +318,12 @@ WFSpeech.subscribe(current=>{
  const status=$('#audioGenerationNotice');if(status){status.hidden=current?.phase!=='generating';status.textContent=tx('Generating Kokoro audio… tap again to stop','Kokoro создаёт озвучку… нажмите ещё раз для остановки')}
  trackProgress();
 });
+function refreshExampleTitle(button){
+ button.title=WFSpeech.settings().showRecordButtons?tx('Tap to listen · Hold a word to study it · Use the microphone to record','Нажмите для озвучки · Удерживайте слово для изучения · Для записи нажмите микрофон'):button.recordTitle;
+}
 function applyRecordingVisibility(){
  document.documentElement.dataset.recordButtons=WFSpeech.settings().showRecordButtons?'show':'hide';
+ document.querySelectorAll('.example-play:enabled').forEach(b=>{if(b.recordTitle)refreshExampleTitle(b)});
 }
 function bindHold(el,action){
  el.holdAction=action;if(el.holdBound)return;el.holdBound=true;
@@ -327,7 +331,7 @@ function bindHold(el,action){
  const cancel=()=>{clearTimeout(timer);timer=null};
  el.addEventListener('pointerdown',e=>{
   if(e.button>0)return;cancel();held=false;x=e.clientX;y=e.clientY;
-  timer=setTimeout(()=>{timer=null;if(!el.isConnected||el.disabled||!el.closest('.scr')?.classList.contains('on')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover'))return;held=true;el.holdAction()},450);
+  timer=setTimeout(()=>{timer=null;if(!el.isConnected||el.disabled||!el.closest('.scr')?.classList.contains('on')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover'))return;held=true;el.holdAction(e.target)},450);
  });
  el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});
  for(const type of ['pointerup','pointercancel','pointerleave'])el.addEventListener(type,cancel);
@@ -348,7 +352,15 @@ function bindAudioText(button,container,key,split=true){
   const source=pointer?(e.clientX>rect.left+rect.width/2?'mine':'original'):undefined;
   container.closest('.wc')?.studyAudio?.playKey(key,source);
  };
- bindHold(button,()=>rec.toggleRecording());
+ if(button.matches('.example-play')){
+  button.recordTitle=button.title;
+  refreshExampleTitle(button);
+ }
+ bindHold(button,target=>{
+  if(!button.matches('.example-play')||!WFSpeech.settings().showRecordButtons||rec.classList.contains('on'))return rec.toggleRecording();
+  const word=target.closest('.pick-word');
+  if(word&&button.contains(word))button.pickExampleWord?.(word.textContent);
+ });
 }
 /* Microphone preferences are per profile; the browser may ignore unsupported constraints. */
 const MIC_KEY='wf_microphone_settings';
@@ -725,6 +737,32 @@ async function commitQuickExample(w,key,before,draft){
   return true;
  }finally{body.inert=wasInert;quickExampleSaving=false}
 }
+// Keep the masked answer and audio controls intact. Only wrap surrounding words.
+function bindExampleWords(play,w,idx){
+ const x=w.ex[idx],text=x.slice(0,3).join('');
+ const walker=document.createTreeWalker(play,4),nodes=[];
+ while(walker.nextNode())if(walker.currentNode.parentNode===play)nodes.push(walker.currentNode);
+ for(const node of nodes){
+  const fragment=document.createDocumentFragment(),value=node.data;
+  let at=0;
+  for(const m of value.matchAll(/[a-z]+(?:['’-][a-z]+)*/gi)){
+   // The mask may split the first letter or suffix off the headword.
+   if((!m.index&&node.previousSibling?.matches?.('.blur'))||(m.index+m[0].length===value.length&&node.nextSibling?.matches?.('.blur')))continue;
+   fragment.append(value.slice(at,m.index));
+   const span=document.createElement('span');span.className='pick-word';span.textContent=m[0];fragment.append(span);
+   at=m.index+m[0].length;
+  }
+  fragment.append(value.slice(at));node.replaceWith(fragment);
+ }
+ play.pickExampleWord=word=>{
+  if(!play.closest('.wc.open:not(.practicing)'))return;
+  play.closest('.wc').studyAudio?.cancelQueue();WFSpeech.stop();
+  const key=word.toLowerCase().replace(/’/g,"'");
+  const found=W.find(item=>(item.stem||item.en).toLowerCase().replace(/^to /,'').replace(/’/g,"'")===key);
+  if(found){openWordInfo(found);return}
+  openAddWord(key,2,{text,translation:String(x[3]||'').replace(/\*/g,''),source:window.WFReading?.origin(w,idx)});
+ };
+}
 function bindExampleQuick(root,w){
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
   const idx=Number(row.dataset.idx),key=exampleKey(w,idx),q=s=>row.querySelector(s);
@@ -734,7 +772,7 @@ function bindExampleQuick(root,w){
   q('.exhead').after(footer);
   const play=q('.example-play'),end=document.createElement('span');
   end.className='sentence-end';end.setAttribute('aria-hidden','true');play.append(end);
-  play.after(sentenceStar(w,idx));
+  bindExampleWords(play,w,idx);play.after(sentenceStar(w,idx));
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
@@ -3234,18 +3272,21 @@ function toggleWord(el){
 
 function showTab(k){
   if(k!=='stories'){cancelStoryRecord();if(storyFilter==='passages'){storyFilter='all';storyLastId=null;stI=0}}PTAB=['drive','stories','books','write'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();if(k==='drive')drivePaint();
-  delete $('#practiceBack').dataset.books;$('#practiceBack').textContent=tx('← Practice','← Практика');
+  $('#practiceBack').classList.remove('book-back');delete $('#practiceBack').dataset.books;$('#practiceBack').textContent=tx('← Practice','← Практика');
   if(k==='books')window.WFReading?.books();
   $('#pTabs').hidden=!!PTAB;$('#practiceBack').hidden=!PTAB;
   if(k!=='drive'&&typeof driveStop==='function')driveStop();
   for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',books:'#bookCard',write:'#writeCard'})){const el=$(sel);if(el)el.hidden=n!==PTAB}
   document.querySelectorAll('#pTabs button').forEach(b=>{const on=b.dataset.tab===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
 }
-$('#practiceBack').onclick=()=>showTab($('#practiceBack').dataset.books?'books':null);
+$('#practiceBack').onclick=()=>{
+ if(PTAB==='books'&&window.WFReading?.backToShelf?.())return;
+ showTab($('#practiceBack').dataset.books?'books':null);
+};
 $('#pTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
 function renderFree(){
   if(PTAB==='books')window.WFReading?.books();
-  $('#practiceBack').textContent=$('#practiceBack').dataset.books?tx('← Books','← Книги'):tx('← Practice','← Практика');
+  $('#practiceBack').textContent=PTAB==='books'&&window.WFReading?.backLabel?WFReading.backLabel():$('#practiceBack').dataset.books?tx('← Books','← Книги'):tx('← Practice','← Практика');
   for(const [id,title,desc] of [['drive',tx('Drive mode','Голосовая практика'),tx('Listen and answer aloud','Слушайте и отвечайте вслух')],['stories',tx('Short stories','Короткие истории'),tx('Read stories with familiar words','Читайте истории со знакомыми словами')],['books',tx('Books, Films, TV shows','Книги, фильмы, сериалы'),tx('Passages and vocabulary coverage','Отрывки и процент знакомых слов')],['write',tx('Write a story','Напишите историю'),tx('Use words you have studied','Используйте изученные слова')]])$('#pTabs [data-tab="'+id+'"]').innerHTML=`<span><b>${title}</b><small>${desc}</small></span><span aria-hidden="true">›</span>`;
   $('#freeTitle').textContent=t('freeTitle');$('#freeSub').textContent=t('freeSub');
   $('#driveHint').textContent=tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass», чтобы услышать ответ.');$('#audioSettingsBtn').textContent=tx('Audio settings','Настройки озвучки');$('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');drivePaint();
@@ -3280,8 +3321,9 @@ function autoBold(tr,w){
   return tr;
 }
 const exFields=()=>`<label>${t('fSent')}</label><textarea id="aSent" placeholder="${t('fSentPh')}"></textarea>
-  <div class="lblrow"><label>${t('fSentTr')}</label><button type="button" class="pill" id="aBold" title="${t('boldHint')}" aria-label="${t('boldHint')}"><b>B</b></button></div>
-  <textarea id="aTr"></textarea><div class="expreview" id="aPrev"></div><p class="serr" id="sErr"></p>`;
+  <details class="add-more"><summary>${tx('Optional translations','Дополнительные переводы')}</summary><label for="nDefRu">${tx('Definition translation','Перевод определения')}</label><textarea id="nDefRu"></textarea>
+  <div class="lblrow"><label for="aTr">${tx('Sentence translation','Перевод предложения')}</label><button type="button" class="pill" id="aBold" title="${t('boldHint')}" aria-label="${t('boldHint')}"><b>B</b></button></div>
+  <textarea id="aTr"></textarea></details><div class="expreview" id="aPrev"></div><p class="serr" id="sErr"></p>`;
 function wireEx(getW){
   const upd=()=>{const w=getW(),sent=clean($('#aSent').value),tr=clean($('#aTr').value);$('#sErr').textContent='';
     if(!sent){$('#aPrev').innerHTML='';return}
@@ -3293,9 +3335,11 @@ function wireEx(getW){
   return upd;
 }
 const sheetBtns=()=>`<div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="sSave">${t('save')}</button></div>`;
-function openAddWord(prefill,block){
+function openAddWord(prefill,block,example=null){
   const sh=$('#sheet'),last=Number.isInteger(block)&&t('blockNames')[block]?block:Math.max(0,t('blockNames').map((n,i)=>n?i:-1).filter(i=>i>=0).at(-1)??0);
-  sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label>${t('fTr')}</label><input id="nTr"><label>${t('fRu')}</label><input id="nRu"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${tx('Definition translation','Перевод определения')}</label><textarea id="nDefRu"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>n?`<option value="${i}"${i===last?' selected':''}>${esc(n)}</option>`:'').join('')}</select>${exFields()}${sheetBtns()}`;
+  sh.innerHTML=`<h2>${t('addWordTitle')}</h2><label>${t('fWordEn')}</label><input id="nEn" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="nRu">${tx('Word translation','Перевод слова')}</label><input id="nRu" lang="ru"><label>${t('fDef')}</label><textarea id="nDef"></textarea><label>${t('fSyn')}</label><input id="nSyn" autocapitalize="off"><label>${t('fBlock')}</label><select id="nBlock">${t('blockNames').map((n,i)=>n?`<option value="${i}"${i===last?' selected':''}>${esc(n)}</option>`:'').join('')}</select>${exFields()}${sheetBtns()}`;
+  if(example){$('#aSent').value=example.text;$('#aTr').value=example.translation}
+  sh.scrollTop=0;
   const getW=()=>({stem:clean($('#nEn').value).replace(/^to\s+/i,'').toLowerCase(),ru:$('#nRu').value});
   const upd=wireEx(getW);['#nEn','#nRu'].forEach(s=>$(s).addEventListener('input',upd));
   if(prefill){$(/[а-яё]/i.test(prefill)?'#nRu':'#nEn').value=prefill;upd()}
@@ -3305,7 +3349,10 @@ function openAddWord(prefill,block){
     if(W.some(x=>x.stem===g.stem)){err(t('errDup'));return}
     const sp=splitSentence(sent,g.stem);if(!sp){err(t('needWordIn',g.stem));return}
     const w={id:'u'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)),block:+$('#nBlock').value,syn:clean($('#nSyn').value).toLowerCase().split(/\s*,\s*/).filter(Boolean),
-      en,tr:clean($('#nTr').value),ru,def:clean($('#nDef').value),defRu:clean($('#nDefRu').value),stem:g.stem,ex:[[sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),{ru})]]};
+      en,tr:'',ru,def:clean($('#nDef').value),defRu:clean($('#nDefRu').value),stem:g.stem,ex:[[sp[0],sp[1],sp[2],autoBold(clean($('#aTr').value),{ru})]]};
+    if(example?.source&&example.source!=='base'&&sent===clean(example.text)){
+     w.ex[0][4]=null;w.ex[0][5]=w.id+':ex0:wfsource:'+example.source;
+    }
     if(!saveUser(w))return;W.push(w);if(w.block===2){FAV.add(w.id);storeJSON('wf_favorites',[...FAV])}
     if(!SEL.has(w.block)){SEL.add(w.block);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]));window.WFCloud?.changed?.('wf_blocks')}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
     else toast(t('toastWordAdded'));

@@ -399,9 +399,16 @@ window.WFReading=(()=>{
  }
  function tokens(text){return text.toLowerCase().replace(/[’‘]/g,"'").match(token)||[]}
  function stories(){return rows}
+ function backToShelf(){
+  if(!selected)return false;
+  selected=null;bookPage=0;books();$('main').scrollTop=0;return true;
+ }
+ function backLabel(){return selected?tx('← Back to list','← К списку книг и сериалов'):tx('← Practice','← Практика')}
+
  async function books(){
   const box=$('#bookCard');if(!box)return;
   const run=++generation;
+  if(PTAB==='books'){$('#practiceBack').textContent=backLabel();$('#practiceBack').classList.toggle('book-back',!!selected)}
   box.replaceChildren();
   const el=(parent,tag,text,cls='')=>{
    const n=document.createElement(tag);n.className=cls;n.textContent=text;parent.append(n);return n;
@@ -444,10 +451,10 @@ window.WFReading=(()=>{
   if(saved.length)shelf.set('saved',{id:'saved',name:tx('Saved','Сохранённые'),parts:saved.map(s=>({text:s.text,label:s.readingTitle}))});
   const book=shelf.get(selected);
   if(!book){
-   selected=null;rows=[];
+   selected=null;rows=[];if(PTAB==='books'){$('#practiceBack').textContent=backLabel();$('#practiceBack').classList.toggle('book-back',!!selected)}
    for(const b of shelf.values()){
     const line=el(box,'div','','book-top book-item');
-    const open=button(line,b.name+' · '+(b.parts.length||tx('Card examples','Примеры карточек')),()=>{selected=b.id;bookPage=0;books()});
+    const open=button(line,b.name+' · '+(b.parts.length||tx('Card examples','Примеры карточек')),()=>{selected=b.id;bookPage=0;books();$('main').scrollTop=0});
     open.style.cssText='flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere';
     if(b.id==='saved')continue;
     const remove=async()=>{
@@ -467,11 +474,12 @@ window.WFReading=(()=>{
    }
    return;
   }
-  button(box,'‹ '+book.name,()=>{selected=null;books()}).className='pill';
+  top.querySelector('h2').textContent=book.name;
+  choose.hidden=true;notice.hidden=true;
   if(book.code){
    const examples=new Set();
    for(const w of W)for(const [i,x] of (w.ex||[]).entries())if(origin(w,i)===book.code)examples.add(x.slice(0,3).join('').trim());
-   notice.textContent=tx('Card examples only, in library order. Add the source for continuous passages.','Примеры из карточек в порядке словаря. Добавьте исходный файл для связных отрывков.');
+   notice.hidden=false;notice.textContent=tx('Card examples only, in library order. Add the source for continuous passages.','Примеры из карточек в порядке словаря. Добавьте исходный файл для связных отрывков.');
    if(examples.size&&/[a-z]/i.test([...examples].join(' ')))book.parts=makeBook(book.name,[{text:[...examples].join('\n')}]).parts;
   }
   const byId=new Map(W.map(w=>[w.id,w])),vocab=vocabulary(),savedTexts=new Map(saved.map(s=>[s.text.trim(),s]));
@@ -485,12 +493,13 @@ window.WFReading=(()=>{
   el(box,'p',tx('Green · learned or known. Underlined · in Review. Exact word forms.','Зелёный · выучено или знакомо. Подчёркивание · в Review. Точные словоформы.'),'mu');
   const size=10,last=Math.ceil(n/size)-1;bookPage=Math.min(last,bookPage);
   if(last){
-   const nav=el(box,'div','','book-top');
-   const prev=button(nav,'‹',()=>{bookPage--;books()});prev.className='pill';prev.disabled=!bookPage;
+   const nav=el(box,'div','','book-pager');
+   function turn(index){bookPage=index;books();$('main').scrollTop=0}
+   const prev=button(nav,'‹',()=>turn(bookPage-1));prev.className='pill';prev.disabled=!bookPage;prev.setAttribute('aria-label',tx('Previous passages','Предыдущие отрывки'));
    const page=el(nav,'select','');page.setAttribute('aria-label',tx('Passages','Отрывки'));
    for(let j=0;j<=last;j++)page.add(new Option((j*size+1)+'–'+Math.min(n,(j+1)*size)+' / '+n,String(j),false,j===bookPage));
-   page.onchange=()=>{bookPage=+page.value;books()};
-   const next=button(nav,'›',()=>{bookPage++;books()});next.className='pill';next.disabled=bookPage===last;
+   page.onchange=()=>turn(+page.value);
+   const next=button(nav,'›',()=>turn(bookPage+1));next.className='pill';next.disabled=bookPage===last;next.setAttribute('aria-label',tx('Next passages','Следующие отрывки'));
   }
   for(let i=bookPage*size;i<Math.min(n,(bookPage+1)*size);i++){
    const {text,title:name,ids,id}=rows[i],words=tokens(text);
@@ -519,5 +528,5 @@ window.WFReading=(()=>{
    }
   }
  }
- return {books,stories,receiveShelf,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
+ return {books,stories,backLabel,backToShelf,receiveShelf,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
 })();

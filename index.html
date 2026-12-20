@@ -21,7 +21,19 @@
 .wc .wf-source{display:block;border:0;background:transparent;color:var(--mu);font:inherit;font-size:12px;padding:3px 8px;min-height:26px;margin-left:24px;max-width:90%;overflow-wrap:anywhere;text-align:left;cursor:pointer}
 .wc .wf-more{margin:6px 0 8px 30px}
 #bookCard{overflow-wrap:anywhere}
-#bookCard h2{margin:0}
+#bookCard h2{margin:0;overflow-wrap:anywhere}
+#practiceBack.book-back{display:flex;align-items:center;justify-content:center;min-height:44px;width:100%;margin:0 0 12px;background:var(--ac);color:var(--on-ac);font-size:15px;font-weight:650;border-radius:14px}
+#practiceBack.book-back[hidden]{display:none}
+.book-pager{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;background:var(--bg);border:1px solid var(--ln);border-radius:16px;gap:4px;padding:4px;margin:12px 0}
+.book-pager .pill,.book-pager select{height:44px;min-width:0;width:100%;margin:0;border:0;border-radius:12px;background:var(--s1);color:var(--tx);font:inherit;cursor:pointer}
+.book-pager .pill{color:var(--ac);font-size:24px;padding:0}
+.book-pager .pill:disabled{opacity:.35}
+.book-pager select{text-align:center;text-align-last:center;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;padding:0 6px}
+.book-pager select option{background:var(--s1);color:var(--tx)}
+:root[data-record-buttons="show"] .example-play:enabled .pick-word{pointer-events:auto;-webkit-touch-callout:none}
+:root[data-record-buttons="show"] .example-play:enabled .pick-word:active{background:var(--ln);border-radius:4px}
+.sheet .add-more{margin:12px 0}
+.sheet .add-more summary{cursor:pointer;color:var(--ac);padding:8px 0;font-weight:600}
 #bookCard .mu{font-size:13px;line-height:1.55}
 .book-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:9px 0}
 .book-top .pill,.book-score{flex:none}

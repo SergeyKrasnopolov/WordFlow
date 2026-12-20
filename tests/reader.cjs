@@ -22,7 +22,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   SEL.add(W[0].block);
  `);
  const pack={wordskillReading:1,books:[
-  {name:'Harry Potter',sections:[{text:'A wizard arrived before sunrise. This is a common phrase.'}]},
+  {name:'Harry Potter',sections:[{text:'A wizard arrived before sunrise. This is a common phrase. '+'A wizard took the long way around the village. '.repeat(510)}]},
   {name:'The Office',sections:[{text:'Dwight Schrute! This is a common phrase.'}]}
  ]};
  Object.defineProperty(input,'files',{value:[new File([JSON.stringify(pack)],'pack.json')]});
@@ -31,8 +31,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  assert.equal(ev('WFReading.origin(W[0],1)'),'o');
  assert.equal(ev('WFReading.origin(W[0],2)'),'base');
  click('#bookCard .book-item button');await wait(60);
+ assert($('#practiceBack').classList.contains('book-back'));
+ click('.book-pager button:last-child');await wait(80);
+ assert.equal($('.book-pager select').value,'1');assert($('#bookCard summary strong').textContent.endsWith('11'));
+ const pages=$('.book-pager select');pages.value='0';pages.dispatchEvent(new w.Event('change'));await wait(80);
+ assert($('.book-pager button').disabled);
  click('#bookCard details button');assert.equal(ev('storyList[stI].kind'),'passage');
- click('#practiceBack');await wait(60);click('#bookCard > button');await wait(60);
+ click('#practiceBack');await wait(60);assert.match($('#practiceBack').textContent,/Back to list/);click('#practiceBack');await wait(60);
  w.confirm=()=>false;click('#bookCard .book-item .pill');await wait(30);
  assert.equal(w.document.querySelectorAll('#bookCard .book-item').length,2);
  w.confirm=()=>true;click('#bookCard .book-item .pill');await wait(60);
