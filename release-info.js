@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.42',date:'2026-12-20',changes:[{en:'Sync and Update are together at the top of your profile. Expand App updates for settings and release notes.',ru:'Синхронизация и обновление теперь рядом вверху профиля. Нажмите на название «Обновление», чтобы открыть настройки и список изменений.'}]},
   {version:'2.6.41',date:'2026-12-20',changes:[{en:'Paste photos in the card editor. The star now follows the example. Hide stars and source labels independently in Settings.',ru:'В редакторе карточки можно вставить фото из буфера. Звёздочка теперь в конце примера. Её и подпись источника можно скрыть по отдельности.'}]},
   {version:'2.6.40',date:'2026-12-20',changes:[{en:'Study up to three examples each from Harry Potter and The Office. Favorites take priority.',ru:'В карточке до трёх примеров из Harry Potter и до трёх из The Office. Приоритет у избранных.'}]},
   {version:'2.6.39',date:'2026-12-20',changes:[{en:'Reveal an example translation and tap the star to save it in Blocks → Favorite sentences.',ru:'Раскройте перевод примера и нажмите звёздочку. Сохранённые фразы появятся в разделе «Блоки → Избранные предложения».'}]},

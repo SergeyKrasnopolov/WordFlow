@@ -32,9 +32,11 @@
     if(entries.dataset.lang!==lang){entries.dataset.lang=lang;entries.replaceChildren();for(const item of info?.releases||[]){const title=document.createElement('div');title.className='wf-release-title';title.textContent=info.displayVersion(item.version)+' · '+item.date;const list=document.createElement('ul');for(const change of item.changes){const li=document.createElement('li');li.textContent=change[lang];list.append(li)}entries.append(title,list)}}
     build.hidden=!release;build.textContent=release?tr('Build','Сборка')+' '+release.slice(0,8):'';
   }
+  const options=section.querySelector('.wf-update-options'),details=document.getElementById('wfUpdateDetails');
+  options.onclick=()=>{details.hidden=!details.hidden;options.setAttribute('aria-expanded',String(!details.hidden))};
   const native=root.Capacitor?.isNativePlatform?.()===true;
   if(native||location.protocol!=='https:'||location.hostname==='localhost'||!('serviceWorker' in navigator)){
-    const render=()=>{renderRelease();section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');box.querySelector('[data-update-native]').textContent=native?tr('APK updates require installing a new APK.','Для обновления APK установите новую версию.'):tr('Web updates are unavailable in this browser.','Веб-обновления недоступны в этом браузере.')};
+    const render=()=>{renderRelease();section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновление');box.querySelector('[data-update-native]').textContent=native?tr('APK updates require installing a new APK.','Для обновления APK установите новую версию.'):tr('Web updates are unavailable in this browser.','Веб-обновления недоступны в этом браузере.')};
     root.WFPWA={render};render();return;
   }
   const AUTO_KEY='wordflow.pwa.autoUpdate.v1';
@@ -43,12 +45,13 @@
   const status=document.createElement('span');status.setAttribute('role','status');
   const install=document.createElement('button');install.type='button';install.className='pill';install.hidden=true;
   const update=document.createElement('button');update.type='button';update.className='pill';update.hidden=true;
-  const refresh=document.createElement('button');refresh.type='button';refresh.className='pill wf-update-check';
+  update.classList.add('wf-update-check');update.hidden=false;
   const setting=document.createElement('label');setting.className='wf-auto-update';
   const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=auto;
   const autoLabel=document.createElement('span');setting.append(toggle,autoLabel);
-  const buttons=document.createElement('div');buttons.className='wf-cloud-buttons';buttons.append(install,update,refresh);
-  box.append(setting,status,buttons);
+  box.append(setting);section.after(install);
+  document.getElementById('wfUpdateAction').append(update);
+  section.querySelector('.wf-update-state').append(status);
   const offer=createUpdateOffer();
   const banner=document.createElement('aside');banner.id='wfUpdateBanner';banner.className='wf-update-banner';banner.hidden=true;banner.setAttribute('aria-label',tr('App update','Обновление приложения'));
   const bannerTitle=document.createElement('strong');bannerTitle.setAttribute('role','status');
@@ -77,16 +80,19 @@
   function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!root.WFLanguageEngine?.status?.()?.busy&&!document.hidden)}
   function draw(){
     renderRelease();
-    section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновления приложения');
+    section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновление');
     autoLabel.textContent=tr('Auto-update on Home','Автообновление на главной');
-    refresh.textContent=tr('Check for updates','Проверить обновления');
+    update.title=tr('Check for updates and apply','Проверить и установить обновление');
     install.textContent=tr('Install WordSkill','Установить WordSkill');
-    update.textContent=tr('Update now','Обновить');
+    update.textContent=checking?tr('Checking…','Проверка…'):tr('↑ Update','↑ Обновить');
     const waiting=!!reg?.waiting;
-    update.hidden=!waiting&&!externalChange;update.disabled=reloading||requested;refresh.disabled=checking||reloading||!reg;
+    update.classList.toggle('ready',waiting||externalChange);
+    update.disabled=reloading||requested||checking||(!reg&&!externalChange);
     drawBanner();
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
-    status.textContent=message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='offline'?tr('Offline mode is ready','Офлайн-режим готов'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):message==='deferred'?tr('Update queued · finish active work first','Обновление ожидает завершения активной работы'):message==='installing'?tr('Downloading update…','Загрузка обновления…'):message==='retry'?tr('Update not applied · retry or Ctrl+Shift+R on desktop','Обновление не применилось · повторите или Ctrl+Shift+R на ПК'):message==='outdated'?tr('New build published · retry or Ctrl+Shift+R on desktop','Есть новая сборка · повторите или Ctrl+Shift+R на ПК'):'';
+    const brief=message==='offline'||!message;
+    document.getElementById('wfVersionLabel').hidden=!brief||!root.WFReleaseInfo?.label;
+    status.textContent=brief?'':message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):message==='deferred'?tr('Update queued · finish active work first','Обновление ожидает завершения активной работы'):message==='installing'?tr('Downloading update…','Загрузка обновления…'):message==='retry'?tr('Update not applied · retry or Ctrl+Shift+R on desktop','Обновление не применилось · повторите или Ctrl+Shift+R на ПК'):message==='outdated'?tr('New build published · retry or Ctrl+Shift+R on desktop','Есть новая сборка · повторите или Ctrl+Shift+R на ПК'):'';
   }
   let updateMeter=null;
   function endMeter(ok){updateMeter?.end(ok);updateMeter=null}
@@ -111,7 +117,13 @@
     if(externalChange&&automatic&&safeHome()){reload();return}
     if(canAutoUpdate({enabled:automatic,ready:root.WFAppReady,home:safeHome(),busy:root.WFCloud?.isBusy?.(),visible:!document.hidden,online:navigator.onLine,waiting:!!reg?.waiting,reloading:reloading||requested}))activate();
   }
-  function showUpdate(){if(!reg?.waiting)return false;message='ready';draw();maybeApply();return true}
+  let manualWorker=null;
+  function showUpdate(){
+    if(!reg?.waiting)return false;
+    message='ready';
+    if(manualWorker&&manualWorker===reg.waiting){manualWorker=null;acceptUpdate();return true}
+    draw();maybeApply();return true
+  }
   async function checkUpdates(manual=false){
     if(!reg||!navigator.onLine||checking||reloading||requested)return;
     if(reg.waiting){showUpdate();if(manual){offer.clear();draw()}return}
@@ -125,7 +137,14 @@
   }
   toggle.onchange=()=>{auto=toggle.checked;offer.clear();try{localStorage.setItem(AUTO_KEY,auto?'1':'0')}catch(_){}draw();if(auto){maybeApply();checkUpdates()}};
   function acceptUpdate(){observeOffer();if(!offeredWorker())return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;message=safeHome()?'ready':'deferred';draw();maybeApply()}
-  refresh.onclick=()=>checkUpdates(true);update.onclick=acceptUpdate;
+  update.onclick=async()=>{
+    if(offeredWorker()){acceptUpdate();return}
+    if(!navigator.onLine){message='error';draw();return}
+    await checkUpdates(true);
+    if(requested||reloading)return;
+    if(offeredWorker())acceptUpdate();
+    else if(reg?.installing)manualWorker=reg.installing;
+  };
   bannerUpdate.onclick=acceptUpdate;
   bannerSkip.onclick=()=>{offer.skip();draw()};
   root.WFPWA={render:draw};

@@ -1,0 +1,24 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const {JSDOM}=require('jsdom'),read=name=>fs.readFileSync(path.join(__dirname,'..',name),'utf8');
+(async()=>{
+ const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://test.example/'}),w=dom.window,d=w.document,$=sel=>d.querySelector(sel);
+ const sw=new w.EventTarget(),reg=new w.EventTarget(),worker=new w.EventTarget();
+ let activated=0,calls=0,busy=false;
+ worker.postMessage=m=>{if(m.type==='WF_ACTIVATE')activated++};
+ sw.controller={};sw.register=async()=>reg;reg.update=async()=>{calls++};
+ Object.defineProperty(w.navigator,'serviceWorker',{value:sw});
+ w.fetch=async()=>({ok:false});w.matchMedia=()=>({matches:false});w.WFAppReady=true;w.WordFlowCanExit=()=>!$('#wfCloud').open;w.WFCloud={isBusy:()=>busy};
+ Object.defineProperty(d,'hidden',{value:false});
+ for(const name of ['release-info.js','pwa.js'])vm.runInContext(read(name),dom.getInternalVMContext());
+ await new Promise(r=>setTimeout(r,15));
+ const action=$('.wf-profile-menu-head + #wfUpdateSection #wfUpdateAction button');
+ assert(action);assert(!action.disabled);assert.equal(d.querySelectorAll('.wf-update-check').length,1);
+ $('#wfCloud').open=true;const before=calls;await action.onclick();assert.equal(calls,before+1);assert($('#wfCloud').open);
+ assert.match($('.wf-update-state').textContent,/Latest version/);
+ $('.wf-update-options').click();assert(!$('#wfUpdateDetails').hidden);assert($('#wfUpdateDetails .wf-auto-update'));assert($('#wfReleaseNotes'));
+ d.documentElement.lang='ru';w.WFPWA.render();assert.match(action.textContent,/Обновить/);
+ reg.update=async()=>{reg.installing=worker;reg.dispatchEvent(new w.Event('updatefound'))};
+ await action.onclick();busy=true;reg.waiting=worker;reg.installing=null;worker.state='installed';worker.dispatchEvent(new w.Event('statechange'));
+ assert(!$('#wfCloud').open);assert.equal(activated,0);busy=false;w.dispatchEvent(new w.Event('wf:sync-idle'));assert.equal(activated,1);
+ dom.window.close();console.log('PASS profile update action, localizations, checks, installation and sync deferral');
+})().catch(e=>{console.error(e);process.exit(1)});
