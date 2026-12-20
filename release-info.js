@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.48',date:'2026-12-20',changes:[{en:'Background sync stays in your profile. Updates appear only on Home, and a single tap starts the update.',ru:'Синхронизация больше не перекрывает занятия. Баннер обновления виден только на главной. Для установки достаточно одного нажатия.'}]},
   {version:'2.6.47',date:'2026-12-20',changes:[{en:'Study progress merges automatically across devices. Review history, favorites and the Next list are shared. Your lesson position stays on each device.',ru:'Прогресс объединяется автоматически. История повторений, избранное и очередь Next общие для всех устройств. Позиция занятия сохраняется отдельно.'}]},
   {version:'2.6.46',date:'2026-12-20',changes:[{en:'Return to the reading list with one tap. Hold a word in an example to study it when record buttons are visible. Add words with a simpler form.',ru:'К списку книг и сериалов можно вернуться одним нажатием. Когда виден микрофон, удерживайте слово в примере для изучения. Форма добавления слова стала проще.'}]},
   {version:'2.6.45',date:'2026-12-20',changes:[{en:'Private books and TV passages download automatically when you sign in. Existing local titles and deletions are respected.',ru:'Книги и отрывки сериалов из вашего профиля загружаются автоматически при входе. Локальные книги и отметки об удалении сохраняются.'}]},

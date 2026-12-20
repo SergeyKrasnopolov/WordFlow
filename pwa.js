@@ -59,35 +59,45 @@
   const bannerActions=document.createElement('div');bannerActions.className='wf-update-banner-actions';
   const bannerUpdate=document.createElement('button');bannerUpdate.type='button';bannerUpdate.className='pill wf-update-banner-primary';
   const bannerSkip=document.createElement('button');bannerSkip.type='button';bannerSkip.className='pill';
-  bannerActions.append(bannerUpdate,bannerSkip);banner.append(bannerTitle,bannerDetail,bannerActions);document.getElementById('app').prepend(banner);
+  bannerActions.append(bannerUpdate,bannerSkip);banner.append(bannerTitle,bannerDetail,bannerActions);const homeScreen=document.getElementById('home');
+  homeScreen.querySelector('.top').after(banner);
   let promptEvent=null,reg=null,reloading=false,requested=false,message='',checking=false,externalChange=false,activationTimer=null,activationWorker=null,remoteRelease=null;
   const offeredWorker=()=>reg?.waiting||(externalChange?navigator.serviceWorker.controller:null);
-  let observedWorker=null,offeredSince=0;
-  function observeOffer(){const worker=offeredWorker();if(worker!==observedWorker){observedWorker=worker;offeredSince=Date.now()}offer.observe(worker)}
+  let observedWorker=null,offeredSince=null,manualWorker=null,watching=null;
+  const downloading=()=>!!reg?.installing||!!watching;
+  const onHome=()=>!!(homeScreen.classList.contains('on')&&root.WFAppReady&&root.WordFlowCanExit?.()===true&&!document.hidden);
+  const locked=()=>checking||downloading()||offer.accepted||requested||reloading;
+  const phase=()=>requested||reloading?tr('Applying…','Установка…'):offer.accepted?tr('Queued','Ожидает'):downloading()?tr('Downloading…','Загрузка…'):checking?tr('Checking…','Проверка…'):'';
+
+  function observeOffer(){const worker=offeredWorker();if(worker!==observedWorker){observedWorker=worker;offeredSince=null}offer.observe(worker)}
   function drawBanner(){
     observeOffer();
-    const show=offer.visible&&!reloading&&!requested;
+    const show=onHome()&&(offer.visible||requested)&&!reloading;
+    if(!show||checking||downloading())offeredSince=null;
+    else if(offeredSince===null)offeredSince=Date.now();
     if(banner.hidden===show)banner.hidden=!show;
     banner.setAttribute('aria-label',tr('App update','Обновление приложения'));
-    const title=offer.accepted?tr('Update scheduled','Обновление запланировано'):tr('New update available','Доступна новая версия');
-    const detail=offer.accepted?tr('Applies on Home','Применится на главной'):auto?tr('Auto-update on Home','Автообновление на главной'):'';
+    const title=requested?tr('Applying update…','Устанавливаем обновление…'):offer.accepted?tr('Update scheduled','Обновление запланировано'):tr('New update available','Доступна новая версия');
+    const detail=requested?'':offer.accepted?tr('Waiting for active tasks to finish','Ждём завершения текущих задач'):auto?tr('Auto-update on Home','Автообновление на главной'):'';
     if(bannerTitle.textContent!==title)bannerTitle.textContent=title;
     if(bannerDetail.textContent!==detail)bannerDetail.textContent=detail;
-    bannerUpdate.textContent=tr('Update app','Обновить приложение');
+    bannerUpdate.textContent=phase()||tr('Update app','Обновить приложение');
     bannerSkip.textContent=tr('Later','Позже');
-    bannerUpdate.disabled=offer.accepted;
+    bannerUpdate.disabled=bannerSkip.disabled=locked();
   }
-  function safeHome(){return !!(root.WFAppReady&&root.WordFlowCanExit?.()===true&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!root.WFLanguageEngine?.status?.()?.busy&&!document.hidden)}
+  function safeHome(){return !!(onHome()&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!root.WFLanguageEngine?.status?.()?.busy&&!document.hidden)}
   function draw(){
-    renderRelease();
+    observeOffer();renderRelease();
     section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновление');
     autoLabel.textContent=tr('Auto-update on Home','Автообновление на главной');
     update.title=tr('Check for updates and apply','Проверить и установить обновление');
     install.textContent=tr('Install WordSkill','Установить WordSkill');
-    update.textContent=checking?tr('Checking…','Проверка…'):tr('↑ Update','↑ Обновить');
+    update.textContent=phase()||tr('↑ Update','↑ Обновить');
     const waiting=!!reg?.waiting;
     update.classList.toggle('ready',waiting||externalChange);
-    update.disabled=reloading||requested||checking||(!reg&&!externalChange);
+    update.disabled=locked()||(!reg&&!externalChange);
+    toggle.disabled=locked();
+    update.setAttribute('aria-busy',String(locked()));
     drawBanner();
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
     const brief=message==='offline'||!message;
@@ -98,12 +108,20 @@
   function endMeter(ok){updateMeter?.end(ok);updateMeter=null}
   navigator.serviceWorker?.addEventListener('message',e=>{
     if(e.data?.type!=='WF_UPDATE_PROGRESS'||!reg?.installing||e.source!==reg.installing)return;
-    updateMeter??=root.WFTaskMeter?.(tr('App update','Обновление приложения'),status);
+    updateMeter??=root.WFTaskMeter?.(tr('App update','Обновление приложения'),status,true);
     updateMeter?.update(e.data.done,e.data.total,tr('Files','Файлы'));
   });
-  function reload(){if(reloading)return;clearTimeout(activationTimer);reloading=true;location.reload()}
+  function reload(){
+    if(reloading)return;
+    clearTimeout(activationTimer);
+    if(!safeHome()){
+      // Activation may have completed after the learner left Home.
+      externalChange=true;requested=false;observeOffer();offer.accept();message='deferred';draw();return;
+    }
+    reloading=true;draw();location.reload();
+  }
   function activate(){
-    if(!safeHome()||reloading||requested)return;
+    if(!safeHome()||reloading||requested||checking||downloading())return;
     if(externalChange){reload();return}
     if(!reg?.waiting)return;
     requested=true;message='applying';activationWorker=reg.waiting;draw();
@@ -112,41 +130,68 @@
   }
   function maybeApply(){
     observeOffer();
+    if(checking||downloading()||requested||reloading)return;
     if(offer.accepted&&safeHome()){activate();return}
-    const automatic=autoNoticeReady({auto,visible:offer.visible,elapsed:Date.now()-offeredSince});
+    const automatic=autoNoticeReady({auto,visible:offer.visible&&onHome()&&offeredSince!==null,elapsed:Date.now()-offeredSince});
     if(externalChange&&automatic&&safeHome()){reload();return}
     if(canAutoUpdate({enabled:automatic,ready:root.WFAppReady,home:safeHome(),busy:root.WFCloud?.isBusy?.(),visible:!document.hidden,online:navigator.onLine,waiting:!!reg?.waiting,reloading:reloading||requested}))activate();
   }
-  let manualWorker=null;
+
   function showUpdate(){
     if(!reg?.waiting)return false;
+    if(requested||offer.accepted||reloading)return true;
     message='ready';
-    if(manualWorker&&manualWorker===reg.waiting){manualWorker=null;acceptUpdate();return true}
+    if(manualWorker&&manualWorker===reg.waiting){manualWorker=null;acceptUpdate(true);return true}
     draw();maybeApply();return true
   }
+  function watch(worker){
+    if(!worker||watching===worker)return;
+    watching=worker;message='installing';draw();
+    const changed=()=>{
+      if(watching!==worker)return;
+      if(worker.state==='installing')return;
+      watching=null;worker.removeEventListener('statechange',changed);
+      const failed=worker.state==='redundant';
+      endMeter(!failed);
+      if(failed){if(manualWorker===worker)manualWorker=null;message='retry';draw();return}
+      if(!navigator.serviceWorker.controller){message='offline';draw();return}
+      if(!showUpdate()){
+        // Some browsers expose registration.waiting one task later.
+        watching=worker;
+        setTimeout(()=>{
+          if(watching!==worker)return;
+          watching=null;
+          if(!showUpdate()){manualWorker=null;message='';draw()}
+        },250);
+      }
+    };
+    worker.addEventListener('statechange',changed);changed();
+  }
   async function checkUpdates(manual=false){
-    if(!reg||!navigator.onLine||checking||reloading||requested)return;
-    if(reg.waiting){showUpdate();if(manual){offer.clear();draw()}return}
-    checking=true;if(manual){message='checking';updateMeter??=root.WFTaskMeter?.(tr('App update','Обновление приложения'),status);updateMeter?.update(0,2)}draw();
+    if(!reg||!navigator.onLine||locked())return;
+    if(reg.waiting){showUpdate();return}
+    checking=true;if(manual){message='checking';updateMeter??=root.WFTaskMeter?.(tr('App update','Обновление приложения'),status,true);updateMeter?.update(0,2)}draw();
     try{
       if(manual){try{const response=await fetch('./release.json?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});if(response.ok){const info=await response.json();if(typeof info.release==='string')remoteRelease=info.release}}catch(_){}}
       if(manual)updateMeter?.update(1,2);await reg.update();
+      if(reg.installing)watch(reg.installing);
       if(!showUpdate()&&!externalChange&&!requested){if(reg.installing)message='installing';else if(remoteRelease&&release&&remoteRelease!==release){message='outdated';const active=navigator.serviceWorker.controller;if(active){try{active.postMessage({type:'WF_RELEASE'})}catch(_){}}}else if(navigator.serviceWorker.controller)message='current'}
     }catch(_){if(manual)message='error'}
-    finally{if(!reg.installing)endMeter(message!=='error');checking=false;draw()}
+    finally{if(!downloading())endMeter(message!=='error');checking=false;draw();maybeApply()}
   }
   toggle.onchange=()=>{auto=toggle.checked;offer.clear();try{localStorage.setItem(AUTO_KEY,auto?'1':'0')}catch(_){}draw();if(auto){maybeApply();checkUpdates()}};
-  function acceptUpdate(){observeOffer();if(!offeredWorker())return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;message=safeHome()?'ready':'deferred';draw();maybeApply()}
+  function acceptUpdate(fromInstall=false){observeOffer();if(!offeredWorker()||requested||reloading||offer.accepted||(!fromInstall&&locked()))return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;message=safeHome()?'ready':'deferred';draw();maybeApply()}
   update.onclick=async()=>{
+    if(locked())return;
     if(offeredWorker()){acceptUpdate();return}
     if(!navigator.onLine){message='error';draw();return}
     await checkUpdates(true);
     if(requested||reloading)return;
     if(offeredWorker())acceptUpdate();
-    else if(reg?.installing)manualWorker=reg.installing;
+    else if(downloading())manualWorker=reg.installing||watching;
   };
-  bannerUpdate.onclick=acceptUpdate;
-  bannerSkip.onclick=()=>{offer.skip();draw()};
+  bannerUpdate.onclick=()=>acceptUpdate();
+  bannerSkip.onclick=()=>{if(!locked()){offer.skip();draw()}};
   root.WFPWA={render:draw};
   root.addEventListener('beforeinstallprompt',event=>{event.preventDefault();promptEvent=event;install.hidden=false;draw()});
   root.addEventListener('appinstalled',()=>{promptEvent=null;install.hidden=true;draw()});
@@ -163,7 +208,9 @@
   const reconsider=()=>{if(requested&&activationWorker===navigator.serviceWorker.controller){reload();return}draw();maybeApply()};
   root.addEventListener('wf:app-ready',reconsider);root.addEventListener('wf:sync-idle',reconsider);root.addEventListener('wf:profile-closed',reconsider);
   root.addEventListener('wf:home',()=>{reconsider();checkUpdates()});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){reconsider();checkUpdates()}});
+  document.addEventListener('visibilitychange',()=>{reconsider();if(!document.hidden)checkUpdates()});
+  new MutationObserver(reconsider).observe(homeScreen,{attributes:true,attributeFilter:['class']});
+  document.getElementById('wfCloud')?.addEventListener('toggle',reconsider);
   root.addEventListener('online',()=>checkUpdates());root.addEventListener('pageshow',()=>checkUpdates());
   // Also catch closing a settings/import overlay while staying on Home.
   setInterval(()=>{if(!document.hidden&&(reg?.waiting||externalChange||requested))reconsider()},2000);
@@ -171,7 +218,8 @@
   draw();
   (async()=>{try{
     reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
-    reg.addEventListener('updatefound',()=>{const worker=reg.installing;if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='installed'){endMeter(true);if(navigator.serviceWorker.controller){showUpdate();setTimeout(showUpdate,250)}else if(!message){message='offline';draw()}}else if(worker.state==='redundant'&&!reg.waiting){endMeter(false);message='retry';draw()}})});
+    reg.addEventListener('updatefound',()=>watch(reg.installing));
+    watch(reg.installing);
     if(!showUpdate()&&navigator.serviceWorker.controller&&!message)message='offline';
     draw();checkUpdates();
   }catch(error){console.warn('WordFlow PWA:',error);message='error';draw()}})();

@@ -341,6 +341,9 @@ window.WFTaskMeter=function(label,anchor,background=false){
  let started=Date.now(),stage='',last=0,ended=false;
  function attach(){
   if(ended)return;
+  // Background activity belongs to the profile, even when it is closed.
+  // Never move it into the floating tray above a study card.
+  if(background){if(anchor?.isConnected)anchor.after(el);return}
   if(anchor?.isConnected&&anchor.getClientRects().length){anchor.after(el)}
   else{
    let tray=document.getElementById('wfTaskTray');
