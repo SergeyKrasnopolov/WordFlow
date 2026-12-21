@@ -20,6 +20,41 @@ function app(seed={},{prep}={}){
  open.push(dom);return {dom,w,$,ev,players,recognizers,click:s=>$(s).click()};
 }
 (async()=>{
+ // A stale local session may predate a deferral on this or another device.
+ {
+  const study=require('../study.js'),known=study.deferKnown(null),seed={
+   wf_progress:JSON.stringify({attempt:known,maintain:study.introduce()}),
+   wf_session_review:JSON.stringify({ids:['attempt','maintain'],i:0,highWater:0,ui:{open:true,input:'old draft'}})
+  };
+  const a=app(seed);a.ev("go('review')");
+  assert.equal(a.ev('NAV.review.cur().id'),'maintain');
+  assert(!a.$('#review .wc.open'),'do not apply stale answer to next word');
+  assert.equal(a.ev('PROG.attempt.deferredUntil'),known.deferredUntil);
+  assert.deepEqual(JSON.parse(a.w.localStorage.wf_session_review).ids,['maintain']);
+  const b=app({...seed,wf_session_review:JSON.stringify({ids:['attempt'],i:0,source:'manual'})});
+  b.ev("go('review')");assert.equal(b.ev('NAV.review.cur().id'),'attempt');
+  assert(new Set([...b.w.document.querySelectorAll('#review .nx small')].map(n=>n.textContent)).size>1);
+ }
+ {
+  const a=app();a.ev("go('learn')");const id=a.ev('NAV.learn.cur().id');
+  a.click('#learn [data-grade=familiar]');await wait(340);
+  assert(a.ev('PROG['+JSON.stringify(id)+'].deferredUntil')>Date.now());
+  a.click('#lprev');a.click('#learn [data-grade=learn]');await wait(340);
+  a.ev("go('review')");assert.equal(a.ev('NAV.review.cur().id'),id);
+  assert(!JSON.parse(a.w.localStorage.wf_progress)[id].deferredUntil);
+  const labels=[...a.w.document.querySelectorAll('#review .nx small')].map(n=>n.textContent);
+  assert.equal(labels.length,4);assert(!labels.some(t=>t.includes('month')));
+  assert(new Set(labels).size>1);
+  a.click('#review .showbtn');a.click('#review [data-grade=forgot]');await wait(340);
+  const saved=JSON.parse(a.w.localStorage.wf_progress)[id];
+  assert.equal(saved.history.length,1);assert.equal(saved.history[0].rating,1);
+  assert(saved.due-Date.now()<=61000);
+ }
+ {
+  const a=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})});
+  a.ev("go('review');go('home');deferWord(NAV.review.cur());go('review')");
+  assert.equal(a.ev('NAV.review.cur().id'),'maintain');
+ }
  // Definition metadata remains visible, but playback and Kokoro use only the sense text.
  const labels=app();
  const cleaned=raw=>labels.ev('spokenDefinition('+JSON.stringify(raw)+')');
