@@ -41,7 +41,7 @@
   return {id,storage:scopeStorage(raw,id),dbName:base=>databaseName(id,base),registry};
  }
  const DEVICE_KEY='wordflow.device.mode.v1';
- const DEVICE_PREFS=new Set(['wf_audio_settings','wf_audio_parallel','wf_language_engine_v1','wf_navigation_style','wf_own_example_visibility','wf_own_example_modes','wf_keyboard_hints','wf_example_actions','wf_line','wf_microphone_settings','wf_mask','wf_hide','wf_answer_mode','wf_theme','wf_shortcut_hints']);
+ const DEVICE_PREFS=new Set(['wf_audio_settings','wf_audio_parallel','wf_language_engine_v1','wf_navigation_style','wf_own_example_visibility','wf_own_example_modes','wf_keyboard_hints','wf_example_actions','wf_highlight_word','wf_line','wf_microphone_settings','wf_mask','wf_hide','wf_answer_mode','wf_theme','wf_shortcut_hints']);
  function detectDevice(nav={},fine=false){if(nav.userAgentData?.mobile||/Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent||'')||(/Mac/i.test(nav.platform||'')&&nav.maxTouchPoints>1))return 'phone';return fine||!(nav.maxTouchPoints>0)?'desktop':'phone'}
  function deviceSettings(raw,profile,detected){
   let choice='auto';try{const saved=raw.getItem(DEVICE_KEY);if(['auto','desktop','phone'].includes(saved))choice=saved}catch(_){}

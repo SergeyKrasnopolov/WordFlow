@@ -14,6 +14,40 @@ function app(seed={}){
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  {
+  const {w,$,ev,click,dom}=app();
+  ev("Object.assign(W[0],{ru:'попытка',def:'First meaning || Another meaning',defRu:'Первое || Второе',ex:[['They ','attempt','ed it.','Их попытка успешна.']]});WFSpeech.configure({autoplay:false})");
+  click('[data-go="learn"]');
+  assert(w.document.documentElement.classList.contains('highlight-word'));
+  assert.equal($('#learn .example-play .study-target').textContent,'attempted');
+  assert.equal($('#learn .ex-tr b').textContent,'попытка');
+  click('#learn [data-def-next]');click('#learn .trdef');
+  const edit='#learn .def-translation .edit-inline-translation';
+  click(edit);
+  assert.equal($('#learn .definition-field').value,'Another meaning');
+  $('#learn .definition-field').value='Changed meaning';
+  $('#learn .word-translation-field').value='Другое';
+  click('#learn [data-save-ru]');await wait(100);
+  assert.equal(ev('W[0].def'),'First meaning || Changed meaning');
+  assert.equal(ev('W[0].defRu'),'Первое || Другое');
+  assert.equal($('#learn .definition-pages span').textContent,'2 / 2');
+  const savedKey=$('#learn .definition-play').dataset.playbackKey;
+  await ev('WFAudio').put(savedKey,new w.Blob(['my recording']));
+  click(edit);$('#learn .word-translation-field').value='Новый перевод';
+  click('#learn [data-save-ru]');await wait(60);
+  assert(await ev('WFAudio').get(savedKey));
+  assert.equal(ev('W[0].defRu'),'Первое || Новый перевод');
+  click(edit);$('#learn .definition-field').value='First meaning';
+  click('#learn [data-save-ru]');assert($('#learn .edit-definition-form small').textContent);
+  click('#learn .trex');assert(!$('#learn [data-discard-def]').hidden);
+  click('#learn [data-discard-def]');assert($('#learn .ex-tr.show'));
+  assert.equal(ev('W[0].def'),'First meaning || Changed meaning');
+  click('[data-go="home"]');click('#settingsBtn');
+  assert($('#highlightWord').checked);click('#highlightWord');
+  assert(!w.document.documentElement.classList.contains('highlight-word'));
+  assert.equal(w.localStorage.getItem('wf_highlight_word'),'false');
+  dom.window.close();
+ }
+ {
   const {w,$,ev,click,dom}=app({wf_progress:JSON.stringify({attempt:'learning'})});
   ev("W[0].def='';WFSpeech.configure({autoplay:false})");
   w.fetch=async()=>{throw Error('offline')};
