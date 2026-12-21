@@ -36,6 +36,17 @@
 .book-pager select option{background:var(--s1);color:var(--tx)}
 .wc .exhead .example-play,.wc .exhead .example-play *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}
 .wc .example-study{min-width:0}
+.card.wc .empty-definition,.wc:not(.open) .inline-definition,.wc.practicing .inline-definition,.inline-definition [hidden]{display:none}
+.wc .inline-definition{margin:4px 0 10px 32px}
+.wc .inline-definition [data-add-definition]{color:var(--mu);font-size:12px;padding:6px 10px;min-height:32px;margin:0}
+.wc .empty-definition~.inline-definition [data-add-definition],.wc .inline-definition [data-save-def]{color:var(--ac)}
+.inline-definition-form{display:grid;gap:8px;padding:10px;border:1px solid var(--ln);border-radius:12px;min-width:0}
+.inline-definition-form textarea{box-sizing:border-box;width:100%;min-width:0;padding:9px;border-radius:9px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);font:inherit;font-size:15px;resize:vertical}
+.inline-definition-form .translation-actions:last-child{justify-content:flex-end}
+.inline-definition-form :is(.inline-senses,small):empty{display:none}
+.inline-senses{max-height:32dvh;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.inline-senses .definition-choice{white-space:normal;min-width:0}
+
 .wc .example-quick-confirm .pill[hidden],.wc .example-study[hidden]{display:none}
 .wc .example-quick-confirm>div:has(button:nth-child(2):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))}
 .card.wc>.ex .ex-tr.show{position:relative;padding-inline-end:42px;min-height:36px;overflow-wrap:anywhere}

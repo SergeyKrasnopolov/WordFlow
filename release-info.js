@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.61',date:'2026-12-21',changes:[{en:'Find a missing definition or add another meaning directly in Learn and Review. Choose a dictionary result or enter your own definition.',ru:'В Learn и Review можно найти недостающее определение или добавить ещё одно значение прямо в карточке. Выберите вариант из словаря или введите свой.'}]},
   {version:'2.6.60',date:'2026-12-21',changes:[{en:'Home greets you by profile name. Find the version under App updates.',ru:'На главном экране появилось приветствие с именем профиля. Версия доступна в разделе обновлений.'}]},
   {version:'2.6.59',date:'2026-12-21',changes:[{en:'The word audio line now checks the same text as playback. Tap ? by a Practice percentage to see how it is calculated and what the colors mean.',ru:'Индикатор аудио слова проверяет тот же текст, что и плеер. Нажмите «?» у процента в Practice, чтобы узнать расчёт и значение цветов.'}]},
   {version:'2.6.58',date:'2026-12-21',changes:[{en:'Tap the book with a plus to select a word or adjacent words in an example. Learn has an open book icon. Delete is in the top right of the example translation.',ru:'Книга с плюсом позволяет выбрать слово или несколько соседних слов в примере. У вкладки Learn теперь значок раскрытой книги. Корзина перенесена в правый верхний угол перевода примера.'}]},

@@ -806,7 +806,7 @@ function afterExampleEdit(root,target){
  if(!button)return null;
  if(!root.contains(button))return ()=>{if(button.isConnected)button.click()};
  const row=button.closest('.ex[data-idx]'),key=row?.quickExampleKey;
- const selector=['.trex','.trword','.trdef','.edit-inline-translation','.edit-word-translation','.example-play','.word-play','.definition-play','.favorite','.sentence-star','.card-edit','.study-image-button','.nx'].find(s=>button.matches(s));
+ const selector=['.trex','.trword','.trdef','[data-add-definition]','.edit-inline-translation','.edit-word-translation','.example-play','.word-play','.definition-play','.favorite','.sentence-star','.card-edit','.study-image-button','.nx'].find(s=>button.matches(s));
  if(!selector)return null;
  const grade=button.dataset.grade;
  return ()=>{
@@ -1108,6 +1108,7 @@ function cardHTML(w,mode){
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div><div class="sense-credit">${definitionCreditHTML(w.definitionCredit,true)}</div>
+  <div class="inline-definition"><button type="button" class="pill" data-add-definition></button></div>
   ${ex}
   ${synonymsHTML}
   <div class="entry closedonly">
@@ -1142,7 +1143,7 @@ function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){
  }
  let exampleStart=null,blockClickUntil=0;
  el.addEventListener('click',e=>{if(Date.now()<blockClickUntil&&e.target.closest('.example-play')){e.preventDefault();e.stopImmediatePropagation()}},true);
- function start(e){if(busy||dragging||!canAdvance()||e.button>0||e.isPrimary===false||e.target.closest('button:not(.example-play),input,textarea,a,summary,details,select,label,[contenteditable=true],.example-quick-editor,.example-quick-confirm,.example-quick-actions')||(EXAMPLE_ACTION_MODE==='swipe'&&e.target.closest('.ex[data-idx]')))return;
+ function start(e){if(busy||dragging||!canAdvance()||e.button>0||e.isPrimary===false||e.target.closest('button:not(.example-play),input,textarea,a,summary,details,select,label,[contenteditable=true],.inline-definition,.example-quick-editor,.example-quick-confirm,.example-quick-actions')||(EXAMPLE_ACTION_MODE==='swipe'&&e.target.closest('.ex[data-idx]')))return;
  exampleStart=e.target.closest('.example-play');
  el.classList.remove('returning','swipe-enter');dragging=true;pointer=e.pointerId??null;dx=0;sx=e.clientX;sy=e.clientY;position();el.style.transition='none';el.style.willChange='transform';if(exampleStart)return;try{el.setPointerCapture?.(e.pointerId)}catch(_){}}
  function move(e){if(!dragging||(pointer!==null&&e.pointerId!==pointer))return;dx=e.clientX-sx;const dy=e.clientY-sy;if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>12){cancel();return}if(exampleStart){
@@ -1229,7 +1230,7 @@ function deck(steps,box,mode,screenId){
   };
   root.studyWord=w;
   root.querySelector('.study-image-button').onclick=()=>openStudyImage(root,w);
-  bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w);
+  bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w);bindInlineDefinition(root,w);
   const kbinput=root.querySelector('.kbinput'),kbfield=root.querySelector('.kbfield'),mic=root.querySelector('.mic'),
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
@@ -1441,7 +1442,7 @@ function cardKeyboardStops(root){
  const opened=root.classList.contains('open'),practicing=root.classList.contains('practicing');
  const selectors='.definition-play,.example-play,.word-play,.learn-input,.kbinput,.answer-choice,.own-example-text';
  return [...root.querySelectorAll(selectors)].filter(el=>{
-  if(el.disabled||el.closest('[hidden]'))return false;
+  if(el.disabled||el.closest('[hidden],.empty-definition'))return false;
   if(el.matches('.word-play,.example-play,.own-example-text')&&(!opened||practicing))return false;
   if(el.matches('.kbinput,.answer-choice')&&opened)return false;
   if(el.matches('.kbinput')&&root.dataset.answer==='choice')return false;
@@ -2606,6 +2607,71 @@ function openDefinitionBatch(words){
   if(active()){report(tx('Complete','Готово'));$('#defBatchWord').textContent='';redrawCards();renderHome();renderBlocks()}
  };
  $('#defStart').onclick=()=>{batch.auto=$('#defAuto').checked;$('#defStart').hidden=true;$('#defAuto').disabled=true;next()}
+}
+function bindInlineDefinition(root,w){
+ const box=root.querySelector('.inline-definition'),trigger=box.querySelector('[data-add-definition]');
+ const missing=!String(w.def||'').trim();
+ root.querySelector('.defrow').classList.toggle('empty-definition',missing);
+ trigger.textContent=missing?tx('Find definition','Найти определение'):tx('+ Add definition','+ Добавить определение');
+ trigger.onclick=()=>{
+  if(!root.classList.contains('open')||root.classList.contains('practicing')||quickExampleSaving)return;
+  if(root.querySelector('.word-translation-form,.example-quick-editing,.example-quick-confirm:not([hidden])')){
+   toast(tx('Save or cancel your edits first','Сначала сохраните или отмените правки'));return;
+  }
+  stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
+  const snapshot=JSON.stringify([w.en,w.def,w.defRu]),card=root.parentElement;
+  const panel=document.createElement('div');panel.className='inline-definition-form';
+  panel.innerHTML=`<div class="translation-actions"><button type="button" class="pill" data-find-def>${tx('Find definition','Найти определение')}</button><small class="mu">FreeDictionaryAPI</small></div>
+   <small role="status" class="mu"></small><div class="inline-senses"></div>
+   <textarea rows="2" lang="en" aria-label="${t('fDef')}" placeholder="${tx('English definition','Определение на английском')}"></textarea>
+   <textarea rows="1" lang="ru" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation (optional)','Перевод определения (необязательно)')}"></textarea>
+   <div class="translation-actions"><button type="button" class="pill" data-cancel-def>${t('cancel')}</button><button type="button" class="pill" data-save-def>${tx('Save','Сохранить')}</button></div>`;
+  trigger.hidden=true;box.append(panel);
+  const [en,ru]=panel.querySelectorAll('textarea'),find=panel.querySelector('[data-find-def]'),choices=panel.querySelector('.inline-senses'),status=panel.querySelector('[role=status]');
+  const controller=new AbortController();
+  let credit=null;
+  const current=()=>panel.isConnected&&W.includes(w)&&snapshot===JSON.stringify([w.en,w.def,w.defRu]);
+  const close=()=>{controller.abort();panel.remove();trigger.hidden=false;trigger.focus({preventScroll:true})};
+  const norm=value=>value.trim().replace(/\s+/g,' ').toLowerCase();
+  const duplicate=text=>definitionPages(w).some(d=>norm(d)===norm(text));
+  panel.querySelector('[data-cancel-def]').onclick=close;
+  panel.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();close()}};
+  find.onclick=async()=>{
+   if(find.disabled)return;
+   find.disabled=true;choices.replaceChildren();status.textContent=tx('Looking up…','Поиск…');
+   try{
+    const results=await fetchDefinitions(w.en,controller.signal);
+    if(!current())return;
+    const fresh=results.filter(c=>!duplicate(c.def)&&!c.def.includes('||'));
+    status.textContent=fresh.length?tx('Choose a meaning, then save','Выберите значение и сохраните'):tx('No new definitions found. Enter one below.','Новых значений нет. Введите своё ниже.');
+    definitionChoices(fresh,c=>{
+     if(!current())return;
+     en.value=c.def;credit=c.credit;choices.replaceChildren();status.textContent='';
+     choices.innerHTML=definitionCreditHTML(credit);
+    },choices);
+   }catch(e){if(current())status.textContent=e.message||tx('Dictionary unavailable','Словарь недоступен')}
+   finally{find.disabled=false}
+  };
+  panel.querySelector('[data-save-def]').onclick=()=>{
+   if(!current()||root.querySelector('.word-translation-form,.example-quick-editing,.example-quick-confirm:not([hidden])')){
+    status.textContent=tx('Check other edits and reopen the definition.','Проверьте другие правки и откройте определение заново.');return;
+   }
+   const text=clean(en.value),translation=clean(ru.value);
+   if(!text||text.includes('||')||translation.includes('||')){status.textContent=tx('Enter one definition without ||','Введите одно определение без ||');en.focus();return}
+   if(duplicate(text)){status.textContent=tx('Already in this card','Уже есть в карточке');return}
+   const senses=missing?[]:editorSenses(w),next={...w};
+   // Preserve the first definition's audio key when switching to multiple meanings.
+   if(senses.length===1)next.primaryAudioText=senses[0].text;
+   senses.push({text,ru:translation,credit});
+   packEditorSenses({draft:next,senses});
+   if(!saveUser(next)){status.textContent=tx('Could not save definition','Не удалось сохранить определение');return}
+   controller.abort();Object.assign(w,next);
+   refreshQuickExampleCards(w);
+   card.querySelector('.wc')?.showDefinitionAudio?.(definitionParts(w).at(-1).key);
+   toast(t('toastCardSaved'));
+  };
+  if(missing)find.click();else en.focus({preventScroll:true});
+ };
 }
 function bindDefinitionLookup(ctx){
  const button=$('#editorFindDefinition'),status=$('#editorDefinitionStatus'),choices=$('#editorDefinitionChoices');if(!button)return;

@@ -14,6 +14,49 @@ function app(seed={}){
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  {
+  const {w,$,ev,click,dom}=app({wf_progress:JSON.stringify({attempt:'learning'})});
+  ev("W[0].def='';WFSpeech.configure({autoplay:false})");
+  w.fetch=async()=>{throw Error('offline')};
+  click('[data-go="review"]');
+  click('#review [data-add-definition]');assert(!$('#review .inline-definition-form'));
+  click('#review .showbtn');click('#review [data-add-definition]');await wait(10);
+  assert.match($('#review .inline-definition-form [role=status]').textContent,/offline/);
+  $('#review .inline-definition-form textarea').value='To try something.';
+  click('#review [data-save-def]');
+  assert($('#review .wc.open'));assert.equal(ev('NAV.review.cur().def'),'To try something.');
+  assert.equal(ev('PROG.attempt.history.length'),0);
+  dom.window.close();
+ }
+ {
+  const {w,$,ev,click,dom}=app();
+  ev("W[0].def='';W[0].defRu='';WFSpeech.configure({autoplay:false})");
+  w.fetch=async()=>({ok:true,json:async()=>({word:'attempt',entries:[{partOfSpeech:'verb',senses:[{definition:'To try to do something.'}]}]})});
+  click('[data-go="learn"]');
+  const base='#learn .inline-definition ',open=base+'[data-add-definition]',save=base+'[data-save-def]';
+  assert.equal($(open).textContent,'Find definition');
+  click(open);await wait(15);
+  click(base+'.definition-choice');assert.equal(ev('W[0].def'),'');
+  $(base+'textarea[lang=ru]').value='Попытаться что-либо сделать.';
+  click(save);
+  assert.equal(ev('W[0].def'),'To try to do something.');
+  assert.equal(ev('W[0].definitionCredit.word'),'attempt');
+  assert.match($(open).textContent,/Add definition/);
+  const audioKey=$('#learn .definition-play').dataset.playbackKey;
+  click(open);
+  $(base+'textarea[lang=en]').value='To try to do something.';
+  click(save);assert($(base+'[role=status]').textContent.includes('Already'));
+  $(base+'textarea[lang=en]').value='An effort to do something.';
+  click(save);
+  assert.equal($('#learn .definition-pages span').textContent,'2 / 2');
+  assert.equal(ev('definitionTranslation(W[0],1)'),'');
+  click('#learn [data-def-prev]');
+  assert.equal($('#learn .definition-play').dataset.playbackKey,audioKey);
+  assert.equal(ev('definitionTranslation(W[0],0)'),'Попытаться что-либо сделать.');
+  assert.equal(ev('W[0].definitionCredits[0].word'),'attempt');
+  click(open);click(base+'[data-cancel-def]');assert.equal(ev('definitionPages(W[0]).length'),2);
+  dom.window.close();
+ }
+ {
   const {w,$,ev,click,dom}=app();
   ev("WFSpeech.configure({autoplay:false});W[0].ex=[['They ','attempt',' it.','Первый'],['We ','attempt',' it.','Второй']]");
   click('[data-go="learn"]');
