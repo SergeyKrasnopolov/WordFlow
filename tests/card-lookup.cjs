@@ -13,6 +13,31 @@ function app(seed={}){
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
+ {
+  const {w,$,ev,click,dom}=app();
+  ev("WFSpeech.configure({autoplay:false});W[0].ex=[['They ','attempt',' it.','Первый'],['We ','attempt',' it.','Второй']]");
+  click('[data-go="learn"]');
+  const first='#learn .ex[data-idx="0"] ',second='#learn .ex[data-idx="1"] ';
+  click(first+'.trex');click(first+'.edit-inline-translation');
+  click(second+'.trex');
+  assert($(first+'.example-quick-editor').hidden);
+  assert($(second+'.ex-tr').classList.contains('show'));
+  click(second+'.edit-inline-translation');
+  $(second+'.example-quick-translation').value='Новая версия';
+  click(first+'.trex');assert(!$(second+'.example-quick-confirm').hidden);
+  click(second+'[data-quick-cancel]');assert(!$(second+'.example-quick-editor').hidden);
+  click(first+'.trex');click(second+'[data-quick-confirm]');await wait(80);
+  assert.equal(ev('W[0].ex[1][3]'),'Новая версия');
+  assert($(first+'.ex-tr').classList.contains('show'));
+  click(first+'.edit-inline-translation');$(first+'.example-quick-translation').value='Черновик';
+  click('#learn .trword');click(first+'.example-quick-confirm button:nth-child(2)');
+  assert.equal(ev('W[0].ex[0][3]'),'Первый');
+  assert($('#learn .word-translation').classList.contains('show'));
+  click('#learn .trdef');
+  assert.equal(w.document.querySelectorAll('#learn [data-card-translation].show').length,1);
+  assert.equal($('#learn .trword').getAttribute('aria-expanded'),'false');
+  dom.window.close();
+ }
  const {w,$,ev,click,dom}=app();
  ev("W[0].ex=[['They ','attempt',' to maintain balance.','Они пытаются сохранять равновесие.',null,'wftext:h:sample']];WFSpeech.configure({showRecordButtons:true,autoplay:false})");
  click('[data-go="learn"]');
@@ -29,6 +54,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  assert(!btn.dispatchEvent(new w.Event('selectstart',{bubbles:true,cancelable:true})));
  assert(!btn.querySelector('.pick-word'));assert(!row.querySelector('.study-tokens button'));
  click('#learn .trex');click('#learn .ex-tr .edit-inline-translation');
+ assert(row.querySelector('.example-study').hidden);
+ click('#learn .study-disclosure');
+ assert(!row.querySelector('.example-study').hidden);
  const word=k=>[...row.querySelectorAll('.study-tokens button')].find(x=>x.textContent===k);
  word('maintain').click();click('#learn .study-selected button');
  assert(ev("NEXT.includes(W.find(v=>v.stem==='maintain').id)"));assert(row.isConnected);

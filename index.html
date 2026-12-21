@@ -36,6 +36,11 @@
 .book-pager select option{background:var(--s1);color:var(--tx)}
 .wc .exhead .example-play,.wc .exhead .example-play *{-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}
 .wc .example-study{min-width:0}
+.wc .example-quick-confirm .pill[hidden],.wc .example-study[hidden]{display:none}
+.wc .example-quick-confirm>div:has(button:nth-child(2):not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))}
+.wc .study-disclosure{display:flex;align-items:center;justify-content:space-between;min-height:28px;width:100%;padding:0 6px;background:transparent;color:var(--mu);font-size:12px;border:0;border-bottom:1px solid var(--ln)}
+.wc .study-disclosure::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);transition:transform .15s}
+.wc .study-disclosure[aria-expanded=true]::after{transform:rotate(225deg)}
 .example-study small{font-size:12px;color:var(--mu)}
 .study-tokens,.study-selected{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:6px 0}
 .study-tokens button,.study-selected .pill{padding:7px 10px;min-height:36px;border-radius:10px;background:var(--s2);color:var(--tx);border:1px solid var(--ln);font-size:15px;overflow-wrap:anywhere;max-width:100%}

@@ -666,7 +666,7 @@ let EXAMPLE_ACTION_MODE='hidden';try{const v=JSON.parse(devicePrefStorage().getI
 function applyExampleActionMode(){document.documentElement.dataset.exampleActions=EXAMPLE_ACTION_MODE;document.querySelectorAll('.ex[data-idx]').forEach(row=>row.resetQuickExample?.())}
 function exampleQuickHTML(){
  const icons={edit:'<path d="m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',delete:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>'};
- return `<div class="example-quick-editor" hidden><label>${tx('English example','Пример на английском')}<textarea class="example-quick-sentence" rows="2" ${keyboardHintAttrs(true)}></textarea></label><label>${tx('Translation','Перевод')}<textarea class="example-quick-translation" rows="2"></textarea></label></div>
+ return `<div class="example-quick-editor" hidden><button type="button" class="study-disclosure" aria-expanded="false">${tx('English example','Пример на английском')}</button><textarea aria-label="${tx('English example','Пример на английском')}" class="example-quick-sentence" rows="2" ${keyboardHintAttrs(true)}></textarea><label>${tx('Translation','Перевод')}<textarea class="example-quick-translation" rows="2"></textarea></label></div>
  <div class="example-quick-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}">${[['edit',tx('Correct','Исправить')],['copy',tx('Copy','Копировать')],['delete',tx('Delete','Удалить')]].map(([key,label])=>`<button type="button" class="pill example-quick-${key}" data-example-action="${key}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg><span>${label}</span></button>`).join('')}<button type="button" class="pill" data-example-action="cancel" hidden>${t('cancel')}</button></div>
  <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
 }
@@ -738,6 +738,13 @@ function bindExampleWords(editor,w,idx){
  group.className='example-study';choices.className='study-tokens';action.className='study-selected';
  const hint=document.createElement('small');hint.textContent=tx('Tap a word to study it','Нажмите на слово для изучения');
  group.append(hint,choices,action);editor.prepend(group);
+ const toggle=editor.querySelector('.study-disclosure');
+ function expand(open){
+  toggle.setAttribute('aria-expanded',String(open));
+  group.hidden=!open;
+  if(open)render();else{choices.replaceChildren();action.replaceChildren()}
+ }
+ toggle.onclick=()=>expand(toggle.getAttribute('aria-expanded')!=='true');
  function render(){
   const text=field.value;
   choices.replaceChildren();action.replaceChildren();
@@ -774,9 +781,34 @@ function bindExampleWords(editor,w,idx){
   }
   group.hidden=!choices.childElementCount;
  }
- field.addEventListener('input',render);
- return render;
+ field.addEventListener('input',()=>{if(toggle.getAttribute('aria-expanded')==='true')render()});
+ return ()=>expand(false);
 }
+// A saved example redraws the card. Resolve the requested action again on the fresh row.
+function afterExampleEdit(root,target){
+ const button=target.closest('button'),box=root.parentElement;
+ if(!button)return null;
+ if(!root.contains(button))return ()=>{if(button.isConnected)button.click()};
+ const row=button.closest('.ex[data-idx]'),key=row?.quickExampleKey;
+ const selector=['.trex','.trword','.trdef','.edit-inline-translation','.edit-word-translation','.example-play','.word-play','.definition-play','.favorite','.sentence-star','.card-edit','.study-image-button','.nx'].find(s=>button.matches(s));
+ if(!selector)return null;
+ const grade=button.dataset.grade;
+ return ()=>{
+  const card=box.querySelector('.wc');
+  if(!card||card.studyWord!==root.studyWord)return;
+  const scope=row?[...card.querySelectorAll('.ex[data-idx]')].find(r=>r.quickExampleKey===key):card;
+  const next=grade?[...card.querySelectorAll('.nx')].find(b=>b.dataset.grade===grade):scope?.querySelector(selector);
+  next?.click();
+ };
+}
+document.addEventListener('click',e=>{
+ if(quickExampleSaving||e.target.closest('#ovl,dialog'))return;
+ const root=document.querySelector('.scr.on .wc');
+ const active=root?.querySelector('.example-quick-editing');
+ if(!active||active.contains(e.target)&&e.target.closest('.example-quick-editor,.example-quick-actions,.example-quick-confirm,.edit-inline-translation'))return;
+ if(active.leaveEditor(afterExampleEdit(root,e.target)))return;
+ e.preventDefault();e.stopImmediatePropagation();
+},true);
 function bindExampleQuick(root,w){
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
   const idx=Number(row.dataset.idx),key=exampleKey(w,idx),q=s=>row.querySelector(s);
@@ -792,9 +824,13 @@ function bindExampleQuick(root,w){
   play.after(sentenceStar(w,idx));
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
+  const discard=document.createElement('button');
+  discard.type='button';discard.className='pill';discard.hidden=true;
+  discard.textContent=tx('Discard','Не сохранять');cancel.after(discard);
+  discard.onclick=()=>{if(!quickExampleSaving){const next=pending?.next;reset(true);next?.()}};
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
   const label=value=>{correct.querySelector('span').textContent=value;correct.title=value;correct.setAttribute('aria-label',value)};
-  function dismissConfirmation(){pending=null;banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
+  function dismissConfirmation(){pending=null;discard.hidden=true;banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
   function reset(closeSwipe=false){dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing','quick-direct');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
   row.resetQuickExample=()=>{if(!quickExampleSaving)reset(true)};
   const available=()=>quickExampleVisible(root,row)&&(EXAMPLE_ACTION_MODE!=='swipe'||row.classList.contains('example-quick-open')||row.classList.contains('quick-direct'))&&!quickExampleSaving;
@@ -802,6 +838,16 @@ function bindExampleQuick(root,w){
   const finishOther=()=>{if(!anotherDraft())return true;toast(tx('Finish or cancel the current example first.','Сначала сохраните или отмените правку текущего примера.'));return false};
   const current=()=>w.ex.find((_,i)=>exampleKey(w,i)===key);
   function prompt(draft,removeTranslation=false){pending={draft};banner.hidden=false;banner.querySelector('p').textContent=removeTranslation?tx('Delete just the translation? The sentence and audio will stay.','Удалить только перевод? Предложение и аудио останутся.'):draft?(draft.changed?tx('Save changes? The original audio and your recording for this example will be deleted.','Сохранить изменения? Оригинальная озвучка и ваша запись этого примера будут удалены.'):tx('Save changes? Audio will be kept.','Сохранить изменения? Аудио сохранится.')):tx('Delete this example and both audio recordings?','Удалить этот пример и обе аудиозаписи?');confirm.textContent=draft?tx('Confirm','Подтвердить'):tx('Delete','Удалить');confirm.classList.toggle('danger',!draft);sentence.disabled=translation.disabled=true;correct.disabled=copy.disabled=del.disabled=abort.disabled=true;confirm.focus({preventScroll:true})}
+  row.leaveEditor=next=>{
+   if(sentence.value===before.slice(0,3).join('')&&translation.value===(before[3]||'')){reset(true);return true}
+   if(!pending)correct.click();
+   if(editor.hidden)return true;
+   if(pending){
+    pending.next=next;discard.hidden=false;confirm.textContent=tx('Save','Сохранить');
+    banner.scrollIntoView?.({block:'nearest'});
+   }
+   return false;
+  };
   correct.onclick=()=>{
    if(!available())return;report('');
    if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
@@ -814,8 +860,8 @@ function bindExampleQuick(root,w){
    if(String(before[3]||'').trim())prompt({split:before.slice(0,3),translation:'',changed:false},true);else prompt(null)};
   abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
   cancel.onclick=()=>{if(!quickExampleSaving){dismissConfirmation();if(editor.hidden)row.classList.remove('quick-direct');(editor.hidden?del:correct).focus({preventScroll:true})}};
-  confirm.onclick=async()=>{if(!available()||!pending||!before)return;const {draft}=pending;confirm.disabled=cancel.disabled=true;
-   try{await commitQuickExample(w,key,before,draft)}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
+  confirm.onclick=async()=>{if(!available()||!pending||!before)return;const {draft,next}=pending;confirm.disabled=cancel.disabled=true;
+   try{if(await commitQuickExample(w,key,before,draft))next?.()}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
   };
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click()}});
   row.addEventListener('pointerdown',e=>{
@@ -1151,9 +1197,20 @@ function deck(steps,box,mode,screenId){
   const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
 
 
-  root.querySelector('.trword')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.word-translation')?.classList.toggle('show',open)});
-  root.querySelector('.trdef')?.addEventListener('click',function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));root.querySelector('.def-translation')?.classList.toggle('show',open)});
-  root.querySelectorAll('.trex').forEach(b=>b.onclick=function(){const open=this.classList.toggle('open');this.setAttribute('aria-expanded',String(open));const row=this.closest('.ex');row.querySelector('.ex-tr').classList.toggle('show',open);if(!open)row.resetQuickExample?.()});
+  function translationPanel(button){
+   return button.matches('.trex')?button.closest('.ex').querySelector('.ex-tr'):root.querySelector(button.matches('.trword')?'.word-translation':'.def-translation');
+  }
+  function showTranslation(button,open){
+   button.classList.toggle('open',open);button.setAttribute('aria-expanded',String(open));
+   translationPanel(button)?.classList.toggle('show',open);
+   if(!open)button.closest('.ex')?.resetQuickExample?.();
+  }
+  const arrows=root.querySelectorAll('.trword,.trdef,.trex');
+  for(const button of arrows)button.onclick=()=>{
+   const open=!button.classList.contains('open');
+   for(const other of arrows)if(other.classList.contains('open'))showTranslation(other,false);
+   if(open)showTranslation(button,true);
+  };
   root.studyWord=w;
   root.querySelector('.study-image-button').onclick=()=>openStudyImage(root,w);
   bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w);
