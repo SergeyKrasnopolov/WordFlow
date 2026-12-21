@@ -666,7 +666,7 @@ let EXAMPLE_ACTION_MODE='hidden';try{const v=JSON.parse(devicePrefStorage().getI
 function applyExampleActionMode(){document.documentElement.dataset.exampleActions=EXAMPLE_ACTION_MODE;document.querySelectorAll('.ex[data-idx]').forEach(row=>row.resetQuickExample?.())}
 function exampleQuickHTML(){
  const icons={edit:'<path d="m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',delete:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>'};
- return `<div class="example-quick-editor" hidden><button type="button" class="study-disclosure" aria-expanded="false">${tx('English example','Пример на английском')}</button><textarea aria-label="${tx('English example','Пример на английском')}" class="example-quick-sentence" rows="2" ${keyboardHintAttrs(true)}></textarea><label>${tx('Translation','Перевод')}<textarea class="example-quick-translation" rows="2"></textarea></label></div>
+ return `<div class="example-quick-editor" hidden><label>${tx('English example','Пример на английском')}<textarea class="example-quick-sentence" rows="2" ${keyboardHintAttrs(true)}></textarea></label><label>${tx('Translation','Перевод')}<textarea class="example-quick-translation" rows="2"></textarea></label></div>
  <div class="example-quick-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}">${[['edit',tx('Correct','Исправить')],['copy',tx('Copy','Копировать')],['delete',tx('Delete','Удалить')]].map(([key,label])=>`<button type="button" class="pill example-quick-${key}" data-example-action="${key}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg><span>${label}</span></button>`).join('')}<button type="button" class="pill" data-example-action="cancel" hidden>${t('cancel')}</button></div>
  <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
 }
@@ -732,33 +732,53 @@ async function commitQuickExample(w,key,before,draft){
  }finally{body.inert=wasInert;quickExampleSaving=false}
 }
 // The study sentence is an audio control. Only the inline editor exposes words.
-function bindExampleWords(editor,w,idx){
- const field=editor.querySelector('.example-quick-sentence');
+function bindExampleWords(row,w,idx){
  const group=document.createElement('div'),choices=document.createElement('div'),action=document.createElement('div');
  group.className='example-study';choices.className='study-tokens';action.className='study-selected';
- const hint=document.createElement('small');hint.textContent=tx('Tap a word to study it','Нажмите на слово для изучения');
- group.append(hint,choices,action);editor.prepend(group);
- const toggle=editor.querySelector('.study-disclosure');
+ const hint=document.createElement('small');
+ group.append(choices,hint,action);group.hidden=true;
+ row.querySelector('.example-play').after(group);
+ const quick=row.querySelector('.example-quick-actions');
+ const shortcut=row.querySelector('.study-book').cloneNode(true);
+ quick.insertBefore(shortcut,quick.querySelector('[data-example-action=delete]'));
  function expand(open){
-  toggle.setAttribute('aria-expanded',String(open));
-  group.hidden=!open;
-  if(open)render();else{choices.replaceChildren();action.replaceChildren()}
+  row.classList.toggle('choosing-words',open);
+  row.querySelectorAll('.study-book').forEach(b=>b.setAttribute('aria-pressed',String(open)));
+  group.hidden=!open;choices.replaceChildren();action.replaceChildren();
+  if(open){
+   stopCardRecording();row.closest('.wc').studyAudio?.cancelQueue();WFSpeech.stop();
+   render();
+  }
  }
- toggle.onclick=()=>expand(toggle.getAttribute('aria-expanded')!=='true');
+ row.toggleWords=()=>{
+  if(quickExampleSaving||!row.closest('.wc.open:not(.practicing)')||!row.querySelector('.ex-tr.show')||!row.querySelector('.example-quick-confirm').hidden)return;
+  expand(group.hidden);
+ };
+ shortcut.onclick=row.toggleWords;
+ row.closeWords=()=>expand(false);
  function render(){
-  const text=field.value;
-  choices.replaceChildren();action.replaceChildren();
-  for(const [word] of text.matchAll(/[a-z]+(?:['’-][a-z]+)*/gi)){
-   const token=document.createElement('button');token.type='button';token.textContent=word;
+  const text=w.ex[idx].slice(0,3).join('');
+  const words=[...text.matchAll(/[a-z]+(?:['’-][a-z]+)*/gi)];
+  let start=-1,end=-1;
+  const joined=i=>i>0&&/^\s+$/.test(text.slice(words[i-1].index+words[i-1][0].length,words[i].index));
+  hint.textContent=words.length?tx('Tap adjacent words to select a phrase','Нажимайте соседние слова, чтобы собрать фразу'):tx('No English words','Нет английских слов');
+  words.forEach(([part],i)=>{
+   const token=document.createElement('button');token.type='button';token.textContent=part;
    token.setAttribute('aria-pressed','false');choices.append(token);
    token.onclick=()=>{
-    if(field.disabled)return;
-    const was=token.getAttribute('aria-pressed')==='true';
-    choices.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
-    action.replaceChildren();if(was)return;
-    token.setAttribute('aria-pressed','true');
-    const norm=s=>String(s||'').trim().toLowerCase().replace(/^to /,'').replace(/’/g,"'");
-    const key=norm(word),found=W.find(v=>norm(v.stem||v.en)===key);
+    if(start===-1)start=end=i;
+    else if(i===end+1&&joined(i))end=i;
+    else if(i===start-1&&joined(start))start=i;
+    else if(i===start&&i===end)start=end=-1;
+    else if(i===start)start++;
+    else if(i===end)end--;
+    else start=end=i;
+    Array.from(choices.children).forEach((el,k)=>el.setAttribute('aria-pressed',String(k>=start&&k<=end)));
+    action.replaceChildren();if(start<0)return;
+    const word=text.slice(words[start].index,words[end].index+words[end][0].length);
+    const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ').replace(/^to /,'').replace(/’/g,"'");
+    const value=word.toLowerCase(),key=norm(word);
+    const found=W.find(v=>norm(v.stem||v.en)===key);
     const button=document.createElement('button');button.type='button';button.className='pill';
     if(found){
      const info=document.createElement('span');info.textContent=[found.en,found.ru].filter(Boolean).join(' · ');
@@ -768,21 +788,17 @@ function bindExampleWords(editor,w,idx){
       button.disabled=found.id===w.id||queued()||learned(found);
       button.textContent=found.id===w.id?tx('Current card','Текущая карточка'):queued()?tx('✓ In Next','✓ В очереди'):learned(found)?tx('✓ Learned','✓ Выучено'):tx('+ Learn next','+ Учить следующим');
      };
-     paint();button.onclick=()=>{if(!queued()&&!learned(found))toggleNext(found,true);paint()};
+     paint();button.onclick=()=>{if(!queued()&&!learned(found))toggleNext(found,true);paint();if(queued())expand(false)};
     }else{
-     button.textContent=tx('+ Add word','+ Добавить слово')+' · '+word;
+     button.textContent=(start===end?tx('+ Add word','+ Добавить слово'):tx('+ Add phrase','+ Добавить фразу'))+' · '+word;
      button.onclick=()=>{
-      const original=w.ex[idx].slice(0,3).join('');
-      openAddWord(key,2,{text,translation:editor.querySelector('.example-quick-translation').value.replace(/\*/g,''),source:text===original?window.WFReading?.origin(w,idx):null});
+      openAddWord(value,2,{text,translation:(w.ex[idx][3]||'').replace(/\*/g,''),source:window.WFReading?.origin(w,idx)});
      };
     }
     action.append(button);
    };
-  }
-  group.hidden=!choices.childElementCount;
+  });
  }
- field.addEventListener('input',()=>{if(toggle.getAttribute('aria-expanded')==='true')render()});
- return ()=>expand(false);
 }
 // A saved example redraws the card. Resolve the requested action again on the fresh row.
 function afterExampleEdit(root,target){
@@ -820,7 +836,7 @@ function bindExampleQuick(root,w){
   end.className='sentence-end';end.setAttribute('aria-hidden','true');play.append(end);
   play.addEventListener('selectstart',e=>e.preventDefault());
   play.addEventListener('contextmenu',e=>e.preventDefault());
-  const renderStudyWords=bindExampleWords(q('.example-quick-editor'),w,idx);
+  bindExampleWords(row,w,idx);
   play.after(sentenceStar(w,idx));
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
@@ -831,7 +847,7 @@ function bindExampleQuick(root,w){
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
   const label=value=>{correct.querySelector('span').textContent=value;correct.title=value;correct.setAttribute('aria-label',value)};
   function dismissConfirmation(){pending=null;discard.hidden=true;banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
-  function reset(closeSwipe=false){dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing','quick-direct');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
+  function reset(closeSwipe=false){row.closeWords();dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing','quick-direct');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
   row.resetQuickExample=()=>{if(!quickExampleSaving)reset(true)};
   const available=()=>quickExampleVisible(root,row)&&(EXAMPLE_ACTION_MODE!=='swipe'||row.classList.contains('example-quick-open')||row.classList.contains('quick-direct'))&&!quickExampleSaving;
   const anotherDraft=()=>[...root.querySelectorAll('.ex[data-idx]')].some(other=>other!==row&&(other.classList.contains('example-quick-editing')||!other.querySelector('.example-quick-confirm').hidden));
@@ -851,12 +867,12 @@ function bindExampleQuick(root,w){
   correct.onclick=()=>{
    if(!available())return;report('');
    if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
-    sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';renderStudyWords();editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));return}
+    sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';row.closeWords();editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));return}
    try{const draft=quickExampleDraft(w,before,sentence.value,translation.value);if(draft.split.join('')===before.slice(0,3).join('')&&draft.translation===(before[3]||'')){reset();return}prompt(draft)}
    catch(e){report(e.message);sentence.focus({preventScroll:true})}
   };
   copy.onclick=()=>{if(available()&&current())copyTranslationSource(current().slice(0,3).join(''))};
-  del.onclick=()=>{if(!available()||!current()||!finishOther())return;before=current().slice();report('');
+  del.onclick=()=>{if(!available()||!current()||!finishOther())return;row.closeWords();before=current().slice();report('');
    if(String(before[3]||'').trim())prompt({split:before.slice(0,3),translation:'',changed:false},true);else prompt(null)};
   abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
   cancel.onclick=()=>{if(!quickExampleSaving){dismissConfirmation();if(editor.hidden)row.classList.remove('quick-direct');(editor.hidden?del:correct).focus({preventScroll:true})}};
@@ -865,7 +881,7 @@ function bindExampleQuick(root,w){
   };
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click()}});
   row.addEventListener('pointerdown',e=>{
-   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.sentence-star,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
+   if(e.target.closest('.example-study')||EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.sentence-star,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
   });
   const resetDrag=()=>{gesture=null;q('.exhead').style.translate=''};
@@ -2666,8 +2682,10 @@ function cardTranslationContent(value,available,example=false,word=false){
  const label=example?tx('Edit example and translation','Править пример и перевод'):tx('Edit translation','Править перевод');
  const del=filled?tx('Delete translation','Удалить перевод'):tx('Delete example','Удалить пример');
  const icon=(cls,title,path)=>`<button type="button" class="pill ${cls}" title="${title}" aria-label="${title}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
+ const book=example?icon('study-book',tx('Choose words to learn','Выбрать слова для изучения'),'M12 8Q7 5 2 6.5V20Q7 18.5 12 21Q17 18.5 22 20V11M12 21V8L14 7M19 2V9M15.5 5.5H22.5').replace('<button ','<button aria-pressed="false" '):'';
  const generate=available&&!filled?`<button type="button" class="pill" data-generate-card-translation>${tx('Translate','Перевести')}</button>`:'';
- return (filled?(example?md(esc(text)):esc(text)):'')+`<div class="translation-actions inline-tools">${generate}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${filled||example?icon('trash-inline-translation',del,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'):''}</div><small class="mu" role="status"></small>`;
+ const trash=filled||example?icon('trash-inline-translation',del,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'):'';
+ return (filled?(example?md(esc(text)):esc(text)):'')+`<div class="translation-actions inline-tools">${generate}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${book}${example?'':trash}</div>${example?trash:''}<small class="mu" role="status"></small>`;
 }
 function cardTranslationTask(w,kind,index){
  const source=kind==='word'?w.en:kind==='definition'?definitionPages(w)[index??0]:w.ex?.[index]?.slice(0,3).join('');
@@ -2682,6 +2700,7 @@ function refreshCardTranslation(task,saved){
   card.querySelectorAll('[data-card-translation]').forEach(el=>{
    if(el.dataset.cardTranslation!==task.kind||task.kind!=='word'&&Number(el.dataset.translationIndex)!==task.index)return;
    if(el.querySelector('.word-translation-field'))return;
+   if(task.kind==='example')el.closest('.ex')?.closeWords?.();
    el.innerHTML=task.kind==='word'?wordTranslationHTML(saved):cardTranslationContent(saved,true,task.kind==='example');
   });
  });
@@ -2726,6 +2745,7 @@ function bindCardTranslations(root,w){
   panel.onclick=async e=>{
    if(!panel.classList.contains('show'))return;
    const kind=panel.dataset.cardTranslation,index=Number(panel.dataset.translationIndex),task=cardTranslationTask(w,kind,index);
+   if(e.target.closest('.study-book')){panel.closest('.ex').toggleWords();return}
    if(e.target.closest('.edit-word-translation,.edit-inline-translation,.trash-inline-translation')){
     const remove=!!e.target.closest('.trash-inline-translation');
     if(kind==='example'){
@@ -3461,7 +3481,7 @@ function openAddWord(prefill,block,example=null){
     if(!SEL.has(w.block)){SEL.add(w.block);try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_blocks',JSON.stringify([...SEL]));window.WFCloud?.changed?.('wf_blocks')}catch(e){}toast(t('toastBlockOn',t('blockNames')[w.block]))}
     else toast(t('toastWordAdded'));
     closeSheet();renderHome();renderBlocks();$('#bSearch').value='';renderSearch();
-    if(example)NAV.learn.queueAfterCurrent(w);else if(document.querySelector('.scr.on').id==='learn')NAV.learn.append(w);else NAV.learn.restart();
+    if(example)toggleNext(w,true);else if(document.querySelector('.scr.on').id==='learn')NAV.learn.append(w);else NAV.learn.restart();
   };
   $('#sCancel').onclick=closeSheet;$('#ovl').classList.add('on');
 }

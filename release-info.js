@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.58',date:'2026-12-21',changes:[{en:'Tap the book with a plus to select a word or adjacent words in an example. Learn has an open book icon. Delete is in the top right of the example translation.',ru:'Книга с плюсом позволяет выбрать слово или несколько соседних слов в примере. У вкладки Learn теперь значок раскрытой книги. Корзина перенесена в правый верхний угол перевода примера.'}]},
   {version:'2.6.57',date:'2026-12-21',changes:[{en:'Progress indicators show the estimated time left for the current step.',ru:'Индикаторы показывают, сколько времени осталось до завершения текущего этапа.'}]},
   {version:'2.6.56',date:'2026-12-21',changes:[{en:'Tap outside an example to finish editing. Choose whether to save changes. Only one translation stays open. Tap English example to pick words.',ru:'Касание вне редактора закрывает его, а при наличии правок предлагает сохранить их. На карточке открыт только один перевод. Выбор слов раскрывается по нажатию на «Пример на английском».'}]},
   {version:'2.6.55',date:'2026-12-21',changes:[{en:'Learn keeps both choices when you go back. Changing your answer updates your daily count.',ru:'В Learn при возврате остаются обе кнопки. Если изменить ответ, дневной счётчик пересчитается.'}]},
