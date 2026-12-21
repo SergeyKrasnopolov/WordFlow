@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.60',date:'2026-12-21',changes:[{en:'Home greets you by profile name. Find the version under App updates.',ru:'На главном экране появилось приветствие с именем профиля. Версия доступна в разделе обновлений.'}]},
   {version:'2.6.59',date:'2026-12-21',changes:[{en:'The word audio line now checks the same text as playback. Tap ? by a Practice percentage to see how it is calculated and what the colors mean.',ru:'Индикатор аудио слова проверяет тот же текст, что и плеер. Нажмите «?» у процента в Practice, чтобы узнать расчёт и значение цветов.'}]},
   {version:'2.6.58',date:'2026-12-21',changes:[{en:'Tap the book with a plus to select a word or adjacent words in an example. Learn has an open book icon. Delete is in the top right of the example translation.',ru:'Книга с плюсом позволяет выбрать слово или несколько соседних слов в примере. У вкладки Learn теперь значок раскрытой книги. Корзина перенесена в правый верхний угол перевода примера.'}]},
   {version:'2.6.57',date:'2026-12-21',changes:[{en:'Progress indicators show the estimated time left for the current step.',ru:'Индикаторы показывают, сколько времени осталось до завершения текущего этапа.'}]},
@@ -93,6 +94,4 @@
  const current=releases[0],api={version:current.version,label:displayVersion(current.version),releases,displayVersion};
  if(typeof module!=='undefined')module.exports=api;
  root.WFReleaseInfo=api;
- const home=root.document?.getElementById?.('wfHomeVersion');
- if(home)home.textContent=api.label;
 })(typeof globalThis!=='undefined'?globalThis:this);

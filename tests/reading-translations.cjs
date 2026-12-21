@@ -13,7 +13,18 @@ function app(seed={},db=new IDBFactory()){
 }
 (async()=>{
  const a=app(),{w,ev,$,click}=a;
- assert.equal($('#wfHomeVersion').textContent,w.WFReleaseInfo.label);
+ assert(!$('#wfHomeVersion'));assert($('#wfVersionLabel'));
+ {
+  const home=app();
+  vm.runInContext(fs.readFileSync(path.join(root,'profiles.js'),'utf8'),home.dom.getInternalVMContext());
+  assert.equal(home.$('#hiText').textContent,'Hi!');
+  for(const name of ['Alex','Main','main','Main profile','Основной профиль','Анна']){
+   home.w.prompt=()=>name;home.click('.wf-profile-rename');
+   assert.equal(home.$('#hiText').textContent,['Alex','Анна'].includes(name)?'Hi, '+name+'!':'Hi!');
+  }
+  home.ev("LANG='ru';renderHome()");assert.equal(home.$('#hiText').textContent,'Привет, Анна!');
+  home.dom.window.close();
+ }
  click('[data-go="learn"]');
  const star=$('#learn .ex .sentence-star');
  assert.notEqual(w.getComputedStyle(star).display,'none');

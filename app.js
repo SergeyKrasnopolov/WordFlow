@@ -1700,9 +1700,16 @@ function renderActivity(words){
  };
 }
 
+function renderGreeting(){
+ const profiles=globalThis.WFProfiles;
+ const name=profiles?.registry?.read().profiles.find(p=>p.id===profiles.id)?.name.trim();
+ const showName=name&&!/^(main(?: profile)?|основной(?: профиль)?)$/i.test(name);
+ $('#hiText').textContent=showName?t('hi').replace(/!$/,'')+', '+name+'!':t('hi');
+}
+window.addEventListener('wf:profile-renamed',renderGreeting);
 function renderHome(){
   const c=counts(),rev=c.nRev>0,n=rev?c.nRev:c.nNew;
-  $('#hiText').textContent=t('hi');
+  renderGreeting();
   $('#dateText').textContent=t('today')+' '+new Date().toLocaleDateString(LANG==='ru'?'ru-RU':'en-US',{day:'numeric',month:'long'});
   $('#dueLabel').textContent=t(rev?'dueLabel':'heroNew');$('#dueCount').textContent=t('words',n);$('#estimateLabel').textContent=t('estimate',Math.max(1,Math.round(n*0.7)));
   const hb=$('#startReviewBtn');hb.textContent=t(rev?'startReview':'startLearn');hb.dataset.go=rev?'review':'learn';

@@ -70,6 +70,6 @@
  create.onclick=()=>{const name=root.prompt(tr('Name for the new local profile','Имя нового локального профиля'));if(name===null||!name.trim())return;
   try{api.registry.create(name);reload()}catch(_){report('Could not create profile. Use a unique name and check storage.','Не удалось создать профиль. Проверьте имя и доступное место.')}};
  rename.onclick=()=>{const p=api.registry.read().profiles.find(p=>p.id===api.id);const name=root.prompt(tr('Profile name','Имя профиля'),p?.name||tr('Main profile','Основной профиль'));if(name===null||!name.trim())return;
-  try{api.registry.rename(api.id,name);render();report('Name saved','Имя сохранено')}catch(_){report('Could not save name','Не удалось сохранить имя')}};
+  try{api.registry.rename(api.id,name);render();root.dispatchEvent(new Event('wf:profile-renamed'));report('Name saved','Имя сохранено')}catch(_){report('Could not save name','Не удалось сохранить имя')}};
  api.render=render;render();
 })(typeof globalThis!=='undefined'?globalThis:this);
