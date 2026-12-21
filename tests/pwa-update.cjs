@@ -67,8 +67,14 @@ async function fixture(ready){
   assert.equal(updates.getAttribute('aria-expanded'),'true');
   updates.click();assert(a.$('#wfUpdateDetails').hidden);
   assert.equal(updates.getAttribute('aria-expanded'),'false');
+  const left=a.w.WFTaskMeter.timeLeft;
+  assert.equal(left(134.7,true),'Осталось ≈ 2 мин 15 с');
+  assert.equal(left(3660,false),'≈ 1 h 1 min left');
+  assert.equal(left(0.1,true),'Осталось ≈ 1 с');
+  for(const n of [0,null,NaN,Infinity,-1])assert.equal(left(n,true),'');
   const sync=a.w.WFTaskMeter('Sync',a.$('[data-cloud-status]'),true);
-  sync.update(1,2);await new Promise(r=>setTimeout(r,950));
+  sync.update(0,2);await new Promise(r=>setTimeout(r,950));
+  sync.update(1,2);assert.match(a.$('#wfCloud .wf-task-meter').textContent,/left/);
   assert(!a.$('#wfTaskTray'));assert(a.$('#wfCloud .wf-task-meter'));sync.end();
   await a.screen('home');a.setBusy(true);a.action.click();
   assert(a.profile.disabled&&a.action.disabled);a.profile.click();assert.equal(a.activations(),0);

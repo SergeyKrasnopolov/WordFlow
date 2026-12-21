@@ -1755,7 +1755,10 @@ function progressEstimator(){
   return Math.max(1,(total-done)/rate);
  };
 }
-function etaText(seconds){if(!Number.isFinite(seconds)||seconds<=0)return '';const sec=Math.ceil(seconds);return ' · ~'+(sec>=3600?Math.floor(Math.ceil(sec/60)/60)+tx('h ','ч ')+(Math.ceil(sec/60)%60)+tx('m','м'):sec>=60?Math.ceil(sec/60)+tx(' min',' мин'):sec+tx(' s',' с'))}
+function etaText(seconds){
+ const left=window.WFTaskMeter?.timeLeft?.(seconds,LANG==='ru');
+ return left?' · '+left:'';
+}
 function progressPercent(done,total){return total>0?Math.max(0,Math.min(done>=total?100:99,Math.floor(done/total*100))):0}
 // Source links refer to the actual engines and upstream models, not unofficial mirrors.
 const ENGINE_SOURCES={

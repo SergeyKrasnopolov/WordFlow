@@ -359,8 +359,8 @@ window.WFTaskMeter=function(label,anchor,background=false){
   if(total>0)bar.value=pct;else bar.removeAttribute('value');
   const elapsed=Date.now()-started;
   const ms=done>0&&total>done&&elapsed>350?elapsed*(total-done)/done:0;
-  const finish=ms?new Date(Date.now()+ms).toLocaleTimeString(ru?'ru-RU':'en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
-  line.textContent=[label,name,total>0?pct+'%':'',finish?(ru?'≈ до ':'≈ by ')+finish:''].filter(Boolean).join(' · ');
+  const left=window.WFTaskMeter.timeLeft(ms/1000,ru);
+  line.textContent=[label,name,total>0?pct+'%':'',left].filter(Boolean).join(' · ');
  }
  update(0,0);
  const timer=setTimeout(attach,background?900:0);
@@ -370,4 +370,14 @@ window.WFTaskMeter=function(label,anchor,background=false){
   ended=true;
   if(ok)setTimeout(()=>el.remove(),1100);else el.remove();
  }};
+};
+
+window.WFTaskMeter.timeLeft=function(seconds,ru){
+ if(!Number.isFinite(seconds)||seconds<=0)return '';
+ const sec=Math.ceil(seconds),minutes=Math.floor(sec/60),hours=Math.floor(minutes/60);
+ const parts=[];
+ if(hours)parts.push(hours+(ru?' ч':' h'));
+ if(minutes%60)parts.push(minutes%60+(ru?' мин':' min'));
+ if(!hours&&sec%60)parts.push(sec%60+(ru?' с':' s'));
+ return ru?'Осталось ≈ '+parts.join(' '):'≈ '+parts.join(' ')+' left';
 };
