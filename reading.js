@@ -1,4 +1,89 @@
 /* Private reading tools. Only selected cards enter the ordinary library sync. */
+// The same parser runs in a dedicated worker and in browsers without worker support.
+(()=>{
+ const worker=typeof window==='undefined';
+ const bad=()=>new Error(worker?'Invalid file':tx('Check the file format and size.','Проверьте формат и размер файла.'));
+ const hash=s=>{let h=2166136261,j=5381;for(const c of s){h=Math.imul(h^c.codePointAt(0),16777619);j=Math.imul(j,33)^c.codePointAt(0)}return (h>>>0).toString(36)+'_'+(j>>>0).toString(36)};
+ const token=/[a-z]+(?:'[a-z]+)*/gi;
+ function parseText(raw,cards,partsOnly=false){
+  const words=new Map(),parts=[],dictionary=new Set(),known=new Set();
+  for(const [key,mastered] of cards){
+   dictionary.add(key);if(mastered)known.add(key);
+  }
+  let total=0,covered=0,part,offset=0;
+  if(raw.length>4000000)throw bad();
+  for(const line of raw.replace(/[’‘]/g,"'").replace(/[<>\0]/g,' ').split(/\n+|(?<=[.!?])\s+/)){
+   const s=line.trim().replace(/\s+/g,' ');if(!s)continue;
+   for(let pos=0;pos<s.length;){
+    const last=pos+480,end=last>=s.length?s.length:Math.max(pos+1,s.lastIndexOf(' ',last)>pos?s.lastIndexOf(' ',last):last);
+    const sentence=s.slice(pos,end).trim();pos=end;
+    if(!part||part.text.length+sentence.length>1100){part={text:'',n:0,hits:0};parts.push(part)}
+    part.text+=(part.text?' ':'')+sentence;
+    const matches=Array.from(sentence.matchAll(token));
+    for(const m of matches){
+     const key=m[0].toLowerCase();if(key.length>60||key.length===1&&!['a','i'].includes(key))continue;
+     if(++total>450000||words.size>60000)throw bad();
+     part.n++;if(known.has(key)){covered++;part.hits++}
+     if(partsOnly){words.set(key,true);continue}
+     let item=words.get(key);if(!item){item={key,count:0,examples:[],exists:dictionary.has(key)};words.set(key,item)}
+     item.count++;
+     const score=Math.abs(matches.length-8)+(!/[.!?]$/.test(sentence)?4:0)+(matches.length<3?10:0);
+     if(item.examples.some(x=>x.text===sentence)||item.examples.length===2&&item.examples[1].score<=score)continue;
+     item.examples.push({text:sentence,score,parts:[sentence.slice(0,m.index),m[0],sentence.slice(m.index+m[0].length)]});
+     item.examples.sort((a,b)=>a.score-b.score);item.examples.length=Math.min(2,item.examples.length);
+    }
+   }
+  }
+  if(!total)throw bad();
+  if(partsOnly)return {parts:parts.filter(p=>p.n)};
+  const ranked=[...words.values()].sort((a,b)=>b.count-a.count);
+  for(const x of ranked){offset+=x.count;x.cover=100*offset/total}
+  return {ranked,total,covered,parts:parts.filter(p=>p.n)};
+ }
+ function makeBook(name,sections){
+  if(typeof name!=='string'||!name.trim()||!Array.isArray(sections)||!sections.length||sections.length>150)throw bad();
+  name=name.trim().slice(0,100);
+  const parts=[];
+  for(const section of sections){
+   if(typeof section.text!=='string')throw bad();
+   const a=parseText(section.text,[],true).parts;
+   for(let i=0;i<a.length;i+=2){
+    const text=a.slice(i,i+2).map(p=>p.text).join(' ');
+    parts.push({text,label:String(section.label||'').slice(0,100)});
+   }
+  }
+  return {id:hash(name.toLowerCase()),name,parts};
+ }
+
+ const compute=job=>job.kind==='book'?makeBook(job.name,job.sections):parseText(job.raw,job.cards);
+ if(worker){
+  self.onmessage=({data})=>{
+   try{self.postMessage({result:compute(data)})}catch{self.postMessage({invalid:true})}
+  };
+  return;
+ }
+ const sourceURL=document.currentScript?.src||'reading.js';
+ async function processText(job,size){
+  if(size<50000||typeof Worker==='undefined')return compute(job);
+  let task,reply;
+  try{
+   reply=await new Promise((resolve,reject)=>{
+    task=new Worker(sourceURL);
+    task.onerror=task.onmessageerror=reject;
+    task.onmessage=e=>resolve(e.data);
+    task.postMessage(job);
+   });
+  }catch{return compute(job)}
+  finally{task?.terminate()}
+  if(reply.invalid)throw bad();
+  return reply.result;
+ }
+ function buildBook(name,sections){
+  if(!Array.isArray(sections)||sections.length>150)throw bad();
+  return processText({kind:'book',name,sections},sections.reduce((n,x)=>n+(x?.text?.length||0),0));
+ }
+ const lexicon=cards=>cards.map(w=>[(w.stem||w.en).toLowerCase().replace(/^to /,''),learned(w)]);
+ const analyze=(raw,cards)=>parseText(raw,lexicon(cards));
 window.WFReading=(()=>{
  const pref='wf_reading_preferences',storage=()=>window.WFProfiles?.storage||localStorage;
  let prefs={};
@@ -9,7 +94,6 @@ window.WFReading=(()=>{
  }
  applyVisibility();
  const save=next=>{if(!storeJSON(pref,next))return false;prefs=next;applyVisibility();return true};
- const hash=s=>{let h=2166136261,j=5381;for(const c of s){h=Math.imul(h^c.codePointAt(0),16777619);j=Math.imul(j,33)^c.codePointAt(0)}return (h>>>0).toString(36)+'_'+(j>>>0).toString(36)};
  const title=s=>/harry[ ._-]+potter/i.test(s)?'Harry Potter':/the[ ._-]+office(?=[^a-z]|$)/i.test(s)?'The Office':s;
  const sourceCode=s=>{const t=title(s);return t==='Harry Potter'?'h':t==='The Office'?'o':hash(t)};
  function source(w,i){
@@ -128,7 +212,7 @@ window.WFReading=(()=>{
   };
   root.refreshSources=()=>paint(root,w,page);render(false);
  }
- const bad=()=>new Error(tx('Check the file format and size.','Проверьте формат и размер файла.'));
+
  function xml(s){
   if(/<!ENTITY/i.test(s))throw bad();
   const doc=new DOMParser().parseFromString(s,'application/xml');
@@ -167,41 +251,6 @@ window.WFReading=(()=>{
   }).join('\n');
   if(ext!=='txt')throw bad();return text;
  }
- const token=/[a-z]+(?:'[a-z]+)*/gi;
- function analyze(raw,cards){
-  const words=new Map(),parts=[],dictionary=new Map(),known=new Set();
-  for(const w of cards){
-   const key=(w.stem||w.en).toLowerCase().replace(/^to /,'');
-   dictionary.set(key,w);if(learned(w))known.add(key);
-  }
-  let total=0,covered=0,part,offset=0;
-  if(raw.length>4000000)throw bad();
-  for(const line of raw.replace(/[’‘]/g,"'").replace(/[<>\0]/g,' ').split(/\n+|(?<=[.!?])\s+/)){
-   const s=line.trim().replace(/\s+/g,' ');if(!s)continue;
-   for(let pos=0;pos<s.length;){
-    const last=pos+480,end=last>=s.length?s.length:Math.max(pos+1,s.lastIndexOf(' ',last)>pos?s.lastIndexOf(' ',last):last);
-    const sentence=s.slice(pos,end).trim();pos=end;
-    if(!part||part.text.length+sentence.length>1100){part={text:'',n:0,hits:0};parts.push(part)}
-    part.text+=(part.text?' ':'')+sentence;
-    const matches=Array.from(sentence.matchAll(token));
-    for(const m of matches){
-     const key=m[0].toLowerCase();if(key.length>60||key.length===1&&!['a','i'].includes(key))continue;
-     if(++total>450000||words.size>60000)throw bad();
-     part.n++;if(known.has(key)){covered++;part.hits++}
-     let item=words.get(key);if(!item){item={key,count:0,examples:[],exists:dictionary.has(key)};words.set(key,item)}
-     item.count++;
-     const score=Math.abs(matches.length-8)+(!/[.!?]$/.test(sentence)?4:0)+(matches.length<3?10:0);
-     if(item.examples.some(x=>x.text===sentence)||item.examples.length===2&&item.examples[1].score<=score)continue;
-     item.examples.push({text:sentence,score,parts:[sentence.slice(0,m.index),m[0],sentence.slice(m.index+m[0].length)]});
-     item.examples.sort((a,b)=>a.score-b.score);item.examples.length=Math.min(2,item.examples.length);
-    }
-   }
-  }
-  if(!total)throw bad();
-  const ranked=[...words.values()].sort((a,b)=>b.count-a.count);
-  for(const x of ranked){offset+=x.count;x.cover=100*offset/total}
-  return {ranked,total,covered,parts:parts.filter(p=>p.n)};
- }
  function prepare(data,name,n,mode,cards){
   const notes=[],decks=[],code=sourceCode(name),end=Math.min(n,data.ranked.length);
   for(let i=0;i<end;i++){
@@ -213,9 +262,9 @@ window.WFReading=(()=>{
   return {pkg,opt};
  }
  // Recover legacy merged clips only on exact phrase matches in a user-selected file.
- function matches(raw,cards){
-  const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-  const index=new Map(),found=[];
+ const norm=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ function phraseIndex(cards){
+  const index=new Map();
   for(const w of cards)for(const [i,x] of (w.ex||[]).entries()){
    const key=exampleKey(w,i);
    if(source(w,i)!=='base'||mark(w,i).source)continue;
@@ -223,21 +272,33 @@ window.WFReading=(()=>{
    if(words.length<4&&!(words.length>=2&&/\b(?:potter|dumbledore|hogwarts|hagrid|hermione|voldemort|dwight|schrute|dunder|mifflin|beesly|halpert)\b/.test(phrase)))continue;
    const prefix=words.slice(0,2).join(' ');
    if(!index.has(prefix))index.set(prefix,[]);
-   index.get(prefix).push([key,phrase]);
+   index.get(prefix).push([key,phrase,words.length]);
   }
+  return index;
+ }
+ function matches(raw,cards,index=phraseIndex(cards)){
+  const found=[];
   if(!index.size)return found;
   for(const line of [raw]){
    const words=norm(line).split(' ');
    for(let i=0;i+2<=words.length;i++){
-    const a=index.get(words.slice(i,i+2).join(' '));if(!a)continue;
-    for(const [key,phrase] of a)if(words.slice(i,i+phrase.split(' ').length).join(' ')===phrase)found.push(key);
+    const a=index.get(words[i]+' '+words[i+1]);if(!a)continue;
+    for(const [key,phrase,length] of a)if(words.slice(i,i+length).join(' ')===phrase)found.push(key);
    }
   }
   return [...new Set(found)];
  }
+ // Public prototype only. Replace the beta grant with verified entitlements before sales.
+ const betaPremium=true;
+ const bookNotice=()=>betaPremium
+  ?tx('Book import · Premium is free during beta.','Импорт книг · Premium бесплатно на время беты.')
+  :tx('Book import requires Premium.','Для импорта книг нужен Premium.');
+ function checkBookAccess(files){
+  if(!betaPremium&&files.some(f=>!/[.](srt|vtt)$/i.test(f.name)))throw new Error(bookNotice());
+ }
  function open(){
   const d=dialog(tx('Book or subtitles','Книга или субтитры')),box=d.querySelector('section');
-  box.innerHTML='<p>FB2 · EPUB · SRT · VTT · TXT<br><small>'+tx('Select one book or several subtitle files.','Выберите книгу или несколько файлов субтитров.')+'</small></p><input type="file" multiple accept=".fb2,.epub,.srt,.vtt,.txt"><p role="status"></p><div></div>';
+  box.innerHTML='<p>'+bookNotice()+'<br>FB2 · EPUB · SRT · VTT · TXT<br><small>'+tx('Select one book or several subtitle files.','Выберите книгу или несколько файлов субтитров.')+'</small></p><input type="file" multiple accept=".fb2,.epub,.srt,.vtt,.txt"><p role="status"></p><div></div>';
   const input=box.querySelector('input'),out=box.querySelector('[role=status]'),body=box.lastChild;
   input.onchange=async()=>{
    const file=input.files[0];if(!file)return;
@@ -245,10 +306,12 @@ window.WFReading=(()=>{
    try{
     const files=Array.from(input.files).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
     if(files.length>1&&files.some(f=>!/[.](srt|vtt)$/i.test(f.name)))throw bad();
+    checkBookAccess(files);
     if(files.length>150||files.reduce((n,f)=>n+f.size,0)>32*1024*1024)throw bad();
     const chunks=[];
     for(const f of files){chunks.push(await extract(f));if(!d.isConnected)return}
-    const raw=chunks.join('\n'),data=analyze(raw,W),{ranked,total,covered,parts}=data;
+    const raw=chunks.join('\n'),data=await processText({kind:'analysis',raw,cards:lexicon(W)},raw.length),{ranked,total,covered,parts}=data;
+    if(!d.isConnected)return;
     out.textContent=tx('Word forms','Словоформы')+' · '+ranked.length+' / '+total+' · '+tx('Learned coverage','Покрытие выученными')+' '+(100*covered/total).toFixed(1)+'%';
     const name=document.createElement('input');name.maxLength=68;name.value=file.name.replace(/\.[^.]+$/,'').replace(/[:<>]/g,' ').trim().slice(0,68);
     if(files.length>1)name.value=title(name.value.replace(/[._]/g,' '));
@@ -276,7 +339,7 @@ window.WFReading=(()=>{
      const {pkg,opt}=prepare(data,label,+size.value,mode.value,W);
      const controls=d.querySelectorAll('button,input,select');controls.forEach(b=>b.disabled=true);d.oncancel=e=>e.preventDefault();
      try{
-      await putBooks([makeBook(label,chunks.map((text,i)=>({text,label:files.length>1?files[i].name:""})))]);
+      await putBooks([await buildBook(label,chunks.map((text,i)=>({text,label:files.length>1?files[i].name:""})))]);
       const r=await WFAnki.importSelected(pkg,opt,{baseBlockCount:window.WF_IMPORT_BASE_BLOCKS,progress:(a,b)=>commit.textContent=Math.floor(100*a/b)+'%'});
       commit.textContent=tx('Added / linked / skipped','Новых / связано / пропущено')+' · '+[r.cards.length,r.linked||0,r.skipped||0].join(' / ');
       setTimeout(()=>location.reload(),1800);
@@ -340,7 +403,7 @@ window.WFReading=(()=>{
      items.set(item.label||items.size,item);
     }
     const parts=full.some(x=>x&&!x.label)?full:[...items.values()].sort((a,b)=>String(a.label).localeCompare(String(b.label),'en',{numeric:true}));
-    if(parts.length)list.push(makeBook(name,parts));
+    if(parts.length)list.push(await buildBook(name,parts));
    }
    if(!current())return;
    if(list.length){
@@ -361,10 +424,10 @@ window.WFReading=(()=>{
  async function restoreSources(){
   try{
    const books=(await library()).filter(b=>!b.deleted);
-   const tags=new Map();
+   const tags=new Map(),index=books.length?phraseIndex(W):null;
    for(const b of books){
     const code=sourceCode(b.name);
-    for(const key of matches(b.parts.map(p=>p.text).join(' '),W)){
+    for(const key of matches(b.parts.map(p=>p.text).join(' '),W,index)){
      tags.set(key,tags.has(key)&&tags.get(key)!==code?null:code);
     }
    }
@@ -372,20 +435,6 @@ window.WFReading=(()=>{
    inferred=tags;
    document.querySelectorAll('.wc').forEach(el=>el.refreshSources?.());
   }catch(e){console.warn('Reading source index unavailable',e)}
- }
- function makeBook(name,sections){
-  if(typeof name!=='string'||!name.trim()||!Array.isArray(sections)||!sections.length||sections.length>150)throw bad();
-  name=name.trim().slice(0,100);
-  const parts=[];
-  for(const section of sections){
-   if(typeof section.text!=='string')throw bad();
-   const a=analyze(section.text,[]).parts;
-   for(let i=0;i<a.length;i+=2){
-    const text=a.slice(i,i+2).map(p=>p.text).join(' ');
-    parts.push({text,label:String(section.label||'').slice(0,100)});
-   }
-  }
-  return {id:hash(name.toLowerCase()),name,parts};
  }
  function vocabulary(){
   const map=new Map();
@@ -418,28 +467,30 @@ window.WFReading=(()=>{
   const file=el(box,'input','');file.type='file';file.accept='.fb2,.epub,.txt,.srt,.vtt,.json';file.multiple=true;file.hidden=true;
   const choose=button(top,tx('+ Add','+ Добавить'),()=>file.click());choose.className='pill';
   const notice=el(box,'p',tx('FB2 · EPUB · TXT · SRT · VTT · WordSkill JSON. Saved on this device.','FB2 · EPUB · TXT · SRT · VTT · WordSkill JSON. Хранится на этом устройстве.'),'mu');
+  notice.prepend(bookNotice()+' ');
   file.onchange=async()=>{
    const files=Array.from(file.files).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
    if(!files.length)return;
-   choose.disabled=true;
+   choose.disabled=true;notice.textContent=tx('Reading…','Чтение…');
    try{
+    checkBookAccess(files);
     if(files.length>150||files.reduce((n,f)=>n+f.size,0)>32*1024*1024)throw bad();
     const list=[];
     for(const f of files){
      if(/\.json$/i.test(f.name)){
       const pack=JSON.parse(await f.text());
       if(pack.wordskillReading!==1||!Array.isArray(pack.books)||pack.books.length>100)throw bad();
-      for(const b of pack.books)list.push(makeBook(b.name,b.sections));
+      for(const b of pack.books)list.push(await buildBook(b.name,b.sections));
      }else{
       const name=f.name.replace(/\.[^.]+$/,'');
       const series=/\.(srt|vtt)$/i.test(f.name);
       const group=series?name.replace(/[ ._-]*s\d+[ex]\d+.*$/i,'').replace(/[._]/g,' ').trim()||name:name;
-      const b=makeBook(group,[{text:await extract(f),label:series?name:''}]);
+      const b=await buildBook(group,[{text:await extract(f),label:series?name:''}]);
       const prev=list.find(x=>x.id===b.id);
       if(series&&prev)prev.parts.push(...b.parts);else list.push(b);
      }
     }
-    if(await putBooks(list)){selected=null;bookPage=0;books()}
+    if(await putBooks(list)){selected=null;bookPage=0;books()}else notice.textContent=bookNotice()
    }catch(e){notice.textContent=e.message}finally{choose.disabled=false;file.value=''}
   };
   let savedBooks=[];
@@ -532,4 +583,6 @@ window.WFReading=(()=>{
   }
  }
  return {books,stories,backLabel,backToShelf,receiveShelf,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
+})();
+
 })();

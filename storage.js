@@ -12,9 +12,14 @@ const WFAudio=(function(){
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
  async function get(key){const db=await open();return new Promise((resolve,reject)=>{const r=db.transaction('recordings','readonly').objectStore('recordings').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
- async function all(){const db=await open();return new Promise((resolve,reject)=>{
+ async function all({activeOnly=false}={}){const db=await open();return new Promise((resolve,reject)=>{
   const out=[],tx=db.transaction('recordings','readonly'),req=tx.objectStore('recordings').openCursor();
-  req.onsuccess=()=>{const c=req.result;if(c){out.push([c.key,c.value]);c.continue()}};
+  req.onsuccess=()=>{const c=req.result;if(!c)return;
+   if(activeOnly&&String(c.key).startsWith('archive:library:')){
+    // The next character after ":" is ";" in IndexedDB string ordering.
+    c.continue('archive:library;');return;
+   }
+   out.push([c.key,c.value]);c.continue()};
   tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error);
  })}
  async function remove(keys){const db=await open();return new Promise((resolve,reject)=>{

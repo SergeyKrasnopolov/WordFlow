@@ -82,6 +82,7 @@
   }
   return normalized(result);
  }
+ function localDigest(){return JSON.stringify(Object.fromEntries(SHARED.map(k=>[k,local.getItem(k)??null])))}
  function fingerprint(payload){return JSON.stringify(meaningful(payload))}
  function shortState({signedIn,online,busy,message,dirty}){
   if(!signedIn)return message==='error'?'error':'local';
@@ -117,7 +118,7 @@
  function read(k){try{return JSON.parse(raw.getItem(prefix+k)||'null')}catch(_){return null}}
  function write(k,v){if(v===null)raw.removeItem(prefix+k);else raw.setItem(prefix+k,JSON.stringify(v))}
  let session=read('session'),binding=read('binding'),busy=false,reloading=false,lastError='',message='',lastSynced=read('lastSync'),verifiedSnapshot=null;
- let observed=fingerprint(snapshot(local)),timer=null,queued=false,lastCheck=0,backgrounded=false,retryDelay=30000;
+ let observed=localDigest(),timer=null,queued=false,lastCheck=0,backgrounded=false,retryDelay=30000;
  const home=()=>document.querySelector('.scr.on')?.id==='home'&&!document.querySelector('#ovl.on,dialog[open],#sheet.card-popover');
  let libraryTimer=null,libraryWanted=true,libraryConflict=null,libraryMessage='',libraryLastCheck=0,libraryBusy=false,libraryDone=0,libraryTotal=null,libraryStarted=0;
  const hash=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(p)))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -214,7 +215,7 @@
   const lines={offline:tr('Offline · changes stay on this device','Офлайн · изменения остаются на устройстве'),busy:tr('Synchronizing…','Синхронизация…'),ok:tr('Progress synced','Прогресс сохранён')+(lastSynced?' · '+new Date(lastSynced).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):''),waiting:tr('Return to Home to apply merged progress.','Вернитесь на главный экран, чтобы применить объединённый прогресс.'),confirm:tr('Confirm your email, then sign in here.','Подтвердите почту, затем войдите здесь.'),signedout:tr('Local progress is kept on this device.','Локальный прогресс остаётся на устройстве.'),error:lastError};
   status.textContent=lines[message]||tr('Sign in on both devices to sync learning progress.','Войдите на обоих устройствах для синхронизации прогресса.');
   status.dataset.state=message;
-  const state=shortState({signedIn:!!session,online:navigator.onLine,busy,message,dirty:verifiedSnapshot!==fingerprint(snapshot(local))});
+  const state=shortState({signedIn:!!session,online:navigator.onLine,busy,message,dirty:verifiedSnapshot!==localDigest()});
   const labels={local:tr('○ Local','○ Локально'),offline:tr('○ Offline','○ Офлайн'),busy:tr('↻ Syncing','↻ Синхр.'),error:tr('! Sync error','! Ошибка'),waiting:tr('↓ Cloud update','↓ Из облака'),pending:tr('● Sync needed','● Нужна синхр.'),ok:tr('✓ Progress synced','✓ Прогресс сохранён')};
   const combined=libraryConflict?'choice':libraryBusy?'busy':state;summaryState.dataset.syncState=combined;summaryState.textContent=libraryConflict?tr('! Conflicts: ','! Конфликты: ')+libraryConflict.conflicts.length:libraryBusy?tr('↻ Syncing','↻ Синхр.'):labels[state];
   if(message==='ok'&&state==='pending'){status.textContent=tr('Local progress has changed. Sync pending.','Локальный прогресс изменился. Ожидается синхронизация.');status.dataset.state='pending'}
@@ -375,7 +376,7 @@
    if(incoming||row&&outgoing){
     await checkpoint(account,'recovery',{at:Date.now(),local:meaningful(payload),cloud:meaningful(cloud)});
    }
-   if(before!==fingerprint(snapshot(local)))continue;
+   if(before!==localDigest())continue;
    let revision=row?.revision;
    if(outgoing){
     try{revision=await push(access,merged,revision??null)}
@@ -383,7 +384,7 @@
    }
    meter?.update(3,4);
    // A concurrent answer must be included before updating the baseline.
-   if(before!==fingerprint(snapshot(local)))continue;
+   if(before!==localDigest())continue;
    if(incoming){
     if(!home()){report('waiting');return}
     if(typeof root.WordFlowPrepareCloudReload!=='function')throw Error('App not ready');
@@ -395,7 +396,7 @@
     if(!saved||saved.revision!==revision||fingerprint(saved.payload)!==digest){
      await checkpoint(account,'common',{revision,payload:meaningful(merged)});
     }
-    verifiedSnapshot=digest;observed=fingerprint(snapshot(local));retryDelay=30000;
+    verifiedSnapshot=digest;observed=localDigest();retryDelay=30000;
     lastSynced=new Date().toISOString();write('lastSync',lastSynced);report('ok');
    }finally{
     if(incoming)root.location.reload();
@@ -423,7 +424,7 @@
    await reconcile(account,access,meter);
   }catch(e){report('error',tr('Sync failed: ','Синхронизация не выполнена: ')+String(e.message).slice(0,180))}
   finally{meter?.end(message==='ok');busy=false;draw();root.dispatchEvent(new Event('wf:sync-idle'));
-   const dirty=verifiedSnapshot!==fingerprint(snapshot(local));
+   const dirty=verifiedSnapshot!==localDigest();
    if(!reloading&&session&&message!=='waiting'&&(dirty||queued||message==='error')){
     const delay=message==='error'?retryDelay:900;if(message==='error')retryDelay=Math.min(retryDelay*2,300000);schedule(delay);
    }
@@ -434,7 +435,7 @@
  now.onclick=async()=>{if(session&&root.WFLibrarySync?.enabled()&&home()&&!busy&&!libraryConflict){await syncLibrary();if(reloading)return}if(!session||message==='error'){el.open=true;if(!session)email.focus()}if(session)await sync()};
  root.WFCloud={sync,render:draw,isBusy:()=>busy||reloading,libraryChanged:()=>{if(root.WFLibrarySync?.enabled())scheduleLibrary()}};
  // No polling while idle. Only substantive changes or a genuine return to the app trigger I/O.
- function dirty(){return verifiedSnapshot!==fingerprint(snapshot(local))}
+ function dirty(){return verifiedSnapshot!==localDigest()}
  function schedule(delay=900){
   clearTimeout(timer);timer=null;
   if(!session||reloading||!navigator.onLine||(!dirty()&&message!=='error'))return;
@@ -455,8 +456,8 @@
  root.addEventListener('wf:home',()=>{draw();if(message==='waiting')resume(true);else if(dirty())schedule();if(libraryWanted||Date.now()-libraryLastCheck>=60000)scheduleLibrary()});
  root.WFCloud.changed=key=>{
   if(['wf_user_words','wf_deleted_words'].includes(key))root.WFCloud.libraryChanged();
-  if(key&&!KEYS.includes(key))return;
-  const next=fingerprint(snapshot(local));
+  if(key&&!SHARED.includes(key))return;
+  const next=localDigest();
   if(next===observed)return;
   observed=next;draw();schedule();
  };
