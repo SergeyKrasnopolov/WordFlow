@@ -75,6 +75,21 @@
 .book-top .pill,.book-score{flex:none}
 .book-score{color:var(--ac);font-variant-numeric:tabular-nums}
 .book-item{border-top:1px solid var(--ln);padding:10px 0}
+.coverage-badge{display:inline-flex;align-items:center;flex:none;gap:2px}
+.book-top strong{min-width:0;overflow-wrap:anywhere}
+.coverage-help{display:inline-grid;place-items:center;vertical-align:middle;padding:0;width:34px;height:34px;font-size:0;background:transparent;color:var(--mu)}
+.coverage-help::before{content:'?';display:grid;place-items:center;border:1px solid currentColor;width:17px;height:17px;border-radius:50%;font-size:12px;line-height:1;font-weight:600}
+.coverage-help:is(:hover,:focus-visible){color:var(--ac)}
+[data-band=red]{--score:var(--bad)}
+[data-band=orange]{--score:#de792d}
+[data-band=yellow]{--score:#c29a00}
+[data-band=green]{--score:var(--ok)}
+.book-score[data-band],.coverage-value,.coverage-band b{color:var(--score)}
+.book-item progress[data-band]{accent-color:var(--score)}
+.coverage-value{display:block;font-size:21px;margin:12px 0}
+#sheet:has(.coverage-value) p{margin:10px 0;line-height:1.45}
+.coverage-band{display:grid;grid-template-columns:90px 1fr;gap:8px;font-size:14px;line-height:1.4;padding:9px 0;border-top:1px solid var(--ln)}
+.coverage-band+.btn{margin-top:12px}
 .book-item summary{cursor:pointer;list-style:none}
 .book-item summary::-webkit-details-marker{display:none}
 .book-item progress{display:block;width:100%;height:6px;margin-bottom:8px;accent-color:var(--ac)}

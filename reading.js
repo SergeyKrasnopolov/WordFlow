@@ -505,8 +505,11 @@ window.WFReading=(()=>{
    const {text,title:name,ids,id}=rows[i],words=tokens(text);
    const hits=words.filter(k=>vocab.has(k)).length,pct=100*hits/Math.max(1,words.length);
    const row=el(box,'details','','book-item'),summary=el(row,'summary',''),line=el(summary,'div','','book-top');
-   el(line,'strong',name);el(line,'b',pct.toFixed(1)+'%','book-score');
-   const meter=el(summary,'progress','');meter.max=100;meter.value=pct;meter.setAttribute('aria-label',name);
+   el(line,'strong',name);
+   const badge=el(line,'span','','coverage-badge'),score=el(badge,'b',pct.toFixed(1)+'%','book-score');
+   score.dataset.band=coverageBand(Number(pct.toFixed(1)))[1];
+   coverageHelp(badge,hits,words.length);
+   const meter=el(summary,'progress','');meter.max=100;meter.value=pct;meter.dataset.band=score.dataset.band;meter.setAttribute('aria-label',name);
    el(summary,'small',hits+' / '+words.length+' · '+text.slice(0,88)+'…','mu');
    button(row,tx('Listen in Stories','Слушать в историях'),()=>{
     storyFilter='passages';storyQuery='';storyMatch='all';storyLastId=id;

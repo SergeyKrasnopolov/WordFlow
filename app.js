@@ -1187,7 +1187,7 @@ function deck(steps,box,mode,screenId){
  function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;reviewEdits=Object.create(null);draw();save()}
  function reveal(root,w){
    root.classList.add('open');
-   voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.en.replace('to ',''));
+   voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.stem);
    root.querySelector('.rbox .vplay').hidden=true;
    bindAudioText(root.querySelector('.word-play'),root.querySelector('.rbox'),'w:'+w.id,true);
    root.querySelectorAll('.ex').forEach((exEl,idx)=>{
@@ -3184,6 +3184,41 @@ function storySentenceParts(s){
  return result.map(fragment=>({text:storyPlain({text:fragment}),html:storyInlineHTML(s.en&&!s.text?{...s,en:fragment}:{...s,text:fragment})})).filter(x=>x.text);
 }
 function storyHTML(s){storySentences=storySentenceParts(s);return storySentences.map((part,i)=>`<span class="st-sentence" data-story-sentence="${i}" tabindex="0" role="group" aria-label="${tx('Sentence ','Предложение ')}${i+1}">${part.html}</span>`).join(' ')}
+const coverageBands=[
+ [0,'red','< 80%', 'Red · Many unfamiliar words. Start with a shorter passage.', 'Красный · Много незнакомых слов. Попробуйте отрывок покороче.'],
+ [80,'orange','80–84.9%', 'Orange · Expect frequent lookups.', 'Оранжевый · Часто понадобится перевод.'],
+ [85,'yellow','85–90.9%', 'Yellow · Try reading with occasional help.', 'Жёлтый · Попробуйте читать с подсказками.'],
+ [91,'green','≥ 91%', 'Green · Try reading without looking up every word.', 'Зелёный · Попробуйте читать без постоянного перевода.']
+];
+function coverageBand(percent){return coverageBands.filter(b=>percent>=b[0]).at(-1)}
+function coverageHelp(parent,hits,total,kind='passage',required=0){
+ const help=document.createElement('button');
+ help.type='button';help.className='coverage-help';help.textContent='?';
+ help.setAttribute('aria-label',tx('What does this percentage mean?','Что означает этот процент?'));
+ parent.append(help);
+ help.onclick=e=>{
+  e.preventDefault();e.stopPropagation();
+  const sheet=$('#sheet');sheet.replaceChildren();
+  const add=(tag,text,cls='')=>{const el=document.createElement(tag);el.className=cls;el.textContent=text;sheet.append(el);return el};
+  const pct=Number((100*hits/Math.max(1,total)).toFixed(1));
+  add('h2',tx('Vocabulary coverage','Покрытие словаря'));
+  const score=add('strong',hits+' / '+total+' · '+pct.toFixed(1)+'%','coverage-value');
+  score.dataset.band=coverageBand(pct)[1];
+  if(kind==='story'){
+   add('p',tx('Only target words on cards you have seen count. To open this story you need ','Учитываются только целевые слова, карточки которых вы уже видели. Чтобы открыть историю, нужно ')+required+' / '+total+'.','mu');
+  }else{
+   add('p',kind==='passage'?tx('Counts words you marked as known, learned or started studying, including Review.','Засчитываются уже знакомые, выученные и начатые слова, включая слова в Review.'):tx('Only learned words with six successful reviews count here.','Здесь учитываются только выученные слова с шестью успешными повторениями.'),'mu');
+   add('p',tx('Each occurrence counts. Forms such as run and ran count separately. This estimates vocabulary coverage, not comprehension.','Каждое повторение слова учитывается. Формы run и ran считаются отдельно. Процент показывает охват лексики, а не понимание текста.'),'mu');
+  }
+  for(const band of coverageBands){
+   const line=add('div','','coverage-band');
+   const label=document.createElement('b');label.dataset.band=band[1];label.textContent=tx(band[2],band[2].replace('.',','));
+   const desc=document.createElement('span');desc.textContent=tx(band[3],band[4]);line.append(label,desc);
+  }
+  const done=add('button',tx('Got it','Понятно'),'btn');done.type='button';done.onclick=()=>{closeSheet();help.focus({preventScroll:true})};
+  $('#ovl').classList.add('on');sheet.scrollTop=0;done.focus({preventScroll:true});
+ };
+}
 function storyKnown(s){if(s?.kind==='passage')return s.ids.length;return (s?.ids||[]).filter(id=>{const w=W.find(w=>w.id===id);return w&&state(w).seen}).length}
 function storyUnlocked(s){return !!s&&(['active','passage'].includes(s.kind)||s.kind==='mine'||((s.ids||[]).length>0&&storyKnown(s)>=(s.required||Math.ceil(s.ids.length*.8))))}
 function storyUnknown(s){if(s?.kind==='passage')return [];return [...new Set(s?.ids||[])].map(id=>W.find(w=>w.id===id)).filter(w=>w&&!state(w).seen)}
@@ -3318,7 +3353,15 @@ function renderStory(dir){
  storyList=searchPracticeStories();const resume=storyLastId?storyList.findIndex(s=>s.id===storyLastId):-1;if(resume>=0)stI=resume;stI=Math.min(Math.max(0,stI),Math.max(0,storyList.length-1));
  storySelected=-1;storySentences=[];const s=storyList[stI],box=$('#stText'),ids=s?.ids||[],known=storyKnown(s);
  const unlocked=storyUnlocked(s);const mark=$('#stMarkRead');mark.hidden=!unlocked;mark.textContent=storyRead.has(s?.id)?tx('✓ Read · mark unread','✓ Прочитано · снять отметку'):tx('Mark as read','Отметить прочитанным');mark.onclick=()=>{if(!s)return;storyRead.has(s.id)?storyRead.delete(s.id):storyRead.add(s.id);storeJSON('wf_story_read',[...storyRead]);renderStory()};if(s){storyLastId=s.id;storeJSON('wf_story_view',{id:s.id,filter:storyFilter,match:storyMatch})}
- $('#storyCoverage').textContent=!s?tx('No stories in this filter','Нет историй в этой подборке'):s.kind==='mine'?tx('Personal text','Личный текст'):tx('Familiar learning words: ','Знакомые учебные слова: ')+known+' / '+ids.length+' · '+tx('opens at ','открывается при ')+(s.required||Math.ceil(ids.length*.8))+'/'+ids.length+' (80%)';
+ $('#storyCoverage').textContent=!s?tx('No stories in this filter','Нет историй в этой подборке'):s.kind==='mine'?tx('Personal text','Личный текст'):'';
+ if(s&&ids.length&&!s.prompt&&!s.readingTitle&&!['passage','mine','active'].includes(s.kind)){
+  const area=$('#storyCoverage'),required=s.required||Math.ceil(ids.length*.8);
+  area.textContent=tx('Familiar learning words: ','Знакомые учебные слова: ')+known+' / '+ids.length+' · ';
+  const score=document.createElement('b'),pct=Number((known*100/ids.length).toFixed(1));
+  score.textContent=pct.toFixed(1)+'%';score.className='book-score';score.dataset.band=coverageBand(pct)[1];area.append(score);
+  coverageHelp(area,known,ids.length,'story',required);
+  area.append(tx(' · Opens at ',' · Порог открытия ')+required+'/'+ids.length+(required===Math.ceil(ids.length*.8)?' (80%)':''));
+ }
  $('#speakTask')?.remove();box.hidden=false;
  let speak=$('#speakFilter');
  if(!speak){
@@ -3350,7 +3393,7 @@ function renderStory(dir){
  if(s?.kind==='passage')$('#storyCoverage').textContent=tx('Known or in Review · ','Знакомые или в Review · ')+ids.length;
  else if(s?.readingTitle&&window.WFReading){
   const area=$('#storyCoverage'),b=document.createElement('button');area.textContent=s.readingTitle+' · ';b.className='pill';b.textContent=tx('Check coverage','Рассчитать покрытие');
-  b.onclick=()=>{try{const d=WFReading.analyze(s.text,W);b.textContent=tx('Learned','Выучено')+' '+(100*d.covered/d.total).toFixed(1)+'%'}catch(e){b.textContent='—'}};area.append(b);
+  b.onclick=()=>{try{const d=WFReading.analyze(s.text,W);const pct=Number((100*d.covered/Math.max(1,d.total)).toFixed(1));b.textContent=tx('Learned','Выучено')+' '+pct.toFixed(1)+'%';b.classList.add('book-score');b.dataset.band=coverageBand(pct)[1];area.querySelector('.coverage-help')?.remove();coverageHelp(area,d.covered,d.total,'learned')}catch(e){b.textContent='—'}};area.append(b);
  }
  const query=$('#stSearch'),mode=$('#stMatch'),queue=$('#stQueueUnknown'),missing=$('#stMissingWords');query.placeholder=tx('Search title or learning word','Поиск по названию или слову');query.setAttribute('aria-label',query.placeholder);query.value=storyQuery;query.oninput=()=>{storyQuery=query.value;storyLastId=null;stI=0;stopStoryAudio();renderStory()};mode.options[0].textContent=tx('All stories','Все истории');mode.options[1].textContent=tx('Ready to read','Доступные');mode.options[2].textContent=tx('Most familiar first','Больше знакомых сначала');mode.options[3].textContent=tx('Unread','Непрочитанные');mode.options[4].textContent=tx('Read','Прочитанные');mode.setAttribute('aria-label',tx('Story availability','Доступность историй'));mode.value=storyMatch;mode.onchange=()=>{storyMatch=mode.value;storyLastId=null;stI=0;stopStoryAudio();renderStory()};query.disabled=mode.disabled=storyBusy||storyRecording||storyPending;const unknown=storyUnknown(s),unqueued=unknown.filter(w=>!NEXT.includes(w.id)),uninstalled=ids.filter(id=>!id||!W.some(w=>w.id===id)).length;queue.hidden=!s||['mine','passage'].includes(s.kind)||!unknown.length;queue.disabled=!unqueued.length||storyBusy||storyRecording||storyPending;queue.textContent=unqueued.length?tx('Learn next · ','Учить следующими · ')+unqueued.length:tx('✓ Added to Next','✓ Добавлено в Next');queue.onclick=()=>{const n=queueStoryWords(s);if(n)toast(tx('Added to Next: ','Добавлено в Next: ')+n);renderStory()};missing.hidden=!s||s.kind==='mine'||(!unknown.length&&!uninstalled);missing.textContent=[unknown.length?tx('New: ','Новые: ')+unknown.map(w=>w.en).join(', '):'',uninstalled?tx('Not imported: ','Не импортировано: ')+uninstalled:''].filter(Boolean).join(' · ');
  $('#stListen').disabled=!unlocked;$('#stTrBtn').disabled=!unlocked||!(s?.ru||s?.translation);$('#stTr').classList.remove('show');$('#stTrBtn').classList.remove('open');

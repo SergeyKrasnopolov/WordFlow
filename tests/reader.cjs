@@ -36,7 +36,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  assert.equal($('.book-pager select').value,'1');assert($('#bookCard summary strong').textContent.endsWith('11'));
  const pages=$('.book-pager select');pages.value='0';pages.dispatchEvent(new w.Event('change'));await wait(80);
  assert($('.book-pager button').disabled);
- click('#bookCard details button');assert.equal(ev('storyList[stI].kind'),'passage');
+ for(const [pct,color] of [[79.9,'red'],[80,'orange'],[84.9,'orange'],[85,'yellow'],[90.9,'yellow'],[91,'green'],[100,'green']])
+  assert.equal(ev('coverageBand('+pct+')[1]'),color);
+ click('#bookCard .coverage-help');
+ assert(!$('#bookCard details').open);
+ assert.equal(w.document.querySelectorAll('#sheet .coverage-band').length,4);
+ assert($('#sheet .coverage-value').textContent.includes($('#bookCard .book-score').textContent));
+ click('#sheet .btn');
+ click('#bookCard details > button');assert.equal(ev('storyList[stI].kind'),'passage');
  click('#practiceBack');await wait(60);assert.match($('#practiceBack').textContent,/Back to list/);click('#practiceBack');await wait(60);
  w.confirm=()=>false;click('#bookCard .book-item .pill');await wait(30);
  assert.equal(w.document.querySelectorAll('#bookCard .book-item').length,2);

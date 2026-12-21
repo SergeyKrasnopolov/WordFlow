@@ -13,6 +13,20 @@ function app(seed={}){
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
+ // A capitalized display label must use the same lookup key as playback.
+ const named=app();
+ named.ev(`Object.assign(W[0],{en:'Decker',stem:'decker'});
+  window.WFImports={audioFor:(key,text)=>text==='decker'?'blob:original':null,isMedia:()=>false};
+  WFSpeech.configure({autoplay:false})`);
+ named.click('[data-go="learn"]');
+ const label=named.$('#learn .word-play');
+ assert(label.textContent.startsWith('Decker'));
+ assert.equal(label.audioPart.text,'decker');
+ assert.equal(label.dataset.original,'1');
+ named.ev('WFImports.audioFor=()=>null;refreshLines()');assert.equal(label.dataset.original,'0');
+ named.ev("window.WFKokoro={hasCached:text=>text==='decker'};refreshLines()");
+ assert.equal(label.dataset.original,'1');assert.equal(label.dataset.mine,'0');
+ named.dom.window.close();
  // One metadata line on the card, no swipe hint row.
  const a=app();a.click('[data-go="learn"]');
  assert.equal(a.w.document.querySelectorAll('#learn .tags').length,0);
@@ -82,7 +96,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const snapshot=Object.fromEntries(Array.from({length:sess.w.localStorage.length},(_,i)=>{const k=sess.w.localStorage.key(i);return[k,sess.w.localStorage.getItem(k)]}));const restored=app(snapshot);restored.click('#continueBtn');assert.equal(restored.$('#review .kbinput').value,'wrong');assert.equal(restored.$('#review .attempts').textContent,'Attempts: 2');assert.equal(restored.ev('NAV.review.cur().id'),sess.ev('NAV.review.cur().id'));
  restored.click('#review .showbtn');restored.ev('NAV.review.save()');const ratingBefore=restored.ev('PROG.attempt.history.length');restored.click('[data-go="home"]');restored.click('#continueBtn');assert(restored.$('#review .wc').classList.contains('open'));assert.equal(restored.ev('PROG.attempt.history.length'),ratingBefore);
  // Stories count unique learning words and enforce the threshold before exposing text/audio.
- const stories=app();assert(stories.$('#stListen').disabled);assert(!stories.$('#stText .sw'));stories.ev("PROG.attempt=WFStudy.read('learning');PROG.maintain=WFStudy.read('learning');renderStory()");assert(stories.$('#stListen').disabled);stories.ev("PROG.persuade=WFStudy.read('learning');renderStory()");assert(!stories.$('#stListen').disabled);assert(stories.$('#stText .sw'));
+ const stories=app();assert(stories.$('#stListen').disabled);
+ stories.click('#storyCoverage .coverage-help');
+ assert.match(stories.$('#sheet').textContent,/target words/);
+ stories.click('#sheet .btn');
+ assert(!stories.$('#stText .sw'));stories.ev("PROG.attempt=WFStudy.read('learning');PROG.maintain=WFStudy.read('learning');renderStory()");assert(stories.$('#stListen').disabled);stories.ev("PROG.persuade=WFStudy.read('learning');renderStory()");assert(!stories.$('#stListen').disabled);assert(stories.$('#stText .sw'));
  // Back through nested settings, practice modes, and screen navigation; only Home permits exit.
  const backApp=app({wf_audio_settings:JSON.stringify({autoplay:false})});
  const back=()=>backApp.w.WordFlowHandleBack();
