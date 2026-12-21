@@ -62,6 +62,11 @@ async function fixture(ready){
     assert(a.$(selector) && !group.contains(a.$(selector)));
   heading.click();assert(group.open);assert(a.$('#wfUpdateDetails').hidden);
   heading.click();assert(!group.open);
+  const updates=a.$('.wf-update-options');
+  updates.click();assert(!a.$('#wfUpdateDetails').hidden && !group.open);
+  assert.equal(updates.getAttribute('aria-expanded'),'true');
+  updates.click();assert(a.$('#wfUpdateDetails').hidden);
+  assert.equal(updates.getAttribute('aria-expanded'),'false');
   const sync=a.w.WFTaskMeter('Sync',a.$('[data-cloud-status]'),true);
   sync.update(1,2);await new Promise(r=>setTimeout(r,950));
   assert(!a.$('#wfTaskTray'));assert(a.$('#wfCloud .wf-task-meter'));sync.end();
