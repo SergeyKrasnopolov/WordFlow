@@ -1153,7 +1153,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .example-quick-actions,.example-quick-editor,.example-quick-confirm,.example-quick-error{display:none}
 .wc.open:not(.practicing) .ex[data-idx],.wc.open:not(.practicing) .example-play{touch-action:pan-y}
 .wc.open:not(.practicing) .ex-tr.show~.example-quick-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 0;width:100%}
-:root[data-example-actions=buttons] .wc.open:not(.practicing) .ex-tr.show~.example-quick-actions,:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .example-quick-actions{display:grid}
+:root[data-example-actions=buttons] .wc.open:not(.practicing) .ex-tr.show~.example-quick-actions{display:grid}
 .wc .example-quick-actions .pill,.wc .example-quick-confirm .pill{display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 5px;min-height:30px;min-width:0;font-size:12px;line-height:1.15;text-align:center;border-radius:8px;white-space:normal;margin:0}
 .example-quick-actions .pill span{overflow-wrap:anywhere}
 .example-quick-actions svg{width:15px;height:15px;flex:none}
@@ -1172,8 +1172,6 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .example-quick-confirm [data-quick-confirm]{color:var(--ac);font-weight:650}
 .example-quick-confirm [data-quick-confirm].danger{color:var(--bad)}
 .example-quick-actions .pill:disabled,.example-quick-confirm .pill:disabled{opacity:.55}
-:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .example-quick-actions{animation:example-actions-in .16s ease-out}
-@keyframes example-actions-in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.example-quick-actions{animation:none!important}}
 
 
@@ -1264,33 +1262,39 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 :root[data-example-actions=swipe] .card.wc .ex .ex-tr>.trash-inline-translation,
 :root[data-example-actions=swipe] .card.wc .ex .inline-tools:not(:has([data-generate-card-translation])),
 :root[data-example-actions=swipe] .card.wc .ex .inline-tools button:not([data-generate-card-translation]),
-:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions span{display:none}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions span{display:none}
 :root[data-example-actions=swipe] .card.wc .ex .ex-tr.show[data-card-translation]:has(>.trash-inline-translation){padding-inline-end:0;min-height:0}
 /* The first grid row tracks the English sentence, independent of source and translation. */
 :root[data-example-actions=swipe] .wc.open:not(.practicing) .ex[data-idx]{
  display:grid;grid-template-columns:minmax(0,1fr);position:relative;overflow-x:clip
 }
+/* Both elements use the same displacement. The row edge clips the offscreen tools. */
+:root[data-example-actions=swipe] .wc .ex.example-quick-open{
+ --sentence-offset:calc(-1 * var(--sentence-travel))
+}
 :root[data-example-actions=swipe] .wc.open:not(.practicing) .ex[data-idx]>.exhead{
- grid-area:1/1;min-width:0;transition:translate .17s ease-out
+ grid-area:1/1;min-width:0;translate:var(--sentence-offset,0px);transition:translate .17s ease-out
 }
-:root[data-example-actions=swipe] .wc.open:not(.practicing) .ex.example-quick-open>.exhead{
- translate:calc(-1 * var(--sentence-travel))
+:root[data-example-actions=swipe] .card.wc.open:not(.practicing) .ex:not(.example-quick-editing)>.example-quick-actions{
+ display:grid;grid-area:1/1/2/2;position:absolute;inset:0 auto var(--sentence-gap,0px) 100%;z-index:1;
+ grid-template-columns:repeat(3,40px);gap:4px;margin:auto 0;width:128px;height:38px;
+ translate:var(--sentence-offset,0px);visibility:hidden;pointer-events:none;
+ transition:translate .17s ease-out,visibility 0s .17s
 }
-:root[data-example-actions=swipe] .wc.open:not(.practicing) .ex.sentence-dragging>.exhead{transition:none}
-:root[data-example-actions=swipe] .card.wc .ex.example-quick-open .example-quick-actions{
- grid-area:1/1/2/2;position:absolute;inset:0 0 var(--sentence-gap,0px) auto;z-index:1;
- grid-template-columns:repeat(3,40px);gap:4px;margin:auto 0;width:128px;height:38px
+:root[data-example-actions=swipe] .card.wc.open:not(.practicing) .ex:not(.example-quick-editing):is(.sentence-dragging,.example-quick-open)>.example-quick-actions{
+ visibility:visible;transition-delay:0s
 }
+:root[data-example-actions=swipe] .card.wc.open:not(.practicing) .ex.example-quick-open:not(.sentence-dragging)>.example-quick-actions{pointer-events:auto}
 :root[data-line=full] .wc .ex{--sentence-gap:27px}
 :root[data-line=line] .wc .ex{--sentence-gap:15px}
-:root[data-example-actions=swipe] .card.wc .ex.sentence-dragging .example-quick-actions{visibility:hidden}
+:root[data-example-actions=swipe] .wc .ex.sentence-dragging>:is(.exhead,.example-quick-actions){transition:none!important}
 @media(prefers-reduced-motion:reduce){
- :root[data-example-actions=swipe] .wc.open:not(.practicing) .ex[data-idx]>.exhead{transition:none}
+ :root[data-example-actions=swipe] .wc .ex>:is(.exhead,.example-quick-actions){transition:none!important}
 }
-:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions .pill{height:38px;padding:0;border-radius:11px;color:var(--mu)}
-:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions .study-book{color:var(--ac)}
-:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-copy{order:-1}
-:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions svg{height:18px;width:18px}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions .pill{height:38px;padding:0;border-radius:11px;color:var(--mu)}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions .study-book{color:var(--ac)}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-copy{order:-1}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions svg{height:18px;width:18px}
 :root[data-example-actions=swipe] .card.wc .example-quick-editor{position:relative}
 :root[data-example-actions=swipe] .card.wc .example-quick-editor .editor-trash{position:absolute;right:0;top:0;display:grid;place-items:center;width:34px;height:34px;padding:0;color:var(--mu)}
 :root[data-example-actions=swipe] .card.wc .example-quick-editor label:first-of-type{padding-top:8px;gap:12px}

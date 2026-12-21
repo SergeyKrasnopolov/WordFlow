@@ -41,18 +41,22 @@ function app(seed={},db=new IDBFactory()){
  // Swipe works before revealing the translation. A click synthesized after a drag must not dismiss the menu.
  const c=app({wf_example_actions:JSON.stringify('swipe')});c.click('[data-go="learn"]');const row=c.$('#learn .ex[data-idx="0"]'),arrow=row.querySelector('.trex'),actions=row.querySelector('.example-quick-actions');
  const opened=()=>row.classList.contains('example-quick-open');
- const gesture=(dir=-1)=>{for(const [type,clientX] of [['pointerdown',160],['pointermove',160+dir*70],['pointerup',160+dir*100]]){
+ const gesture=(dir=-1)=>{for(const [type,clientX] of [['pointerdown',160],...[20,64,108,132].map(d=>['pointermove',160+dir*d]),['pointerup',160+dir*132]]){
   const event=new c.w.MouseEvent(type,{bubbles:true,clientX,clientY:100});Object.defineProperty(event,'pointerId',{value:1});row.querySelector('.example-play').dispatchEvent(event);
   if(type==='pointermove'){
    assert(row.classList.contains('sentence-dragging'));
-   assert.equal(row.querySelector('.exhead').style.translate,dir<0?'-70px':opened()?'-66px':'0px');
+   const distance=Math.abs(clientX-160);
+   assert.equal(row.style.getPropertyValue('--sentence-offset'),(dir<0?-distance:opened()?distance-132:0)+'px');
+   assert.equal(c.w.getComputedStyle(actions).visibility,'visible');
+   assert.equal(c.w.getComputedStyle(actions).pointerEvents,'none');
+   for(const el of [row.querySelector('.exhead'),actions])assert.equal(c.w.getComputedStyle(el).translate,'var(--sentence-offset,0px)');
   }
  }row.click()};
  const displayOf=el=>c.w.getComputedStyle(el).display;
- assert.equal(displayOf(actions),'none');gesture(1);assert(!opened());
+ assert.equal(c.w.getComputedStyle(actions).visibility,'hidden');gesture(1);assert(!opened());
  gesture();assert(opened());assert.equal(displayOf(actions),'grid');
  assert.equal(c.w.getComputedStyle(actions).position,'absolute');
- assert.equal(row.querySelector('.exhead').style.translate,'');
+ assert.equal(row.style.getPropertyValue('--sentence-offset'),'');assert.equal(c.w.getComputedStyle(actions).pointerEvents,'auto');
  assert(!row.classList.contains('sentence-dragging'));
  assert.equal(displayOf(actions.querySelector('span')),'none');
  assert.equal(arrow.getAttribute('aria-expanded'),'false');
@@ -62,10 +66,10 @@ function app(seed={},db=new IDBFactory()){
  gesture();actions.querySelector('.study-book').click();assert(!opened());assert(!row.querySelector('.example-study').hidden);
  row.querySelector('.study-close').click();assert(row.querySelector('.example-study').hidden);
  gesture();actions.querySelector('.example-quick-edit').click();assert(!opened());assert(!row.querySelector('.example-quick-editor').hidden);
- assert.equal(displayOf(actions),'grid');actions.querySelector('[data-example-action=cancel]').click();assert.equal(displayOf(actions),'none');
+ assert.equal(displayOf(actions),'grid');actions.querySelector('[data-example-action=cancel]').click();assert.equal(c.w.getComputedStyle(actions).visibility,'hidden');
  assert.equal(displayOf(row.querySelector('.ex-tr>.trash-inline-translation')),'none');
  assert.equal(displayOf(row.querySelector('.inline-tools .study-book')),'none');
- gesture();assert(opened());arrow.click();assert(!opened());assert.equal(displayOf(actions),'none');
+ gesture();assert(opened());arrow.click();assert(!opened());assert.equal(c.w.getComputedStyle(actions).visibility,'hidden');
  for(const x of [a,b,c])x.w.close();
  console.log('PASS: inline example actions, translation gating, confirmation, cancellation, rollback, audio invalidation, stable keys, progress and swipe mode');
 })().catch(e=>{console.error(e);process.exitCode=1});

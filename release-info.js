@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.68',date:'2026-12-21',changes:[{en:'Sentence action icons slide into view one by one as you swipe.',ru:'Значки действий выезжают по одному вместе с предложением, пока вы ведёте пальцем.'}]},
   {version:'2.6.67',date:'2026-12-21',changes:[{en:'Swipe a sentence left to reveal three actions beside it without moving the next example.',ru:'Смахните предложение влево. Три значка появятся справа на уровне текста, а соседние примеры останутся на месте.'}]},
   {version:'2.6.66',date:'2026-12-21',changes:[{en:'Swipe a sentence left for copy, edit and study. Swipe right to close. Dictation uses the browser.',ru:'Смахните предложение влево, чтобы скопировать, исправить или выбрать слова. Свайп вправо закрывает меню. Диктовку выполняет браузер.'}]},
   {version:'2.6.65',date:'2026-12-21',changes:[{en:'Faster study sessions and navigation in large decks. Large books are analyzed in the background where supported. Premium book import is free during beta.',ru:'Ускорили запуск занятий и переходы по большим колодам. В поддерживаемых браузерах большие книги разбираются в фоне. Импорт книг Premium бесплатен на время беты.'}]},

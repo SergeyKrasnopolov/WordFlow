@@ -946,7 +946,7 @@ function bindExampleQuick(root,w){
    try{if(await commitQuickExample(w,key,before,draft))next?.()}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
   };
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click();else row.classList.remove('example-quick-open')}});
-  const head=q('.exhead'),travel=136;
+  const travel=132;
   row.style.setProperty('--sentence-travel',travel+'px');
   row.addEventListener('pointerdown',e=>{
    if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||!q('.example-study').hidden)return;
@@ -954,7 +954,7 @@ function bindExampleQuick(root,w){
    suppress=0;
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false,offset:row.classList.contains('example-quick-open')?-travel:0};
   });
-  const resetDrag=()=>{gesture=null;row.classList.remove('sentence-dragging');head.style.translate=''};
+  const resetDrag=()=>{gesture=null;row.classList.remove('sentence-dragging');row.style.removeProperty('--sentence-offset')};
   row.addEventListener('pointermove',e=>{
    const g=gesture;if(!g||g.id!==e.pointerId)return;
    const dx=e.clientX-g.x,dy=e.clientY-g.y;
@@ -964,8 +964,7 @@ function bindExampleQuick(root,w){
     g.horizontal=true;row.classList.add('sentence-dragging');
     try{row.setPointerCapture?.(e.pointerId)}catch(_){}
    }
-   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
-    head.style.translate=Math.max(-travel,Math.min(0,g.offset+dx))+'px';
+   row.style.setProperty('--sentence-offset',Math.max(-travel,Math.min(0,g.offset+dx))+'px');
   });
   row.addEventListener('pointerup',e=>{
    const g=gesture;if(!g||g.id!==e.pointerId)return;
