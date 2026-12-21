@@ -21,6 +21,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  assert.equal(a.w.document.querySelectorAll('#learn .nx').length,2);   // the visible choices stay
  const tools=a.$('#learn .card-tools');assert(tools.nextElementSibling.classList.contains('art')||tools.nextElementSibling.classList.contains('wordblock'));
 
+ assert(!tools.querySelector('[data-favorite]'));
+ assert(a.$('#learn .study-track #ldaily').parentElement.nextElementSibling.id==='lprev');
+ const favorite=a.$('#learn .word-label .word-play + [data-favorite]');
+ for(const pressed of ['true','false']){
+  favorite.click();assert.equal(favorite.getAttribute('aria-pressed'),pressed);
+  assert(favorite.querySelector('svg'));
+ }
  // Review: swipe left = Good, swipe right = Hard (never Forgot).
  const seed={wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})};
  const left=app(seed);left.click('[data-go="review"]');

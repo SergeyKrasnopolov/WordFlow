@@ -43,12 +43,12 @@
 .study-selected .pill:disabled{opacity:.7}
 .study-selected span{font-size:14px;overflow-wrap:anywhere}
 .card.wc .card-tools .study-image-button{display:grid;place-items:center;width:36px;height:36px;color:var(--tx);background:transparent;padding:0;border-radius:9px}
-.card.wc .card-meta{max-width:calc(100% - 146px)}
+.card.wc .card-meta{max-width:calc(100% - 110px)}
 .card.wc .card-meta .card-source{min-width:0}
 .card.wc .card-meta .card-status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.wc:has(>.art) :is(.card-tools,.card-meta .pill){background:transparent!important;border-color:transparent!important;box-shadow:none;backdrop-filter:none}
 .card.wc:has(>.art) .card-meta .pill{color:rgba(255,255,255,.86)!important;text-shadow:0 1px 3px #000,0 0 4px #000}
-.card.wc:has(>.art) .card-tools button{opacity:.82;color:white;filter:drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #0009)}
+.card.wc:has(>.art) .card-tools button{opacity:.5;color:white;filter:drop-shadow(0 1px 2px #000) drop-shadow(0 0 1px #0009)}
 .card.wc:has(>.art) .card-tools button:is(:hover,:focus-visible,:active,[aria-pressed=true],[aria-expanded=true]){opacity:1}
 #studyImageFile[hidden],#studyRemove[hidden]{display:none}
 .study-image-preview{border-radius:14px;background:var(--s2);overflow:hidden;margin:12px 0;padding:12px;text-align:center;color:var(--mu)}
@@ -70,12 +70,12 @@
 .book-item[open] small{display:none}
  .sentence-footer{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .wc:not(.open) .sentence-footer,.wc.practicing .sentence-footer,.wc .example-quick-editing .sentence-footer{display:none}
-.sentence-star{background:transparent;border:0;border-radius:10px;display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;color:var(--tx);cursor:pointer;opacity:.18;transition:opacity .15s,color .15s}
-.sentence-star svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round}
-.sentence-star[aria-pressed=true]{color:#e4a626;opacity:1}
-.sentence-star[aria-pressed=true] svg{fill:currentColor}
-.sentence-star:focus-visible{opacity:1;outline:2px solid var(--ac)}
-@media(hover:hover){.sentence-star:hover{opacity:1}}
+:is(.sentence-star,.word-label .favorite){background:transparent;border:0;border-radius:10px;display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;color:var(--tx);cursor:pointer;opacity:.18;transition:opacity .15s,color .15s}
+:is(.sentence-star,.word-label .favorite) svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round}
+:is(.sentence-star,.word-label .favorite)[aria-pressed=true]{color:#e4a626;opacity:1}
+:is(.sentence-star,.word-label .favorite)[aria-pressed=true] svg{fill:currentColor}
+:is(.sentence-star,.word-label .favorite):focus-visible{opacity:1;outline:2px solid var(--ac)}
+@media(hover:hover){:is(.sentence-star,.word-label .favorite):hover{opacity:1}}
  .hide-example-source .wc .sentence-footer,.hide-example-star .wc .sentence-star,.hide-example-star .vocab-word-detail .sentence-star,
 .wc.practicing .exhead .sentence-star{display:none}
 .wc .exhead>.sentence-star{align-self:flex-end;width:32px;height:32px;margin:0 0 0 -4px}
@@ -98,12 +98,17 @@
 #sentenceFavorites input[hidden]{display:none}
 #wfCloud .wf-profile-menu-head,#wfCloud .wf-update-row{display:grid;grid-template-columns:minmax(0,1fr) min(42%,112px);gap:2px 8px;align-items:center;padding:6px 0;min-height:48px}
 #wfCloud .wf-profile-menu-head{grid-template-columns:minmax(0,1fr) auto;list-style:none;padding:4px 0 8px;cursor:pointer}
+#learn .study-track{flex:1;min-width:0;overflow:hidden}
+#learn .study-progress .prevBtn{width:32px;height:32px}
+#learn .study-progress{margin-bottom:6px}
+.wc .word-label .favorite{width:32px;height:36px}
+.wc .word-label .favorite svg{width:22px;height:22px}
 #wfSyncSection>summary::-webkit-details-marker{display:none}
 #wfSyncSection .wf-sync-account{border:0;margin:0;padding:8px 0;border-bottom:1px solid var(--ln)}
 #wfCloud :is(.wf-profile-menu-head,.wf-update-row,.wf-info>summary,#wfReleaseSummary){position:relative;padding-right:28px}
-#wfCloud :is(.wf-profile-menu-head,.wf-update-options,.wf-info>summary,#wfReleaseSummary)::after{
+#wfCloud :is(.wf-profile-menu-head,.wf-update-options,.wf-info>summary,.wf-release-notes>summary)::after{
  content:"";position:absolute;right:5px;top:50%;width:8px;height:8px;box-sizing:border-box;
- border:solid var(--mu);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);
+ border:solid var(--mu);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);transition:transform 150ms ease-out;
 }
 #wfCloud details[open]>:is(.wf-profile-menu-head,#wfReleaseSummary)::after,
 #wfCloud .wf-info[open]>summary::after,#wfCloud .wf-update-options[aria-expanded=true]::after{transform:translateY(-30%) rotate(225deg)}
@@ -163,7 +168,7 @@
   <button class="btn g" id="importAnkiBtn">Import from Anki (.apkg)</button>
 </section>
 
-<section class="scr" id="learn"><h1 class="study-title" id="ltitle"></h1><div id="ldaily" class="daily-progress" hidden></div><div class="study-progress"><div class="steps" id="lsteps"></div><button type="button" class="prevBtn" id="lprev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="moreBtn" hidden disabled id="lmore" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div><div id="lcard"></div></section>
+<section class="scr" id="learn"><h1 class="study-title" id="ltitle"></h1><div class="study-progress"><div class="study-track"><div id="ldaily" class="daily-progress" hidden></div><div class="steps" id="lsteps"></div></div><button type="button" class="prevBtn" id="lprev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="moreBtn" hidden disabled id="lmore" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div><div id="lcard"></div></section>
 
 <section class="scr" id="review"><h1 class="study-title" id="rtitle"></h1><div class="study-progress"><div class="steps" id="rsteps"></div><button type="button" class="prevBtn" id="rprev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button type="button" class="moreBtn" hidden disabled id="rmore" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/></svg></button></div><div id="rcard"></div></section>
 
