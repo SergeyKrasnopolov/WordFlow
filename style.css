@@ -1153,7 +1153,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .example-quick-actions,.example-quick-editor,.example-quick-confirm,.example-quick-error{display:none}
 .wc.open:not(.practicing) .ex[data-idx],.wc.open:not(.practicing) .example-play{touch-action:pan-y}
 .wc.open:not(.practicing) .ex-tr.show~.example-quick-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0 0;width:100%}
-:root[data-example-actions=buttons] .wc.open:not(.practicing) .ex-tr.show~.example-quick-actions,:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .ex-tr.show~.example-quick-actions{display:grid}
+:root[data-example-actions=buttons] .wc.open:not(.practicing) .ex-tr.show~.example-quick-actions,:root[data-example-actions=swipe] .wc.open:not(.practicing) .example-quick-open .example-quick-actions{display:grid}
 .wc .example-quick-actions .pill,.wc .example-quick-confirm .pill{display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 5px;min-height:30px;min-width:0;font-size:12px;line-height:1.15;text-align:center;border-radius:8px;white-space:normal;margin:0}
 .example-quick-actions .pill span{overflow-wrap:anywhere}
 .example-quick-actions svg{width:15px;height:15px;flex:none}
@@ -1258,7 +1258,26 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 :root[data-example-actions=buttons] .wc .ex .inline-tools .edit-inline-translation,:root[data-example-actions=buttons] .wc .ex .inline-tools .trash-inline-translation,:root[data-example-actions=buttons] .wc .ex .inline-tools .translation-copy{display:none}
 :root[data-example-actions=buttons] .wc .ex .inline-tools:not(:has([data-generate-card-translation])){display:none}
-:root[data-example-actions=swipe] .example-quick-open .inline-tools button:not([data-generate-card-translation]){display:none}
+
+/* Keep the swipe toolbar separate from translation and editor controls. */
+.card.wc .example-quick-editor .editor-trash,.card.wc .example-study .study-close{display:none}
+:root[data-example-actions=swipe] .card.wc .ex .ex-tr>.trash-inline-translation,
+:root[data-example-actions=swipe] .card.wc .ex .inline-tools:not(:has([data-generate-card-translation])),
+:root[data-example-actions=swipe] .card.wc .ex .inline-tools button:not([data-generate-card-translation]),
+:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions span{display:none}
+:root[data-example-actions=swipe] .card.wc .ex .ex-tr.show[data-card-translation]:has(>.trash-inline-translation){padding-inline-end:0;min-height:0}
+:root[data-example-actions=swipe] .card.wc .ex.example-quick-open .example-quick-actions{
+ grid-template-columns:repeat(3,40px);justify-content:end;gap:4px;margin:6px 0 0 auto;width:fit-content
+}
+:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions .pill{height:38px;padding:0;border-radius:11px;color:var(--mu)}
+:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions .study-book{color:var(--ac)}
+:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-copy{order:-1}
+:root[data-example-actions=swipe] .card.wc .example-quick-open .example-quick-actions svg{height:18px;width:18px}
+:root[data-example-actions=swipe] .card.wc .example-quick-editor{position:relative}
+:root[data-example-actions=swipe] .card.wc .example-quick-editor .editor-trash{position:absolute;right:0;top:0;display:grid;place-items:center;width:34px;height:34px;padding:0;color:var(--mu)}
+:root[data-example-actions=swipe] .card.wc .example-quick-editor label:first-of-type{padding-top:8px;gap:12px}
+:root[data-example-actions=swipe] .card.wc .example-study .study-close{display:block;float:right;font-size:21px;padding:2px 9px;margin:0 0 4px 4px}
+
 #wfTaskTray{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));width:min(92vw,440px);pointer-events:none;z-index:20000}
 .wf-task-meter{display:grid;gap:6px;min-width:0;margin:6px 0;font:500 13px/1.35 system-ui;color:var(--tx)}
 .wf-task-meter progress{width:100%;height:8px;accent-color:var(--ac)}

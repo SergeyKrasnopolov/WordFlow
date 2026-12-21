@@ -2,7 +2,7 @@
 (function(root){
  const models={tiny:{name:'Whisper Tiny EN',repo:'onnx-community/whisper-tiny.en',mb:'45–80 MB'},base:{name:'Whisper Base EN',repo:'onnx-community/whisper-base.en',mb:'80–120 MB'},grammar:{name:'FLAN-T5 Small (experimental)',repo:'Xenova/flan-t5-small',mb:'90–150 MB'},gec:{name:'GEC-T5 Small (experimental)',repo:'Alfre9s/ourfamilybook-grammar',mb:'~97 MB'}};
  const key='wf_language_engine_v1';
- function clean(v){return {speech:['tiny','base'].includes(v?.speech)?v.speech:'browser',grammar:['grammar','gec'].includes(v?.grammar)?v.grammar:'rules'}}
+ function clean(v){return {speech:'browser',grammar:['grammar','gec'].includes(v?.grammar)?v.grammar:'rules'}}
  function chunks(text){const s=String(text);if(!s.trim()||s.length>12000)throw Error('Use 1–12000 characters');const parts=[];let rest=s;while(rest.length>300){let n=300;const prefix=rest.slice(0,n),sentence=[...prefix.matchAll(/[.!?]\s+/g)].at(-1);if(sentence&&sentence.index>60)n=sentence.index+1;else {const i=prefix.lastIndexOf(' ');if(i>0)n=i}parts.push(rest.slice(0,n));rest=rest.slice(n)}if(rest)parts.push(rest);return parts}
  // A grammar correction must remain recognizably the same text.
  function validCorrection(before,after){

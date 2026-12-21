@@ -38,10 +38,28 @@ function app(seed={},db=new IDBFactory()){
  click('.ex-tr > .trash-inline-translation');click('[data-quick-confirm]');await wait(50);
  assert.equal(a.ev('W[0].ex.length'),1);assert.equal(a.ev('exampleKey(W[0],0)'),'attempt:ex1');assert(await a.ev('WFAudio.get("attempt:ex1")'));assert.equal(await a.ev('WFAudio.get("attempt:ex0")'),undefined);assert.equal(a.w.localStorage.getItem('wf_progress'),progress);
  const b=app(a.snapshot(),a.db);await wait(30);b.click('[data-go="review"]');assert.equal(b.ev('exampleKey(W[0],0)'),'attempt:ex1');assert(b.ev('!!REC["attempt:ex1"]'));
- // Swipe mode requires the translation plus a gesture, and collapsing it resets the controls.
+ // Swipe works before revealing the translation. A click synthesized after a drag must not dismiss the menu.
  const c=app({wf_example_actions:JSON.stringify('swipe')});c.click('[data-go="learn"]');const row=c.$('#learn .ex[data-idx="0"]'),arrow=row.querySelector('.trex'),actions=row.querySelector('.example-quick-actions');
- const gesture=()=>{for(const [type,clientX] of [['pointerdown',160],['pointermove',90],['pointerup',60]]){const event=new c.w.MouseEvent(type,{bubbles:true,clientX,clientY:100});Object.defineProperty(event,'pointerId',{value:1});row.querySelector('.example-play').dispatchEvent(event)}};
- gesture();assert(!row.classList.contains('example-quick-open'));arrow.click();assert.equal(c.w.getComputedStyle(actions).display,'none');gesture();assert(row.classList.contains('example-quick-open'));assert.equal(c.w.getComputedStyle(actions).display,'grid');await wait(460);arrow.click();assert(!row.classList.contains('example-quick-open'));assert.equal(c.w.getComputedStyle(actions).display,'none');
+ const opened=()=>row.classList.contains('example-quick-open');
+ const gesture=(dir=-1)=>{for(const [type,clientX] of [['pointerdown',160],['pointermove',160+dir*70],['pointerup',160+dir*100]]){
+  const event=new c.w.MouseEvent(type,{bubbles:true,clientX,clientY:100});Object.defineProperty(event,'pointerId',{value:1});row.querySelector('.example-play').dispatchEvent(event);
+  if(type==='pointermove'&&dir<0)assert(!opened());
+ }row.click()};
+ const displayOf=el=>c.w.getComputedStyle(el).display;
+ assert.equal(displayOf(actions),'none');gesture(1);assert(!opened());
+ gesture();assert(opened());assert.equal(displayOf(actions),'grid');
+ assert.equal(displayOf(actions.querySelector('span')),'none');
+ assert.equal(arrow.getAttribute('aria-expanded'),'false');
+ gesture(1);assert(!opened());
+ let copied='';c.w.navigator.clipboard={writeText:async text=>{copied=text}};
+ gesture();actions.querySelector('.example-quick-copy').click();assert(copied);assert(!opened());
+ gesture();actions.querySelector('.study-book').click();assert(!opened());assert(!row.querySelector('.example-study').hidden);
+ row.querySelector('.study-close').click();assert(row.querySelector('.example-study').hidden);
+ gesture();actions.querySelector('.example-quick-edit').click();assert(!opened());assert(!row.querySelector('.example-quick-editor').hidden);
+ assert.equal(displayOf(actions),'grid');actions.querySelector('[data-example-action=cancel]').click();assert.equal(displayOf(actions),'none');
+ assert.equal(displayOf(row.querySelector('.ex-tr>.trash-inline-translation')),'none');
+ assert.equal(displayOf(row.querySelector('.inline-tools .study-book')),'none');
+ gesture();assert(opened());arrow.click();assert(!opened());assert.equal(displayOf(actions),'none');
  for(const x of [a,b,c])x.w.close();
  console.log('PASS: inline example actions, translation gating, confirmation, cancellation, rollback, audio invalidation, stable keys, progress and swipe mode');
 })().catch(e=>{console.error(e);process.exitCode=1});

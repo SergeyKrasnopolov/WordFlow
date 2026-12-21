@@ -121,7 +121,7 @@ const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 const DICTATION_LIMITS={start:15000,listen:65000,browserStop:5000,localStop:45000};
 function dictate(btn,onText){
  if(btn.recognizer){btn.stopDictation?.();return}
- const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R){toast(t('toastNoSpeech'));return}
  stopCardRecording();Microphone.reset();WFSpeech.stop();let r;try{r=new R()}catch(_){toast(t('toastNoSpeech'));return}
  r.lang='en-US';r.interimResults=false;r.maxAlternatives=5;
@@ -712,7 +712,7 @@ function exampleQuickHTML(){
 }
 function exampleGesture(dx,dy){return Math.abs(dx)>=30&&Math.abs(dx)>Math.abs(dy)*1.3}
 let quickExampleSaving=false;
-function quickExampleVisible(root,row){return root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&row.querySelector('.ex-tr').classList.contains('show')&&(EXAMPLE_ACTION_MODE!=='hidden'||row.classList.contains('quick-direct'))}
+function quickExampleVisible(root,row){return root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&(EXAMPLE_ACTION_MODE==='swipe'||row.querySelector('.ex-tr').classList.contains('show'))&&(EXAMPLE_ACTION_MODE!=='hidden'||row.classList.contains('quick-direct'))}
 function quickExampleDraft(w,item,sentence,translation){
  const text=clean(sentence),original=item.slice(0,3).join('');
  if(!text)throw Error(t('errFill'));
@@ -730,14 +730,13 @@ function refreshQuickExampleCards(w){
   const root=$('#'+mode+' .wc');if(!root)continue;
   const wordOpen=root.querySelector('.word-translation').classList.contains('show'),defOpen=root.querySelector('.def-translation').classList.contains('show'),definition=root.activeDefinitionKey?.();
   const expanded=new Set([...root.querySelectorAll('.ex[data-idx]')].filter(row=>row.querySelector('.ex-tr').classList.contains('show')).map(row=>row.quickExampleKey));
-  const swiped=new Set([...root.querySelectorAll('.example-quick-open')].map(row=>row.quickExampleKey));
   const own=root.querySelector('.own-example'),ownOpen=own?.open,ownText=own?.querySelector('.own-example-text')?.value;
   NAV[mode].redraw(true);
   const fresh=$('#'+mode+' .wc');if(!fresh)continue;
   if(wordOpen)fresh.querySelector('.trword').click();
   if(defOpen)fresh.querySelector('.trdef').click();
   if(definition)fresh.showDefinitionAudio?.(definition);
-  fresh.querySelectorAll('.ex[data-idx]').forEach(row=>{if(expanded.has(row.quickExampleKey)){row.querySelector('.trex').click();if(swiped.has(row.quickExampleKey))row.classList.add('example-quick-open')}});
+  fresh.querySelectorAll('.ex[data-idx]').forEach(row=>{if(expanded.has(row.quickExampleKey)){row.querySelector('.trex').click();}});
   const newOwn=fresh.querySelector('.own-example');if(newOwn&&own){newOwn.open=ownOpen;const input=newOwn.querySelector('.own-example-text');if(ownText){input.value=ownText;input.dispatchEvent(new Event('input',{bubbles:true}))}}
   NAV[mode].save();
  }
@@ -776,7 +775,11 @@ function bindExampleWords(row,w,idx){
  const group=document.createElement('div'),choices=document.createElement('div'),action=document.createElement('div');
  group.className='example-study';choices.className='study-tokens';action.className='study-selected';
  const hint=document.createElement('small');
- group.append(choices,hint,action);group.hidden=true;
+ const close=document.createElement('button');
+ close.type='button';close.className='pill study-close';close.textContent='×';
+ close.setAttribute('aria-label',tx('Close word selection','Закрыть выбор слов'));
+ close.onclick=()=>expand(false);
+ group.append(close,choices,hint,action);group.hidden=true;
  row.querySelector('.example-play').after(group);
  const quick=row.querySelector('.example-quick-actions');
  const shortcut=row.querySelector('.study-book').cloneNode(true);
@@ -791,10 +794,10 @@ function bindExampleWords(row,w,idx){
   }
  }
  row.toggleWords=()=>{
-  if(quickExampleSaving||!row.closest('.wc.open:not(.practicing)')||!row.querySelector('.ex-tr.show')||!row.querySelector('.example-quick-confirm').hidden)return;
+  if(quickExampleSaving||!row.closest('.wc.open:not(.practicing)')||(EXAMPLE_ACTION_MODE!=='swipe'&&!row.querySelector('.ex-tr.show'))||!row.querySelector('.example-quick-confirm').hidden)return;
   expand(group.hidden);
  };
- shortcut.onclick=row.toggleWords;
+ shortcut.onclick=()=>{row.toggleWords();row.classList.remove('example-quick-open')};
  row.closeWords=()=>expand(false);
  function render(){
   const text=w.ex[idx].slice(0,3).join('');
@@ -870,6 +873,10 @@ document.addEventListener('click',e=>{
  e.preventDefault();e.stopImmediatePropagation();
 },true);
 function bindExampleQuick(root,w){
+ root.addEventListener('click',e=>{
+  if(e.target.closest('.example-quick-actions'))return;
+  root.querySelector('.example-quick-open')?.classList.remove('example-quick-open');
+ });
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
   const idx=Number(row.dataset.idx),key=exampleKey(w,idx),q=s=>row.querySelector(s);
   row.quickExampleKey=key;
@@ -884,6 +891,16 @@ function bindExampleQuick(root,w){
   play.after(sentenceStar(w,idx));
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
+  const editorTrash=q('.trash-inline-translation').cloneNode(true);
+  editorTrash.classList.add('editor-trash');
+  editor.prepend(editorTrash);
+  editorTrash.onclick=()=>{
+   if(!banner.hidden||quickExampleSaving)return;
+   if(before&&(sentence.value!==before.slice(0,3).join('')||translation.value!==(before[3]||''))){
+    report(tx('Save or cancel your changes first.','Сначала сохраните или отмените правки.'));return;
+   }
+   del.click();
+  };
   const discard=document.createElement('button');
   discard.type='button';discard.className='pill';discard.hidden=true;
   discard.textContent=tx('Discard','Не сохранять');cancel.after(discard);
@@ -910,12 +927,17 @@ function bindExampleQuick(root,w){
   };
   correct.onclick=()=>{
    if(!available())return;report('');
-   if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
+   if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;
+    if(EXAMPLE_ACTION_MODE==='swipe'){
+     if(!q('.ex-tr.show'))q('.trex').click();
+     row.classList.remove('example-quick-open');row.classList.add('quick-direct');
+    }
+    before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
     sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';row.closeWords();editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));return}
    try{const draft=quickExampleDraft(w,before,sentence.value,translation.value);if(draft.split.join('')===before.slice(0,3).join('')&&draft.translation===(before[3]||'')){reset();return}prompt(draft)}
    catch(e){report(e.message);sentence.focus({preventScroll:true})}
   };
-  copy.onclick=()=>{if(available()&&current())copyTranslationSource(current().slice(0,3).join(''))};
+  copy.onclick=()=>{if(!available()||!current())return;row.classList.remove('example-quick-open');copyTranslationSource(current().slice(0,3).join(''))};
   del.onclick=()=>{if(!available()||!current()||!finishOther())return;row.closeWords();before=current().slice();report('');
    if(String(before[3]||'').trim())prompt({split:before.slice(0,3),translation:'',changed:false},true);else prompt(null)};
   abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
@@ -923,17 +945,17 @@ function bindExampleQuick(root,w){
   confirm.onclick=async()=>{if(!available()||!pending||!before)return;const {draft,next}=pending;confirm.disabled=cancel.disabled=true;
    try{if(await commitQuickExample(w,key,before,draft))next?.()}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
   };
-  for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click()}});
+  for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click();else row.classList.remove('example-quick-open')}});
   row.addEventListener('pointerdown',e=>{
-   if(e.target.closest('.example-study')||EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.sentence-star,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
+   if(!q('.example-study').hidden||e.target.closest('.example-study')||EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.sentence-star,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
   });
   const resetDrag=()=>{gesture=null;q('.exhead').style.translate=''};
   row.addEventListener('pointermove',e=>{const g=gesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){resetDrag();return}if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)*1.3){g.horizontal=true;if(!matchMedia('(prefers-reduced-motion: reduce)').matches)q('.exhead').style.translate=Math.max(-34,Math.min(34,dx*.45))+'px';try{row.setPointerCapture?.(e.pointerId)}catch(_){}}});
-  row.addEventListener('pointerup',e=>{const g=gesture;resetDrag();if(!g||g.id!==e.pointerId||EXAMPLE_ACTION_MODE!=='swipe')return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}const wasOpen=row.classList.contains('example-quick-open');root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});row.classList.toggle('example-quick-open',dx<0||!wasOpen);suppress=Date.now()+450;e.stopPropagation()});
+  row.addEventListener('pointerup',e=>{const g=gesture;resetDrag();if(!g||g.id!==e.pointerId||EXAMPLE_ACTION_MODE!=='swipe')return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});row.classList.toggle('example-quick-open',dx<0);suppress=Date.now()+450;e.stopPropagation()});
   row.addEventListener('pointercancel',resetDrag);
   row.addEventListener('lostpointercapture',e=>{if(e.target===row)resetDrag()});
-  row.addEventListener('click',e=>{if(Date.now()<suppress&&!e.target.closest('[data-example-action],.example-quick-editor,.example-quick-confirm,.trex,[data-card-translation]')){e.preventDefault();e.stopImmediatePropagation()}},true);
+  row.addEventListener('click',e=>{if(Date.now()<suppress&&!e.target.closest('.example-quick-actions,.example-study,.example-quick-editor,.example-quick-confirm,.trex,[data-card-translation]')){e.preventDefault();e.stopImmediatePropagation()}},true);
  });
 }
 
@@ -1028,7 +1050,7 @@ function bindOwnExample(root,w){
  function cancelTextDictation(){const r=textRecognition;clearTimeout(dictationTimer);dictationRun++;textRecognition=null;textDictating=textDictationStopping=false;requestTextStop=null;cardRecorders.delete(cancelTextDictation);try{r?.abort()}catch(_){}buttons()}
  dictation.onclick=()=>{
   if(textDictating){requestTextStop?.();return}
-  const R=globalThis.WFLanguageEngine?.recognition()||window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){report('Speech recognition unavailable in this browser.','Распознавание речи недоступно в этом браузере.');return}
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){report('Speech recognition unavailable in this browser.','Распознавание речи недоступно в этом браузере.');return}
   stopCardRecording();Microphone.reset();WFSpeech.stop();let r;try{r=new R()}catch(_){report('Speech recognition unavailable.','Распознавание речи недоступно.');return}
   const original=input.value,start=input.selectionStart??original.length,end=input.selectionEnd??start,run=++dictationRun;let last=original,received=false;
   textRecognition=r;textDictating=true;textDictationStopping=false;cardRecorders.add(cancelTextDictation);r.lang='en-US';r.continuous=!/Android/i.test(navigator.userAgent||'');r.interimResults=true;r.maxAlternatives=1;
@@ -1930,7 +1952,7 @@ function openLanguageOffer(force=false){
  const render=()=>{
   const {items,ready}=languageOfferStatus();
   if(!el.isConnected)return;
-  el.innerHTML=`<strong>${tx('Better pronunciation and grammar','Улучшенная озвучка и грамматика')}</strong><p>${tx('Set up the recommended tools on this device. Downloads only after confirmation.','Настройте рекомендуемые инструменты на этом устройстве. Загрузка только после подтверждения.')}</p><div class="wf-language-list"><span>Kokoro · ${k.ready()?tx('Installed','Установлено'):'110–150 MB'}</span><span>GEC-T5 Small (Beta) · ${l.modelStatus('gec').ready?tx('Installed','Установлено'):'~97 MB'}</span><span>MyMemory · ${tx('Online translation · no download','Онлайн-перевод · без загрузки')}</span><span>Browser · ${tx('Speech recognition · no download','Распознавание речи · без загрузки')}</span></div><div class="wf-language-sample"><a href="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX" target="_blank" rel="noopener noreferrer">${tx('Official voice samples','Официальные примеры голосов')} ↗</a><button type="button" class="pill" data-language-preview>${tx('▶ Listen to Kokoro','▶ Послушать Kokoro')}</button></div><audio data-language-demo controls preload="none" hidden></audio><p class="mu">${tx('MyMemory and browser recognition may send text or speech to their online providers. No voice or text is sent by this setup.','MyMemory и браузерное распознавание могут отправлять текст или речь своим онлайн-провайдерам. При установке текст и голос не отправляются.')}</p><div class="wf-language-actions"><button type="button" class="btn" data-language-install>${items.length?tx('Install missing tools','Установить недостающие')+' · '+(items.includes('kokoro')?(items.includes('gec')?'~207–247 MB':'110–150 MB'):'~97 MB'):tx('Use recommended tools','Использовать рекомендуемые')}</button><button type="button" class="btn g" data-language-later>${tx('Not now','Не сейчас')}</button></div><p data-language-progress class="mu" role="status"></p>`;
+  el.innerHTML=`<strong>${tx('Better pronunciation and grammar','Улучшенная озвучка и грамматика')}</strong><p>${tx('Set up the recommended tools on this device. Downloads only after confirmation.','Настройте рекомендуемые инструменты на этом устройстве. Загрузка только после подтверждения.')}</p><div class="wf-language-list"><span>Kokoro · ${k.ready()?tx('Installed','Установлено'):'110–150 MB'}</span><span>GEC-T5 Small (Beta) · ${l.modelStatus('gec').ready?tx('Installed','Установлено'):'~97 MB'}</span><span>MyMemory · ${tx('Online translation · no download','Онлайн-перевод · без загрузки')}</span></div><div class="wf-language-sample"><a href="https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX" target="_blank" rel="noopener noreferrer">${tx('Official voice samples','Официальные примеры голосов')} ↗</a><button type="button" class="pill" data-language-preview>${tx('▶ Listen to Kokoro','▶ Послушать Kokoro')}</button></div><audio data-language-demo controls preload="none" hidden></audio><p class="mu">${tx('MyMemory and browser recognition may send text or speech to their online providers. No voice or text is sent by this setup.','MyMemory и браузерное распознавание могут отправлять текст или речь своим онлайн-провайдерам. При установке текст и голос не отправляются.')}</p><div class="wf-language-actions"><button type="button" class="btn" data-language-install>${items.length?tx('Install missing tools','Установить недостающие')+' · '+(items.includes('kokoro')?(items.includes('gec')?'~207–247 MB':'110–150 MB'):'~97 MB'):tx('Use recommended tools','Использовать рекомендуемые')}</button><button type="button" class="btn g" data-language-later>${tx('Not now','Не сейчас')}</button></div><p data-language-progress class="mu" role="status"></p>`;
   const start=el.querySelector('[data-language-install]'),later=el.querySelector('[data-language-later]'),demo=el.querySelector('[data-language-demo]'),status=el.querySelector('[data-language-progress]');
   el.querySelector('[data-language-preview]').onclick=()=>{demo.hidden=false;demo.src='https://cdn-uploads.huggingface.co/production/uploads/61b253b7ac5ecaae3d1efe0c/IPKhsnjq1tPh3JmHH8nEg.wav';demo.play().catch(()=>{status.textContent=tx('Open the official sample page if playback fails.','Если аудио не воспроизводится, откройте страницу примеров.')})};
   later.onclick=()=>{if(languageOfferBusy)return;try{localStorage.setItem(languageOfferKey,'1')}catch(_){}languageOfferDismissed=true;demo.pause();el.remove();languageOffer=null};
@@ -1967,7 +1989,6 @@ function openLanguageTools(){
  const modelRow=(id,name,size)=>`<div class="language-model" data-model="${id}" hidden><div class="language-model-state"><span data-state role="status"></span><button type="button" class="pill" data-download title="${size}"></button></div><progress max="100" data-progress hidden></progress><small class="mu" data-detail hidden></small></div>`;
  sh.innerHTML=`${settingsHeading(tx('Language engine','Языковой движок'),true)}
 
- <div class="sgroup">${tx('Speech recognition','Распознавание речи')}</div><div class="sbox language-section"><select id="langSpeech" aria-label="${tx('Speech recognition','Распознавание речи')}">${option('browser',tx('Browser recognition','Распознавание браузера'))}${option('tiny','Whisper Tiny EN')}${option('base','Whisper Base EN')}</select><div class="engine-source" id="speechSource"></div>${modelRow('tiny',api.models.tiny.name,api.models.tiny.mb)}${modelRow('base',api.models.base.name,api.models.base.mb)}</div>
  <div class="sgroup">${tx('Grammar checker','Проверка грамматики')}</div><div class="sbox language-section"><select id="langGrammar" aria-label="${tx('Grammar checker','Проверка грамматики')}">${option('rules',tx('Basic offline rules','Базовые офлайн-правила'))}${option('grammar','FLAN-T5 Small')}${option('gec','GEC-T5 Small (Beta)')}</select><div class="engine-source" id="grammarSource"></div>${modelRow('grammar','FLAN-T5 Small',api.models.grammar.mb)}${modelRow('gec','GEC-T5 Small',api.models.gec?.mb||'~97 MB')}</div>
  <div class="sgroup">${tx('Text to speech','Озвучивание')}</div><div class="sbox language-section"><select id="langAudio" aria-label="${tx('Text to speech','Озвучивание')}">${option('system',tx('System TTS','Системная озвучка'))}${option('kokoro','Kokoro')}</select><div class="engine-source" id="languageAudioSource"></div><select id="langKokoroVoice" aria-label="${tx('Voice','Голос')}">${option('am_michael',tx('Male','Мужской'))}${option('af_heart',tx('Female','Женский'))}${option('alternate',tx('Male / Female (mixed)','Мужской / женский'))}</select>${modelRow('kokoro','Kokoro','~110–150 MB')}</div>
  <div class="sgroup">${tx('Translation','Перевод')}</div><div class="sbox"><div class="srow"><span>MyMemory</span><small class="mu">EN → RU · ${tx('Online','Онлайн')}</small></div><div class="engine-source engine-source-inset">${engineSourceLinks('mymemory')}</div><button type="button" class="srow link" id="forgetTranslationConsent" ${translationAllowed()?'':'hidden'}>${tx('Ask again before sending text to MyMemory','Снова спрашивать перед отправкой текста в MyMemory')}</button></div><button type="button" class="srow link" id="languageRecommended">${tx('Recommended language tools','Рекомендуемые языковые инструменты')}</button>${settingsReturn()}`;
@@ -1976,14 +1997,14 @@ function openLanguageTools(){
   catch{toast(tx('Could not remove permission','Не удалось отозвать разрешение'))}
  };
  $('#languageRecommended').onclick=()=>{closeSheet();go('home');openLanguageOffer(true)};
- const speech=$('#langSpeech'),grammar=$('#langGrammar'),audio=$('#langAudio'),voice=$('#langKokoroVoice');
+ const grammar=$('#langGrammar'),audio=$('#langAudio'),voice=$('#langKokoroVoice');
  const rows=[...sh.querySelectorAll('.language-model')],estimators=new Map(rows.map(r=>[r.dataset.model,progressEstimator()]));
- const paint=()=>{if(!speech.isConnected)return;const prefs=api.settings(),ap=WFSpeech.settings(),busy=api.status().busy,k=kokoro?.status();
-  speech.value=prefs.speech;grammar.value=prefs.grammar;audio.value=ap.engine;voice.value=ap.kokoroVoice;voice.hidden=ap.engine!=='kokoro';
-  paintEngineSource(sh.querySelector('#speechSource'),prefs.speech);paintEngineSource(sh.querySelector('#grammarSource'),prefs.grammar);paintEngineSource(sh.querySelector('#languageAudioSource'),ap.engine);
+ const paint=()=>{if(!grammar.isConnected)return;const prefs=api.settings(),ap=WFSpeech.settings(),busy=api.status().busy,k=kokoro?.status();
+  grammar.value=prefs.grammar;audio.value=ap.engine;voice.value=ap.kokoroVoice;voice.hidden=ap.engine!=='kokoro';
+  paintEngineSource(sh.querySelector('#grammarSource'),prefs.grammar);paintEngineSource(sh.querySelector('#languageAudioSource'),ap.engine);
   for(const row of rows){const id=row.dataset.model,btn=row.querySelector('[data-download]'),bar=row.querySelector('[data-progress]'),detail=row.querySelector('[data-detail]'),label=row.querySelector('[data-state]'),isK=id==='kokoro',m=isK?k:api.modelStatus(id);
    const active=isK?!!k?.installing:!!m?.active,ready=!!m?.ready,checking=active&&(isK?['initializing','voice'].includes(k.phase):m.stage==='testing');
-   row.hidden=!active&&!(isK?ap.engine==='kokoro':['grammar','gec'].includes(id)?prefs.grammar===id:prefs.speech===id);
+   row.hidden=!active&&!(isK?ap.engine==='kokoro':prefs.grammar===id);
    const partial=isK?m?.inventory&&[m.inventory.model,m.inventory.michael,m.inventory.heart].some(Boolean):!!m?.count;
    const pct=active?(isK?m?.percent:m?.totalKnown?m.transferPercent:null):ready?100:isK?null:m?.percent;
    const hasPct=Number.isFinite(pct),estimate=active&&!checking&&hasPct?estimators.get(id)(id+':'+(m.startedAt??m.startTime??'active'),pct,100):null;
@@ -1997,10 +2018,10 @@ function openLanguageTools(){
   }
  };
  const select=(kind,value)=>{try{api.configure({[kind]:value})}catch(e){toast(String(e.message||e))}paint()};
- speech.onchange=()=>select('speech',speech.value);grammar.onchange=()=>select('grammar',grammar.value);
+ grammar.onchange=()=>select('grammar',grammar.value);
  audio.onchange=()=>{WFSpeech.configure({engine:audio.value});paint()};voice.onchange=()=>{WFSpeech.configure({kokoroVoice:voice.value});paint()};
  for(const row of rows)row.querySelector('[data-download]').onclick=async()=>{const id=row.dataset.model,isK=id==='kokoro';if(isK?kokoro?.status().installing:api.modelStatus(id).active){isK?kokoro.cancelPrepare():api.cancel();return}if(isK?kokoro?.ready():api.modelStatus(id).ready)return;if(api.status().busy||kokoro?.isBusy?.())return;try{if(isK)await kokoro.prepare();else await api.prepare(id)}catch(_){}finally{if(isK)kokoro?.verify?.();else api.verifyCache();paint()}};
- let off,offK,timer;const refresh=()=>{if(!speech.isConnected){off?.();offK?.();clearInterval(timer);return}paint()};off=api.subscribe(refresh);offK=kokoro?.subscribe(refresh);timer=setInterval(refresh,1000);
+ let off,offK,timer;const refresh=()=>{if(!grammar.isConnected){off?.();offK?.();clearInterval(timer);return}paint()};off=api.subscribe(refresh);offK=kokoro?.subscribe(refresh);timer=setInterval(refresh,1000);
  bindSettingsBack();$('#ovl').classList.add('on');paint();api.verifyCache();kokoro?.verify?.();
 }
 

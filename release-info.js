@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.66',date:'2026-12-21',changes:[{en:'Swipe a sentence left for copy, edit and study. Swipe right to close. Dictation uses the browser.',ru:'Смахните предложение влево, чтобы скопировать, исправить или выбрать слова. Свайп вправо закрывает меню. Диктовку выполняет браузер.'}]},
   {version:'2.6.65',date:'2026-12-21',changes:[{en:'Faster study sessions and navigation in large decks. Large books are analyzed in the background where supported. Premium book import is free during beta.',ru:'Ускорили запуск занятий и переходы по большим колодам. В поддерживаемых браузерах большие книги разбираются в фоне. Импорт книг Premium бесплатен на время беты.'}]},
   {version:'2.6.64',date:'2026-12-21',changes:[{en:'The + def button now follows the edit pencil on the card.',ru:'Кнопка «+ опр.» теперь сразу после карандаша в карточке.'}]},
   {version:'2.6.63',date:'2026-12-21',changes:[{en:'Edit the English definition and its translation together. Target words and matching translations appear in bold by default. Change this under Interface.',ru:'Карандаш у определения открывает английский текст и перевод. Изучаемое слово и его перевод по умолчанию выделяются жирным. Выделение можно отключить в настройках интерфейса.'}]},

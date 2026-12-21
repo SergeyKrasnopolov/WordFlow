@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const {clean,chunks,models,validCorrection}=require('../language-engine.js');
 assert.deepEqual(clean(null),{speech:'browser',grammar:'rules'});
-assert.deepEqual(clean({speech:'base',grammar:'grammar'}),{speech:'base',grammar:'grammar'});
+assert.deepEqual(clean({speech:'base',grammar:'grammar'}),{speech:'browser',grammar:'grammar'});
 assert.deepEqual(clean({speech:'unknown',grammar:'unknown'}),clean(null));
 assert.equal(Object.keys(models).length,4);assert.equal(clean({grammar:'gec'}).grammar,'gec');assert.equal(validCorrection('I have 3 cats.','I have 5 cats.'),false);assert.equal(validCorrection("I don't like it.",'I like it.'),false);
 for(const s of ['I like English.','  Hello.  How are you?  ','This is a sentence. '.repeat(60),'x'.repeat(650),'A long paragraph\n'+('test '.repeat(200))]){
