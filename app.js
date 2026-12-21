@@ -1108,7 +1108,7 @@ function cardHTML(w,mode){
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div><div class="sense-credit">${definitionCreditHTML(w.definitionCredit,true)}</div>
-  <div class="inline-definition"><button type="button" class="pill" data-add-definition></button></div>
+  <div class="inline-definition"></div>
   ${ex}
   ${synonymsHTML}
   <div class="entry closedonly">
@@ -2609,11 +2609,18 @@ function openDefinitionBatch(words){
  $('#defStart').onclick=()=>{batch.auto=$('#defAuto').checked;$('#defStart').hidden=true;$('#defAuto').disabled=true;next()}
 }
 function bindInlineDefinition(root,w){
- const box=root.querySelector('.inline-definition'),trigger=box.querySelector('[data-add-definition]');
+ const box=root.querySelector('.inline-definition');
  const missing=!String(w.def||'').trim();
  root.querySelector('.defrow').classList.toggle('empty-definition',missing);
- trigger.textContent=missing?tx('Find definition','Найти определение'):tx('+ Add definition','+ Добавить определение');
- trigger.onclick=()=>{
+ if(missing){
+  const find=document.createElement('button');
+  find.className='pill';find.type='button';find.dataset.addDefinition='';
+  find.textContent=tx('Find definition','Найти определение');box.append(find);
+ }
+ // The translation toolbar is replaced on a meaning change or a new translation.
+ root.addEventListener('click',event=>{
+  const trigger=event.target.closest('[data-add-definition]');
+  if(!trigger||box.querySelector('.inline-definition-form'))return;
   if(!root.classList.contains('open')||root.classList.contains('practicing')||quickExampleSaving)return;
   if(root.querySelector('.word-translation-form,.example-quick-editing,.example-quick-confirm:not([hidden])')){
    toast(tx('Save or cancel your edits first','Сначала сохраните или отмените правки'));return;
@@ -2671,7 +2678,7 @@ function bindInlineDefinition(root,w){
    toast(t('toastCardSaved'));
   };
   if(missing)find.click();else en.focus({preventScroll:true});
- };
+ });
 }
 function bindDefinitionLookup(ctx){
  const button=$('#editorFindDefinition'),status=$('#editorDefinitionStatus'),choices=$('#editorDefinitionChoices');if(!button)return;
@@ -2757,8 +2764,9 @@ function cardTranslationContent(value,available,example=false,word=false){
  const icon=(cls,title,path)=>`<button type="button" class="pill ${cls}" title="${title}" aria-label="${title}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg></button>`;
  const book=example?icon('study-book',tx('Choose words to learn','Выбрать слова для изучения'),'M12 8Q7 5 2 6.5V20Q7 18.5 12 21Q17 18.5 22 20V11M12 21V8L14 7M19 2V9M15.5 5.5H22.5').replace('<button ','<button aria-pressed="false" '):'';
  const generate=available&&!filled?`<button type="button" class="pill" data-generate-card-translation>${tx('Translate','Перевести')}</button>`:'';
+ const add=available&&!example&&!word?`<button type="button" class="pill" data-add-definition title="${tx('Add definition','Добавить определение')}" aria-label="${tx('Add definition','Добавить определение')}">${tx('+ def','+ опр.')}</button>`:'';
  const trash=filled||example?icon('trash-inline-translation',del,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'):'';
- return (filled?(example?md(esc(text)):esc(text)):'')+`<div class="translation-actions inline-tools">${generate}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${book}${example?'':trash}</div>${example?trash:''}<small class="mu" role="status"></small>`;
+ return (filled?(example?md(esc(text)):esc(text)):'')+`<div class="translation-actions inline-tools">${generate}${add}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${book}</div>${trash}<small class="mu" role="status"></small>`;
 }
 function cardTranslationTask(w,kind,index){
  const source=kind==='word'?w.en:kind==='definition'?definitionPages(w)[index??0]:w.ex?.[index]?.slice(0,3).join('');

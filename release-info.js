@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.62',date:'2026-12-21',changes:[{en:'Add a meaning with + def in the definition translation toolbar. All translation delete buttons now sit in the upper right.',ru:'Кнопка «+ опр.» теперь в ряду действий перевода определения. Корзина во всех переводах находится в правом верхнем углу.'}]},
   {version:'2.6.61',date:'2026-12-21',changes:[{en:'Find a missing definition or add another meaning directly in Learn and Review. Choose a dictionary result or enter your own definition.',ru:'В Learn и Review можно найти недостающее определение или добавить ещё одно значение прямо в карточке. Выберите вариант из словаря или введите свой.'}]},
   {version:'2.6.60',date:'2026-12-21',changes:[{en:'Home greets you by profile name. Find the version under App updates.',ru:'На главном экране появилось приветствие с именем профиля. Версия доступна в разделе обновлений.'}]},
   {version:'2.6.59',date:'2026-12-21',changes:[{en:'The word audio line now checks the same text as playback. Tap ? by a Practice percentage to see how it is calculated and what the colors mean.',ru:'Индикатор аудио слова проверяет тот же текст, что и плеер. Нажмите «?» у процента в Practice, чтобы узнать расчёт и значение цветов.'}]},
