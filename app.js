@@ -1186,10 +1186,44 @@ function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){
 
 L.en.emptyReview='No reviews due now. Words return on their scheduled dates.';L.ru.emptyReview='Сейчас нет слов к повторению. Они появятся в назначенный день.';
 const NAV={};
+// Keep short queues segmented. Long queues need only one progress track.
+function paintStudySteps(track,done,total){
+ const count=total>48?1:total;
+ if(track.childElementCount!==count){
+  const nodes=Array.from({length:count},()=>document.createElement('i'));
+  track.replaceChildren(...nodes);
+ }
+ track.setAttribute('role','progressbar');
+ track.setAttribute('aria-label',tx('Session progress','Прогресс занятия'));
+ track.setAttribute('aria-valuemin','0');
+ track.setAttribute('aria-valuemax',String(total||1));
+ track.setAttribute('aria-valuenow',String(done));
+ if(total>48){
+  const bar=track.firstElementChild;
+  bar.classList.remove('d');
+  if(!bar.firstChild){
+   const fill=document.createElement('span');
+   fill.style.cssText='display:block;height:100%;border-radius:inherit;background-color:var(--ac)';
+   bar.append(fill);
+  }
+  bar.firstChild.style.width=(100*done/total)+'%';
+ }else{
+  if(count===1)track.firstElementChild.replaceChildren();
+  for(let k=0;k<count;k++)track.children[k].classList.toggle('d',k<done);
+ }
+}
+function restoreStudyQueue(ids){
+ const selected=new Map();
+ for(const w of pool())if(!selected.has(w.id))selected.set(w.id,w);
+ return ids.every(id=>selected.has(id))?ids.map(id=>selected.get(id)):null;
+}
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=queueFor(mode),reviewSource='review',started=false,pending=null,reviewEdits=Object.create(null);
  const sessionKey='wf_session_'+mode;
- try{const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');if(x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&x.ids.every(id=>pool().some(w=>w.id===id))){queue=x.ids.map(id=>W.find(w=>w.id===id));i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null}}catch(e){}
+ try{
+  const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');
+  const restored=x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&restoreStudyQueue(x.ids);
+  if(restored){queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null}}catch(e){}
  function save(){if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,...(mode==='review'?{reviewEdits}: {})});}
  function resume(){if(!started||i>=queue.length)restart();else {$(box).querySelector('.wc')?.studyAudio?.start();}started=true;save()}
 
@@ -1226,7 +1260,7 @@ function deck(steps,box,mode,screenId){
      const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),exampleKey(w,idx));play.hidden=true;
    });
  }
- function draw(cardTransition=false,skipAutoplay=false){if(document.querySelector('.scr.on')?.id===screenId)scheduleAhead();const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;$(steps).innerHTML=queue.map((_,k)=>`<i class="${k<i?'d':''}"></i>`).join('');
+ function draw(cardTransition=false,skipAutoplay=false){if(document.querySelector('.scr.on')?.id===screenId)scheduleAhead();const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;paintStudySteps($(steps),i,queue.length);
   const dailyEl=$('#ldaily');if(dailyEl){if(mode==='learn'){const count=dailyCount(),limit=dailyLimit(),pct=Math.min(100,Math.round(count/limit*100));dailyEl.innerHTML=`<div class="daily-head"><span>${tx('Today','Сегодня')}</span><b>${count} / ${limit}</b></div><div class="daily-bar" role="progressbar" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${pct}%"></i></div>`;dailyEl.hidden=false}else dailyEl.hidden=true}
   if(mode==='learn'&&i>=highWater&&i<queue.length&&(!state(queue[i]).seen||state(queue[i]).deferredUntil)&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><label class="daily-amount" for="dailyAmount"><span>${tx('Extra words','Дополнительные слова')}</span><input id="dailyAmount" type="number" inputmode="numeric" min="1" max="100" step="1" value="5"></label><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;const amount=$('#dailyAmount'),more=$('#dailyMore');const update=()=>{const n=Number(amount.value);more.disabled=!Number.isInteger(n)||n<1||n>100;more.textContent=more.disabled?tx('Enter 1–100 words','Введите от 1 до 100 слов'):tx('Add '+n+' more '+(n===1?'word':'words'),'Добавить ещё: '+n);return !more.disabled};amount.oninput=update;amount.onchange=update;more.onclick=()=>{if(update())addDailyWords(Number(amount.value))};amount.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){e.preventDefault();more.click()}};$('#dailyReview').onclick=()=>go('review');update();return}
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
