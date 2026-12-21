@@ -2797,7 +2797,7 @@ function cardTranslationContent(value,available,example=false,word=false,w=null)
  const generate=available&&!filled?`<button type="button" class="pill" data-generate-card-translation>${tx('Translate','Перевести')}</button>`:'';
  const add=available&&!example&&!word?`<button type="button" class="pill" data-add-definition title="${tx('Add definition','Добавить определение')}" aria-label="${tx('Add definition','Добавить определение')}">${tx('+ def','+ опр.')}</button>`:'';
  const trash=filled||example?icon('trash-inline-translation',del,'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7'):'';
- return (filled?(word?esc(text):md(esc(translatedTarget(text,w)))):'')+`<div class="translation-actions inline-tools">${generate}${add}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${book}</div>${trash}<small class="mu" role="status"></small>`;
+ return (filled?(word?esc(text):md(esc(translatedTarget(text,w)))):'')+`<div class="translation-actions inline-tools">${generate}${translationCopyButton('data-copy-card-translation')}${icon(word?'edit-word-translation':'edit-inline-translation',label,'m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z')}${add}${book}</div>${trash}<small class="mu" role="status"></small>`;
 }
 function cardTranslationTask(w,kind,index){
  const source=kind==='word'?w.en:kind==='definition'?definitionPages(w)[index??0]:w.ex?.[index]?.slice(0,3).join('');
