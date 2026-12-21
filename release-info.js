@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.55',date:'2026-12-21',changes:[{en:'Learn keeps both choices when you go back. Changing your answer updates your daily count.',ru:'В Learn при возврате остаются обе кнопки. Если изменить ответ, дневной счётчик пересчитается.'}]},
   {version:'2.6.54',date:'2026-12-21',changes:[{en:'Profile arrows animate. The favorite star is next to the word, image controls are more transparent and the back button sits beside daily progress.',ru:'Стрелки в профиле плавно поворачиваются. Звёздочка теперь рядом со словом, значки на картинке полупрозрачные, а кнопка возврата стоит рядом с дневным прогрессом.'}]},
   {version:'2.6.53',date:'2026-12-21',changes:[{en:'Profile arrows now line up on the right. Icons and source labels sit directly on card images with no solid background.',ru:'Стрелки в профиле выровнены справа. Значки и подписи источников на картинках стали полупрозрачными, фон убран.'}]},
   {version:'2.6.52',date:'2026-12-20',changes:[{en:'Open Sync in your profile to manage your account, progress, library and recordings. Larger arrows show which sections are open.',ru:'В профиле появился раскрывающийся блок «Синхронизация» для аккаунта, прогресса, библиотеки и записей. Стрелки стали заметнее.'}]},

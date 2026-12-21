@@ -45,6 +45,16 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  // Learn keeps the same first-look actions even after a card was marked familiar.
  const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Start learning');assert(l.$('#learn .stampR').classList.contains('positive'));assert(!right.$('#review .stampR').classList.contains('positive'));assert(l.$('#learn .own-example-dictate svg'));assert.equal(l.$('#learn .own-example-dictate-label').textContent,'Dictate');
 
+ const word=l.ev('NAV.learn.cur().id');
+ for(const [grade,count] of [['learn',1],['learn',1],['familiar',0],['familiar',0],['learn',1]]){
+  assert.equal(l.ev('NAV.learn.cur().id'),word);
+  assert.equal(l.$('#learn [data-grade=familiar]').textContent,'I already know it');
+  assert.equal(l.$('#learn [data-grade=learn]').textContent,'Start learning');
+  l.click('#learn [data-grade='+grade+']');await wait(450);
+  assert.equal(l.ev('dailyCount()'),count);
+  assert.equal(!!JSON.parse(l.w.localStorage.getItem('wf_progress'))[word].deferredUntil,grade==='familiar');
+  l.click('#lprev');
+ }
  // Native details toggles must not be captured by card swipes (especially on Android).
  for(const [x,screen] of [[a,'learn'],[app(seed),'review']]){
   if(screen==='review'){x.click('[data-go="review"]');x.click('#review .showbtn');assert(!x.$('#review .own-example').hidden,'Review visible by default');x.ev("OWN_EXAMPLE_MODES.review=false;applyOwnExampleVisibility()");assert(x.$('#review .own-example').hidden);x.ev("OWN_EXAMPLE_MODES.review=true;applyOwnExampleVisibility()")}else {assert(x.$('#learn .own-example').hidden);x.$('#learn .learn-input').value=x.ev('NAV.learn.cur().stem');x.click('#learn .learn-check');assert(x.$('#learn .own-example').hidden);x.ev("OWN_EXAMPLE_MODES.learn=true;applyOwnExampleVisibility()");assert(!x.$('#learn .own-example').hidden)}
