@@ -946,13 +946,36 @@ function bindExampleQuick(root,w){
    try{if(await commitQuickExample(w,key,before,draft))next?.()}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
   };
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click();else row.classList.remove('example-quick-open')}});
+  const head=q('.exhead'),travel=136;
+  row.style.setProperty('--sentence-travel',travel+'px');
   row.addEventListener('pointerdown',e=>{
-   if(!q('.example-study').hidden||e.target.closest('.example-study')||EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||e.target.closest('.sentence-footer,.sentence-star,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.vrec,.trex,.translation-actions,input,textarea'))return;
-   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
+   if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||!q('.example-study').hidden)return;
+   if(!e.target.closest('.exhead,.example-quick-actions')||e.target.closest('.sentence-star,.vrec,.trex,input,textarea'))return;
+   suppress=0;
+   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false,offset:row.classList.contains('example-quick-open')?-travel:0};
   });
-  const resetDrag=()=>{gesture=null;q('.exhead').style.translate=''};
-  row.addEventListener('pointermove',e=>{const g=gesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){resetDrag();return}if(Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)*1.3){g.horizontal=true;if(!matchMedia('(prefers-reduced-motion: reduce)').matches)q('.exhead').style.translate=Math.max(-34,Math.min(34,dx*.45))+'px';try{row.setPointerCapture?.(e.pointerId)}catch(_){}}});
-  row.addEventListener('pointerup',e=>{const g=gesture;resetDrag();if(!g||g.id!==e.pointerId||EXAMPLE_ACTION_MODE!=='swipe')return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});row.classList.toggle('example-quick-open',dx<0);suppress=Date.now()+450;e.stopPropagation()});
+  const resetDrag=()=>{gesture=null;row.classList.remove('sentence-dragging');head.style.translate=''};
+  row.addEventListener('pointermove',e=>{
+   const g=gesture;if(!g||g.id!==e.pointerId)return;
+   const dx=e.clientX-g.x,dy=e.clientY-g.y;
+   if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){resetDrag();return}
+   if(!g.horizontal){
+    if(Math.abs(dx)<=8||Math.abs(dx)<=Math.abs(dy)*1.3)return;
+    g.horizontal=true;row.classList.add('sentence-dragging');
+    try{row.setPointerCapture?.(e.pointerId)}catch(_){}
+   }
+   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    head.style.translate=Math.max(-travel,Math.min(0,g.offset+dx))+'px';
+  });
+  row.addEventListener('pointerup',e=>{
+   const g=gesture;if(!g||g.id!==e.pointerId)return;
+   resetDrag();if(EXAMPLE_ACTION_MODE!=='swipe')return;
+   const dx=e.clientX-g.x,dy=e.clientY-g.y;
+   if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}
+   root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});
+   row.classList.toggle('example-quick-open',dx<0);
+   suppress=Date.now()+450;e.stopPropagation();
+  });
   row.addEventListener('pointercancel',resetDrag);
   row.addEventListener('lostpointercapture',e=>{if(e.target===row)resetDrag()});
   row.addEventListener('click',e=>{if(Date.now()<suppress&&!e.target.closest('.example-quick-actions,.example-study,.example-quick-editor,.example-quick-confirm,.trex,[data-card-translation]')){e.preventDefault();e.stopImmediatePropagation()}},true);

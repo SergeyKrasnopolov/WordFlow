@@ -43,11 +43,17 @@ function app(seed={},db=new IDBFactory()){
  const opened=()=>row.classList.contains('example-quick-open');
  const gesture=(dir=-1)=>{for(const [type,clientX] of [['pointerdown',160],['pointermove',160+dir*70],['pointerup',160+dir*100]]){
   const event=new c.w.MouseEvent(type,{bubbles:true,clientX,clientY:100});Object.defineProperty(event,'pointerId',{value:1});row.querySelector('.example-play').dispatchEvent(event);
-  if(type==='pointermove'&&dir<0)assert(!opened());
+  if(type==='pointermove'){
+   assert(row.classList.contains('sentence-dragging'));
+   assert.equal(row.querySelector('.exhead').style.translate,dir<0?'-70px':opened()?'-66px':'0px');
+  }
  }row.click()};
  const displayOf=el=>c.w.getComputedStyle(el).display;
  assert.equal(displayOf(actions),'none');gesture(1);assert(!opened());
  gesture();assert(opened());assert.equal(displayOf(actions),'grid');
+ assert.equal(c.w.getComputedStyle(actions).position,'absolute');
+ assert.equal(row.querySelector('.exhead').style.translate,'');
+ assert(!row.classList.contains('sentence-dragging'));
  assert.equal(displayOf(actions.querySelector('span')),'none');
  assert.equal(arrow.getAttribute('aria-expanded'),'false');
  gesture(1);assert(!opened());
