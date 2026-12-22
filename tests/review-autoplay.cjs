@@ -55,6 +55,23 @@ function app(seed={},{prep}={}){
   a.ev("go('review');go('home');deferWord(NAV.review.cur());go('review')");
   assert.equal(a.ev('NAV.review.cur().id'),'maintain');
  }
+ // Defer is not a fifth FSRS grade. Back can replace it with a real grade.
+ {
+  const a=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'}),wf_next:'["attempt"]'});
+  a.ev("go('review')");a.click('#review .showbtn');
+  const label=a.$('#review [data-grade=good] small').textContent;
+  assert.equal(a.w.document.querySelectorAll('#review .nx').length,4);
+  a.click('#review .review-defer');await wait(360);
+  const deferred=JSON.parse(a.w.localStorage.wf_progress).attempt;
+  assert.equal(deferred.history.length,0);assert(deferred.deferredUntil>Date.now()+170*86400000);
+  assert.equal(a.ev('NAV.review.cur().id'),'maintain');
+  assert.equal(a.w.localStorage.wf_next,'[]');
+  a.click('#rprev');a.click('#review .showbtn');
+  assert.equal(a.$('#review [data-grade=good] small').textContent,label);
+  a.click('#review [data-grade=good]');await wait(360);
+  const restored=JSON.parse(a.w.localStorage.wf_progress).attempt;
+  assert(!restored.deferredUntil);assert.equal(restored.history.length,1);
+ }
  // Definition metadata remains visible, but playback and Kokoro use only the sense text.
  const labels=app();
  const cleaned=raw=>labels.ev('spokenDefinition('+JSON.stringify(raw)+')');

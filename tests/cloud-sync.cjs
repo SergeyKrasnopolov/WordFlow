@@ -106,3 +106,27 @@ assert.equal(fingerprint(f1),fingerprint({...f1,wf_session_learn:JSON.stringify(
 assert.equal(fingerprint(f1),fingerprint({...f1,wf_session_learn:JSON.stringify({...queue,i:1})}));
 assert.notEqual(fingerprint(f1),fingerprint({...f1,wf_progress:'{"a":2}'}));
 console.log('PASS: transient UI does not dirty progress; only shared data changes do');
+
+// Different import order, deferred library download and concurrent offline edits.
+{
+ const storage=()=>{
+  const values=new Map();
+  return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ };
+ const phone=storage(),pc=storage(),phoneIds=new Map([[0,'builtin:0'],[3,'office'],[4,'potter']]),pcIds=new Map([[0,'builtin:0'],[4,'office'],[3,'potter']]);
+ phone.setItem('wf_blocks','[0,3]');
+ const shared=snapshot(phone,phoneIds);
+ assert.equal(shared.wf_blocks,'["builtin:0","office"]');
+ apply(pc,shared,pcIds);assert.equal(pc.getItem('wf_blocks'),'[0,4]');
+ pc.setItem('wf_blocks','[4]');phone.setItem('wf_blocks','[0,3,4]');
+ const both=mergeProgress(snapshot(pc,pcIds),snapshot(phone,phoneIds),shared);
+ assert.equal(both.wf_blocks,'["office","potter"]');
+ apply(pc,both,new Map([[0,'builtin:0'],[3,'potter']]));
+ assert.equal(pc.getItem('wf_blocks'),'[3]');
+ assert.equal(pc.getItem('wf_pending_block_ids'),'["office"]');
+ assert.equal(snapshot(pc,new Map([[0,'builtin:0'],[3,'potter']])).wf_blocks,both.wf_blocks);
+ apply(pc,both,pcIds);assert.equal(pc.getItem('wf_pending_block_ids'),null);
+ assert.equal(normalized({...shared,wf_blocks:'[0,3]'}).wf_blocks,null);
+ apply(pc,{...shared,wf_blocks:'[]'},pcIds);assert.equal(pc.getItem('wf_blocks'),'[]');
+ console.log('PASS: selected blocks follow IDs across devices, including pending and deselected blocks');
+}

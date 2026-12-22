@@ -30,7 +30,10 @@
   return {version:2,algorithm:'FSRS-6',seen,due,last:seen?last:0,card,history:[],...(seen?{migration:{from:'six-stage',stage,at:MIGRATION_TIME}}:{})};
  }
  function deferKnown(value,now=Date.now()){
-  const s=read(value),due=new Date(now);due.setMonth(due.getMonth()+6);
+  const s=read(value),due=new Date(now),day=due.getDate();
+  due.setDate(1);due.setMonth(due.getMonth()+6);
+  const lastDay=new Date(due.getFullYear(),due.getMonth()+1,0).getDate();
+  due.setDate(Math.min(day,lastDay));
   const card=F.createEmptyCard(new Date(now));card.due=due;
   return {...s,seen:true,deferredUntil:due.getTime(),card:serialize(card),due:due.getTime(),last:now};
  }
@@ -64,13 +67,15 @@
  }
  function reviewRecord(before,after){
   const s=read(before),a=read(after);
-  if((a.history||[]).length!==(s.history||[]).length+1)return null;
+  const deferred=!!a.deferredUntil&&a.deferredUntil===a.due&&after.last>0;
+  if((a.history||[]).length!==(s.history||[]).length+(deferred?0:1))return null;
   const {history,...base}=serialize(s);
-  return {base,stamp:reviewStamp(a)};
+  return {base,stamp:reviewStamp(a),...(deferred?{deferredAt:after.last}:{})};
  }
  function reviewBase(value,record){
   if(!record?.base||typeof record.stamp!=='string'||reviewStamp(value)!==record.stamp)return null;
   const h=read(value).history||[];
+  if(record.deferredAt&&value.deferredUntil)return {...record.base,history:h};
   if(!h.length)return null;
   return {...record.base,history:h.slice(0,-1)};
  }

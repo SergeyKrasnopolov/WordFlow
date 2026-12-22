@@ -1,6 +1,12 @@
 /* Imported cards and media live in IndexedDB, never in localStorage as base64. */
 const WFImports = (() => {
   let opening;
+  // Imported IDs stay stable even when devices allocate different display indices.
+  const blockIds=new Map();
+  function indexBlocks(blocks){
+    blockIds.clear();
+    for(const b of blocks)blockIds.set(b.index,b.id);
+  }
   const audio = new Map(), urls = new Map();
   const isMedia = value => typeof value === 'string' && value.startsWith('wfmedia:');
   function open() {
@@ -21,7 +27,7 @@ const WFImports = (() => {
     const db = await open();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['cards', 'blocks']), cards = tx.objectStore('cards').getAll(), blocks = tx.objectStore('blocks').getAll();
-      tx.oncomplete = () => resolve({ cards: cards.result, blocks: blocks.result });
+      tx.oncomplete = () => {indexBlocks(blocks.result);resolve({ cards: cards.result, blocks: blocks.result })};
       tx.onerror = tx.onabort = () => reject(tx.error);
     });
   }
@@ -72,7 +78,7 @@ const WFImports = (() => {
         blocks = [...known.values()];
       };
       cr.onsuccess = br.onsuccess = finish;
-      tx.oncomplete = () => resolve({ cards: added, blocks });
+      tx.oncomplete = () => {indexBlocks(blocks);resolve({ cards: added, blocks })};
       tx.onerror = tx.onabort = () => reject(tx.error);
     });
   }
@@ -116,7 +122,7 @@ const WFImports = (() => {
   }
   async function createBlock(name,baseBlockCount=3) {
     const db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction('blocks','readwrite'),st=tx.objectStore('blocks'),req=st.getAll();let block;
-      req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)),index,name,custom:true};st.add(block)};tx.oncomplete=()=>resolve(block);tx.onerror=tx.onabort=()=>reject(tx.error)})
+      req.onsuccess=()=>{const index=Math.max(baseBlockCount,...req.result.map(b=>b.index+1));block={id:'custom:'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2)),index,name,custom:true};st.add(block)};tx.oncomplete=()=>{blockIds.set(block.index,block.id);resolve(block)};tx.onerror=tx.onabort=()=>reject(tx.error)})
   }
   const memberships=w=>[...new Set([w.block,...(w.linkedBlocks||[])])];
   function detach(w,removed,blocks){
@@ -190,7 +196,7 @@ const WFImports = (() => {
         }
       };
       cardsReq.onsuccess = blocksReq.onsuccess = finish;
-      tx.oncomplete = () => { unregister(removed); resolve({ cards: removed, blocks: removedBlocks, moved }); };
+      tx.oncomplete = () => { for(const b of removedBlocks)blockIds.delete(b.index);unregister(removed); resolve({ cards: removed, blocks: removedBlocks, moved }); };
       tx.onerror=()=>{};
       tx.onabort=()=>{try{if(updated)storage.setItem('wf_user_words',old)}finally{reject(error||tx.error)}};
     });
@@ -272,5 +278,5 @@ const WFImports = (() => {
     new MutationObserver(changes => { for (const change of changes) for (const node of change.addedNodes) if (node.nodeType === 1) load(node); }).observe(document.body, { childList: true, subtree: true });
   }
   const changed=fn=>async(...args)=>{const result=await fn(...args);globalThis.WFCloud?.libraryChanged?.();return result};
-  return { readAll, setLinks:changed(setLinks), mediaKeys, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
+  return { blockIds, readAll, setLinks:changed(setLinks), mediaKeys, stage, discard, commit:changed(commit), createBlock:changed(createBlock), isMedia, mediaURL, register, unregister, deleteWord:changed(deleteWord), deleteBlock:changed(deleteBlock), deleteSelection:changed(deleteSelection), updateSynonyms:changed(updateSynonyms), updateTranslation:changed(updateTranslation), applyLibrary, audioFor, observeImages };
 })();

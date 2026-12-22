@@ -5,10 +5,29 @@
  const URL_BASE='https://plsjlyxyxmcgoqpdcicp.supabase.co';
  const PUBLIC_KEY='sb_publishable__hkqrdhUEPU0fkqWrWmFFw_hh0Odhk3';
  const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks','wf_sentence_favorites'];
- function snapshot(storage){return Object.fromEntries(KEYS.map(k=>[k,storage.getItem(k)]))}
+ // Only IDs travel between devices. The app and legacy backups keep numeric indices.
+ function blockMap(){
+  const ids=new Map(Array.from({length:root.WF_IMPORT_BASE_BLOCKS||3},(_,i)=>[i,'builtin:'+i]));
+  if(typeof WFImports!=='undefined')for(const [i,id] of WFImports.blockIds||[])ids.set(i,id);
+  return ids;
+ }
+ function localValue(storage,k,ids){
+  const value=storage.getItem(k);
+  if(k!=='wf_blocks'||value===null)return value;
+  let indices,pending;
+  try{
+   indices=JSON.parse(value);
+   pending=JSON.parse(storage.getItem('wf_pending_block_ids')||'[]');
+  }catch{return null}
+  if(!Array.isArray(indices)||!Array.isArray(pending))return null;
+  const lookup=ids||blockMap(),selected=new Set(pending);
+  for(const i of indices)if(lookup.has(i))selected.add(lookup.get(i));
+  return JSON.stringify([...selected].sort());
+ }
+ function snapshot(storage,ids){return Object.fromEntries(KEYS.map(k=>[k,localValue(storage,k,ids)]))}
  // Only study results and explicit lists travel between devices. The old
  // envelope still accepts session/settings fields for older clients.
- const SHARED=['wf_progress','wf_next','wf_favorites','wf_sentence_favorites','wf_daily_learn'];
+ const SHARED=['wf_progress','wf_next','wf_favorites','wf_sentence_favorites','wf_daily_learn','wf_blocks'];
  const meaningful=p=>Object.fromEntries(SHARED.map(k=>[k,p[k]??null]));
  const same=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
  const unique=(a,b)=>[...new Set([...a,...b])];
@@ -77,12 +96,13 @@
     const ids=mergeList(a.ids,b.ids,old.date===a.date?old.ids:[]);
     result[k]=JSON.stringify({date:a.date,ids,extra:Math.max(a.extra||0,b.extra||0)});
    }else{
-    result[k]=JSON.stringify(mergeList(readField(local,k,[]),readField(cloud,k,[]),readField(base,k,[])));
+    const values=mergeList(readField(local,k,[]),readField(cloud,k,[]),readField(base,k,[]));
+    result[k]=JSON.stringify(k==='wf_blocks'?values.sort():values);
    }
   }
   return normalized(result);
  }
- function localDigest(){return JSON.stringify(Object.fromEntries(SHARED.map(k=>[k,local.getItem(k)??null])))}
+ function localDigest(){return JSON.stringify(Object.fromEntries(SHARED.map(k=>[k,localValue(local,k)??null])))}
  function fingerprint(payload){return JSON.stringify(meaningful(payload))}
  function shortState({signedIn,online,busy,message,dirty}){
   if(!signedIn)return message==='error'?'error':'local';
@@ -99,15 +119,31 @@
   for(const k of SHARED){
    if(out[k]==null)continue;
    const obj=readField(out,k,k==='wf_progress'||k==='wf_daily_learn'?{}:[]);
+   if(k==='wf_blocks'){
+    // A numeric list from an old client belongs to that device only.
+    if(obj.length&&obj.every(Number.isSafeInteger)){out[k]=null;continue}
+    if(obj.some(id=>typeof id!=='string'||!id||id.length>512))throw Error('Invalid block selection');
+    out[k]=JSON.stringify([...new Set(obj)].sort());
+   }
    if(k==='wf_daily_learn'&&(typeof obj.date!=='string'||!Array.isArray(obj.ids)||!Number.isInteger(obj.extra)))throw Error('Invalid daily progress');
   }
   if(JSON.stringify(out).length>4500000)throw Error('Progress exceeds sync size limit');
   return out;
  }
- function apply(storage,payload){
-  const next=normalized(payload),before=snapshot(storage);
-  try{for(const k of SHARED){if(next[k]===null)storage.removeItem(k);else storage.setItem(k,next[k])}}
-  catch(e){for(const k of SHARED){try{if(before[k]===null)storage.removeItem(k);else storage.setItem(k,before[k])}catch(_){}}throw e}
+ function apply(storage,payload,ids=blockMap()){
+  const next=normalized(payload),keys=[...SHARED,'wf_pending_block_ids'];
+  const before=Object.fromEntries(keys.map(k=>[k,storage.getItem(k)]));
+  if(next.wf_blocks!==null){
+   const wanted=new Set(JSON.parse(next.wf_blocks)),indices=[];
+   for(const [i,id] of ids)if(wanted.delete(id))indices.push(i);
+   next.wf_blocks=JSON.stringify(indices);
+   next.wf_pending_block_ids=wanted.size?JSON.stringify([...wanted]):null;
+  }else{
+   next.wf_blocks=before.wf_blocks;next.wf_pending_block_ids=before.wf_pending_block_ids;
+  }
+  const writeKey=(k,v)=>v===null?storage.removeItem(k):storage.setItem(k,v);
+  try{for(const k of keys)if(next[k]!==before[k])writeKey(k,next[k])}
+  catch(e){for(const k of keys){try{writeKey(k,before[k])}catch(_){}}throw e}
  }
  if(typeof module!=='undefined')module.exports={KEYS,snapshot,normalized,mergeProgress,apply,shortState,meaningful,fingerprint};
  if(typeof document==='undefined')return;
@@ -225,8 +261,9 @@
   const section=q('[data-library-controls]');if(!section)return;
   const api=root.WFLibrarySync,enabled=!!api?.enabled();
   section.hidden=!session||!api;if(!api)return;
-  q('[data-library-label]').textContent=tr('Sync cards and decks','Синхронизация карточек и колод');
-  q('[data-library-hint]').hidden=true;
+  q('[data-library-label]').textContent=tr('Sync blocks and cards','Синхронизация блоков и карточек');
+  const hint=q('[data-library-hint]');hint.hidden=false;
+  hint.textContent=tr('Block selections sync with progress. Enable this on both devices to transfer blocks and card text.','Выбор блоков синхронизируется с прогрессом. Для переноса блоков и текста карточек включите эту опцию на обоих устройствах.');
   const toggle=q('[data-library-enable]');toggle.checked=enabled;toggle.disabled=busy||reloading||!session;
   q('[data-library-now]').textContent=tr('Sync library','Синхронизировать библиотеку');q('[data-library-now]').hidden=!enabled||!!libraryConflict;q('[data-library-now]').disabled=busy||reloading||!navigator.onLine;
   q('[data-library-local]').textContent=tr('Keep device','С устройства');q('[data-library-cloud]').textContent=tr('Keep cloud','Из облака');

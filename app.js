@@ -62,7 +62,22 @@ let PTAB=null;
 let VOCAB_BLOCK=null,VOCAB_ARCHIVE=false,VOCAB_SORT='default',VOCAB_SCROLL=0;
 let VOCAB_BULK=null,VOCAB_SELECTED=new Set(),VOCAB_DELETING=false;
 const VOCAB_DECK_OPEN=new Set(); // category navigation
-let SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_blocks')||'null');if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]))}catch(e){}
+let SEL=new Set(t('blockNames').flatMap((name,i)=>name?[i]:[]));
+try{
+ const storage=globalThis.WFProfiles?.storage??localStorage;
+ const a=JSON.parse(storage.getItem('wf_blocks')||'null');
+ if(Array.isArray(a))SEL=new Set(a.filter(i=>Number.isInteger(i)&&i>=0&&!!t('blockNames')[i]));
+ // Library sync can deliver the actual decks after progress has already arrived.
+ const waiting=new Set(JSON.parse(storage.getItem('wf_pending_block_ids')||'[]'));
+ if(waiting.size&&typeof WFImports!=='undefined'){
+  const count=waiting.size;
+  for(const [index,id] of WFImports.blockIds||[])if(waiting.delete(id))SEL.add(index);
+  if(count!==waiting.size){
+   storage.setItem('wf_blocks',JSON.stringify([...SEL]));
+   storage.setItem('wf_pending_block_ids',JSON.stringify([...waiting]));
+  }
+ }
+}catch(e){}
 const MASKS=['blur','bar','blank','dots'];
 let MORE=null,MORE_OPEN='audio',KEEP_MORE=false;   // the ⋮ menu of the study screens (declared early: cards are drawn before the menu code is reached)
 let MASK='blur',HIDE={suffix:false,first:true};   // HIDE.suffix: also hide the ending (-ed, -ing); HIDE.first: hide the first letter too
@@ -1226,7 +1241,7 @@ function cardHTML(w,mode){
   <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${ownExampleHTML(w,mode)}
-  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('alreadyKnow')}</button><button class="btn g nx">${t('startLearningWord')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div>`}</div>
+  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('alreadyKnow')}</button><button class="btn g nx">${t('startLearningWord')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><button type="button" class="pill review-defer" style="display:block;margin:10px auto 0;min-height:36px">${t('alreadyKnow')} · ${tx('6 months','6 месяцев')}</button>`}</div>
   <div class="stamp stampL">${t(mode==='learn'?'alreadyKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?' positive':' hard'}">${t(mode==='learn'?'startLearningWord':'rateHard')}</div></div>`;
 }
 
@@ -1332,10 +1347,13 @@ function deck(steps,box,mode,screenId){
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw(mode!=='review');save();$(box).firstElementChild.classList.add('returning')}};
  function reviewBaseline(w){return WFStudy.reviewBase(PROG[w.id],reviewEdits[w.id])}
+ function reviewTime(w){return reviewEdits[w.id]?.deferredAt||WFStudy.read(PROG[w.id]).last}
  function gradeReview(w,st){
   const correction=i<highWater||!!reviewEdits[w.id],base=correction?reviewBaseline(w):WFStudy.read(PROG[w.id]);
   if(!base){toast(tx('Previous rating cannot be safely changed; it was saved before this update or changed elsewhere.','Предыдущую оценку нельзя безопасно изменить: она сохранена до обновления или изменена на другом устройстве.'));return 'unchanged'}
-  const rated=WFStudy.rate(base,st,correction?WFStudy.read(PROG[w.id]).last:Date.now(),{source:reviewSource}),record=WFStudy.reviewRecord(base,rated);
+  const at=correction?reviewTime(w):Date.now();
+  const rated=st==='defer'?WFStudy.deferKnown(base,at):WFStudy.rate(base,st,at,{source:reviewSource});
+  const record=WFStudy.reviewRecord(base,rated);
   if(!record){if(correction)toast(tx('Previous rating was kept.','Предыдущая оценка сохранена.'));return 'unchanged'}
   const next={...PROG,[w.id]:rated};
   if(!storeJSON(PKEY,next))return false;
@@ -1347,7 +1365,7 @@ function deck(steps,box,mode,screenId){
    DAILY={...daily,ids:daily.ids.filter(id=>id!==cur.id)};
    storeJSON('wf_daily_learn',DAILY);
   }
-  const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){if(mode==='review'){const result=gradeReview(cur,st);if(!result)return;if(result==='unchanged')msg=null}else if(!setStatus(cur,st,'learn'))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw(true);save()}
+  const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){if(mode==='review'){const result=gradeReview(cur,st);if(!result)return;if(result==='unchanged')msg=null;else if(st==='defer'){finishNext(cur);msg=dueText(cur)}}else if(!setStatus(cur,st,'learn'))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw(true);save()}
  function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;reviewEdits=Object.create(null);draw();save()}
  function reveal(root,w){
    root.classList.add('open');
@@ -1476,7 +1494,7 @@ function deck(steps,box,mode,screenId){
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
   // A deferred card reopened from history keeps the same first-look actions as a new card.
   const map=mode==='learn'?['familiar','learn']:['easy','good','hard','forgot'];
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[w.id],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],correcting?WFStudy.read(PROG[w.id]).last:Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[w.id],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],correcting?reviewTime(w):Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(null,'familiar');NAV[screenId].right=()=>advance(t('startLearningToast'),'learn')}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
   if(mode==='learn')reveal(root,w);
@@ -1484,6 +1502,10 @@ function deck(steps,box,mode,screenId){
   if(mode==='review')setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(mode==='learn'?(k===1?1:-1):(['forgot','hard'].includes(map[k])?1:-1),()=>advance(null,map[k]),mode==='learn'?t(k===0?'alreadyKnow':'startLearningWord'):t(['rateEasy','rateGood','rateHard','rateForgot'][k]))});
+  if(mode==='review'){
+   const defer=root.querySelector('.review-defer');
+   defer.onclick=()=>swipe.run(-1,()=>advance(null,'defer'),t('alreadyKnow'));
+  }
   if(mode==='learn')learnMemory(root,w);
   else root.querySelector('.try-again').onclick=()=>{
    clearTimeout(revealTimer);stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;clearRecallSuccess(root);root.classList.remove('open');
