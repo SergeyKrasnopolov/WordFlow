@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.73',date:'2026-12-22',changes:[{en:'Drive prefers recorded definitions and examples and prepares missing Kokoro audio for the next ten cards without a banner.',ru:'Drive выбирает определения и примеры с готовой озвучкой. Kokoro готовит недостающие записи для следующих десяти карточек без баннера.'}]},
   {version:'2.6.72',date:'2026-12-22',changes:[{en:'Drive supports headset and lock screen controls in compatible browsers. Voice practice switches to timed answers in the background.',ru:'В Drive добавлено управление с наушников и экрана блокировки в совместимых браузерах. В фоне вместо микрофона включается пауза перед ответом.'}]},
   {version:'2.6.71',date:'2026-12-22',changes:[{en:'Learn now starts with an ungraded preview. Recall the word before choosing Learn or Show again. Only one Hard is recorded. Confirming Already known twice retires a card.',ru:'Первый показ в Learn без оценки. Затем вспомните слово и выберите «Учить» или «Показать ещё». Hard учитывается один раз. После двух отметок «Уже знаю» слово выучено.'}]},
   {version:'2.6.70',date:'2026-12-22',changes:[{en:'In Review, defer a familiar card for six months. Selected study blocks now sync across devices by ID.',ru:'В Review можно отложить знакомое слово на полгода. Выбор блоков для занятий синхронизируется между устройствами.'}]},

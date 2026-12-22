@@ -20,6 +20,38 @@ function app(seed={},{prep}={}){
  open.push(dom);return {dom,w,$,ev,players,recognizers,click:s=>$(s).click()};
 }
 (async()=>{
+ // Prefer ready audio, pass explicit sources to the player, and warm the same choices we will use.
+ {
+  const a=app({wf_audio_settings:JSON.stringify({engine:'kokoro',pauseMs:0})});
+  a.ev(`
+   globalThis.__generated=[];globalThis.__cache=new Set(['Ready definition']);
+   globalThis.WFKokoro={ready:()=>true,cacheKnown:()=>true,isBusy:()=>false,eligible:()=>true,
+    hasCached:t=>__cache.has(t),get:async t=>{__generated.push(t);__cache.add(t);return new Blob(['ok'])}};
+   globalThis.__item={id:'drive-test',stem:'alpha',en:'alpha',def:'No audio || Ready definition',
+    ex:[['','No clip','.'],['','Recorded sentence','.','','ready.mp3']]};
+   drivePrefs.order='smart';drivePrefs.mode='timer';
+  `);
+  assert.equal(a.ev('driveChoice(__item,()=>0).definition.text'),'Ready definition');
+  assert.equal(a.ev('driveChoice(__item,()=>0).example.src'),'ready.mp3');
+  a.ev('globalThis.WFReading={visible:(w,i)=>i===0}');
+  assert.equal(a.ev('driveChoice(__item,()=>0).example.index'),0);
+  a.ev(`
+   delete window.WFReading;
+   drv.on=true;drv.words=[__item,...Array.from({length:14},(_,i)=>({id:'future'+i,def:'Meaning '+i,stem:'future'+i,ex:[['','Example '+i,'.']]}))];
+   prepareDriveAhead()
+  `);
+  for(let n=0;n<60&&!a.ev("__generated.includes('Example 0.')");n++)await wait(50);
+  assert(a.ev("__generated.includes('Meaning 0')&&__generated.includes('Example 0.')"));
+  assert(!a.ev("__generated.includes('Ready definition')||__generated.includes('Recorded sentence.')"));
+  assert.equal(a.ev('drivePlans.size'),11);
+  assert(a.ev("drivePlans.get('future0')===drivePlan(drv.words[1])"));
+  a.ev('cancelDriveAhead(true);drv.on=false');
+  const count=a.ev('__generated.length');await wait(190);assert.equal(a.ev('__generated.length'),count);
+  a.ev("WFKokoro.get=()=>new Promise(()=>{});document.querySelector('#drvBox').style.display='block';WFSpeech.play('Uncached test')");
+  assert(a.$('#audioGenerationNotice').hidden);
+  a.ev("document.querySelector('#drvBox').style.display='none';WFSpeech.play('Uncached test')");
+  assert(!a.$('#audioGenerationNotice').hidden);a.ev('WFSpeech.stop()');
+ }
  // Drive uses the same controls for headset events and the in-app player.
  {
   const a=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'}),wf_drive_prefs:JSON.stringify({mode:'voice',delay:45})});
