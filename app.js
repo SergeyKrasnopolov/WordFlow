@@ -7,7 +7,7 @@ const tx=(en,ru)=>LANG==='ru'?ru:en;
 function devicePrefStorage(){return globalThis.WFDeviceSettings?.storage??globalThis.WFProfiles?.storage??localStorage}
 function storeJSON(key,value){try{const storage=globalThis.WFDeviceSettings?.isPreference(key)?devicePrefStorage():(globalThis.WFProfiles?.storage ?? localStorage),next=JSON.stringify(value);if(storage.getItem(key)===next)return true;storage.setItem(key,next);window.WFCloud?.changed?.(key);return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
 let saved=[];
-/* progress: word status new -> learning (swiped left / "show again") -> known (swiped right / "got it") */
+/* Learn uses the same left and right actions for buttons and swipes. */
 const PKEY='wf_progress';
 let PROG={};try{PROG=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(PKEY)||'{}')}catch(e){}
 if(Object.values(PROG).some(v=>!v||v.version!==2)){
@@ -1221,7 +1221,8 @@ function cardSourceHTML(w){
 }
 
 function cardHTML(w,mode,recall=false,secondKnown=false){
- const learnLeft=recall?tx('Learn','Учить'):t('alreadyKnow'),again=tx('Show again','Показать ещё');
+ const learnLeft=recall?tx('I got it','Запомнил'):tx('I already know','Уже знаю');
+ const learnRight=recall?tx('Show again','Показать ещё'):t('startLearningWord');
  const learning=mode==='learn'||recall;
  const ex=w.ex.map((x,i)=>exampleHTML(x,i,w)).join('');
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
@@ -1244,8 +1245,8 @@ function cardHTML(w,mode,recall=false,secondKnown=false){
   <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${ownExampleHTML(w,mode)}
-  ${learning?`<div class="two"><button class="btn nx">${learnLeft}</button><button class="btn g nx">${again}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><button type="button" class="pill review-defer" style="display:block;margin:10px auto 0;min-height:36px">${t('alreadyKnow')} · ${secondKnown?tx('Retire card','Больше не показывать'):tx('6 months','6 месяцев')}</button>`}</div>
-  <div class="stamp stampL">${learning?learnLeft:t('rateGood')}</div><div class="stamp stampR${mode==='learn'?' positive':' hard'}">${learning?again:t('rateHard')}</div></div>`;
+  ${learning?`<div class="two"><button class="btn nx">${learnLeft}</button><button class="btn g nx">${learnRight}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><button type="button" class="pill review-defer" style="display:block;margin:10px auto 0;min-height:36px">${t('alreadyKnow')} · ${secondKnown?tx('Retire card','Больше не показывать'):tx('6 months','6 месяцев')}</button>`}</div>
+  <div class="stamp stampL">${learning?learnLeft:t('rateGood')}</div><div class="stamp stampR${mode==='learn'?' positive':' hard'}">${learning?learnRight:t('rateHard')}</div></div>`;
 }
 
 function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){

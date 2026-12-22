@@ -19,6 +19,10 @@ function app(seed={},db=new IDBFactory()){
  ev("W[0].def+=' || another meaning';W[0].ex=[['One ','attempt','.','',null,'wftext:h:1:1'],['Two ','attempts','.','',null,'wftext:o:1:2'],['Three ','attempts','.','',null,'other']]");click('[data-go="learn"]');
  const visible=()=>$$('#learn .ex:not([hidden])').length;
  assert.equal(visible(),2);click('#learn .wf-more');assert.equal(visible(),3);
+ const unknown=$$('#learn .ex')[2];
+ assert(!unknown.querySelector('.wf-source'));assert(!unknown.textContent.includes('No source'));
+ assert(unknown.querySelector('.example-quick-editor .wf-assign-source'));
+ assert.equal($$('#learn .wf-source').length,2);
  click('#learn .wf-source');const selectors=$$('dialog select');selectors[1].selectedIndex=1;click('dialog .btn');
  click('#learn [data-def-next]');assert.equal(visible(),2);assert($('#learn .ex').hidden);
  click('#learn [data-def-prev]');assert(!$('#learn .ex').hidden);

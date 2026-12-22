@@ -197,13 +197,27 @@ window.WFReading=(()=>{
    rows.forEach((row,i)=>{
     const at=matches.indexOf(row);
     row.hidden=at<0||(!expanded&&!!limit&&at>=limit);
+    const id=origin(w,i),name=id==='base'?'':names.get(id)?.trim();
     let label=row.querySelector('.wf-source');
+    const editor=row.querySelector('.example-quick-editor');
+    let assign=editor?.querySelector('.wf-assign-source');
+    if(!name||/^(?:no (?:re)?source|без метки|нет источника)$/i.test(name)){
+     label?.remove();
+     if(editor&&!assign){
+      assign=document.createElement('button');assign.className='pill wf-assign-source';assign.type='button';
+      assign.onclick=()=>settings({w,i});editor.append(assign);
+     }
+     if(assign)assign.textContent=tx('Set source','Указать источник');
+     return;
+    }
+    assign?.remove();
     if(!label){
      label=document.createElement('button');label.className='wf-source';label.type='button';
-     label.onclick=()=>settings({w,i});row.querySelector('.exhead').after(label);
+     label.onclick=()=>settings({w,i});
+     const footer=row.querySelector('.sentence-footer');
+     if(footer)footer.append(label);else row.querySelector('.exhead').after(label);
     }
-    const id=origin(w,i);
-    label.textContent=(id==='base'?tx('No source','Без метки'):names.get(id)||tx('Example','Пример'))+' ›';
+    label.textContent=name+' ›';
     label.title=tx('Change source or meaning','Изменить источник или значение');
    });
    more.hidden=!limit||matches.length<=limit;

@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.75',date:'2026-12-22',changes:[{en:'Learn shows I already know / Start learning first, then I got it / Show again. Examples without a source have no label.',ru:'В Learn сначала «Уже знаю» и «Начать учить», затем «Запомнил» и «Показать ещё». Скрыты пустые подписи источников.'}]},
   {version:'2.6.74',date:'2026-12-22',changes:[{en:'Drive checks playback when you return. Swipe between cards, read the example and translation, or replay a phrase.',ru:'Drive проверяет воспроизведение при возврате. Листайте карточки свайпом, читайте пример с переводом и повторяйте фразы.'}]},
   {version:'2.6.73',date:'2026-12-22',changes:[{en:'Drive prefers recorded definitions and examples and prepares missing Kokoro audio for the next ten cards without a banner.',ru:'Drive выбирает определения и примеры с готовой озвучкой. Kokoro готовит недостающие записи для следующих десяти карточек без баннера.'}]},
   {version:'2.6.72',date:'2026-12-22',changes:[{en:'Drive supports headset and lock screen controls in compatible browsers. Voice practice switches to timed answers in the background.',ru:'В Drive добавлено управление с наушников и экрана блокировки в совместимых браузерах. В фоне вместо микрофона включается пауза перед ответом.'}]},

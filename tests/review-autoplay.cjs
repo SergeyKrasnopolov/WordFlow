@@ -140,7 +140,10 @@ function app(seed={},{prep}={}){
   assert(!a.$('#learn .wc.open'));assert(!a.$('#learn .learn-entry'));
   a.ev('NAV.learn.right()');assert(!a.$('#learn .wc.leaving'));
   a.$('#learn .kbinput').value=a.ev('NAV.learn.cur().stem');a.click('#learn .kbcheck');await wait(420);
-  assert(a.$('#learn .wc.open'));assert.equal(a.$('#learn [data-grade=learn]').textContent,'Learn');
+  assert(a.$('#learn .wc.open'));assert.equal(a.$('#learn [data-grade=learn]').textContent,'I got it');
+  assert.equal(a.$('#learn [data-grade=again]').textContent,'Show again');
+  assert.equal(a.$('#learn .stampL').textContent,'I got it');
+  assert.equal(a.$('#learn .stampR').textContent,'Show again');
   a.click('#learn [data-grade=again]');await wait(360);
   assert.deepEqual(JSON.parse(a.w.localStorage.wf_progress)[id].history.map(x=>x.rating),[2]);
   const b=app({...a.w.localStorage});b.ev("go('learn')");
