@@ -20,6 +20,38 @@ function app(seed={},{prep}={}){
  open.push(dom);return {dom,w,$,ev,players,recognizers,click:s=>$(s).click()};
 }
 (async()=>{
+ // Drive uses the same controls for headset events and the in-app player.
+ {
+  const a=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'}),wf_drive_prefs:JSON.stringify({mode:'voice',delay:45})});
+  const actions={},session={setActionHandler(k,v){actions[k]=v}};
+  Object.defineProperty(a.w.navigator,'mediaSession',{value:session});
+  a.w.MediaMetadata=class{constructor(data){Object.assign(this,data)}};
+  a.ev("go('free');showTab('drive');globalThis.__finish=null;WFSpeech.play=(t,o)=>__finish=o.onend");
+  const hidden=v=>{Object.defineProperty(a.w.document,'hidden',{value:v,configurable:true});a.w.document.dispatchEvent(new a.w.Event('visibilitychange'))};
+  hidden(false);a.click('#drvBtn');
+  assert.equal(session.playbackState,'playing');assert.match(session.metadata.artist,/1 \/ 2/);
+  a.ev('globalThis.__pauses=0;WFSpeech.pause=()=>++__pauses;WFSpeech.resume=()=>true');
+  actions.pause();actions.pause();assert.equal(a.ev('__pauses'),1);
+  assert.match(a.$('#drvPause').textContent,/Resume/);
+  actions.play();assert.equal(session.playbackState,'playing');
+  a.ev('__finish();__finish()');assert.equal(a.ev('drv.phase'),'listen');
+  const mic=a.ev('drv.rec');hidden(true);
+  assert(!a.ev('drv.rec'));assert.equal(a.ev('drv.phase'),'wait');assert(!a.ev('drv.paused'));
+  mic.onend();assert.equal(a.ev('drv.phase'),'wait');
+  actions.pause();actions.pause();assert(a.ev('drv.paused'));assert.equal(a.ev('drv.timer'),null);
+  assert.equal(session.playbackState,'paused');actions.play();actions.play();
+  assert(!a.ev('drv.paused'));assert.equal(a.ev('drv.phase'),'wait');
+  a.ev('driveWaitAudio.audio.onended()');assert.equal(a.ev('drv.phase'),'speaking');
+  assert.equal(a.w.localStorage.getItem('wf_drive_difficulty'),null);
+  actions.nexttrack();assert.match(session.metadata.artist,/2 \/ 2/);
+  a.ev('__finish();__finish()');assert.equal(a.ev('drv.phase'),'wait');
+  actions.pause();hidden(false);actions.previoustrack();assert(a.ev('drv.paused'));
+  assert.equal(a.ev('drv.k'),0);actions.play();a.ev('__finish();__finish()');
+  assert.equal(a.ev('drv.phase'),'listen');
+  const stale=actions.play;actions.stop();stale();assert(!a.ev('drv.on'));
+  assert.equal(session.metadata,null);assert.equal(session.playbackState,'none');
+  assert(Object.values(actions).every(v=>v===null));assert.equal(a.ev('driveMedia'),null);
+ }
  // A stale local session may predate a deferral on this or another device.
  {
   const study=require('../study.js'),known=study.deferKnown(null),seed={
