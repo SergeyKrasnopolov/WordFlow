@@ -36,19 +36,42 @@ function app(seed={},{prep}={}){
   assert(new Set([...b.w.document.querySelectorAll('#review .nx small')].map(n=>n.textContent)).size>1);
  }
  {
-  const a=app();a.ev("go('learn')");const id=a.ev('NAV.learn.cur().id');
-  a.click('#learn [data-grade=familiar]');await wait(340);
-  assert(a.ev('PROG['+JSON.stringify(id)+'].deferredUntil')>Date.now());
-  a.click('#lprev');a.click('#learn [data-grade=learn]');await wait(340);
-  a.ev("go('review')");assert.equal(a.ev('NAV.review.cur().id'),id);
-  assert(!JSON.parse(a.w.localStorage.wf_progress)[id].deferredUntil);
-  const labels=[...a.w.document.querySelectorAll('#review .nx small')].map(n=>n.textContent);
-  assert.equal(labels.length,4);assert(!labels.some(t=>t.includes('month')));
-  assert(new Set(labels).size>1);
-  a.click('#review .showbtn');a.click('#review [data-grade=forgot]');await wait(340);
-  const saved=JSON.parse(a.w.localStorage.wf_progress)[id];
-  assert.equal(saved.history.length,1);assert.equal(saved.history[0].rating,1);
-  assert(saved.due-Date.now()<=61000);
+  const a=app({wf_daily_goal:'1'});a.ev("go('learn')");const id=a.ev('NAV.learn.cur().id');
+  a.click('#learn [data-grade=familiar]');await wait(360);
+  assert(JSON.parse(a.w.localStorage.wf_progress)[id].deferredUntil>Date.now());
+  a.click('#lprev');a.click('#learn [data-grade=again]');await wait(360);
+  const first=JSON.parse(a.w.localStorage.wf_progress)[id];
+  assert(!first.deferredUntil&&!first.knownCount&&first.learnPending);
+  assert.equal(first.history.length,0);assert.equal(first.card.reps,0);
+  assert.equal(a.ev('NAV.learn.cur().id'),id);
+  assert.equal(a.ev("queueFor('review').length"),0);
+  assert(!a.$('#learn .wc.open'));assert(!a.$('#learn .learn-entry'));
+  a.ev('NAV.learn.right()');assert(!a.$('#learn .wc.leaving'));
+  a.$('#learn .kbinput').value=a.ev('NAV.learn.cur().stem');a.click('#learn .kbcheck');await wait(420);
+  assert(a.$('#learn .wc.open'));assert.equal(a.$('#learn [data-grade=learn]').textContent,'Learn');
+  a.click('#learn [data-grade=again]');await wait(360);
+  assert.deepEqual(JSON.parse(a.w.localStorage.wf_progress)[id].history.map(x=>x.rating),[2]);
+  const b=app({...a.w.localStorage});b.ev("go('learn')");
+  assert.equal(b.ev('NAV.learn.cur().id'),id);assert(!b.$('#learn .wc.open'));
+  for(const action of ['again','learn']){
+   b.click('#learn .showbtn');b.click('#learn [data-grade='+action+']');await wait(360);
+  }
+  const done=JSON.parse(b.w.localStorage.wf_progress)[id];
+  assert.deepEqual(done.history.map(x=>x.rating),[2,3]);assert(!done.learnPending);
+  assert(b.$('#learn .daily-done'));assert.equal(b.ev('dailyCount()'),1);
+  b.click('#lprev');b.click('#learn .showbtn');b.click('#learn [data-grade=again]');await wait(360);
+  assert.deepEqual(JSON.parse(b.w.localStorage.wf_progress)[id].history.map(x=>x.rating),[2]);
+ }
+ {
+  const study=require('../study.js'),known=study.deferKnown(null,Date.now()-200*86400000);
+  const a=app({wf_progress:JSON.stringify({attempt:known,maintain:study.introduce()})});
+  a.ev("go('review')");a.click('#review .showbtn');
+  assert.match(a.$('#review .review-defer').textContent,/Retire card/);
+  a.click('#review .review-defer');await wait(360);
+  assert(a.ev('learned(W.find(w=>w.id==="attempt"))'));
+  assert(!a.ev("queueFor('review').some(w=>w.id==='attempt')"));
+  a.click('#rprev');a.click('#review .showbtn');a.click('#review [data-grade=good]');await wait(360);
+  assert(!a.ev('PROG.attempt.masteredAt'));assert.equal(a.ev('PROG.attempt.history.length'),1);
  }
  {
   const a=app({wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})});

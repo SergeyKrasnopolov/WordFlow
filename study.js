@@ -35,7 +35,10 @@
   const lastDay=new Date(due.getFullYear(),due.getMonth()+1,0).getDate();
   due.setDate(Math.min(day,lastDay));
   const card=F.createEmptyCard(new Date(now));card.due=due;
-  return {...s,seen:true,deferredUntil:due.getTime(),card:serialize(card),due:due.getTime(),last:now};
+  const {learnPending,learnHard,deferredUntil,...rest}=s;
+  const knownCount=(s.knownCount||s.deferredUntil)?2:1;
+  return {...rest,seen:true,knownCount,...(knownCount===2?{masteredAt:now}:{deferredUntil:due.getTime()}),
+   card:serialize(card),due:due.getTime(),last:now};
  }
  function introduce(value,now=Date.now()){
   const s=read(value);
@@ -49,8 +52,8 @@
   const s=read(value),source=options.source||(rating==='learn'?'learn':'review');
   if(rating==='learn'||source==='learn')return introduce(s,now);
   const grades={again:F.Rating.Again,forgot:F.Rating.Again,hard:F.Rating.Hard,good:F.Rating.Good,easy:F.Rating.Easy};
-  if(!grades[rating])return s;
-  if(s.seen&&s.due>now&&!['story','manual'].includes(options.source))return s;
+  if(!grades[rating]||s.masteredAt||(s.learnPending&&source!=='recall'))return s;
+  if(s.seen&&s.due>now&&!['story','manual','recall'].includes(options.source))return s;
   if(!s.seen&&!['review','manual','story'].includes(source))return s;
   // Story exposure before the first actual review cannot initialize FSRS memory.
   if(source==='story'&&s.card.state===F.State.New&&!s.deferredUntil)return introduce(s,now);
@@ -60,6 +63,28 @@
   return {...rest,seen:true,card:serialize(result.card),due:result.card.due.getTime(),last:now,
    history:[...(s.history||[]),{...serialize(result.log),source,scheduler:'ts-fsrs@5.4.2'}]};
  }
+ // Only the first unsuccessful recall affects scheduling. The preview has no grade.
+ function learnStep(value,action,now=Date.now()){
+  const s=read(value);
+  if(s.masteredAt){
+   if(action!=='again')return s;
+   // An explicit choice to restart from the dictionary reopens a retired word.
+   const {masteredAt,knownCount,...rest}=s;
+   return {...rest,learnPending:true,learnHard:false,introducedAt:now};
+  }
+  if(!s.learnPending){
+   if(action==='familiar')return deferKnown(s,now);
+   if(action!=='again')return s;
+   return {...introduce(s,now),learnPending:true,learnHard:false};
+  }
+  if(action==='again'){
+   if(s.learnHard)return s;
+   return {...rate(s,'hard',now,{source:'recall'}),learnHard:true};
+  }
+  if(action!=='learn')return s;
+  const {learnPending,learnHard,...graded}=rate(s,'good',now,{source:'recall'});
+  return graded;
+ }
  // A review correction replaces the last event, never adds a second review.
  function reviewStamp(value){
   const s=read(value),h=s.history||[],log=h.at(-1),card=serialize(s.card);
@@ -67,7 +92,7 @@
  }
  function reviewRecord(before,after){
   const s=read(before),a=read(after);
-  const deferred=!!a.deferredUntil&&a.deferredUntil===a.due&&after.last>0;
+  const deferred=!!(a.masteredAt||a.deferredUntil)&&after.last>0;
   if((a.history||[]).length!==(s.history||[]).length+(deferred?0:1))return null;
   const {history,...base}=serialize(s);
   return {base,stamp:reviewStamp(a),...(deferred?{deferredAt:after.last}:{})};
@@ -75,7 +100,7 @@
  function reviewBase(value,record){
   if(!record?.base||typeof record.stamp!=='string'||reviewStamp(value)!==record.stamp)return null;
   const h=read(value).history||[];
-  if(record.deferredAt&&value.deferredUntil)return {...record.base,history:h};
+  if(record.deferredAt&&(value.deferredUntil||value.masteredAt))return {...record.base,history:h};
   if(!h.length)return null;
   return {...record.base,history:h.slice(0,-1)};
  }
@@ -117,7 +142,7 @@
   const alt=wordForms(w).map(f=>escapeRx(f.toLowerCase())).sort((a,b)=>b.length-a.length).join('|');
   return (String(text).match(new RegExp('(^|[^a-z])(?:'+alt+')(?=$|[^a-z])','gi'))||[]).length;
  }
- function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual'].includes(log.source)).length}
- const api={successCount,read,rate,reviewRecord,reviewBase,introduce,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual','recall'].includes(log.source)).length}
+ const api={learnStep,successCount,read,rate,reviewRecord,reviewBase,introduce,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&!s.learnPending&&!s.masteredAt&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

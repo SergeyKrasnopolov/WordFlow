@@ -46,3 +46,19 @@ assert.equal(S.successCount(s),8);assert.equal(S.successCount(S.rate(null,'learn
 
 // An already-familiar card can enter FSRS immediately when the user changes their mind.
 const familiar=S.deferKnown(null,now);const restarted=S.rate(familiar,'learn',now,{source:'manual'});assert.equal(restarted.deferredUntil,undefined);assert.equal(restarted.history.length,0);assert.equal(restarted.card.reps,0);assert.equal(restarted.due,now);assert(restarted.due<familiar.due);
+{
+ const preview=S.learnStep(null,'again',now);
+ assert(!S.isDue(preview,now+100*86400000));assert.equal(preview.history.length,0);
+ const direct=S.learnStep(preview,'learn',now+1000);
+ assert.equal(direct.card.reps,1);assert.equal(S.successCount(direct),1);
+ assert(S.isDue(direct,direct.due));assert.deepEqual(direct.history.map(h=>h.rating),[3]);
+ let repeated=preview;
+ for(let i=1;i<=10;i++)repeated=S.learnStep(JSON.parse(JSON.stringify(repeated)),'again',now+i*86400000);
+ assert.equal(repeated.card.reps,1);assert.equal(repeated.history.length,1);
+ assert.equal(repeated.last,now+86400000);assert(!S.isDue(repeated,now+12*86400000));
+ const done=S.learnStep(repeated,'learn',now+12*86400000);
+ assert.deepEqual(done.history.map(h=>h.rating),[2,3]);assert.equal(S.successCount(done),1);
+ const first=S.learnStep(null,'familiar',now),second=S.deferKnown(first,first.due);
+ assert(second.masteredAt);assert(!S.isDue(second,now+5000*86400000));
+ assert(!S.reviewBase(second,S.reviewRecord(first,second)).masteredAt);
+}

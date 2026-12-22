@@ -21,7 +21,7 @@ L.en.wordsLearned='Words learned';L.ru.wordsLearned='Выучено слов';
 L.en.progress='Learning progress';L.ru.progress='Прогресс обучения';
 const state=w=>WFStudy.read(PROG[w.id]);
 let NEXT=[];try{const a=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_next')||'[]');if(Array.isArray(a))NEXT=[...new Set(a)].filter(id=>typeof id==='string')}catch(e){}
-const learned=w=>PROG[w.id]!=null&&WFStudy.successCount(PROG[w.id])>=6;
+const learned=w=>PROG[w.id]!=null&&(!!PROG[w.id].masteredAt||WFStudy.successCount(PROG[w.id])>=6);
 const status=w=>learned(w)?'known':NEXT.includes(w.id)?'next':state(w).seen?'learning':'new';
 function toggleNext(w,keepCurrent=false){const adding=!NEXT.includes(w.id),next=adding?[...NEXT,w.id]:NEXT.filter(id=>id!==w.id);if(!storeJSON('wf_next',next))return;NEXT=next;if(adding){if(![...SEL].some(i=>inBlock(w,i))){SEL.add(w.block);storeJSON('wf_blocks',[...SEL])}if(keepCurrent)NAV.learn.queueAfterCurrent(w);else NAV.learn.prioritize(w)}refreshProgressViews()}
 function finishNext(w){if(!NEXT.includes(w.id))return;const next=NEXT.filter(id=>id!==w.id);if(storeJSON('wf_next',next)){NEXT=next;refreshProgressViews()}}
@@ -100,7 +100,7 @@ function queueFor(mode){
   for(const w of selected){
    if(PROG[w.id]==null)continue;
    const p=state(w);
-   if(p.seen&&p.due<=now&&(!HIDE_LEARNED||!learned(w)))due.push({w,due:p.due});
+   if(p.seen&&!p.learnPending&&!p.masteredAt&&p.due<=now&&(!HIDE_LEARNED||!learned(w)))due.push({w,due:p.due});
   }
   return due.sort((a,b)=>a.due-b.due).map(entry=>entry.w);
  }
@@ -110,7 +110,8 @@ function queueFor(mode){
   for(const id of NEXT){const w=available.get(id);if(w&&!learned(w))priority.push(w)}
  }
  const first=new Set(priority);
- return priority.concat(selected.filter(w=>!first.has(w)&&(PROG[w.id]==null||!state(w).seen)));
+ const waiting=selected.filter(w=>!first.has(w)&&PROG[w.id]?.learnPending);
+ return priority.concat(waiting,selected.filter(w=>!first.has(w)&&(PROG[w.id]==null||!state(w).seen)));
 }
 // Study changes are synchronous. Rebuild hidden vocabulary only on return.
 let vocabularyDirty=false;
@@ -1219,7 +1220,9 @@ function cardSourceHTML(w){
  return '<button type="button" class="pill card-source" data-card-decks="'+esc(String(w.id||'')).replace(/"/g,'&quot;')+'" title="'+esc(full).replace(/"/g,'&quot;')+'" style="margin:0;padding:4px 7px;font-size:10px;line-height:1.2;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:auto;background:var(--s1);color:var(--mu);border:1px solid var(--ln)">'+ (extra?'+'+extra+' · ':'')+esc(short)+'</button>';
 }
 
-function cardHTML(w,mode){
+function cardHTML(w,mode,recall=false,secondKnown=false){
+ const learnLeft=recall?tx('Learn','Учить'):t('alreadyKnow'),again=tx('Show again','Показать ещё');
+ const learning=mode==='learn'||recall;
  const ex=w.ex.map((x,i)=>exampleHTML(x,i,w)).join('');
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
@@ -1241,8 +1244,8 @@ function cardHTML(w,mode){
   <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${ownExampleHTML(w,mode)}
-  ${mode==='learn'?`<div class="two"><button class="btn nx">${t('alreadyKnow')}</button><button class="btn g nx">${t('startLearningWord')}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><button type="button" class="pill review-defer" style="display:block;margin:10px auto 0;min-height:36px">${t('alreadyKnow')} · ${tx('6 months','6 месяцев')}</button>`}</div>
-  <div class="stamp stampL">${t(mode==='learn'?'alreadyKnow':'rateGood')}</div><div class="stamp stampR${mode==='learn'?' positive':' hard'}">${t(mode==='learn'?'startLearningWord':'rateHard')}</div></div>`;
+  ${learning?`<div class="two"><button class="btn nx">${learnLeft}</button><button class="btn g nx">${again}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><button type="button" class="pill review-defer" style="display:block;margin:10px auto 0;min-height:36px">${t('alreadyKnow')} · ${secondKnown?tx('Retire card','Больше не показывать'):tx('6 months','6 месяцев')}</button>`}</div>
+  <div class="stamp stampL">${learning?learnLeft:t('rateGood')}</div><div class="stamp stampR${mode==='learn'?' positive':' hard'}">${learning?again:t('rateHard')}</div></div>`;
 }
 
 function attachSwipe(el,onLeft,onRight,canAdvance=()=>true,onLeave=()=>{}){
@@ -1312,14 +1315,21 @@ function restoreStudyQueue(ids){
 }
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=null,reviewSource='review',started=false,pending=null,reviewEdits=Object.create(null);
+ let visits=[];
  const sessionKey='wf_session_'+mode;
  try{
   const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');
   const restored=x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&restoreStudyQueue(x.ids);
-  if(restored){queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null}}catch(e){}
+  if(restored){if(mode==='learn'&&Array.isArray(x.visits))visits=x.visits;queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null}}catch(e){}
  if(!queue)queue=queueFor(mode);
+ else if(mode==='learn'){
+  // Progress sync may introduce pending recalls absent from this device's session.
+  const scheduled=new Set(queue.slice(i));
+  const missing=pool().filter(w=>PROG[w.id]?.learnPending&&!scheduled.has(w));
+  if(missing.length)queue.splice(Math.max(i+1,highWater),0,...missing);
+ }
  let inputTimer;
- function save(){clearTimeout(inputTimer);if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,...(mode==='review'?{reviewEdits}: {})});}
+ function save(){clearTimeout(inputTimer);if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,...(mode==='review'?{reviewEdits}:{visits})});}
  // Session IDs can outlive a change of schedule. Never drop a past grade
  // being corrected with Back, or an explicitly requested early review.
  function discardStaleReviews(){
@@ -1359,14 +1369,53 @@ function deck(steps,box,mode,screenId){
   if(!storeJSON(PKEY,next))return false;
   PROG=next;vocabularyDirty=true;reviewEdits[w.id]=record;return true;
  }
- function advance(msg,st){const cur=queue[i];if(!cur||(mode==='review'&&!$(box).querySelector('.wc.open')))return;if(mode==='learn'&&i<highWater&&state(cur).seen&&!!state(cur).deferredUntil===(st==='familiar')){i++;pending=null;draw(true);save();return}const wasNew=mode==='learn'&&(!state(cur).seen||!!state(cur).deferredUntil);if(st==='familiar'){if(!deferWord(cur))return;
-  const daily=dailyState();
-  if(daily.ids.includes(cur.id)){
-   DAILY={...daily,ids:daily.ids.filter(id=>id!==cur.id)};
-   storeJSON('wf_daily_learn',DAILY);
+ function advanceLearn(cur,st){
+  const visit=visits[i]?.id===cur.id?visits[i]:null,current=PROG[cur.id];
+  if(visit?.action===st)return true;
+  // Back replaces this encounter, including any later attempts on the same word.
+  const latest=visit&&visits.findLast(v=>v?.id===cur.id);
+  if(latest&&latest.stamp!==learnStamp(current))return true;
+  const base=visit?visit.before:current;
+  const graded=WFStudy.learnStep(base,st);
+  const next={...PROG,[cur.id]:graded};
+  if(!storeJSON(PKEY,next))return false;
+  PROG=next;
+  visits[i]={id:cur.id,before:base,action:st,stamp:learnStamp(graded)};
+  if(visit){
+   for(let j=queue.length-1;j>i;j--)if(queue[j].id===cur.id){
+    queue.splice(j,1);visits.splice(j,1);if(j<highWater)highWater--;
+   }
   }
-  const due=state(cur).due;msg=tx('Already known · next review: ','Уже знакомо · повторение: ')+new Date(due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})}else if(st){if(mode==='review'){const result=gradeReview(cur,st);if(!result)return;if(result==='unchanged')msg=null;else if(st==='defer'){finishNext(cur);msg=dueText(cur)}}else if(!setStatus(cur,st,'learn'))return}if(mode==='learn'&&wasNew&&st==='learn')markDailyLearn(cur);if(mode==='learn')finishNext(cur);if(msg)toast(msg);i++;highWater=Math.max(highWater,i);pending=null;draw(true);save()}
- function restart(){pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;reviewEdits=Object.create(null);draw();save()}
+  if(st==='familiar'){
+   const daily=dailyState();
+   if(daily.ids.includes(cur.id)){
+    DAILY={...daily,ids:daily.ids.filter(id=>id!==cur.id)};
+    storeJSON('wf_daily_learn',DAILY);
+   }
+   toast(dueText(cur));
+  }else{
+   if(!base?.seen||base.deferredUntil)markDailyLearn(cur);
+   if(st==='again'){
+    // Keep at most one future encounter, a few cards away when possible.
+    const pos=Math.max(i+1,highWater);
+    if(queue.indexOf(cur,pos)===-1)queue.splice(pos+3,0,cur);
+   }
+  }
+  finishNext(cur);refreshProgressViews();return true;
+ }
+ function learnStamp(p){return JSON.stringify([p?.last,p?.introducedAt,p?.due,p?.history?.length,p?.learnPending,p?.masteredAt])}
+ function advance(msg,st){
+  const cur=queue[i];if(!cur||!$(box).querySelector('.wc.open'))return;
+  if(mode==='learn'){if(!advanceLearn(cur,st))return}
+  else{
+   const result=gradeReview(cur,st);if(!result)return;
+   if(result==='unchanged')msg=null;
+   else if(st==='defer'){finishNext(cur);msg=dueText(cur)}
+  }
+  if(msg)toast(msg);
+  i++;highWater=Math.max(highWater,i);pending=null;draw(true);save();
+ }
+ function restart(){visits=[];pending=null;started=true;reviewSource='review';queue=queueFor(mode);i=0;highWater=0;reviewEdits=Object.create(null);draw();save()}
  function reveal(root,w){
    root.classList.add('open');
    voiceRow(root.querySelector('.rbox'),'w:'+w.id,w.stem);
@@ -1380,7 +1429,21 @@ function deck(steps,box,mode,screenId){
      const play=slot.querySelector('.vplay'),sentence=exEl.querySelector('.example-play');sentence.disabled=false;bindAudioText(sentence,slot.querySelector('.vv'),exampleKey(w,idx));play.hidden=true;
    });
  }
- function draw(cardTransition=false,skipAutoplay=false){discardStaleReviews();if(document.querySelector('.scr.on')?.id===screenId)scheduleAhead();const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;paintStudySteps($(steps),i,queue.length);
+ function draw(cardTransition=false,skipAutoplay=false){
+  discardStaleReviews();
+  if(mode==='learn'&&i>=highWater){
+   // A saved queue may predate progress from another device.
+   while(i<queue.length){
+    const w=queue[i],p=PROG[w.id];
+    if(!p||p.learnPending||!state(w).seen||(NEXT.includes(w.id)&&!learned(w))||(i===0&&reviewSource==='manual'))break;
+    queue.splice(i,1);pending=null;
+   }
+   if(dailyCount()>=dailyLimit()&&!PROG[queue[i]?.id]?.learnPending){
+    const waiting=queue.findIndex((w,k)=>k>i&&PROG[w.id]?.learnPending);
+    if(waiting>i){queue.splice(i,0,...queue.splice(waiting,1));pending=null}
+   }
+  }
+  if(document.querySelector('.scr.on')?.id===screenId)scheduleAhead();const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;paintStudySteps($(steps),i,queue.length);
   const dailyEl=$('#ldaily');if(dailyEl){if(mode==='learn'){const count=dailyCount(),limit=dailyLimit(),pct=Math.min(100,Math.round(count/limit*100));dailyEl.innerHTML=`<div class="daily-head"><span>${tx('Today','Сегодня')}</span><b>${count} / ${limit}</b></div><div class="daily-bar" role="progressbar" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${pct}%"></i></div>`;dailyEl.hidden=false}else dailyEl.hidden=true}
   if(mode==='learn'&&i>=highWater&&i<queue.length&&(!state(queue[i]).seen||state(queue[i]).deferredUntil)&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><label class="daily-amount" for="dailyAmount"><span>${tx('Extra words','Дополнительные слова')}</span><input id="dailyAmount" type="number" inputmode="numeric" min="1" max="100" step="1" value="5"></label><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;const amount=$('#dailyAmount'),more=$('#dailyMore');const update=()=>{const n=Number(amount.value);more.disabled=!Number.isInteger(n)||n<1||n>100;more.textContent=more.disabled?tx('Enter 1–100 words','Введите от 1 до 100 слов'):tx('Add '+n+' more '+(n===1?'word':'words'),'Добавить ещё: '+n);return !more.disabled};amount.oninput=update;amount.onchange=update;more.onclick=()=>{if(update())addDailyWords(Number(amount.value))};amount.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){e.preventDefault();more.click()}};$('#dailyReview').onclick=()=>go('review');update();return}
   if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
@@ -1392,7 +1455,11 @@ function deck(steps,box,mode,screenId){
   const isOk=g=>forms.includes(g),pre=g=>forms.some(f=>f.startsWith(g)),refFor=g=>forms.find(f=>f.startsWith(g))||target;
   const norm=()=>kbinput.value.trim().toLowerCase().replace(/\s+/g,' ');
   const vis=c=>c===' '?'␣':esc(c);
-  const c=$(box);c.innerHTML=cardHTML(w,mode);const root=c.firstElementChild;
+  const recall=mode==='learn'&&!!(visits[i]?.id===w.id?visits[i].before:PROG[w.id])?.learnPending;
+  if(mode==='learn'&&pending&&!!pending.recall!==recall)pending=null;
+  const testing=mode==='review'||recall,view=testing?'review':'learn';
+  const base=mode==='review'&&reviewEdits[w.id]?reviewBaseline(w):PROG[w.id];
+  const c=$(box);c.innerHTML=cardHTML(w,view,recall,!!(base?.knownCount||base?.deferredUntil));const root=c.firstElementChild;
 
 
   function translationPanel(button){
@@ -1439,9 +1506,9 @@ function deck(steps,box,mode,screenId){
   mic.onclick=()=>{
     if(done)return;
     // dictate() owns the current session; do not cancel it before a second tap.
-    if(mode==='review'&&root.dataset.answer==='choice')resetAnswerMode();   // the dictated word goes into the (hidden) typing field
+    if(testing&&root.dataset.answer==='choice')resetAnswerMode();   // the dictated word goes into the (hidden) typing field
     dictate(mic,(tr,alts=[])=>{
-      if(mode!=='review'){kbinput.value=tr.trim();kbinput.dispatchEvent(new Event('input'));return}
+      if(!testing){kbinput.value=tr.trim();kbinput.dispatchEvent(new Event('input'));return}
       const heard=[tr,...alts].map(a=>a.trim().toLowerCase().replace(/[.,!?]/g,'').replace(/\s+/g,' '));
       kbinput.value=heard.find(isOk)||heard.find(isSyn)||heard[0]||'';kbinput.dispatchEvent(new Event('input'));
       if(kbinput.value)doCheck();
@@ -1469,7 +1536,7 @@ function deck(steps,box,mode,screenId){
   kbcheck.onclick=doCheck;
   showbtn.onclick=()=>{done=true;lock();reveal(root,w);root.studyAudio.startRevealed()};
 
-  if(mode==='review'){
+  if(testing){
    const grid=root.querySelector('.answer-choices'),note=root.querySelector('.choice-note'),modeButton=root.querySelector('.choosebtn');
    const normalize=v=>v.toLowerCase().replace(/^to\s+/,'').trim();
    const excluded=new Set([target,...(w.syn||[]).map(normalize)]);
@@ -1493,20 +1560,20 @@ function deck(steps,box,mode,screenId){
 
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
   // A deferred card reopened from history keeps the same first-look actions as a new card.
-  const map=mode==='learn'?['familiar','learn']:['easy','good','hard','forgot'];
+  const map=mode==='learn'?[recall?'learn':'familiar','again']:['easy','good','hard','forgot'];
   root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[w.id],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],correcting?reviewTime(w):Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
-  if(mode==='learn'){NAV[screenId].left=()=>advance(null,'familiar');NAV[screenId].right=()=>advance(t('startLearningToast'),'learn')}
+  if(mode==='learn'){NAV[screenId].left=()=>advance(null,map[0]);NAV[screenId].right=()=>advance(null,map[1])}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
-  if(mode==='learn')reveal(root,w);
-  const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>mode!=='review'||root.classList.contains('open'),()=>{if(mode==='review')leaveReviewCard(root)});
-  if(mode==='review')setTimeout(()=>focusStudyInput(),0);
+  if(!testing)reveal(root,w);
+  const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>root.classList.contains('open'),()=>{if(mode==='review')leaveReviewCard(root)});
+  if(testing)setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(mode==='learn'?(k===1?1:-1):(['forgot','hard'].includes(map[k])?1:-1),()=>advance(null,map[k]),mode==='learn'?t(k===0?'alreadyKnow':'startLearningWord'):t(['rateEasy','rateGood','rateHard','rateForgot'][k]))});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(mode==='learn'?(k===1?1:-1):(['forgot','hard'].includes(map[k])?1:-1),()=>advance(null,map[k]),mode==='learn'?b.textContent:t(['rateEasy','rateGood','rateHard','rateForgot'][k]))});
   if(mode==='review'){
    const defer=root.querySelector('.review-defer');
    defer.onclick=()=>swipe.run(-1,()=>advance(null,'defer'),t('alreadyKnow'));
   }
-  if(mode==='learn')learnMemory(root,w);
+  if(!testing)learnMemory(root,w);
   else root.querySelector('.try-again').onclick=()=>{
    clearTimeout(revealTimer);stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;clearRecallSuccess(root);root.classList.remove('open');
    kbinput.value='';kbinput.disabled=false;mic.disabled=false;kbcheck.disabled=false;helpbtn.disabled=false;showbtn.disabled=false;
@@ -1514,13 +1581,13 @@ function deck(steps,box,mode,screenId){
    kbfield.classList.remove('ok','bad','near','short','empty');kbmsg.textContent='';helphint.textContent='';helphint.style.opacity=0;attemptsEl.textContent=t('attempts',attempts);kbinput.focus({preventScroll:true});save();
   };
   bindOwnExample(root,w);
-  const audio=cardAudio(root,w,mode);root.querySelector('.playall').onclick=()=>audio.continueAudio();
-  const snapshot=()=>({attempts,done,success:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
+  const audio=cardAudio(root,w,view);root.querySelector('.playall').onclick=()=>audio.continueAudio();
+  const snapshot=()=>({recall,attempts,done,success:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
   NAV[screenId].capture=snapshot;
   if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
    if(x.answer&&root.dataset.answer!==x.answer)root.querySelector('[data-answer="choice"]')?.click();
    root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
-   if(x.open||done){reveal(root,w);if(mode==='review')lock()}
+   if(x.open||done){reveal(root,w);if(testing)lock()}
    const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing);root.querySelector('.learn-show').hidden=!root.classList.contains('practicing')}
    if(x.success)showRecallSuccess(root,x.successValue||x.memory||x.input||w.stem);
   }
@@ -1533,7 +1600,7 @@ function deck(steps,box,mode,screenId){
   const boundary=Math.max(i+1,highWater);
   queue=[...queue.slice(0,boundary),w,...queue.slice(boundary).filter(item=>item.id!==w.id)];
   save();
- },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
+ },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{visits=[];started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
 let restoringBackup=false;
@@ -1620,7 +1687,7 @@ function learnMemory(root,w){
  root.querySelector('.try-again').onclick=()=>{clearRecallSuccess(root);input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));practice(true);input.focus({preventScroll:true});NAV.learn.save()};
  root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';input.blur()};
 }
-function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector(screen.id==='learn'?'.learn-input':'.kbinput');return input&&!input.disabled&&!input.closest('[hidden]')&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
+function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector('.learn-input')||screen.querySelector('.kbinput');return input&&!input.disabled&&!input.closest('[hidden]')&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
 // Vertical keyboard navigation follows the visible card, not the autoplay sequence.
 function desktopCardKeyboard(){return globalThis.WFDeviceSettings?globalThis.WFDeviceSettings.mode==='desktop':!(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||''))}
 function cardKeyboardStops(root){
@@ -1688,7 +1755,7 @@ document.addEventListener('keydown',e=>{
  if(study&&e.key==='Escape'&&root?.querySelector('.card-key-focus')&&active.matches('.definition-play,.example-play,.word-play')){e.preventDefault();clearCardKeyboard(root);return}
  if(active.closest?.('.own-example'))return;
  if(e.key==='?'&&!editing&&!e.ctrlKey){e.preventDefault();if(!e.repeat)openShortcuts();return}
- if(study&&e.ctrlKey&&e.key==='Enter'){e.preventDefault();if(!e.repeat)root?.querySelector(scr==='learn'?'.learn-help':'.helpbtn')?.click();return}
+ if(study&&e.ctrlKey&&e.key==='Enter'){e.preventDefault();if(!e.repeat)root?.querySelector(root.querySelector('.learn-entry')?'.learn-help':'.helpbtn')?.click();return}
  if(study&&(e.code==='Space'||e.key===' ')){
   const selected=desktopCardKeyboard()&&root?.contains(active)&&active.matches('.definition-play,.example-play,.word-play')&&!active.disabled?active:null;
   if(selected&&e.repeat){e.preventDefault();return}
@@ -1706,11 +1773,11 @@ document.addEventListener('keydown',e=>{
  if(study&&e.key==='ArrowLeft'&&e.shiftKey&&!e.repeat){e.preventDefault();$(scr==='learn'?'#lprev':'#rprev').click();return}
  if(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable)return;
  /* Enter while the word is already shown = rate Good (a focused button still handles Enter itself) */
- if(scr==='review'&&e.key==='Enter'&&!e.shiftKey&&!e.repeat&&root?.classList.contains('open')&&!root.classList.contains('leaving')&&!active.closest('button,a,summary,[role="button"],[role="radio"],[role="switch"],[role="menuitem"]')){e.preventDefault();root.querySelectorAll('.nx')[1]?.click();return}
- if(scr==='review'&&root?.dataset.answer==='choice'&&!root.classList.contains('open')&&/^[1-6]$/.test(e.key)){e.preventDefault();if(!e.repeat)root.querySelectorAll('.answer-choice')[Number(e.key)-1]?.click();return}
+ if(study&&root&&!root.querySelector('.learn-entry')&&e.key==='Enter'&&!e.shiftKey&&!e.repeat&&root?.classList.contains('open')&&!root.classList.contains('leaving')&&!active.closest('button,a,summary,[role="button"],[role="radio"],[role="switch"],[role="menuitem"]')){e.preventDefault();root.querySelectorAll('.nx')[scr==='learn'?0:1]?.click();return}
+ if(study&&root?.dataset.answer==='choice'&&!root.classList.contains('open')&&/^[1-6]$/.test(e.key)){e.preventDefault();if(!e.repeat)root.querySelectorAll('.answer-choice')[Number(e.key)-1]?.click();return}
  const input=study&&studyInput();
  if(input&&e.key.length===1&&e.key!==' '){e.preventDefault();input.focus({preventScroll:true});input.setRangeText(e.key,input.selectionStart,input.selectionEnd,'end');input.dispatchEvent(new Event('input',{bubbles:true}));return}
- if(input&&e.key==='Enter'){e.preventDefault();input.focus({preventScroll:true});document.querySelector(scr==='learn'?'.scr.on .learn-check':'.scr.on .kbcheck').click();return}
+ if(input&&e.key==='Enter'){e.preventDefault();input.focus({preventScroll:true});document.querySelector(input.matches('.learn-input')?'.scr.on .learn-check':'.scr.on .kbcheck').click();return}
  if(e.repeat)return;
  if(scr==='free'){if(e.key==='ArrowLeft')goStory(-1);else if(e.key==='ArrowRight')goStory(1)}
  if(study&&NAV[scr]){if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left?.()}else if(e.key==='ArrowRight'){e.preventDefault();NAV[scr].right?.()}}
@@ -1732,13 +1799,13 @@ function counts(words=pool()){
   if(PROG[w.id]==null){nNew++;continue}
   const p=state(w),mastered=learned(w);
   if(mastered)known++;
-  if(!p.seen||(!mastered&&priorities.has(w.id)))nNew++;
+  if(!p.seen||p.learnPending||(!mastered&&priorities.has(w.id)))nNew++;
   if(p.seen){
    if(!mastered)learning++;
-   if(p.due<=now&&(!HIDE_LEARNED||!mastered))nRev++;
-   if(p.due<earliest){upcoming=w;earliest=p.due}
+   if(!p.learnPending&&!p.masteredAt&&p.due<=now&&(!HIDE_LEARNED||!mastered))nRev++;
+   if(!p.learnPending&&!p.masteredAt&&p.due<earliest){upcoming=w;earliest=p.due}
   }
-  if(p.history?.some(h=>['review','manual'].includes(h.source)&&new Date(h.review).toDateString()===day))today++;
+  if(p.history?.some(h=>['review','manual','recall'].includes(h.source)&&new Date(h.review).toDateString()===day))today++;
  }
  return {nNew,nRev,known,learning,today,upcoming};
 }
@@ -1760,10 +1827,10 @@ function activityHistory(words,progress,today){
  }
  for(const w of words){
   const s=progress[w.id];if(!s)continue;
-  add(s.introducedAt,w,0);
+  add(s.introducedAt,w,0);if(s.masteredAt)add(s.masteredAt,w,2);
   let successes=0;
   for(const log of s.history||[]){
-   if(!['review','manual'].includes(log.source))continue;
+   if(!['review','manual','recall'].includes(log.source))continue;
    add(log.review,w,1);
    if(log.rating>=3&&++successes===6)add(log.review,w,2);
   }
@@ -2655,7 +2722,7 @@ function purgeWordState(w){
  const users={...USERW};delete users[id];if(storeJSON(UKEY,users))USERW=users;
  const examples={...OWN_EX};delete examples[id];if(storeJSON(OWN_EX_KEY,examples))OWN_EX=examples;
  const daily=dailyState();daily.ids=daily.ids.filter(x=>x!==id);storeJSON('wf_daily_learn',daily);
- for(const key of ['wf_session_learn','wf_session_review']){try{const session=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(key)||'null');if(session?.ids?.includes(id)){const ids=session.ids.filter(x=>x!==id);session.ids=ids;session.i=Math.min(session.i,Math.max(0,ids.length-1));if(!ids.length)(globalThis.WFProfiles?.storage ?? localStorage).removeItem(key);else storeJSON(key,session)}}catch(_){}}
+ for(const key of ['wf_session_learn','wf_session_review']){try{const session=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(key)||'null');if(session?.ids?.includes(id)){if(session.visits)session.visits=session.visits.filter((v,k)=>session.ids[k]!==id);const ids=session.ids.filter(x=>x!==id);session.ids=ids;session.i=Math.min(session.i,Math.max(0,ids.length-1));if(!ids.length)(globalThis.WFProfiles?.storage ?? localStorage).removeItem(key);else storeJSON(key,session)}}catch(_){}}
 }
 function refreshAfterDelete(){storeJSON('wf_blocks',[...SEL]);renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();updateRecordingCount()}
 async function deleteWordFromApp(w){
@@ -3390,7 +3457,7 @@ async function driveGeneratePhrases(){const api=globalThis.WFKokoro;if(!api||drv
 function drivePreviewPhrases(){if(drv.on||drivePhraseBusy)return;const queue=Object.values(DRIVE_PHRASES);const next=()=>{const text=queue.shift();if(text)drivePhraseAudio(text,{onend:next,onerror:speechError})};next()}
 const driveKnown=()=>drivePrefs.order==='known';
 function driveEligible(){
- if(driveKnown())return pool().filter(w=>w.stem&&(state(w).deferredUntil||WFStudy.successCount(PROG[w.id])>=5));
+ if(driveKnown())return pool().filter(w=>w.stem&&(state(w).deferredUntil||PROG[w.id]?.masteredAt||WFStudy.successCount(PROG[w.id])>=5));
  return pool().filter(w=>state(w).seen&&String(w.def||'').trim())}
 function driveSaved(){const s=practiceRead(driveKnown()?'wf_drive_known_session':'wf_drive_session',null);return s&&Array.isArray(s.ids)&&Number.isInteger(s.k)&&s.k>=0&&s.k<s.ids.length?s:null}
 function drivePersist(){return storeJSON(driveKnown()?'wf_drive_known_session':'wf_drive_session',{ids:drv.words.map(w=>w.id),k:drv.k})}
@@ -4374,7 +4441,7 @@ initLocalFeatures();
 function starHTML(w,inline=false){return `<button type="button" class="favorite" data-favorite="${w.id}" aria-pressed="${FAV.has(w.id)}" aria-label="${tx('My words','Мои слова')}">${inline?favoriteIcon:FAV.has(w.id)?'★':'☆'}</button>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-favorite]');if(!b)return;e.stopPropagation();const id=b.dataset.favorite,next=new Set(FAV);next.has(id)?next.delete(id):next.add(id);if(!storeJSON('wf_favorites',[...next]))return;FAV=next;document.querySelectorAll('[data-favorite]').forEach(el=>{const on=FAV.has(el.dataset.favorite);if(!el.querySelector('svg'))el.textContent=on?'★':'☆';el.setAttribute('aria-pressed',on)});renderHome();renderBlocks()});
 function formatDue(s){return WFStudy.intervalLabel(s.due,LANG==='ru'?'ru-RU':'en-US')}
-function dueText(w){const s=state(w);return !s.seen?tx('New word','Новое слово'):tx('Next review: ','Следующее повторение: ')+new Date(s.due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})+' · '+formatDue(s)}
+function dueText(w){const s=state(w);if(s.masteredAt)return tx('Learned · no more reviews','Выучено · повторений больше не будет');if(s.learnPending)return tx('In Learn','На изучении');return !s.seen?tx('New word','Новое слово'):tx('Next review: ','Следующее повторение: ')+new Date(s.due).toLocaleDateString(LANG==='ru'?'ru-RU':'en-GB',{day:'numeric',month:'long',year:'numeric'})+' · '+formatDue(s)}
 function updateRecordingCount(){$('#cnt').textContent=Object.keys(REC).filter(k=>!k.endsWith(':c')&&!k.startsWith('kokoro:')&&!k.startsWith('archive:library:')).length;refreshLines()}
 function initLocalFeatures(){
  try{const theme=JSON.parse(devicePrefStorage().getItem('wf_theme'));if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch(e){}

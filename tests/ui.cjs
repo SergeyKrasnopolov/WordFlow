@@ -57,13 +57,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const id=right.ev('NAV.review.cur().id');right.ev('NAV.review.right()');await wait(450);assert.equal(right.ev('NAV.review.cur().id'),id);right.click('#review .showbtn');right.ev('NAV.review.right()');await wait(450);
  assert.equal(right.ev(`PROG['${id}'].history.at(-1).rating`),2);
  // Learn keeps the same first-look actions even after a card was marked familiar.
- const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Start learning');assert(l.$('#learn .stampR').classList.contains('positive'));assert(!right.$('#review .stampR').classList.contains('positive'));assert(l.$('#learn .own-example-dictate svg'));assert.equal(l.$('#learn .own-example-dictate-label').textContent,'Dictate');
+ const l=app();l.click('[data-go="learn"]');assert.equal(l.$('#learn .stampL').textContent,'I already know it');assert.equal(l.$('#learn .stampR').textContent,'Show again');assert(l.$('#learn .stampR').classList.contains('positive'));assert(!right.$('#review .stampR').classList.contains('positive'));assert(l.$('#learn .own-example-dictate svg'));assert.equal(l.$('#learn .own-example-dictate-label').textContent,'Dictate');
 
  const word=l.ev('NAV.learn.cur().id');
- for(const [grade,count] of [['learn',1],['learn',1],['familiar',0],['familiar',0],['learn',1]]){
+ for(const [grade,count] of [['again',1],['again',1],['familiar',0],['familiar',0],['again',1]]){
   assert.equal(l.ev('NAV.learn.cur().id'),word);
   assert.equal(l.$('#learn [data-grade=familiar]').textContent,'I already know it');
-  assert.equal(l.$('#learn [data-grade=learn]').textContent,'Start learning');
+  assert.equal(l.$('#learn [data-grade=again]').textContent,'Show again');
   l.click('#learn [data-grade='+grade+']');await wait(450);
   assert.equal(l.ev('dailyCount()'),count);
   assert.equal(!!JSON.parse(l.w.localStorage.getItem('wf_progress'))[word].deferredUntil,grade==='familiar');

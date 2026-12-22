@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.71',date:'2026-12-22',changes:[{en:'Learn now starts with an ungraded preview. Recall the word before choosing Learn or Show again. Only one Hard is recorded. Confirming Already known twice retires a card.',ru:'Первый показ в Learn без оценки. Затем вспомните слово и выберите «Учить» или «Показать ещё». Hard учитывается один раз. После двух отметок «Уже знаю» слово выучено.'}]},
   {version:'2.6.70',date:'2026-12-22',changes:[{en:'In Review, defer a familiar card for six months. Selected study blocks now sync across devices by ID.',ru:'В Review можно отложить знакомое слово на полгода. Выбор блоков для занятий синхронизируется между устройствами.'}]},
   {version:'2.6.69',date:'2026-12-21',changes:[{en:'Review checks the current schedule before showing a saved card. Deferred cards wait until due.',ru:'При возврате в Review проверяем актуальную дату повторения. Отложенные слова больше не показываются раньше срока с одинаковыми интервалами.'}]},
   {version:'2.6.68',date:'2026-12-21',changes:[{en:'Sentence action icons slide into view one by one as you swipe.',ru:'Значки действий выезжают по одному вместе с предложением, пока вы ведёте пальцем.'}]},
