@@ -1304,3 +1304,13 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .wf-task-meter{display:grid;gap:6px;min-width:0;margin:6px 0;font:500 13px/1.35 system-ui;color:var(--tx)}
 .wf-task-meter progress{width:100%;height:8px;accent-color:var(--ac)}
 #wfTaskTray .wf-task-meter{background:var(--s1);padding:11px 15px;border-radius:14px;box-shadow:0 3px 22px #0003}
+
+#drvTranscript{touch-action:pan-y;overflow-wrap:anywhere;padding:10px 0}
+#drvTranscript #ddef{margin:0}
+#drvSentence{margin-top:10px;font-size:17px;line-height:1.45}
+#drvTranslation{margin-top:6px;line-height:1.45}
+.drive-transport{display:flex;justify-content:center;align-items:center;gap:clamp(3px,1.4vw,10px);margin:6px 0 16px}
+.drive-transport button{display:grid;place-items:center;min-height:44px;min-width:44px;background:var(--s2);color:var(--tx);border-radius:16px;padding:4px}
+.drive-transport svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.drive-transport button:disabled{opacity:.35}
+.drive-transport #drvPause{background:var(--ac);color:white;min-width:0;width:132px;font-weight:600;font-size:14px}

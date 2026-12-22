@@ -20,6 +20,34 @@ function app(seed={},{prep}={}){
  open.push(dom);return {dom,w,$,ev,players,recognizers,click:s=>$(s).click()};
 }
 (async()=>{
+ // A suspended clip is distinct from a deliberate pause. Keep one audio
+ // element across real recorded clips, and restore the same example on Back.
+ {
+  const a=app({wf_progress:JSON.stringify({attempt:{...require('../study.js').deferKnown()},maintain:require('../study.js').deferKnown()}),wf_drive_prefs:JSON.stringify({order:'known'})});
+  const hidden=v=>{Object.defineProperty(a.w.document,'hidden',{value:v,configurable:true});a.w.document.dispatchEvent(new a.w.Event('visibilitychange'))};
+  hidden(false);a.ev("go('free');showTab('drive');driveStart()");
+  const player=a.ev('driveMedia.player'),first=a.$('#drvSentence').textContent;
+  assert(first);assert.equal(a.ev('WFSpeech.transport()'),player);
+  assert.equal(a.$('#drvTranslation').textContent,a.ev('drv.words[0].ex[drv.cardChoice.example.index][3]'));
+  let plays=0;player.play=()=>{plays++;player.paused=false;return Promise.resolve()};
+  hidden(true);player.paused=true;hidden(false);assert.equal(plays,1);
+  a.click('#drvPause');hidden(true);hidden(false);assert.equal(plays,1);assert(a.ev('drv.paused'));
+  a.click('#drvPause');assert(!a.ev('drv.paused'));
+  a.click('#drvReplay');assert.equal(a.ev('WFSpeech.current().text'),first);
+  const old=player.onended;
+  a.click('#drvNext');assert.equal(a.ev('drv.k'),1);assert(a.$('#drvNext').disabled);
+  assert.equal(a.ev('WFSpeech.transport()'),player);
+  old();assert.equal(a.ev('drv.k'),1);
+  a.click('#drvPrev');assert.equal(a.$('#drvSentence').textContent,first);
+  const panel=a.$('#drvTranscript');
+  panel.onpointerdown({button:0,pointerId:7,clientX:140,clientY:14});
+  panel.onpointerup({pointerId:7,clientX:52,clientY:16});assert.equal(a.ev('drv.k'),1);
+  hidden(true);a.ev('WFSpeech.stop()');hidden(false);assert(a.ev('WFSpeech.current()'));
+  a.w.dispatchEvent(new a.w.Event('pagehide'));a.w.dispatchEvent(new a.w.Event('pageshow'));
+  assert(!a.ev('drv.paused'));a.click('#drvPause');
+  a.w.dispatchEvent(new a.w.Event('pagehide'));a.w.dispatchEvent(new a.w.Event('pageshow'));
+  assert(a.ev('drv.paused'));a.ev('driveStop()');
+ }
  // Prefer ready audio, pass explicit sources to the player, and warm the same choices we will use.
  {
   const a=app({wf_audio_settings:JSON.stringify({engine:'kokoro',pauseMs:0})});

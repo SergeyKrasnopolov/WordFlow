@@ -3475,15 +3475,24 @@ function driveChoice(w,rng=Math.random){
  return {id:w.id,definition:choice.definition,example:pick(choice.examples)};
 }
 // Plan only a sliding window. Reuse its exact random choices at playback time.
-const drivePlans=new Map();
+const drivePlans=new Map(),driveHistory=new Map();
 let driveAheadTimer=null,driveAheadToken=0;
 function drivePlan(w){
- if(!drivePlans.has(w.id))drivePlans.set(w.id,driveChoice(w));
+ if(!drivePlans.has(w.id)){
+  const old=driveHistory.get(w.id);
+  if(old){
+   const definition=definitionParts(w)[old.page],x=w.ex?.[old.index];
+   if(definition&&(!x||!window.WFReading||WFReading.visible(w,old.index,old.page))){
+    drivePlans.set(w.id,{id:w.id,definition,example:x?{text:x.slice(0,3).join(''),key:exampleKey(w,old.index),index:old.index,src:x[4]}:null});
+   }
+  }
+  if(!drivePlans.has(w.id))drivePlans.set(w.id,driveChoice(w));
+ }
  return drivePlans.get(w.id);
 }
 function cancelDriveAhead(clear=false){
  clearTimeout(driveAheadTimer);driveAheadToken++;
- if(clear)drivePlans.clear();
+ if(clear){drivePlans.clear();driveHistory.clear()}
 }
 function prepareDriveAhead(){
  cancelDriveAhead();
@@ -3577,7 +3586,8 @@ function driveMediaUpdate(){
 function driveMediaStart(){
  const media=driveMedia={session:navigator.mediaSession,actions:[]};
  if(media.session){
-  const handlers={play:()=>driveSetPaused(false),pause:()=>driveSetPaused(true),
+  const handlers={play:()=>drv.paused?driveSetPaused(false):driveRecover(),pause:()=>driveSetPaused(true),
+   seekbackward:driveReplay,seekforward:()=>driveSkip(1),
    stop:driveStop,previoustrack:()=>driveSkip(-1),nexttrack:()=>driveSkip(1)};
   for(const [name,handler] of Object.entries(handlers)){
    try{media.session.setActionHandler(name,()=>{if(driveMedia===media&&drv.on)handler()});media.actions.push(name)}catch(_){}
@@ -3587,18 +3597,25 @@ function driveMediaStart(){
  // whole session with the same silent WAV used for timed recall.
  try{
   const audio=new Audio();
+  media.player=new Audio();
+  media.player.preload='auto';
+  media.player.onplaying=()=>{
+   if(media===driveMedia&&drv.on&&!drv.paused){media.index=null;driveMediaUpdate()}
+  };
   media.url=URL.createObjectURL(drivePauseWav(15000));
   media.audio=audio;audio.loop=true;audio.src=media.url;
   audio.onpause=()=>{if(driveMedia===media&&audio.paused&&!drv.paused)driveSetPaused(true)};
   audio.onplay=()=>{if(driveMedia===media&&!audio.paused&&drv.paused)driveSetPaused(false)};
+  audio.onplaying=media.player.onplaying;
  }catch(_){}
  driveMediaUpdate();
 }
 function driveMediaEnd(){
  const media=driveMedia;driveMedia=null;
  if(!media)return;
- const {session,audio,url,actions}=media;
- if(audio){audio.onpause=audio.onplay=null;audio.pause();audio.removeAttribute?.('src');audio.load?.()}
+ const {session,audio,url,actions,player}=media;
+ if(player){player.onplaying=player.onended=player.onerror=null;player.pause();player.removeAttribute?.('src');player.load?.()}
+ if(audio){audio.onpause=audio.onplay=audio.onplaying=null;audio.pause();audio.removeAttribute?.('src');audio.load?.()}
  if(url)URL.revokeObjectURL(url);
  if(!session)return;
  for(const name of actions)try{session.setActionHandler(name,null)}catch(_){}
@@ -3612,13 +3629,13 @@ function driveSkip(delta){
  drv.k=index;drv.tries=0;drv.hadMiss=drv.answerMarked=false;drv.cardChoice=null;
  drv.phase='ready';drv.resume=driveAsk;
  drivePersist();drivePaint();driveMediaUpdate();
- if(drv.paused)$('#ddef').textContent='';else driveAsk();
+ if(drv.paused)driveTranscript(drv.words[index],drivePlan(drv.words[index]),driveKnown());else driveAsk();
 }
 function driveSetPaused(paused){
  if(!drv.on||drv.paused===paused)return;
  drv.paused=paused;
  if(paused){
-  cancelDriveAhead();drv.status=$('#dstat').textContent;
+  clearTimeout(drv.recovery);cancelDriveAhead();drv.status=$('#dstat').textContent;
   releaseDriveWake();
   if(drv.phase==='wait'){drv.elapsed+=Date.now()-drv.waitStarted;driveClearWait()}
   else if(drv.phase==='listen')driveAbortRecognition();
@@ -3630,6 +3647,7 @@ function driveSetPaused(paused){
   if(drv.phase==='wait'){drv.waitStarted=Date.now();driveScheduleWait()}
   else if(drv.phase==='listen')driveListen();
   else if(drv.phase==='ready'||!WFSpeech.resume())drv.resume?.();
+  else driveRecover();
  }
  driveMediaUpdate();drivePaint();
 }
@@ -3637,15 +3655,90 @@ function driveBackgroundWait(){
  if(!drv.on||drv.paused||drv.phase!=='listen')return;
  driveAbortRecognition();driveWait();
 }
+function driveTranscript(w,choice,answer){
+ drv.showingAnswer=answer;
+ const page=definitionPages(w).indexOf(choice.definition.text);
+ const example=answer?choice.example:null;
+ if(answer)$('#ddef').textContent=[w.en,w.ru].filter(Boolean).join(' — ');
+ else $('#ddef').innerHTML=displayDefinition(choice.definition.text);
+ const sentence=$('#drvSentence'),translation=$('#drvTranslation');
+ sentence.textContent=example?.text||'';sentence.hidden=!sentence.textContent;
+ translation.textContent=answer?(example&&w.ex[example.index]?.[3]||''):definitionTranslation(w,page);
+ translation.hidden=!translation.textContent;
+}
+function driveReplay(){
+ if(!drv.on)return;
+ const w=drv.words[drv.k],choice=drivePlan(w),answer=drv.showingAnswer;
+ const part=answer?(choice.example||{text:w.stem,key:'w:'+w.id}):choice.definition;
+ drv.run++;driveAbortRecognition();driveClearWait();WFSpeech.stop();
+ drv.paused=false;drv.interrupted=false;drv.cardChoice=choice;
+ requestDriveWake();driveMediaUpdate();drivePaint();prepareDriveAhead();
+ $('#dstat').textContent=tx('Replay','Повтор');
+ say(part.text,answer?driveNext:()=>drivePrefs.mode==='timer'?driveWait():driveListen(),part.key,part.src);
+}
+// A media session can remain "playing" while Android has suspended the actual clip.
+// Inspect the current utterance, never a later card and never an intentional pause.
+function driveRecover(){
+ if(!drv.on||drv.paused)return;
+ clearTimeout(drv.recovery);
+ requestDriveWake();driveMediaUpdate();
+ if(drv.phase==='wait'){driveScheduleWait();return}
+ if(drv.phase!=='speaking')return;
+ const restart=drv.resume,run=drv.run;
+ const valid=()=>drv.on&&!drv.paused&&drv.phase==='speaking'&&drv.resume===restart&&drv.run===run;
+ const check=(attempt=0)=>{
+  if(!valid())return;
+  const state=WFSpeech.transport();
+  if(state==='generating')return;
+  if(drv.interrupted||state==='idle'||state==='interrupted'||state==='paused'){
+   drv.interrupted=false;restart();return;
+  }
+  if(state==='speaking'){
+   // Some Android speech engines retain the speaking flag when suspended.
+   try{speechSynthesis.resume()}catch(_){}
+   const words=WFSpeech.current()?.text?.trim().split(/\s+/).length||1;
+   drv.recovery=setTimeout(()=>{if(valid())restart()},Math.max(5000,words*1200));
+   return;
+  }
+  if(state==='loading'){
+   if(attempt<3)drv.recovery=setTimeout(()=>check(attempt+1),750);
+   else restart();
+   return;
+  }
+  const time=state.currentTime;
+  if(state.paused&&!state.ended){
+   try{state.play()?.catch(()=>{if(valid()&&state.paused)driveSetPaused(true)})}
+   catch(_){driveSetPaused(true);return}
+  }
+  drv.recovery=setTimeout(()=>{
+   if(!valid())return;
+   const now=WFSpeech.transport();
+   if(now!==state||now.currentTime!==time||now.readyState===undefined)return;
+   if(attempt<1)check(attempt+1);else restart();
+  },900);
+ };
+ check();
+}
 document.addEventListener('visibilitychange',()=>{
  if(!drv.on)return;
- if(document.hidden){drivePersist();releaseDriveWake();driveBackgroundWait()}
- else if(!drv.paused){requestDriveWake();if(drv.phase==='wait')driveScheduleWait()}
+ if(document.hidden){clearTimeout(drv.recovery);drivePersist();releaseDriveWake();driveBackgroundWait()}
+ else driveRecover();
 });
-window.addEventListener('pagehide',()=>{if(drv.on){driveSetPaused(true);driveMediaEnd()}});
-window.addEventListener('pageshow',()=>{if(drv.on&&!driveMedia)driveMediaStart()});
-
+window.addEventListener('pagehide',()=>{
+ if(!drv.on)return;
+ drv.restore=!drv.paused;driveSetPaused(true);WFSpeech.stop();driveMediaEnd();
+});
+window.addEventListener('pageshow',()=>{
+ if(!drv.on||driveMedia)return;
+ driveMediaStart();
+ if(drv.restore){drv.restore=false;driveSetPaused(false)}
+});
 function drivePaint(){
+ const labels={drvPrev:tx('Previous card','Предыдущая карточка'),drvNext:tx('Next card','Следующая карточка'),drvReplay:tx('Replay phrase','Повторить фразу')};
+ for(const [id,label] of Object.entries(labels)){
+  const button=document.getElementById(id);button.title=label;button.setAttribute('aria-label',label);
+ }
+ $('#drvPrev').disabled=drv.k===0;$('#drvNext').disabled=drv.k>=drv.words.length-1;
  paintDriveAwake();const saved=driveSaved(),p=$('#drvProgress');$('#drvModeLabel').textContent=tx('Mode','Режим');$('#drvDelayLabel').textContent=tx('Answer delay','Пауза до ответа');$('#drvOrderLabel').textContent=tx('Order','Порядок');
  const mode=$('#drvMode'),order=$('#drvOrder'),delay=$('#drvDelay');mode.options[0].textContent=tx('Voice answer','Ответ голосом');mode.options[1].textContent=tx('Think, then reveal','Подумать → ответ');order.options[0].textContent=tx('Medium + hard priority','Приоритет средних и сложных');order.options[1].textContent=tx('Shuffle','Перемешать');if(!order.options[2])order.add(new Option('','known'));
  order.options[2].textContent=tx('Already know','Уже знаю');
@@ -3654,8 +3747,18 @@ function drivePaint(){
  $('#drvBtn').disabled=drivePhraseBusy;$('#drvShuffle').disabled=drv.on||drivePhraseBusy;$('#drvBtn').textContent=drv.on?tx('Stop','Стоп'):saved?tx('Continue','Продолжить'):tx('Start','Начать');p.textContent=drv.on?`${drv.k+1} / ${drv.words.length}`:saved?tx('Saved position: ','Сохранённая позиция: ')+`${saved.k+1} / ${saved.ids.length}`:'';$('#driveHint').textContent=driveKnown()?tx('Word and example · marked known or 5+ successful reviews. No microphone.','Слово и пример · знакомые или от 5 успешных повторений. Без микрофона.'):drivePrefs.mode==='timer'?tx('Listen to the definition, think, then hear the answer. No microphone.','Слушайте определение, подумайте, затем услышите ответ. Без микрофона.'):tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass».');
  if(!driveKnown()&&drivePrefs.mode==='voice')$('#driveHint').textContent+=tx(' In the background, answers play after a pause without using the microphone.',' В фоне ответ прозвучит после паузы, микрофон отключится.');
 }
-function say(text,cb,key,src){const run=drv.run;drv.phase='speaking';drv.resume=()=>say(text,cb,key,src);const options={onend:()=>{if(drv.on&&drv.run===run&&!drv.paused)cb?.()},onerror:()=>{if(drv.on&&drv.run===run){driveStop();toast(t('toastNoTTS'))}}};if(!key&&Object.values(DRIVE_PHRASES).includes(text))drivePhraseAudio(text,options);else playFor(key,text,src,options)}
-function driveStop(){if(!drv.on)return;drivePersist();drv.on=false;drv.paused=false;drv.run++;cancelDriveAhead(true);driveMediaEnd();driveClearWait();driveAbortRecognition();releaseDriveWake();WFSpeech.stop();drv.phase='idle';$('#drvBox').style.display='none';drivePaint()}
+function say(text,cb,key,src){
+ clearTimeout(drv.recovery);
+ const run=drv.run,restart=()=>say(text,cb,key,src);
+ drv.interrupted=false;drv.phase='speaking';drv.resume=restart;
+ const valid=()=>drv.on&&drv.run===run&&drv.resume===restart;
+ const options={player:driveMedia?.player,onend:()=>{if(valid()&&!drv.paused)cb?.()},onerror:()=>{
+  if(!valid()||drv.paused)return;
+  if(document.hidden){drv.interrupted=true;return}
+  driveSetPaused(true);toast(t('toastNoTTS'));
+ }};
+ if(!key&&Object.values(DRIVE_PHRASES).includes(text))drivePhraseAudio(text,options);else playFor(key,text,src,options)}
+function driveStop(){if(!drv.on)return;drivePersist();drv.on=false;drv.paused=false;drv.run++;clearTimeout(drv.recovery);drv.resume=null;drv.restore=false;drv.interrupted=false;cancelDriveAhead(true);driveMediaEnd();driveClearWait();driveAbortRecognition();releaseDriveWake();WFSpeech.stop();drv.phase='idle';$('#drvBox').style.display='none';drivePaint()}
 function driveNext(){if(!drv.on)return;drv.k++;drivePersist();if(drv.k>=drv.words.length){driveStop();toast(tx('Practice complete','Практика завершена'));return}drv.tries=0;drv.hadMiss=drv.answerMarked=false;drv.cardChoice=null;driveMediaUpdate();drivePaint();driveAsk()}
 function driveMark(w,miss){if(drv.answerMarked||drivePrefs.mode!=='voice')return;drv.answerMarked=true;const stats=practiceRead('wf_drive_difficulty',{}),old=stats[w.id]||{};const recent=Array.isArray(old.recent)?old.recent:[];const results=[...recent,miss?1:0].slice(-20);stats[w.id]={recent:results,attempts:results.length,misses:results.reduce((a,b)=>a+b,0)};storeJSON('wf_drive_difficulty',stats)}
 function driveScheduleWait(){
@@ -3667,10 +3770,12 @@ function driveScheduleWait(){
  if(remaining>0&&typeof URL.createObjectURL==='function'){try{const audio=new Audio(),url=URL.createObjectURL(drivePauseWav(remaining));driveWaitAudio={audio,url};audio.src=url;audio.onended=()=>{if(driveWaitAudio?.audio===audio)finish()};audio.onerror=()=>{};audio.play()?.catch(()=>{})}catch(_){}}
 }
 function driveWait(){drv.phase='wait';drv.elapsed=0;drv.waitStarted=Date.now();driveScheduleWait()}
-function driveAsk(){if(!drv.on)return;const w=drv.words[drv.k];if(!w){driveStop();return}const choice=drivePlan(w);drv.cardChoice=choice;prepareDriveAhead();if(driveKnown())return driveAnswer(w,false,false);const p=choice.definition;$('#ddef').innerHTML=displayDefinition(p.text);$('#dstat').textContent=t('drvSpeaking');say(DRIVE_PHRASES.next,()=>say(p.text,()=>drivePrefs.mode==='timer'?driveWait():driveListen(),p.key))}
+function driveAsk(){if(!drv.on)return;const w=drv.words[drv.k];if(!w){driveStop();return}const choice=drivePlan(w);drv.cardChoice=choice;
+ driveHistory.set(w.id,{page:definitionPages(w).indexOf(choice.definition.text),index:choice.example?.index});
+ prepareDriveAhead();if(driveKnown())return driveAnswer(w,false,false);const p=choice.definition;driveTranscript(w,choice,false);$('#dstat').textContent=t('drvSpeaking');say(DRIVE_PHRASES.next,()=>say(p.text,()=>drivePrefs.mode==='timer'?driveWait():driveListen(),p.key))}
 function driveMatches(answer,word){const normalize=v=>String(v||'').toLowerCase().replace(/[^a-z0-9'’]+/g,' ').replace(/[’']/g,'').trim();const a=normalize(answer),w=normalize(word).replace(/^to /,'');return !!w&&(a===w||a==='to '+w||a==='the word is '+w||a==='i think it is '+w)}
 function isDrivePass(text){return /^(i dont know|i do not know|dont know|pass)$/.test(text.toLowerCase().replace(/['’]/g,'').replace(/[^a-z\s]/g,' ').replace(/\s+/g,' ').trim())}
-function driveAnswer(w,correct,observed=true){if(!drv.on||!w)return;driveClearWait();driveAbortRecognition();if(drivePrefs.mode==='voice'&&observed)driveMark(w,!correct||drv.hadMiss);$('#dstat').textContent=correct?tx('Correct!','Верно!'):tx('Answer','Ответ');const choice=drv.cardChoice?.id===w.id?drv.cardChoice:drivePlan(w),example=choice.example;$('#ddef').textContent=w.en+' — '+w.ru+(example?' · '+example.text:'');const queue=[...(correct?[{text:DRIVE_PHRASES.correct}]:[]),{text:w.stem,key:'w:'+w.id},...(example?[{text:DRIVE_PHRASES.example},example]:[])];const next=()=>{if(!drv.on)return;const p=queue.shift();if(p)say(p.text,next,p.key,p.src);else driveNext()};next()}
+function driveAnswer(w,correct,observed=true){if(!drv.on||!w)return;driveClearWait();driveAbortRecognition();if(drivePrefs.mode==='voice'&&observed)driveMark(w,!correct||drv.hadMiss);$('#dstat').textContent=correct?tx('Correct!','Верно!'):tx('Answer','Ответ');const choice=drv.cardChoice?.id===w.id?drv.cardChoice:drivePlan(w),example=choice.example;driveTranscript(w,choice,true);const queue=[...(correct?[{text:DRIVE_PHRASES.correct}]:[]),{text:w.stem,key:'w:'+w.id},...(example?[{text:DRIVE_PHRASES.example},example]:[])];const next=()=>{if(!drv.on)return;const p=queue.shift();if(p)say(p.text,next,p.key,p.src);else driveNext()};next()}
 function driveReveal(w){driveAnswer(w,false)}
 function driveCorrect(w){driveAnswer(w,true)}
 function driveListen(){
@@ -3696,6 +3801,23 @@ $('#drvDelayMinus').onclick=()=>driveSetDelay(drivePrefs.delay-1);$('#drvDelayPl
 $('#drvPhraseEngine').onchange=e=>{drivePrefs.phraseEngine=e.target.value;storeJSON('wf_drive_prefs',drivePrefs);WFSpeech.stop();drivePhraseOptions()};$('#drvPhraseGenerate').onclick=driveGeneratePhrases;$('#drvPhrasePreview').onclick=drivePreviewPhrases;$('#drvPhraseCancel').onclick=()=>{drivePhraseCancelled=true;globalThis.WFKokoro?.cancelBatch();globalThis.WFKokoro?.cancelPrepare?.()};
 $('#drvDelay').onchange=()=>{$('#drvDelay').value=String(drivePrefs.delay)};
 $('#drvPause').onclick=()=>driveSetPaused(!drv.paused);
+$('#drvPrev').onclick=()=>driveSkip(-1);
+$('#drvNext').onclick=()=>driveSkip(1);
+$('#drvReplay').onclick=driveReplay;
+{
+ const panel=$('#drvTranscript');let start=null;
+ panel.onpointerdown=e=>{
+  if(e.isPrimary===false||e.button!==0)return;
+  start={x:e.clientX,y:e.clientY,id:e.pointerId};panel.setPointerCapture?.(e.pointerId);
+ };
+ panel.onpointercancel=()=>{start=null};
+ panel.onpointerup=e=>{
+  if(!start||start.id!==e.pointerId)return;
+  const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;
+  if(Math.abs(dx)<48||Math.abs(dx)<Math.abs(dy)*1.6)return;
+  $(dx<0?'#drvNext':'#drvPrev').click();
+ };
+}
 
 /* ---------- short stories ---------- */
 

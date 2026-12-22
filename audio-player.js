@@ -15,8 +15,8 @@ const WFSpeech=(()=>{
  // Actual silent audio opens the output route before the spoken clip starts.
  function silence(ms){const n=Math.round(22050*ms/1000)*2,b=new ArrayBuffer(44+n),v=new DataView(b);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n,true);return 'data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b)))}
  function pause(){if(!current||current.paused)return false;current.paused=true;if(active)active.pause();if(systemSpeaking)try{speechSynthesis.pause()}catch(_){}announce();return true}
- function resume(){if(!current?.paused)return false;current.paused=false;announce();const next=pendingResume;pendingResume=null;if(next)next();else if(active)active.play()?.catch(()=>stop());else if(systemSpeaking)try{speechSynthesis.resume()}catch(_){}return true}
- function play(text,{src,onend,onerror,recording=false,preferSrc=false,allowGenerate=true,skipOriginal=false,key=null,lead,engine,storyVoice}={}){
+ function resume(){if(!current?.paused)return false;current.paused=false;announce();const next=pendingResume;pendingResume=null;if(next)next();else if(active){const item=current;active.play()?.catch(()=>{if(item===current&&!item.paused)stop()})}else if(systemSpeaking)try{speechSynthesis.resume()}catch(_){}return true}
+ function play(text,{src,onend,onerror,recording=false,preferSrc=false,allowGenerate=true,skipOriginal=false,key=null,lead,engine,storyVoice,player=null}={}){
   stop();realClip=false;current={key,text,recording};announce();const ticket=serial,p={...prefs,...(storyVoice?{kokoroVoice:storyVoice}:{}),...(['kokoro','system'].includes(engine)?{engine}: {})};let finished=false,fallingBack=false,useGenerated=false,kokoroRequested=false;
   const valid=()=>ticket===serial&&!finished;const defer=fn=>{if(!valid())return true;if(current.paused){pendingResume=fn;return true}return false};
   const finish=err=>{if(!valid())return;const callbacks=[...finishListeners];finishListeners.clear();finished=true;pendingResume=null;systemSpeaking=false;active=null;if(generatedURL){URL.revokeObjectURL(generatedURL);generatedURL=null}current=null;announce();try{if(err)onerror?.(err);else onend?.()}finally{if(serial===ticket&&!current)for(const cb of callbacks)cb()}};
@@ -55,10 +55,10 @@ const WFSpeech=(()=>{
    else{url=ref;callback()}
   }
   const begin=()=>{if(defer(begin))return;if(!url){fallback();return}
-   try{if(!active)active=new Audio();active.src=url;realClip=true;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>sequence&&!useGenerated?nextClip():finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
+   try{if(!active)active=player||new Audio();active.src=url;realClip=true;active.playbackRate=p.speed;active.preservesPitch=true;active.onended=()=>sequence&&!useGenerated?nextClip():finish();active.onerror=fallback;active.play()?.catch(fallback)}catch(e){fallback()}
   };
   const pause=lead===undefined?p.pauseMs:lead;   // parts after the first one of a sequence use lead:0, the pause between them comes from playAllPauseMs
-  const start=()=>{if(defer(start))return;if(pause){try{realClip=false;active=new Audio(silence(pause));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();};
+  const start=()=>{if(defer(start))return;if(pause){try{realClip=false;if(player){active=player;active.playbackRate=1;active.src=silence(pause)}else active=new Audio(silence(pause));active.onended=begin;active.onerror=begin;active.play()?.catch(begin)}catch(e){begin()}}else begin();};
   const ordinary=()=>{if(!valid())return;if(sequence?.length)resolveClip(sequence[0],start);else if(imported&&!legacyPartial)resolveClip(src,start);else start()};
   const kokoro=globalThis.WFKokoro;
   // Existing imported, bundled, uploaded, generated or personal audio takes priority.
@@ -79,7 +79,15 @@ const WFSpeech=(()=>{
  }
  /* 0..1 while a real clip plays (not during the lead-in pause or speech synthesis), otherwise null */
  function progress(){try{return active&&realClip&&Number.isFinite(active.duration)&&active.duration>0?Math.min(1,active.currentTime/active.duration):null}catch(e){return null}}
- return {play,stop,pause,resume,progress,isPlaying:()=>!!current&&!current.paused&&current.phase!=='generating'&&(realClip||systemSpeaking),whenFinished:(expected,callback)=>{if(current!==expected||!expected)return false;finishListeners.add(callback);return true},current:()=>current,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>({...prefs}),configure};
+ function transport(){
+  if(!current)return 'idle';
+  if(current.paused)return 'paused';
+  if(current.phase==='generating')return 'generating';
+  if(active)return active;
+  if(systemSpeaking)return speechSynthesis.paused||speechSynthesis.speaking===false?'interrupted':'speaking';
+  return 'loading';
+ }
+ return {play,stop,pause,resume,progress,transport,isPlaying:()=>!!current&&!current.paused&&current.phase!=='generating'&&(realClip||systemSpeaking),whenFinished:(expected,callback)=>{if(current!==expected||!expected)return false;finishListeners.add(callback);return true},current:()=>current,subscribe:fn=>{listeners.add(fn);return ()=>listeners.delete(fn)},settings:()=>({...prefs}),configure};
 })();
 
 
