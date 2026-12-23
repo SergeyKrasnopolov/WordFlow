@@ -93,14 +93,19 @@ let DAILY=dailyState();
 const dailyCount=()=>{DAILY=dailyState();return DAILY.ids.length}, dailyLimit=()=>{DAILY=dailyState();return DAILY_GOAL+DAILY.extra};
 function markDailyLearn(w){if(DAILY.date!==dailyDate())DAILY={date:dailyDate(),ids:[],extra:0};if(!DAILY.ids.includes(w.id)){DAILY.ids.push(w.id);storeJSON('wf_daily_learn',DAILY)}}
 function addDailyWords(amount=5){const n=Number(amount);if(!Number.isInteger(n)||n<1||n>100)return false;DAILY=dailyState();const next={...DAILY,extra:DAILY.extra+n};if(!storeJSON('wf_daily_learn',next))return false;DAILY=next;NAV.learn.redraw();return true}
+const REVIEW_SELECTED_KEY='wf_review_selected_only';
+let reviewSelectedOnly=false;
+try{reviewSelectedOnly=(globalThis.WFProfiles?.storage??localStorage).getItem(REVIEW_SELECTED_KEY)==='true'}catch{}
+const studyPool=mode=>mode==='review'&&!reviewSelectedOnly?W:pool();
+const reviewEligible=(w,p)=>p.seen&&!p.learnPending&&!p.masteredAt&&(!HIDE_LEARNED||!learned(w));
 function queueFor(mode){
- const selected=pool();
+ const selected=studyPool(mode);
  if(mode==='review'){
   const now=Date.now(),due=[];
   for(const w of selected){
    if(PROG[w.id]==null)continue;
    const p=state(w);
-   if(p.seen&&!p.learnPending&&!p.masteredAt&&p.due<=now&&(!HIDE_LEARNED||!learned(w)))due.push({w,due:p.due});
+   if(p.due<=now&&reviewEligible(w,p))due.push({w,due:p.due});
   }
   return due.sort((a,b)=>a.due-b.due).map(entry=>entry.w);
  }
@@ -1309,9 +1314,9 @@ function paintStudySteps(track,done,total){
   for(let k=0;k<count;k++)track.children[k].classList.toggle('d',k<done);
  }
 }
-function restoreStudyQueue(ids){
+function restoreStudyQueue(ids,mode){
  const selected=new Map();
- for(const w of pool())if(!selected.has(w.id))selected.set(w.id,w);
+ for(const w of studyPool(mode))if(!selected.has(w.id))selected.set(w.id,w);
  return ids.every(id=>selected.has(id))?ids.map(id=>selected.get(id)):null;
 }
 function deck(steps,box,mode,screenId){
@@ -1320,9 +1325,14 @@ function deck(steps,box,mode,screenId){
  const sessionKey='wf_session_'+mode;
  try{
   const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');
-  const restored=x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&restoreStudyQueue(x.ids);
+  const restored=x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&restoreStudyQueue(x.ids,mode);
   if(restored){if(mode==='learn'&&Array.isArray(x.visits))visits=x.visits;queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null}}catch(e){}
  if(!queue)queue=queueFor(mode);
+ else if(mode==='review'&&reviewSource==='review'){
+  // Keep the saved card and draft when upgrading from a block-limited queue.
+  const scheduled=new Set(queue.map(w=>w.id));
+  for(const w of queueFor('review'))if(!scheduled.has(w.id))queue.push(w);
+ }
  else if(mode==='learn'){
   // Progress sync may introduce pending recalls absent from this device's session.
   const scheduled=new Set(queue.slice(i));
@@ -1339,7 +1349,7 @@ function deck(steps,box,mode,screenId){
   let end=i;
   while(end<queue.length){
    const id=queue[end].id;
-   if(reviewEdits[id]||WFStudy.isDue(PROG[id],now))break;
+   if(reviewEdits[id]||(WFStudy.isDue(PROG[id],now)&&(!HIDE_LEARNED||!learned(queue[end]))))break;
    end++;
   }
   if(end===i)return false;
@@ -1796,16 +1806,22 @@ function buildNav(){
 function counts(words=pool()){
  const now=Date.now(),day=new Date(now).toDateString(),priorities=new Set(NEXT);
  let nNew=0,nRev=0,known=0,learning=0,today=0,upcoming=null,earliest=Infinity;
- for(const w of words){
-  if(PROG[w.id]==null){nNew++;continue}
-  const p=state(w),mastered=learned(w);
+ // Learn and block statistics still describe the selection. Only Review
+ // and the upcoming review date can include other blocks.
+ const selection=!reviewSelectedOnly&&words.length!==W.length?new Set(words):null;
+ for(const w of reviewSelectedOnly?words:W){
+  const selected=!selection||selection.has(w);
+  if(PROG[w.id]==null){if(selected)nNew++;continue}
+  const p=state(w);
+  if(reviewEligible(w,p)){
+   if(p.due<=now)nRev++;
+   if(p.due<earliest){upcoming=w;earliest=p.due}
+  }
+  if(!selected)continue;
+  const mastered=learned(w);
   if(mastered)known++;
   if(!p.seen||p.learnPending||(!mastered&&priorities.has(w.id)))nNew++;
-  if(p.seen){
-   if(!mastered)learning++;
-   if(!p.learnPending&&!p.masteredAt&&p.due<=now&&(!HIDE_LEARNED||!mastered))nRev++;
-   if(!p.learnPending&&!p.masteredAt&&p.due<earliest){upcoming=w;earliest=p.due}
-  }
+  if(p.seen&&!mastered)learning++;
   if(p.history?.some(h=>['review','manual','recall'].includes(h.source)&&new Date(h.review).toDateString()===day))today++;
  }
  return {nNew,nRev,known,learning,today,upcoming};
@@ -2011,7 +2027,7 @@ function openSettings(){
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
  <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language engine','Языковой движок')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
 ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device settings','Настройки устройства')}</div><div class="sbox"><label class="srow"><span>${tx('Device','Устройство')}</span><select id="deviceMode"><option value="auto">Auto · ${globalThis.WFDeviceSettings.detected==='desktop'?tx('Computer','Компьютер'):tx('Phone','Телефон')}</option><option value="desktop">${tx('Computer','Компьютер')}</option><option value="phone">${tx('Phone','Телефон')}</option></select></label></div>`:''}
- <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('New words / day','Новых слов в день')}</span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Hide learned words','Скрыть выученные слова')}</span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
+ <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('New words / day','Новых слов в день')}</span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Review only selected blocks','Повторять только выбранные блоки')}</span><input type="checkbox" class="swi" id="reviewSelectedOnly" ${reviewSelectedOnly?'checked':''}></label><label class="srow"><span>${tx('Hide learned words','Скрыть выученные слова')}</span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
  <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><label class="srow"><span>${tx('Highlight the word being learned','Выделять изучаемое слово')}</span><input id="highlightWord" class="swi" type="checkbox" ${highlightWord?'checked':''}></label><div class="srow"><label for="sentenceLine">${tx('Line under sentences','Линия под предложением')}</label><select id="sentenceLine">${[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]].map(([v,label])=>`<option value="${v}" ${LINE===v?'selected':''}>${label}</option>`).join('')}</select></div><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><label class="srow"><span>${tx('My sentence in Learning','Моё предложение в Learning')}</span><input type="checkbox" class="swi" id="ownExampleLearnToggle" ${ownExampleEnabled('learn')?'checked':''}></label><label class="srow"><span>${tx('My sentence in Review','Моё предложение в Review')}</span><input type="checkbox" class="swi" id="ownExampleReviewToggle" ${ownExampleEnabled('review')?'checked':''}></label><label class="srow"><span>${tx('My sentence: display','Моё предложение: отображение')}</span><select id="ownExampleVisibility" ${!OWN_EXAMPLE_MODES.learn&&!OWN_EXAMPLE_MODES.review?'disabled':''}><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option></select></label><label class="srow"><span>${tx('Edit examples from card','Править примеры из карточки')}</span><select id="exampleActionsMode">${[['hidden',tx('Compact icons','Компактные значки')],['buttons',tx('Text buttons','Кнопки с текстом')],['swipe',tx('Swipe','Свайп')]].map(([v,label])=>`<option value="${v}" ${EXAMPLE_ACTION_MODE===v?'selected':''}>${label}</option>`).join('')}</select></label><label class="srow"><span>${tx('Keyboard suggestion hide','Скрывать подсказки клавиатуры')}</span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${!KEYBOARD_HINTS?'checked':''}></label>
  ${globalThis.WFDeviceSettings?.mode==='desktop'?`<label class="srow"><span>${tx('Shortcut hints on hover','Горячие клавиши при наведении')}</span><input type="checkbox" class="swi" id="shortcutHoverToggle" ${shortcutHintsEnabled()?'checked':''}></label>`:''}
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
@@ -2032,6 +2048,11 @@ ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device sett
  for(const [mode,id] of [['learn','ownExampleLearnToggle'],['review','ownExampleReviewToggle']])$('#'+id).onchange=e=>{const next={...OWN_EXAMPLE_MODES,[mode]:e.target.checked};if(storeJSON(OWN_EXAMPLE_MODES_KEY,next)){OWN_EXAMPLE_MODES=next;applyOwnExampleVisibility();$('#ownExampleVisibility').disabled=!next.learn&&!next.review}else e.target.checked=ownExampleEnabled(mode)};
  $('#ownExampleVisibility').onchange=e=>{const value=e.target.value;if(!['expanded','collapsed'].includes(value))return;if(storeJSON(OWN_EXAMPLE_VIS_KEY,value)){OWN_EXAMPLE_VIS=value;applyOwnExampleVisibility()}else e.target.value=OWN_EXAMPLE_VIS};
  $('#dailyGoalInput').onchange=e=>{const n=Math.max(1,Math.min(100,Math.round(Number(e.target.value)||10)));DAILY_GOAL=n;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem(DAILY_GOAL_KEY,String(n))}catch(err){}e.target.value=n;NAV.learn.redraw()};
+ $('#reviewSelectedOnly').onchange=e=>{
+  if(!storeJSON(REVIEW_SELECTED_KEY,e.target.checked)){e.target.checked=reviewSelectedOnly;return}
+  reviewSelectedOnly=e.target.checked;
+  NAV.review.restart();renderHome();
+ };
  $('#hideLearnedToggle').onchange=e=>{HIDE_LEARNED=e.target.checked;try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_hide_learned',HIDE_LEARNED?'1':'0');window.WFCloud?.changed?.('wf_hide_learned')}catch(err){}renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart()};
  if(CARD_MENU)$('#settingsBack').onclick=()=>openCardMenu(CARD_MENU,true);
  $('#sheet').querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{if(LANG!==b.dataset.l){document.querySelector('.langToggle').click();openSettings()}});
@@ -3401,7 +3422,7 @@ function toggleStudyBlocks(indices){
  const all=valid.every(i=>SEL.has(i)),next=new Set(SEL);
  for(const i of valid)all?next.delete(i):next.add(i);
  if(!storeJSON('wf_blocks',[...next]))return;SEL=next;
- renderBlocks();renderHome();NAV.learn.restart();NAV.review.restart();
+ renderBlocks();renderHome();NAV.learn.restart();if(reviewSelectedOnly)NAV.review.restart();
 }
 document.addEventListener('click',e=>{
  const r=e.target.closest('#blist [data-pick]');if(!r)return;toggleStudyBlocks([+r.dataset.pick]);
