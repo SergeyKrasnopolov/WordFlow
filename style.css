@@ -1314,3 +1314,14 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .drive-transport svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .drive-transport button:disabled{opacity:.35}
 .drive-transport #drvPause{background:var(--ac);color:white;min-width:0;width:132px;font-weight:600;font-size:14px}
+
+.hide-word-star .word-label [data-favorite],.hide-card-source .wc .card-source,
+.hide-example-source .wc .wf-source,.hide-example-star .wc .sentence-star{display:none!important}
+.review-known{margin-top:8px;color:var(--mu);font-size:14px}
+.review-known>summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;list-style:none;padding:0 12px;min-height:44px;font-weight:600;touch-action:manipulation}
+.review-known>summary::-webkit-details-marker{display:none}
+.review-known>summary::after{content:'';width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .16s ease;margin-right:4px}
+.review-known[open]>summary{color:var(--ac)}
+.review-known[open]>summary::after{transform:rotate(225deg)}
+.review-known .review-defer{width:100%;margin-top:2px;min-height:44px;font-size:14px}
+@media(prefers-reduced-motion:reduce){.review-known>summary::after{transition:none}}

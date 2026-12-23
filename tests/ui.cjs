@@ -44,6 +44,12 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  }
  // Review: swipe left = Good, swipe right = Hard (never Forgot).
  const seed={wf_progress:JSON.stringify({attempt:'learning',maintain:'learning'})};
+ const blocks=app(seed);
+ blocks.ev("SEL=new Set([0]);W[0].block=0;W[0].linkedBlocks=[1];toggleStudyBlocks([0])");
+ assert(!blocks.ev("queueFor('review').includes(W[0])"));
+ blocks.ev("toggleStudyBlocks([1])");
+ assert(blocks.ev("queueFor('review').includes(W[0])"));
+ assert.equal(blocks.ev('state(W[0]).seen'),true);blocks.dom.window.close();
  const left=app(seed);left.click('[data-go="review"]');
  assert.equal(left.$('#review .stampL').textContent,'Good');assert.equal(left.$('#review .stampR').textContent,'Hard');
  assert.equal(left.$('#review .hint'),null);assert.equal(left.w.document.querySelectorAll('#review .four .nx').length,4);

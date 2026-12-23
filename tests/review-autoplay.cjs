@@ -162,6 +162,9 @@ function app(seed={},{prep}={}){
   const a=app({wf_progress:JSON.stringify({attempt:known,maintain:study.introduce()})});
   a.ev("go('review')");a.click('#review .showbtn');
   assert.match(a.$('#review .review-defer').textContent,/Retire card/);
+  assert(!a.$('#review .review-known').open);
+  a.click('#review .review-known summary');assert(a.$('#review .review-known').open);
+  assert.equal(a.ev('NAV.review.cur().id'),'attempt');
   a.click('#review .review-defer');await wait(360);
   assert(a.ev('learned(W.find(w=>w.id==="attempt"))'));
   assert(!a.ev("queueFor('review').some(w=>w.id==='attempt')"));
@@ -179,6 +182,9 @@ function app(seed={},{prep}={}){
   a.ev("go('review')");a.click('#review .showbtn');
   const label=a.$('#review [data-grade=good] small').textContent;
   assert.equal(a.w.document.querySelectorAll('#review .nx').length,4);
+  assert(!a.$('#review .review-known').open);
+  a.click('#review .review-known summary');assert(a.$('#review .review-known').open);
+  assert.equal(a.ev('NAV.review.cur().id'),'attempt');
   a.click('#review .review-defer');await wait(360);
   const deferred=JSON.parse(a.w.localStorage.wf_progress).attempt;
   assert.equal(deferred.history.length,0);assert(deferred.deferredUntil>Date.now()+170*86400000);

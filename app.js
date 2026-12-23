@@ -1245,7 +1245,7 @@ function cardHTML(w,mode,recall=false,secondKnown=false){
   <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
   ${ownExampleHTML(w,mode)}
-  ${learning?`<div class="two"><button class="btn nx">${learnLeft}</button><button class="btn g nx">${learnRight}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><button type="button" class="pill review-defer" style="display:block;margin:10px auto 0;min-height:36px">${t('alreadyKnow')} · ${secondKnown?tx('Retire card','Больше не показывать'):tx('6 months','6 месяцев')}</button>`}</div>
+  ${learning?`<div class="two"><button class="btn nx">${learnLeft}</button><button class="btn g nx">${learnRight}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><details class="review-known"><summary>${tx('Already know','Уже знаю')}</summary><button type="button" class="btn g review-defer">${secondKnown?tx('Retire card · no more reviews','Выучено · больше не показывать'):tx('Review in 6 months','Повторить через 6 месяцев')}</button></details>`}</div>
   <div class="stamp stampL">${learning?learnLeft:t('rateGood')}</div><div class="stamp stampR${mode==='learn'?' positive':' hard'}">${learning?learnRight:t('rateHard')}</div></div>`;
 }
 
@@ -1572,7 +1572,7 @@ function deck(steps,box,mode,screenId){
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(mode==='learn'?(k===1?1:-1):(['forgot','hard'].includes(map[k])?1:-1),()=>advance(null,map[k]),mode==='learn'?b.textContent:t(['rateEasy','rateGood','rateHard','rateForgot'][k]))});
   if(mode==='review'){
    const defer=root.querySelector('.review-defer');
-   defer.onclick=()=>swipe.run(-1,()=>advance(null,'defer'),t('alreadyKnow'));
+   defer.onclick=()=>defer.closest('details').open&&swipe.run(-1,()=>advance(null,'defer'),t('alreadyKnow'));
   }
   if(!testing)learnMemory(root,w);
   else root.querySelector('.try-again').onclick=()=>{
@@ -2026,7 +2026,7 @@ ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device sett
  };
  $('#sentenceLine').onchange=e=>{const v=e.target.value;if(!LINE_MODES.includes(v))return;try{devicePrefStorage().setItem('wf_line',v);LINE=v;applyLine()}catch(_){e.target.value=LINE;toast(tx('Could not save on this device','Не удалось сохранить на устройстве'))}};
  $('#navStyle').onchange=e=>{const value=e.target.value;if(!['normal','compact','collapsed'].includes(value))return;if(storeJSON(NAV_STYLE_KEY,value)){NAV_STYLE=value;NAV_EXPANDED=false;applyNavStyle()}else e.target.value=NAV_STYLE};
- if(window.WFReading){const b=document.createElement('button');b.className='btn g';b.textContent=tx('Example sources and count','Источники и число примеров');b.onclick=()=>WFReading.settings();$('#exampleActionsMode').closest('.srow').after(b)}
+ if(window.WFReading){WFReading.interfaceControls?.($('#sentenceLine').closest('.srow'));const b=document.createElement('button');b.className='btn g';b.textContent=tx('Example sources and count','Источники и число примеров');b.onclick=()=>WFReading.settings();$('#exampleActionsMode').closest('.srow').after(b)}
  $('#exampleActionsMode').onchange=e=>{const value=e.target.value;if(!EXAMPLE_ACTION_MODES.includes(value))return;if(storeJSON(EXAMPLE_ACTION_KEY,value)){EXAMPLE_ACTION_MODE=value;applyExampleActionMode()}else e.target.value=EXAMPLE_ACTION_MODE};
  $('#keyboardHintsToggle').onchange=e=>{if(storeJSON(KEYBOARD_HINTS_KEY,!e.target.checked)){KEYBOARD_HINTS=!e.target.checked;applyKeyboardHints()}else e.target.checked=!KEYBOARD_HINTS};
  for(const [mode,id] of [['learn','ownExampleLearnToggle'],['review','ownExampleReviewToggle']])$('#'+id).onchange=e=>{const next={...OWN_EXAMPLE_MODES,[mode]:e.target.checked};if(storeJSON(OWN_EXAMPLE_MODES_KEY,next)){OWN_EXAMPLE_MODES=next;applyOwnExampleVisibility();$('#ownExampleVisibility').disabled=!next.learn&&!next.review}else e.target.checked=ownExampleEnabled(mode)};

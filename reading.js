@@ -88,9 +88,23 @@ window.WFReading=(()=>{
  const pref='wf_reading_preferences',storage=()=>window.WFProfiles?.storage||localStorage;
  let prefs={};
  try{prefs=JSON.parse(storage().getItem(pref))||{}}catch{}
+ const visibilityOptions=[
+  ['showWordStar','hide-word-star','Star next to the word','Звёздочка у слова'],
+  ['showStar','hide-example-star','Star next to examples','Звёздочки у предложений'],
+  ['showCardSource','hide-card-source','Word source','Источник слова'],
+  ['showSource','hide-example-source','Example sources','Источники предложений']
+ ];
+ function interfaceControls(anchor){
+  for(const [key,,en,ru] of visibilityOptions){
+   const row=document.createElement('label'),text=document.createElement('span'),input=document.createElement('input');
+   row.className='srow';text.textContent=tx(en,ru);
+   input.id=key;input.type='checkbox';input.className='swi';input.checked=prefs[key]!==false;
+   input.onchange=()=>{if(!save({...prefs,[key]:input.checked}))input.checked=prefs[key]!==false};
+   row.append(text,input);anchor.before(row);
+  }
+ }
  function applyVisibility(){
-  document.documentElement.classList.toggle('hide-example-source',prefs.showSource===false);
-  document.documentElement.classList.toggle('hide-example-star',prefs.showStar===false);
+  for(const [key,cls] of visibilityOptions)document.documentElement.classList.toggle(cls,prefs[key]===false);
  }
  applyVisibility();
  const save=next=>{if(!storeJSON(pref,next))return false;prefs=next;applyVisibility();return true};
@@ -171,17 +185,11 @@ window.WFReading=(()=>{
   for(const [id,t] of names){
    const label=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=!prefs.sources||prefs.sources.includes(id);c.value=id;checks.push(c);label.append(c,t);filters.append(label);
   }
-  function toggle(label,enabled){
-   const row=document.createElement('label'),check=document.createElement('input');
-   check.type='checkbox';check.checked=enabled;row.append(check,label);box.append(row);return check;
-  }
-  const showSource=toggle(tx('Show example source','Показывать источник примера'),prefs.showSource!==false);
-  const showStar=toggle(tx('Show sentence star','Показывать звёздочку у предложения'),prefs.showStar!==false);
   const limit=field(box,tx('Initially show','Показывать сразу'),[['2','2'],['1','1'],['0',tx('All','Все')]],String(prefs.limit??2));
   const help=document.createElement('small');help.textContent=tx('Up to three per source for Harry Potter and The Office. Favorites first. Clear all sources to hide examples.','Harry Potter и The Office — до трёх примеров из каждого источника. Приоритет у избранных. Снимите все отметки, чтобы скрыть примеры.');box.append(help);
   button(box,tx('Save','Сохранить'),()=>{
    const ids=checks.filter(x=>x.checked).map(x=>x.value);
-   const next={...prefs,showSource:showSource.checked,showStar:showStar.checked,sources:ids.length===checks.length?null:ids,limit:+limit.value};
+   const next={...prefs,sources:ids.length===checks.length?null:ids,limit:+limit.value};
    if(card)next.tags={...prefs.tags,[exampleKey(card.w,card.i)]:{source:src.value,sense:meaning?.value||''}};
    if(!save(next))return;
    d.close();WFSpeech.stop();document.querySelectorAll('.wc').forEach(el=>{el.studyAudio?.cancelQueue();el.refreshSources?.()});
@@ -596,7 +604,7 @@ window.WFReading=(()=>{
    }
   }
  }
- return {books,stories,backLabel,backToShelf,receiveShelf,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
+ return {interfaceControls,books,stories,backLabel,backToShelf,receiveShelf,restoreSources,settings,matches,visible,paint,open,prepare,analyze,extract,sourceCode,origin};
 })();
 
 })();

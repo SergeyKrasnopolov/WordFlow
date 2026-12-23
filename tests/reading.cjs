@@ -28,6 +28,11 @@ function app(seed={},db=new IDBFactory()){
  click('#learn [data-def-prev]');assert(!$('#learn .ex').hidden);
  api.settings();$$('dialog input').forEach(x=>x.checked=x.value==='o');click('dialog .btn');assert.equal(visible(),1);assert.equal($('#learn .ex:not([hidden]) .wf-source').textContent,'The Office ›');
  ev('openSettings()');assert($('#exampleActionsMode'));
+ for(const [key,cls] of [['showStar','hide-example-star'],['showWordStar','hide-word-star'],['showSource','hide-example-source'],['showCardSource','hide-card-source']]){
+  assert($('#'+key).checked);click('#'+key);assert(w.document.documentElement.classList.contains(cls));
+  assert.equal(JSON.parse(w.localStorage.wf_reading_preferences)[key],false);
+  assert.equal(visible(),1);click('#'+key);assert(!w.document.documentElement.classList.contains(cls));
+ }
  const f=new File(['1\n00:00:00,000 --> 00:00:03,000\nMy cat is here.\n\n2\n00:00:04,000 --> 00:00:06,000\nThe cat ran.'],'A.srt');
  api.open();const input=$('dialog input');Object.defineProperty(input,'files',{value:[f]});await input.onchange();assert($('dialog article').textContent.includes('My cat'));click('dialog details .btn:last-child');assert(ev('getPracticeStories("mine")[0].readingTitle'));click('dialog header button');
  const d=api.analyze(await api.extract(f),[]);assert.equal(d.ranked[0].key,'cat');assert.equal(d.total,7);
