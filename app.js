@@ -1993,7 +1993,67 @@ function renderGreeting(){
  $('#hiText').textContent=showName?t('hi').replace(/!$/,'')+', '+name+'!':t('hi');
 }
 window.addEventListener('wf:profile-renamed',renderGreeting);
+function renderWelcome(){
+ let el=$('#wfWelcome');
+ try{if((globalThis.WFProfiles?.storage??localStorage).getItem('wf_intro_v1')==='true'||Object.keys(PROG).length){el?.remove();return}}catch{}
+ if(!el){
+  el=document.createElement('aside');el.id='wfWelcome';el.className='wf-language-offer';
+  $('#home .top').after(el);
+ }
+ el.innerHTML=`<strong>${tx('Meet WordSkill','Знакомство с WordSkill')}</strong><p>${tx('Quick guide and 6 questions. What can you recall without options?','Короткая инструкция и 6 заданий. Какие слова получится вспомнить без вариантов?')}</p><div class="wf-language-actions"><button class="btn" id="introOpen">${tx('Get started','Начать')}</button><button class="btn g" id="introSkip">${tx('Skip','Пропустить')}</button></div>`;
+ $('#introSkip').onclick=finishWelcome;
+ $('#introOpen').onclick=()=>openWelcome(false);
+}
+function finishWelcome(){storeJSON('wf_intro_v1',true);$('#wfWelcome')?.remove()}
+function openWelcome(settings){
+ SETTINGS_PARENT=settings?'settings':'close';SETTINGS_PAGE='intro';
+ const sh=$('#sheet'),items=[
+  ['Could you ___ a quiet place for lunch?','recommend',['repair','recommend','carry'],'посоветовать'],
+  ['I left my coat at home. It ___ get cold tonight.','might',['might','must have','has'],'возможно'],
+  ['How ___ do you take the train? Every Monday.','often',['far','long','often'],'часто'],
+  ['Can you ___ me move this desk?','help',null,'помочь'],
+  ['Please ___ the phone. My hands are wet.','answer',null,'ответить'],
+  ['Close your eyes and ___ a beach at sunset.','imagine',null,'представить']
+ ];
+ const answers=[];
+ function page(title,body){
+  sh.innerHTML=settingsHeading(title,true,settings?tx('Back to settings','Назад к настройкам'):tx('Close','Закрыть'))+'<div style="display:grid;gap:12px">'+body+'</div>';
+  bindSettingsBack();$('#ovl').classList.add('on');
+  const focus=sh.querySelector('input')||sh.querySelector('h2');focus.tabIndex=focus.tagName==='INPUT'?0:-1;focus.focus();
+ }
+ function done(){finishWelcome();backFromSettings()}
+ function draw(){
+  const i=answers.length;
+  if(i===items.length){
+   const score=start=>answers.slice(start,start+3).filter(Boolean).length;
+   const mistakes=items.filter((_,k)=>!answers[k]);
+   page(tx('Your results','Результат'),`<strong id="introScore">${tx('With options','С вариантами')} · ${score(0)}/3<br>${tx('Typed from memory','По памяти')} · ${score(3)}/3</strong>
+    <p>${mistakes.length?tx('Read these sentences aloud. Then cover the bold words and try again.','Прочитай вслух. Затем закрой выделенные слова и повтори по памяти.'):tx('Try using two of these words in a story in Practice.','Попробуй использовать два слова из теста в своей истории в Практике.')}</p>
+    ${(mistakes.length?mistakes:items).map(([line,word,,ru])=>'<p>'+line.replace('___','<b>'+word+'</b>')+(LANG==='ru'?' · '+ru:'')+'</p>').join('')}
+    <small class="mu">${tx('This short exercise does not measure your language level or affect reviews.','Это тренировка, она не определяет уровень языка и не меняет расписание повторений.')}</small>
+    <button class="btn" id="introDone">${tx('Done','Готово')}</button><button class="btn g" id="introRetry">${tx('Try again','Ещё раз')}</button>`);
+   finishWelcome();$('#introDone').onclick=backFromSettings;$('#introRetry').onclick=()=>{answers.length=0;draw()};return;
+  }
+  const [line,word,options,ru]=items[i];
+  const submit=value=>{if(answers.length!==i)return;answers.push(value.trim().toLowerCase()===word);draw()};
+  const prompt=options?tx('Choose a word','Выбери слово'):tx('Type the missing word','Введи пропущенное слово');
+  page(prompt+' · '+(i+1)+'/6',`<p style="font-size:1.2em" id="introLine">${options?line:line.replace('___',word[0]+'_'.repeat(word.length-1))}</p>
+   ${options?options.map(v=>'<button class="btn g" data-quiz="'+v+'">'+v+'</button>').join(''):`<form id="introForm" style="display:grid;gap:12px"><input style="width:100%;min-width:0;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:18px" id="introInput" aria-labelledby="introLine" lang="en" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="${LANG==='ru'?ru:tx('Whole word','Слово целиком')}"><button class="btn">${tx('Next','Далее')}</button></form>`}
+   <button class="btn g" id="introPass">${tx('I don’t know','Не знаю')}</button>`);
+  for(const b of sh.querySelectorAll('[data-quiz]'))b.onclick=()=>submit(b.dataset.quiz);
+  if(!options)$('#introForm').onsubmit=e=>{e.preventDefault();submit($('#introInput').value)};
+  $('#introPass').onclick=()=>submit('');
+ }
+ page(tx('Meet WordSkill','Знакомство с WordSkill'),[
+  [t('navBlocks'),tx('Select blocks for new words. You can also import your own deck.','Выбери блоки для новых слов или импортируй свою колоду.')],
+  [t('navLearn'),tx('Start learning a word, then try typing it when it comes back.','Начни учить слово. Когда оно вернётся, попробуй ввести его по памяти.')],
+  [t('navReview'),tx('Rate how easily you recalled the word. By default, all blocks are included.','Оцени, насколько легко вспомнил слово. По умолчанию повторяются все блоки.')],
+  [t('navFree'),tx('Listen in Drive mode or write a short story using your words.','Слушай слова в голосовом режиме или составь из них короткую историю.')]
+ ].map(([label,desc])=>'<p><b>'+label+'</b><br>'+desc+'</p>').join('')+`<button class="btn" id="introTest">${tx('Try 6 questions','Пройти тест · 6 заданий')}</button><button class="btn g" id="introDone">${tx('Finish without test','Завершить без теста')}</button>`);
+ $('#introTest').onclick=draw;$('#introDone').onclick=done;
+}
 function renderHome(){
+  renderWelcome();
   const words=pool(),c=counts(words),rev=c.nRev>0,n=rev?c.nRev:c.nNew;
   renderGreeting();
   $('#dateText').textContent=t('today')+' '+new Date().toLocaleDateString(LANG==='ru'?'ru-RU':'en-US',{day:'numeric',month:'long'});
@@ -2022,7 +2082,8 @@ function openSettings(){
  closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
- ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
+ ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsIntro"><span>${tx('Quick guide & test','Знакомство и тест')}</span><span class="v">›</span></button>
+ <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
  <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language engine','Языковой движок')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
@@ -2035,6 +2096,7 @@ ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device sett
  <button class="btn" id="settingsDone">${tx('Done','Готово')}</button>`;
  const modeSelect=$('#deviceMode');if(modeSelect){modeSelect.value=globalThis.WFDeviceSettings.choice;modeSelect.onchange=()=>{if(restoringBackup||window.WFKokoro?.isBusy?.()||window.WFLanguageEngine?.status?.()?.busy||window.WFCloud?.isBusy?.()){modeSelect.value=globalThis.WFDeviceSettings.choice;toast(tx('Finish active work first','Сначала завершите активные операции'));return}if(!confirm(tx('Switch device settings and reload?','Переключить настройки устройства и перезагрузить?'))){modeSelect.value=globalThis.WFDeviceSettings.choice;return}try{globalThis.WFDeviceSettings.setMode(modeSelect.value);location.reload()}catch(_){modeSelect.value=globalThis.WFDeviceSettings.choice;toast(tx('Could not save on this device','Не удалось сохранить на устройстве'))}}}
  const hoverToggle=$('#shortcutHoverToggle');if(hoverToggle)hoverToggle.onchange=()=>{if(!storeJSON('wf_shortcut_hints',hoverToggle.checked))hoverToggle.checked=shortcutHintsEnabled();};
+ if($('#settingsIntro'))$('#settingsIntro').onclick=()=>openWelcome(true);
  if($('#settingsAudio'))$('#settingsAudio').onclick=openAudioSettings;if($('#settingsMicrophone'))$('#settingsMicrophone').onclick=openMicSettings;if($('#settingsMask'))$('#settingsMask').onclick=openMask;$('#settingsLanguageTools').onclick=openLanguageTools;$('#settingsKeys').onclick=openShortcuts;$('#settingsDone').onclick=finishSettings;
  $('#highlightWord').onchange=e=>{
   if(storeJSON('wf_highlight_word',e.target.checked)){highlightWord=e.target.checked;applyWordHighlight()}
@@ -2103,7 +2165,7 @@ function openLanguageOffer(force=false){
  if(languageOffer?.isConnected){languageOffer.hidden=false;return}
  if(!force&&!languageOfferMissing().length)return;
  const el=document.createElement('aside');languageOffer=el;el.className='wf-language-offer';el.setAttribute('role','region');el.setAttribute('aria-label',tx('Recommended language tools','Рекомендуемые языковые инструменты'));
- $('#home').prepend(el);
+ if(!force&&$('#wfWelcome'))$('#wfWelcome').after(el);else $('#home').prepend(el);
  const render=()=>{
   const {items,ready}=languageOfferStatus();
   if(!el.isConnected)return;

@@ -7,6 +7,17 @@ w.matchMedia=()=>({matches:false});w.speechSynthesis={getVoices:()=>[],cancel(){
 (async()=>{try{
  for(const file of ['profiles.js','data.js','practice-stories.js','vendor/ts-fsrs.js','study.js','storage.js','audio-clips.js','audio-male-clips.js','audio-player.js','grammar.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),dom.getInternalVMContext(),{filename:file});
  const $=s=>w.document.querySelector(s),click=s=>{assert($(s),s);$(s).click()};
+ const progressBefore=w.localStorage.getItem('wf_progress');
+ click('#introOpen');click('#introTest');
+ for(const answer of ['recommend','might','often'])click('[data-quiz="'+answer+'"]');
+ for(const value of [' Help ','incorrect']){$('#introInput').value=value;click('#introForm button')}
+ click('#introPass');
+ assert.match($('#introScore').textContent,/3\/3.*1\/3/);
+ assert.equal($('#sheet b').textContent,'answer');
+ assert.equal(w.localStorage.getItem('wf_progress'),progressBefore);
+ click('#introRetry');click('#settingsBack');
+ assert(!$('#wfWelcome'));assert.equal(w.localStorage.getItem('wf_intro_v1'),'true');
+ click('#settingsBtn');click('#settingsIntro');click('#introDone');click('#settingsDone');
  assert($('#wfProfileButton'),'profile icon present on clean installation');assert.equal(w.document.title,'WordSkill');const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));assert.equal(manifest.name,'WordSkill');assert.equal(manifest.short_name,'WordSkill');const native=JSON.parse(fs.readFileSync(path.join(root,'capacitor.config.json'),'utf8'));assert.equal(native.appName,'WordSkill');assert.equal(native.appId,'com.sergeykras.wordflow');
  assert(vm.runInContext("audioScopeOptions().some(x=>x.value==='stories-all')&&audioScopeOptions().some(x=>x.value==='stories-ready')&&storyAudioTexts({text:'First sentence. Second sentence.'}).length===3",dom.getInternalVMContext()));assert(vm.runInContext("definitionPages({def:'A first meaning || A second meaning'}).length===2&&REVIEW_REVEAL_LEVELS.some(x=>x[0]==='examples')&&REVIEW_REVEAL_LEVELS.some(x=>x[0]==='all')",dom.getInternalVMContext()));assert($('#reportProblemLink').href.endsWith('/WordFlow/issues/new'));assert($('#supportDeveloper').disabled);
  const verifyStories=vm.runInContext(`(()=>{

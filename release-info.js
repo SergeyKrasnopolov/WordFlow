@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.78',date:'2026-12-24',changes:[{en:'Try the quick guide and six questions on recognition and recall from Home or Settings.',ru:'Краткая инструкция и шесть заданий на узнавание и припоминание слов доступны при первом запуске и в настройках.'}]},
   {version:'2.6.77',date:'2026-12-23',changes:[{en:'Review includes due cards from all blocks by default. To limit it, turn on Review only selected blocks in Settings → Learning.',ru:'По умолчанию в Review попадают карточки из всех блоков. Ограничить выбор можно в «Настройки → Обучение → Повторять только выбранные блоки».'}]},
   {version:'2.6.76',date:'2026-12-23',changes:[{en:'Expand Already know below Review ratings. Set word and example stars and sources separately in Settings → Interface.',ru:'«Уже знаю» раскрывается под оценками Review. В разделе «Интерфейс» звёздочки и источники для слов и предложений настраиваются отдельно.'}]},
   {version:'2.6.75',date:'2026-12-22',changes:[{en:'Learn shows I already know / Start learning first, then I got it / Show again. Examples without a source have no label.',ru:'В Learn сначала «Уже знаю» и «Начать учить», затем «Запомнил» и «Показать ещё». Скрыты пустые подписи источников.'}]},
