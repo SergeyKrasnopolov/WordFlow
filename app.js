@@ -1625,7 +1625,7 @@ function deck(steps,box,mode,screenId){
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong')}
   }
   kbinput.addEventListener('input',()=>{paint();kbmsg.textContent='';if(helpOn)renderHelp(false);else helphint.style.opacity=0});
-  kbinput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();doCheck()}});
+  kbinput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing){e.preventDefault();if(!e.repeat)doCheck()}});
   mic.onclick=()=>{
     if(done)return;
     // dictate() owns the current session; do not cancel it before a second tap.
@@ -1810,7 +1810,7 @@ function learnMemory(root,w){
  input.addEventListener('input',()=>{shown=0;hint.textContent='';hint.style.opacity=0;field.classList.remove('ok','bad');feedback.textContent='';const entering=!!input.value.length,wasPracticing=root.classList.contains('practicing');practice(entering);if(entering&&!wasPracticing)stopCardRecording()});
  const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
  root.studyAudio?.cancelQueue();WFSpeech.stop();const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hint.textContent='';showRecallSuccess(root,input.value.trim());stopCardRecording();root.studyAudio?.correctWord();input.blur();focusOwnExample(root,true);NAV.learn.save()}};
- input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();check()}});
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing){e.preventDefault();if(!e.repeat)check()}});
  root.querySelector('.try-again').onclick=()=>{root.studyAudio?.cancelQueue();WFSpeech.stop();clearRecallSuccess(root);input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));practice(true);input.focus({preventScroll:true});NAV.learn.save()};
  root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';showRecallRetry(root);input.blur();NAV.learn.save()};
 }
@@ -1862,6 +1862,7 @@ function moveCardKeyboard(root,active,direction){
 }
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
+ if(e.defaultPrevented)return;
  if((e.key===' '||e.code==='Space')&&e.target?.closest?.('textarea,input,[contenteditable=true]')&&!e.ctrlKey&&!e.altKey&&!e.shiftKey)return;
  const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
  if(document.querySelector('dialog.wf-reader[open]'))return;
@@ -1878,6 +1879,16 @@ document.addEventListener('keydown',e=>{
  const study=scr==='learn'||scr==='review';
  const root=study&&document.querySelector('.scr.on .wc');
  const editing=!active.disabled&&(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable);
+ // Ctrl+Z navigates only in the study card / word answer field.
+ // Keep browser text undo in My sentence, editors, settings and other inputs.
+ if(study&&e.ctrlKey&&!e.shiftKey&&(e.code==='KeyZ'||e.key.toLowerCase()==='z')&&!MORE&&!document.querySelector('dialog[open],#wfCloud[open],#wfProfileMenu[open]')&&(!editing||active.matches('.kbinput,.learn-input'))&&!active.closest('.own-example')){
+  const prev=$(scr==='learn'?'#lprev':'#rprev');
+  if(prev&&!prev.disabled){e.preventDefault();if(!e.repeat)prev.click()}
+  return;
+ }
+ // A held Enter must not verify again or activate a newly focused control.
+ if(study&&e.key==='Enter'&&e.repeat){e.preventDefault();return}
+
  if(study&&dailyKeyboard(document.querySelector('.scr.on'),active,e)){e.preventDefault();return}
  if(study&&!e.defaultPrevented&&!e.ctrlKey&&!e.shiftKey&&['ArrowUp','ArrowDown'].includes(e.key)&&moveCardKeyboard(root,active,e.key==='ArrowUp'?-1:1)){e.preventDefault();return}
  if(study&&e.key==='Escape'&&root?.querySelector('.card-key-focus')&&active.matches('.definition-play,.example-play,.word-play')){e.preventDefault();clearCardKeyboard(root);return}
@@ -1900,12 +1911,11 @@ document.addEventListener('keydown',e=>{
 
  if(study&&e.key==='ArrowLeft'&&e.shiftKey&&!e.repeat){e.preventDefault();$(scr==='learn'?'#lprev':'#rprev').click();return}
  if(tag==='input'||tag==='textarea'||tag==='select'||active.isContentEditable)return;
- /* Enter while the word is already shown = rate Good (a focused button still handles Enter itself) */
- if(study&&root&&!root.querySelector('.learn-entry')&&e.key==='Enter'&&!e.shiftKey&&!e.repeat&&root?.classList.contains('open')&&!root.classList.contains('leaving')&&!active.closest('button,a,summary,[role="button"],[role="radio"],[role="switch"],[role="menuitem"]')){e.preventDefault();root.querySelectorAll('.nx')[scr==='learn'?0:1]?.click();return}
+ /* Enter never rates an open card by itself; use an explicit rating or swipe. */
  if(study&&root?.dataset.answer==='choice'&&!root.classList.contains('open')&&/^[1-6]$/.test(e.key)){e.preventDefault();if(!e.repeat)root.querySelectorAll('.answer-choice')[Number(e.key)-1]?.click();return}
  const input=study&&studyInput();
  if(input&&e.key.length===1&&e.key!==' '){e.preventDefault();input.focus({preventScroll:true});input.setRangeText(e.key,input.selectionStart,input.selectionEnd,'end');input.dispatchEvent(new Event('input',{bubbles:true}));return}
- if(input&&e.key==='Enter'){e.preventDefault();input.focus({preventScroll:true});document.querySelector(input.matches('.learn-input')?'.scr.on .learn-check':'.scr.on .kbcheck').click();return}
+ if(input&&e.key==='Enter'&&!e.shiftKey){e.preventDefault();input.focus({preventScroll:true});document.querySelector(input.matches('.learn-input')?'.scr.on .learn-check':'.scr.on .kbcheck').click();return}
  if(e.repeat)return;
  if(scr==='free'){if(e.key==='ArrowLeft')goStory(-1);else if(e.key==='ArrowRight')goStory(1)}
  if(study&&NAV[scr]){if(e.key==='ArrowLeft'){e.preventDefault();NAV[scr].left?.()}else if(e.key==='ArrowRight'){e.preventDefault();NAV[scr].right?.()}}
@@ -2593,13 +2603,13 @@ function shortcutKeys(keys){return `<span class="shortcut-keys">${keys.map((key,
 function shortcutsBody(){
  const section=(title,rows)=>`<section class="shortcut-section"><h3>${title}</h3>${rows.map(([label,keys])=>`<div class="shortcut-row"><span>${label}</span>${shortcutKeys(keys)}</div>`).join('')}</section>`;
  return `<p class="mu shortcut-device-note">${tx('For a computer with a physical keyboard.','Для компьютера с физической клавиатурой.')}</p>${section(tx('Answer','Ответ'),[
-  [tx('Check answer','Проверить ответ'),['Enter']],[tx('Rate Good when the word is shown','Оценка «Хорошо», когда слово открыто'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
+  [tx('Check answer (no rating)','Проверить ответ (без оценки)'),['Enter']],[tx('Help: next letter','Help · следующая буква'),['Ctrl','Enter']],[tx('Choose an option','Выбрать вариант'),['1–6']]
  ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
   [tx('Play / stop selected fragment (otherwise next)','Слушать / остановить выбранный фрагмент (иначе следующий)'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
  ])}${section(tx('My example sentence','Мой пример предложения'),[
   [tx('Open and focus example','Открыть поле примера'),['Alt','Space']],[tx('Alternative: open example','Альтернатива: открыть пример'),['Alt','M']],[tx('Check / apply correction in example field','Проверить / исправить в поле примера'),['Enter']],[tx('Add example to card','Добавить пример в карточку'),['Ctrl','Enter']],[tx('Listen to my sentence','Прослушать свой пример'),['Shift','Space']],[tx('Continue card audio in My sentence','Продолжить озвучку в поле примера'),['Ctrl','Space']],[tx('New line in example','Новая строка в примере'),['Shift','Enter']],[tx('Close example','Свернуть пример'),['Esc']],[tx('Know / forgot (also in example)','Знаю / не помню (также в примере)'),['← / →']]
  ])}${section(tx('Navigation','Навигация'),[
-  [tx('Move between card elements','Перемещение по элементам карточки'),['↑ / ↓']],[tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
+  [tx('Move between card elements','Перемещение по элементам карточки'),['↑ / ↓']],[tx('Previous card','Предыдущая карточка'),['Ctrl','Z']],[tx('Previous card (alternative)','Предыдущая карточка (альтернатива)'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}`}
 function shortcutHintsEnabled(){try{return globalThis.WFDeviceSettings?.mode==='desktop'&&devicePrefStorage().getItem('wf_shortcut_hints')==='true'}catch(_){return false}}
 function shortcutFor(el){
@@ -2607,7 +2617,7 @@ function shortcutFor(el){
  const nav={learn:'Alt+1',review:'Alt+2',free:'Alt+3',blocks:'Alt+4'};if(nav[el.dataset.go])return nav[el.dataset.go];
  if(el.matches('.learn-check,.kbcheck'))return 'Enter';
  if(el.matches('.answer-choice'))return String([...el.parentElement.querySelectorAll('.answer-choice')].indexOf(el)+1);
- if(el.matches('.nx')){const buttons=[...el.closest('.wc').querySelectorAll('.nx')],i=buttons.indexOf(el);return el.closest('#review')?'Shift+'+(i+1)+(i===1?' / Enter':''):['←','→'][i]||''}
+ if(el.matches('.nx')){const buttons=[...el.closest('.wc').querySelectorAll('.nx')],i=buttons.indexOf(el);return el.closest('#review')?'Shift+'+(i+1):['←','→'][i]||''}
  return '';
 }
 document.addEventListener('pointerover',e=>{
@@ -2624,7 +2634,7 @@ function openShortcuts(){
 }
 function applyStudyControls(){
  document.documentElement.dataset.hints='all';applyLine();applyExampleActionMode();
- for(const p of ['l','r'])$('#'+p+'prev').title=t('prevCard')+' · Shift + ←';
+ for(const p of ['l','r'])$('#'+p+'prev').title=t('prevCard')+' · Ctrl + Z / Shift + ←';
 }
 function restoreSheet(){const sh=$('#sheet');if(sh.parentElement!==$('#ovl'))$('#ovl').append(sh);sh.classList.remove('card-popover');document.querySelectorAll('[data-edit-card]').forEach(b=>b.setAttribute('aria-expanded','false'))}
 function closeSheet(){
@@ -4971,7 +4981,7 @@ function initWriting(){
  draw();refresh();document.addEventListener('wf:practice',refresh);document.querySelectorAll('.langToggle').forEach(b=>b.addEventListener('click',draw));
 }
 
-for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Shift + ←','Предыдущая карточка · Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Shift+ArrowLeft')}
+for(const id of ['lprev','rprev']){$('#'+id).title=tx('Previous card · Ctrl + Z / Shift + ←','Предыдущая карточка · Ctrl + Z / Shift + ←');$('#'+id).setAttribute('aria-keyshortcuts','Control+Z Shift+ArrowLeft')}
 
 
 
