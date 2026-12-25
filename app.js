@@ -273,6 +273,80 @@ function sentenceStar(w,i){
  };
  return b;
 }
+const PERSONAL_LINES='wf_personal_sentences_v1';
+function personalLines(){
+ try{
+  const lines=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(PERSONAL_LINES));
+  if(Array.isArray(lines))return lines.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&x[0].trim()&&typeof x[1]==='string');
+ }catch{}
+ return [];
+}
+function draftTranslator(button,en,ru,status,active,signal){
+ button.textContent=tx('Translate','Перевести');
+ button.onclick=async()=>{
+  if(button.disabled||!active())return;
+  const source=en.value.trim(),before=ru.value;
+  if(!source){status.textContent=tx('Enter English text first.','Сначала введите английский текст.');en.focus();return}
+  if(before.trim()&&!confirm(tx('Replace the existing translation?','Заменить существующий перевод?')))return;
+  if(!translationConsentOK())return;
+  const current=()=>button.isConnected&&active()&&en.value.trim()===source&&ru.value===before;
+  translationBusy(button,true);status.textContent='';
+  try{
+   const value=await requestTranslation(source,signal);
+   if(current()){ru.value=value;ru.dispatchEvent(new Event('input',{bubbles:true}))}
+  }catch(e){if(current())status.textContent=e.message}
+  finally{if(button.isConnected)translationBusy(button,false)}
+ };
+}
+function addPersonalLine(section){
+ const sh=$('#sheet');
+ sh.innerHTML=`<h2>${tx('Save a sentence','Сохранить предложение')}</h2>
+ <form style="display:grid;gap:12px">
+ <label>${tx('English sentence','Предложение на английском')}<textarea id="lineEN" lang="en" rows="3" required maxlength="1000"></textarea></label>
+ <button type="button" class="pill" id="lineTranslate"></button>
+ <label>${tx('Translation (optional)','Перевод (необязательно)')}<textarea id="lineRU" lang="ru" rows="2" maxlength="1500"></textarea></label>
+ <small class="mu">${tx('Saved in this profile on this device.','Сохранится в этом профиле на этом устройстве.')}</small>
+ <span role="status"></span>
+ <button type="submit" class="btn" id="lineSave">${tx('Save','Сохранить')}</button>
+ <button type="button" class="btn g" id="lineCancel">${t('cancel')}</button></form>`;
+ const form=sh.querySelector('form'),en=$('#lineEN'),ru=$('#lineRU'),status=form.querySelector('[role=status]');
+ draftTranslator($('#lineTranslate'),en,ru,status,()=>form.isConnected&&$('#ovl').classList.contains('on'));
+ $('#lineCancel').onclick=closeSheet;
+ form.onsubmit=e=>{
+  e.preventDefault();const lines=personalLines(),value=en.value.trim();
+  if(!value){en.focus();return}
+  if(lines.some(x=>searchKey(x[0])===searchKey(value))){status.textContent=tx('Already saved','Уже сохранено');return}
+  if(storeJSON(PERSONAL_LINES,[[value,ru.value.trim()],...lines])){closeSheet();section.refresh(true)}
+ };
+ $('#ovl').classList.add('on');sh.scrollTop=0;en.focus();
+}
+function reviewSentences(items){
+ if(!items.length)return;
+ const sh=$('#sheet'),queue=items.slice();let done=0;
+ function draw(){
+  WFSpeech.stop();sh.scrollTop=0;
+  if(!queue.length){
+   sh.innerHTML=`<h2>${tx('Finished','Готово')} · ${done}/${items.length}</h2><button class="btn" id="lineDone">${tx('Done','Готово')}</button>`;
+   $('#lineDone').onclick=closeSheet;$('#lineDone').focus();return;
+  }
+  const {w,x,i}=queue[0],sentence=x.slice(0,3).join(''),ru=(x[3]||'').replace(/\*/g,'').trim();
+  const cue=ru||sentence.replace(/[a-z]+(?:['’][a-z]+)*/gi,s=>s[0]+'…');
+  sh.innerHTML=`<div style="display:grid;gap:14px;overflow-wrap:anywhere">
+   <div class="settings-heading"><h2>${tx('Recall','Вспомни')} · ${done}/${items.length}</h2><button class="pill" id="lineExit">${tx('Close','Закрыть')}</button></div>
+   <small class="mu">${ru?tx('Say it in English, then check.','Скажи по-английски и проверь себя.'):tx('Recall the sentence from the first letters.','Вспомни предложение по первым буквам.')}</small>
+   <p style="font-size:20px">${esc(cue)}</p><button class="btn" id="lineReveal">${tx('Show answer','Показать ответ')}</button>
+   <div id="lineAnswer" hidden><p style="font-size:20px">${esc(sentence)}</p>
+   <button class="pill" id="lineListen">▶ ${tx('Listen','Слушать')}</button>
+   <div class="wf-language-actions" style="margin-top:16px"><button class="btn g" id="lineAgain">${tx('Show again','Ещё раз')}</button><button class="btn" id="lineGot">${tx('I got it','Вспомнил')}</button></div></div></div>`;
+  $('#lineExit').onclick=closeSheet;
+  $('#lineReveal').onclick=()=>{$('#lineReveal').hidden=true;$('#lineAnswer').hidden=false;$('#lineListen').focus()};
+  $('#lineListen').onclick=()=>w?playFor(exampleKey(w,i),sentence,x[4]):speak(sentence);
+  $('#lineAgain').onclick=()=>{queue.push(queue.shift());draw()};
+  $('#lineGot').onclick=()=>{queue.shift();done++;draw()};
+  $('#lineReveal').focus();
+ }
+ $('#ovl').classList.add('on');draw();
+}
 function mountSentenceFavorites(group){
  const section=document.createElement('details');section.id='sentenceFavorites';
  const summary=document.createElement('summary'),title=document.createElement('strong'),count=document.createElement('span');
@@ -280,11 +354,16 @@ function mountSentenceFavorites(group){
  count.className='mu';summary.append(title,count);
  const body=document.createElement('div'),query=document.createElement('input'),rows=document.createElement('div');
  query.type='search';query.className='search';query.placeholder=tx('Search sentences · EN / RU','Поиск по предложениям · EN / RU');query.setAttribute('aria-label',query.placeholder);
- body.append(query,rows);section.append(summary,body);group.after(section);
+ const tools=document.createElement('div');tools.className='wf-language-actions';
+ tools.innerHTML=`<button class="pill" id="lineAdd">${tx('+ Sentence','+ Предложение')}</button><button class="pill" id="lineReview">${tx('Practice','Повторить')}</button>`;
+ tools.firstElementChild.onclick=()=>addPersonalLine(section);
+ body.append(tools,query,rows);section.append(summary,body);group.after(section);
  let entries=[],limit=30;
  function render(){
   rows.replaceChildren();
-  const term=searchKey(query.value),hits=term?entries.filter(({w,x})=>searchKey([w.en,x.slice(0,3).join(''),x[3]].join(' ')).includes(term)):entries;
+  const term=searchKey(query.value),hits=term?entries.filter(({w,x})=>searchKey([w?.en||"",x.slice(0,3).join(''),x[3]].join(' ')).includes(term)):entries;
+  tools.lastElementChild.disabled=!hits.length;
+  tools.lastElementChild.onclick=()=>reviewSentences(hits);
   if(!hits.length){
    const msg=document.createElement('p');msg.className='mu';
    msg.textContent=entries.length?t('noResults'):tx('Tap the star at the end of an example.','Нажмите звёздочку в конце примера.');
@@ -293,26 +372,35 @@ function mountSentenceFavorites(group){
   for(const {w,x,i} of hits.slice(0,limit)){
    const row=document.createElement('div');row.className='vocab-example saved-sentence';
    const text=document.createElement('div'),word=document.createElement('button'),details=document.createElement('details'),line=document.createElement('summary'),bold=document.createElement('b');
-   word.className='pill';word.type='button';word.textContent=w.en;word.onclick=()=>openWordInfo(w);
-   bold.textContent=x[1];line.append(x[0],bold,x[2]);text.append(word);
+   if(w){word.className='pill';word.type='button';word.textContent=w.en;word.onclick=()=>openWordInfo(w)}
+   bold.textContent=x[1];line.append(x[0],bold,x[2]);if(w)text.append(word);
    if(x[3]){
     const ru=document.createElement('p');ru.className='mu';ru.textContent=x[3].replace(/\*/g,'');details.append(line,ru);text.append(details);
    }else{const p=document.createElement('div');p.append(...line.childNodes);text.append(p)}
    const audio=document.createElement('button');audio.type='button';audio.className='round o';audio.innerHTML=PLAY;
    audio.setAttribute('aria-label',tx('Play example','Слушать пример'));
-   audio.onclick=()=>playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4]);
-   row.append(text,audio,sentenceStar(w,i));rows.append(row);
+   audio.onclick=()=>w?playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4]):speak(x[0]);
+   row.append(text,audio);
+   if(w)row.append(sentenceStar(w,i));
+   else{
+    const remove=document.createElement('button');remove.className='pill';remove.textContent='×';remove.setAttribute('aria-label',tx('Delete sentence','Удалить предложение'));
+    remove.onclick=()=>{if(confirm(tx('Delete sentence?','Удалить предложение?'))&&storeJSON(PERSONAL_LINES,personalLines().filter(pair=>pair[0]!==x[0])))section.refresh()};
+    row.append(remove);
+   }
+   rows.append(row);
   }
   if(hits.length>limit){
    const more=document.createElement('button');more.className='btn g';more.textContent=tx('Show more','Показать ещё');more.onclick=()=>{limit+=30;render()};rows.append(more);
   }
  }
- section.refresh=()=>{
+ section.refresh=(clear=false)=>{
+  if(clear)query.value="";
   const found=new Map();
   if(sentenceFavorites.size)for(const w of W)for(let i=0;i<w.ex.length;i++){
    const k=exampleKey(w,i);if(sentenceFavorites.has(k))found.set(k,{w,i,x:w.ex[i]});
   }
   entries=[...sentenceFavorites].reverse().map(k=>found.get(k)).filter(Boolean);
+  entries=personalLines().map(([en,ru])=>({x:[en,"","",ru]})).concat(entries);
   count.textContent=String(entries.length);query.hidden=entries.length<5&&!query.value;
   if(section.open)render();
  };
@@ -912,6 +1000,10 @@ function bindExampleQuick(root,w){
   play.after(sentenceStar(w,idx));
   const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
+  const translateDraft=document.createElement('button'),translateStatus=document.createElement('small');
+  translateDraft.type='button';translateDraft.className='pill';translateStatus.setAttribute('role','status');
+  editor.append(translateDraft,translateStatus);
+  draftTranslator(translateDraft,sentence,translation,translateStatus,()=>!editor.hidden&&!translation.disabled&&!quickExampleSaving);
   const editorTrash=q('.trash-inline-translation').cloneNode(true);
   editorTrash.classList.add('editor-trash');
   editor.prepend(editorTrash);
@@ -954,7 +1046,7 @@ function bindExampleQuick(root,w){
      row.classList.remove('example-quick-open');row.classList.add('quick-direct');
     }
     before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
-    sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';row.closeWords();editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));return}
+    translateStatus.textContent='';sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';row.closeWords();editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));return}
    try{const draft=quickExampleDraft(w,before,sentence.value,translation.value);if(draft.split.join('')===before.slice(0,3).join('')&&draft.translation===(before[3]||'')){reset();return}prompt(draft)}
    catch(e){report(e.message);sentence.focus({preventScroll:true})}
   };
@@ -1049,7 +1141,7 @@ const OWN_EXAMPLE_VIS_KEY='wf_own_example_visibility',OWN_EXAMPLE_MODES_KEY='wf_
 let OWN_EXAMPLE_VIS='collapsed',OWN_EXAMPLE_MODES={learn:false,review:true};
 try{const v=JSON.parse(devicePrefStorage().getItem(OWN_EXAMPLE_VIS_KEY)||'null');if(['expanded','collapsed'].includes(v))OWN_EXAMPLE_VIS=v;const modes=JSON.parse(devicePrefStorage().getItem(OWN_EXAMPLE_MODES_KEY)||'null');for(const mode of ['learn','review'])if(typeof modes?.[mode]==='boolean')OWN_EXAMPLE_MODES[mode]=modes[mode]}catch(_){}
 function ownExampleEnabled(mode){return OWN_EXAMPLE_MODES[mode==='learn'?'learn':'review']}
-function ownExampleMode(root){return root.querySelector('.learn-entry')?'learn':'review'}
+function ownExampleMode(root){return root.dataset.studyMode||(root.querySelector('.learn-entry')?'learn':'review')}
 function syncOwnExampleVisibility(root){const el=root?.querySelector('.own-example');if(!el)return;const mode=ownExampleMode(root);el.hidden=!ownExampleEnabled(mode)||(mode==='learn'&&!root.classList.contains('answered-correctly'));if(el.hidden&&document.activeElement?.closest('.own-example')===el)document.activeElement.blur()}
 function focusOwnExample(root,automatic=false){
  if(!root?.isConnected||!root.closest('.scr')?.classList.contains('on')||!root.classList.contains('open')||root.classList.contains('practicing')||root.classList.contains('leaving')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover')||!ownExampleEnabled(ownExampleMode(root))||(automatic&&OWN_EXAMPLE_VIS!=='expanded'))return false;
@@ -1117,10 +1209,20 @@ function bindOwnExample(root,w){
   cancelTextDictation();input.value='';resetSuggestion();report('','');
  }
  box.resetOwnDraft=resetDraft;
- dictation.setAttribute('aria-keyshortcuts','Shift+Space');check.setAttribute('aria-keyshortcuts','Enter');add.setAttribute('aria-keyshortcuts','Control+Enter');add.title=tx('Add to card','Добавить в карточку')+' · Ctrl + Enter';
+ input.setAttribute('aria-keyshortcuts','Shift+Space Control+Space');
+ input.title=tx('Shift + Space · Listen to my sentence / Ctrl + Space · Continue audio','Shift + Пробел · Слушать свой пример / Ctrl + Пробел · Продолжить озвучку');check.setAttribute('aria-keyshortcuts','Enter');add.setAttribute('aria-keyshortcuts','Control+Enter');add.title=tx('Add to card','Добавить в карточку')+' · Ctrl + Enter';
  box.addEventListener('keydown',e=>{
   if(e.isComposing||e.metaKey||e.altKey||e.defaultPrevented)return;
   const space=e.code==='Space'||e.key===' ';
+  if(space&&e.target===input){
+   e.stopPropagation();
+   if(!e.ctrlKey&&!e.shiftKey)return;
+   e.preventDefault();
+   if(e.repeat||textDictating||writing)return;
+   if(e.ctrlKey&&!e.shiftKey)root.studyAudio?.continueAudio();
+   else if(e.shiftKey&&!e.ctrlKey&&text()){root.studyAudio?.cancelQueue();WFSpeech.stop();speak(text())}
+   return;
+  }
   let button=null;
   // Horizontal arrows keep the same card navigation/rating meaning even inside the example.
   if(!e.ctrlKey&&((!e.shiftKey&&['ArrowLeft','ArrowRight'].includes(e.key))||(e.shiftKey&&e.key==='ArrowLeft'))){
@@ -1133,7 +1235,7 @@ function bindOwnExample(root,w){
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(textDictating){dictation.click();return}if(writing)return;box.open=false;root.querySelector('.word-play')?.focus({preventScroll:true});return}
   if(e.key==='Enter'&&e.ctrlKey&&!e.shiftKey)button=add;
   else if(e.key==='Enter'&&!e.ctrlKey&&!e.shiftKey&&e.target===input)button=check;
-  else if(space&&e.shiftKey&&!e.ctrlKey)button=dictation;
+
   if(button){e.preventDefault();e.stopPropagation();if(!e.repeat&&!button.disabled)button.click()}
  });
  buttons();
@@ -1233,7 +1335,7 @@ function cardHTML(w,mode,recall=false,secondKnown=false){
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
  const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button>${starHTML(w,true)}</div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${wordTranslationHTML(w.ru,!!w.en)}</div></div>`;
- return `<div class="card wc"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools"><button type="button" class="study-image-button" title="${tx('Edit image','Изменить картинку')}" aria-label="${tx('Edit image','Изменить картинку')}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/></svg></button><button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
+ return `<div class="card wc" data-study-mode="${learning?'learn':'review'}"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools"><button type="button" class="study-image-button" title="${tx('Edit image','Изменить картинку')}" aria-label="${tx('Edit image','Изменить картинку')}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/></svg></button><button type="button" class="card-edit" data-edit-card="${mode}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
   <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div><div class="sense-credit">${definitionCreditHTML(w.definitionCredit,true)}</div>
@@ -1249,7 +1351,7 @@ function cardHTML(w,mode,recall=false,secondKnown=false){
   ${mode==='learn'?`<div class="learn-entry"><div class="kbfield"><input id="learnMemory" class="learn-input" type="text" ${keyboardHintAttrs()} placeholder="${tx('Try writing from memory','Попробуйте написать по памяти')}" aria-label="${tx('Write the word from memory','Напишите слово по памяти')}" title="${tx('Enter: check · Esc: playback shortcuts','Enter: проверить · Esc: управление озвучкой')}"><button type="button" class="answer-check learn-check" aria-label="${t('check')}">${CHECK}</button></div><div class="answer-actions"><div class="answer-tools"><button class="pill learn-help" title="${t('helpBtn')} · Ctrl + Enter" aria-keyshortcuts="Control+Enter">${t('helpBtn')}</button></div><button class="pill learn-show" hidden>${t('showWord')}</button></div><p class="learn-hint helphint" role="status"></p><p class="learn-feedback kbmsg" role="status"></p></div>`:''}
   <div class="recall-result" hidden><div class="recall-success" role="status"><span aria-hidden="true">✓</span><div><strong class="recall-answer"></strong><span class="recall-caption">${t('msgCorrect')}</span></div></div><button type="button" class="pill try-again">${tx('Try again','Попробовать ещё раз')}</button></div>
   <div class="hid" style="margin-top:14px">${mode==='learn'?'':wordBlock}
-  ${ownExampleHTML(w,mode)}
+  ${ownExampleHTML(w,learning?'learn':'review')}
   ${learning?`<div class="two"><button class="btn nx">${learnLeft}</button><button class="btn g nx">${learnRight}</button></div>`:`<div class="four"><button class="nx">${t('rateEasy')}</button><button class="nx">${t('rateGood')}</button><button class="nx">${t('rateHard')}</button><button class="nx">${t('rateForgot')}</button></div><details class="review-known"><summary>${tx('Already know','Уже знаю')}</summary><button type="button" class="btn g review-defer">${secondKnown?tx('Retire card · no more reviews','Выучено · больше не показывать'):tx('Review in 6 months','Повторить через 6 месяцев')}</button></details>`}</div>
   <div class="stamp stampL">${learning?learnLeft:t('rateGood')}</div><div class="stamp stampR${mode==='learn'?' positive':' hard'}">${learning?learnRight:t('rateHard')}</div></div>`;
 }
@@ -1746,6 +1848,7 @@ function moveCardKeyboard(root,active,direction){
 }
 function focusStudyInput(){if(!matchMedia('(hover: hover) and (pointer: fine)').matches||$('#ovl').classList.contains('on'))return;const input=studyInput();if(input)input.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{
+ if((e.key===' '||e.code==='Space')&&e.target?.closest?.('textarea,input,[contenteditable=true]')&&!e.ctrlKey&&!e.altKey&&!e.shiftKey)return;
  const active=document.activeElement,tag=active.tagName.toLowerCase(),scr=document.querySelector('.scr.on').id;
  if(document.querySelector('dialog.wf-reader[open]'))return;
  if(MORE&&e.key==='Escape'){e.preventDefault();const b=$('#'+MORE[0]+'more');closeMore();b?.focus();return}
@@ -2480,7 +2583,7 @@ function shortcutsBody(){
  ])}<div class="shortcut-grades">${['Easy','Good','Hard','Forgot'].map((name,i)=>`<div>${t('rate'+name)}${shortcutKeys(['Shift',String(i+1)])}</div>`).join('')}</div>${section(tx('Playback','Озвучка'),[
   [tx('Play / stop selected fragment (otherwise next)','Слушать / остановить выбранный фрагмент (иначе следующий)'),['Space']],[tx('Repeat audio','Повторить озвучку'),['Ctrl','Space']],[tx('Record / stop','Записать / остановить'),['Shift','Space']]
  ])}${section(tx('My example sentence','Мой пример предложения'),[
-  [tx('Open and focus example','Открыть поле примера'),['Alt','Space']],[tx('Alternative: open example','Альтернатива: открыть пример'),['Alt','M']],[tx('Check / apply correction in example field','Проверить / исправить в поле примера'),['Enter']],[tx('Add example to card','Добавить пример в карточку'),['Ctrl','Enter']],[tx('Dictate text in example','Диктовка текста в примере'),['Shift','Space']],[tx('New line in example','Новая строка в примере'),['Shift','Enter']],[tx('Close example','Свернуть пример'),['Esc']],[tx('Know / forgot (also in example)','Знаю / не помню (также в примере)'),['← / →']]
+  [tx('Open and focus example','Открыть поле примера'),['Alt','Space']],[tx('Alternative: open example','Альтернатива: открыть пример'),['Alt','M']],[tx('Check / apply correction in example field','Проверить / исправить в поле примера'),['Enter']],[tx('Add example to card','Добавить пример в карточку'),['Ctrl','Enter']],[tx('Listen to my sentence','Прослушать свой пример'),['Shift','Space']],[tx('Continue card audio in My sentence','Продолжить озвучку в поле примера'),['Ctrl','Space']],[tx('New line in example','Новая строка в примере'),['Shift','Enter']],[tx('Close example','Свернуть пример'),['Esc']],[tx('Know / forgot (also in example)','Знаю / не помню (также в примере)'),['← / →']]
  ])}${section(tx('Navigation','Навигация'),[
   [tx('Move between card elements','Перемещение по элементам карточки'),['↑ / ↓']],[tx('Previous card','Предыдущая карточка'),['Shift','←']],[tx('Know / forgot outside the answer field','Знаю / не помню вне поля ввода'),['← / →']],['Learn / Review / Practice / Blocks',['Alt','1–4']],[tx('Next section','Следующий раздел'),['Alt','Shift','Space']],[tx('Leave the field / close dialog','Выйти из поля / закрыть окно'),['Esc']],[tx('Show shortcuts','Горячие клавиши'),['?']]
  ])}`}
@@ -2983,7 +3086,7 @@ function bindInlineDefinition(root,w){
   stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
   const snapshot=JSON.stringify([w.en,w.def,w.defRu]),card=root.parentElement;
   const panel=document.createElement('div');panel.className='inline-definition-form';
-  panel.innerHTML=`<div class="translation-actions"><button type="button" class="pill" data-find-def>${tx('Find definition','Найти определение')}</button><small class="mu">FreeDictionaryAPI</small></div>
+  panel.innerHTML=`<div class="translation-actions"><button type="button" class="pill" data-find-def>${tx('Find definition','Найти определение')}</button><small class="mu">FreeDictionaryAPI</small><button type="button" class="pill" data-translate-def></button></div>
    <small role="status" class="mu"></small><div class="inline-senses"></div>
    <textarea rows="2" lang="en" aria-label="${t('fDef')}" placeholder="${tx('English definition','Определение на английском')}"></textarea>
    <textarea rows="1" lang="ru" aria-label="${tx('Definition translation','Перевод определения')}" placeholder="${tx('Definition translation (optional)','Перевод определения (необязательно)')}"></textarea>
@@ -2996,10 +3099,12 @@ function bindInlineDefinition(root,w){
   const close=()=>{controller.abort();panel.remove();trigger.hidden=false;trigger.focus({preventScroll:true})};
   const norm=value=>value.trim().replace(/\s+/g,' ').toLowerCase();
   const duplicate=text=>definitionPages(w).some(d=>norm(d)===norm(text));
+  const translate=panel.querySelector('[data-translate-def]');
+  draftTranslator(translate,en,ru,status,()=>current()&&!find.disabled,controller.signal);
   panel.querySelector('[data-cancel-def]').onclick=close;
   panel.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'){e.preventDefault();close()}};
   find.onclick=async()=>{
-   if(find.disabled)return;
+   if(find.disabled||translate.disabled)return;
    find.disabled=true;choices.replaceChildren();status.textContent=tx('Looking up…','Поиск…');
    try{
     const results=await fetchDefinitions(w.en,controller.signal);
@@ -3008,7 +3113,7 @@ function bindInlineDefinition(root,w){
     status.textContent=fresh.length?tx('Choose a meaning, then save','Выберите значение и сохраните'):tx('No new definitions found. Enter one below.','Новых значений нет. Введите своё ниже.');
     definitionChoices(fresh,c=>{
      if(!current())return;
-     en.value=c.def;credit=c.credit;choices.replaceChildren();status.textContent='';
+     if(en.value!==c.def)ru.value='';en.value=c.def;credit=c.credit;choices.replaceChildren();status.textContent='';
      choices.innerHTML=definitionCreditHTML(credit);
     },choices);
    }catch(e){if(current())status.textContent=e.message||tx('Dictionary unavailable','Словарь недоступен')}

@@ -13,6 +13,35 @@ function app(seed={}){
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
+ {
+  const x=app({wf_progress:JSON.stringify({attempt:'learning'})}),{$,ev,click,w}=x;
+  click('[data-go="review"]');click('#review .showbtn');
+  const box=$('#review .own-example'),field=box.querySelector('textarea');box.open=true;field.focus();field.value='I';
+  const key=mods=>field.dispatchEvent(new w.KeyboardEvent('keydown',{key:' ',code:'Space',cancelable:true,bubbles:true,...mods}));
+  ev('window.calls=[];speak=value=>calls.push(value);document.querySelector("#review .wc").studyAudio.continueAudio=()=>calls.push("continue")');
+  assert(key({}));assert(!key({shiftKey:true}));assert(!key({ctrlKey:true}));
+  assert.equal(ev('calls.join(",")'),'I,continue');assert.equal(w.document.activeElement,field);
+  ev('translationConsentOK=()=>true;requestTranslation=async()=>"Мой перевод"');
+  click('#review [data-add-definition]');
+  $('#review .inline-definition-form textarea').value='An attempt';
+  click('#review [data-translate-def]');await wait(5);
+  assert.equal($('#review .inline-definition-form textarea[lang=ru]').value,'Мой перевод');
+  click('#review [data-cancel-def]');click('#review .sentence-star');
+  click('[data-go="blocks"]');$('#sentenceFavorites').open=true;await wait(30);
+  click('#lineAdd');$('#lineEN').value='I like tea.';click('#lineTranslate');await wait(5);
+  assert.equal($('#lineRU').value,'Мой перевод');click('#lineSave');
+  assert.equal(w.document.querySelectorAll('.saved-sentence').length,2);
+  click('#lineReview');assert($('#lineAnswer').hidden);click('#lineReveal');assert($('#lineAnswer').textContent.includes('I like tea.'));
+  const beforeReview=w.localStorage.wf_progress;
+  click('#lineAgain');click('#lineReveal');assert(!$('#lineAnswer').textContent.includes('I like tea.'));
+  click('#lineGot');click('#lineReveal');click('#lineGot');click('#lineDone');
+  assert.equal(w.localStorage.wf_progress,beforeReview);
+  x.dom.window.close();
+  const y=app();
+  y.ev("OWN_EXAMPLE_MODES.learn=false;OWN_EXAMPLE_MODES.review=true;PROG.attempt=WFStudy.learnStep(null,'again',Date.now());NAV.learn.restart();go('learn')");
+  assert(y.$('#learn .showbtn'));y.click('#learn .showbtn');y.ev('applyOwnExampleVisibility()');
+  assert(y.$('#learn .own-example').hidden);y.dom.window.close();
+ }
  // A capitalized display label must use the same lookup key as playback.
  const named=app();
  named.ev(`Object.assign(W[0],{en:'Decker',stem:'decker'});
