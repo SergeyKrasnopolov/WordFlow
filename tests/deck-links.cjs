@@ -17,6 +17,10 @@ click('#sheet [data-card-decks]');click('[data-link-index="'+b.index+'"]');await
 assert.equal(ev('W.at(-1).linkedBlocks.length'),1);
 click('#sheet [data-card-decks]');assert.equal(w.document.querySelectorAll('#sheet input:checked').length,2);
 ev('closeSheet();SEL=new Set(window.blocks.map(b=>b.index))');assert.equal(ev("pool().filter(w=>w.id==='linked').length"),1);
+ev('SEL=new Set([window.blocks[1].index]);PROG={}');
+assert.equal(ev("pool().filter(w=>w.id==='linked').length"),1);
+assert.equal(ev("queueFor('learn').filter(w=>w.id==='linked').length"),1);
+ev('PROG.linked={seen:true}');
 await ev('deleteVocabSelection({blocks:[window.blocks[0].index]})');
 assert.equal(ev("W.at(-1).block"),b.index);assert(ev("PROG.linked.seen"));console.log('PASS: membership popup, links, queue, progress after delete');
 }finally{w.close()}})()

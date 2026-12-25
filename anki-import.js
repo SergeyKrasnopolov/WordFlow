@@ -210,6 +210,7 @@ const WFAnki = (() => {
         if(opt.duplicateMode==='skip')continue;
         targets.set(n.id,target);
       }else{
+        if(opt.duplicateMode==='restore')continue;
         // Later notes in the file can contribute to the first newly created card.
         const first={id:n.id,stem:key};
         byWord.set(key,first);byId.set(n.id,first);
@@ -220,7 +221,7 @@ const WFAnki = (() => {
     return {notes,targets,duplicates,linked,skipped:batch.length-notes.length,added:notes.length-linked,conflicts};
   }
   function linkPlan(pkg,opt,cards,picked=selection(pkg,opt)){
-    if(['merge','skip'].includes(opt.duplicateMode))return duplicatePlan(picked,opt,cards);
+    if(['merge','skip','restore'].includes(opt.duplicateMode))return duplicatePlan(picked,opt,cards);
     const byId=new Map(cards.map(w=>[w.id,w]));
     const targets=mediaTargets(picked.fresh,opt.mapping,cards);
     const words=new Set(cards.map(w=>normalized(w.stem)));
@@ -310,26 +311,30 @@ const WFAnki = (() => {
     let nextIndex=Math.max(links?.baseBlockCount||0,...blocks.map(b=>b.index+1));
     function blockFor(id){
       if(!byId.has(id)){
+        // A restored/older deck can have the same visible name but a different ID.
+        // Reuse it only when the full name (including the chunk) is unambiguous.
+        const matches=blocks.filter(b=>b.name===links.blockNames.get(id));
+        if(matches.length===1){byId.set(id,matches[0]);return matches[0]}
         const block={id,index:nextIndex++,name:links.blockNames.get(id)};
         blocks.push(block);byId.set(id,block);
       }
       return byId.get(id);
     }
     const deckName=name=>name?.replace(/ · \d+–\d+$/,'');
-    const names=new Map(blocks.map(b=>[b.index,deckName(b.name)]));
     function destination(target,id){
       if(target){
         const name=deckName(links.blockNames.get(id));
-        const present=[target.block,...(target.linkedBlocks||[])].find(i=>names.get(i)===name);
+        const present=[target.block,...(target.linkedBlocks||[])].find(i=>deckName(blocks.find(b=>b.index===i)?.name)===name);
         if(present!==undefined)return present;
       }
       return blockFor(id).index;
     }
     let count=0,edited=false,linked=0;
-    const merge=links?.duplicateMode==='merge';
+    const merge=links?.duplicateMode==='merge',restore=links?.duplicateMode==='restore';
     for(const incoming of saved){
       const target=targets.get(incoming.id);
-      const indices=links?[incoming.importBlock,...(incoming.otherDecks||[])].map(id=>destination(target,id)):[];
+      const latest=target&&(users[target.id]||base.get(target.id)||target);
+      const indices=links?[...new Set([incoming.importBlock,...(incoming.otherDecks||[])].map(id=>destination(latest,id)))]:[];
       delete incoming.otherDecks;
       if(!target){
         if(!links)throw Error('Missing media target');
@@ -348,6 +353,7 @@ const WFAnki = (() => {
             w.linkedBlocks=[...(w.linkedBlocks||[]),i];changed=true;
           }
         }
+        if(restore)return; // Only memberships: no text, media or progress changes.
         const keep=src=>{changed=true;for(const ref of [].concat(src))used.add(ref);return src};
         if(merge&&mergeContent(w,incoming,keep,missing))changed=true;
         if(!merge&&incoming.image&&missing(w.image))w.image=keep(incoming.image);
@@ -441,6 +447,7 @@ const WFAnki = (() => {
           otherDecks.push(bid);
         }
         const w = { ...(otherDecks.length?{otherDecks}:{}),id: note.id, en: p.word, stem, def: p.definition, defRu: p.definitionTranslation, tr: p.transcription, ru: p.translation, syn: p.synonyms, ex: [], importBlock: blockId, importAudio: {}, ankiSource: pkg.filename, ankiDeckName: deckName, ankiPart: Number.isFinite(splitSize) ? {start,end} : null };
+        if(plan&&options.duplicateMode==='restore'){saved.push(w);progress(i+1,notes.length);if(i%10===0)await pause();continue}
         w.image = options.duplicateMode==='merge'&&plan?.targets.has(note.id)?'':await mediaRef(picture(get('image') || get('word')), 'image') || '';
         const wordAudio = await mediaRef(sound(get('wordAudio') || get('word')), 'audio');
         const defAudio = await mediaRef(sound(get('definitionAudio') || get('definition')), 'audio');

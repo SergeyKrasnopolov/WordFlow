@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {JSDOM}=require('jsdom'),{IDBFactory,IDBKeyRange}=require('fake-indexeddb');
+const dom=new JSDOM('',{runScripts:'outside-only',url:'https://wordflow.test'}),w=dom.window;
+Object.assign(w,{indexedDB:new IDBFactory(),IDBKeyRange,structuredClone});
+const ev=c=>vm.runInContext(c,dom.getInternalVMContext());
+for(const f of ['import-store.js','anki-import.js'])ev(fs.readFileSync(path.join(__dirname,'..',f),'utf8'));
+(async()=>{try{
+ const store=ev('WFImports'),api=ev('WFAnki');
+ const main={id:'primary',en:'attempt',stem:'attempt',def:'existing definition',ru:'existing translation',ex:[['An ','attempt','.','Попытка',null,'primary:ex0']],image:'existing.png',importBlock:'eew',importAudio:{},syn:[]};
+ const saved=await store.commit([main],new Map([['eew','Anki · 4000 Essential English Words']]),3);
+ const oldHP=await store.createBlock('Anki · Harry Potter',3);
+ const progress=JSON.stringify({primary:{seen:true}});w.localStorage.setItem('wf_progress',progress);
+ const opts={model:'1',deck:'h',mapping:{word:0,definition:1},limit:'all',splitSize:'all',duplicateMode:'restore',linkCards:saved.cards};
+ const pkg={filename:'hp.apkg',decks:[{id:'h',name:'Harry Potter'}],notes:[{id:'hp1',mid:'1',decks:['h'],fields:['attempt','new definition']},{id:'hp2',mid:'1',decks:['h'],fields:['unknown','new definition']}]};
+ const result=await api.importSelected(pkg,opts,{baseBlockCount:3});
+ assert.equal(result.cards.length,0);assert.equal(result.linked,1);assert.equal(result.skipped,1);
+ const current=await store.readAll();assert.equal(current.blocks.length,2);assert.equal(current.cards.length,1);
+ assert.deepEqual(JSON.parse(JSON.stringify(current.cards[0])),{...JSON.parse(JSON.stringify(saved.cards[0])),linkedBlocks:[oldHP.index]});
+ assert.equal(w.localStorage.getItem('wf_progress'),progress);
+ await api.importSelected(pkg,{...opts,linkCards:current.cards},{baseBlockCount:3});
+ assert.deepEqual(JSON.parse(JSON.stringify(await store.readAll())),JSON.parse(JSON.stringify(current)));
+ console.log('PASS: membership-only restoration, original content and progress, no extra cards or blocks, idempotent');
+}finally{w.close()}})().catch(e=>{console.error(e);process.exit(1)});

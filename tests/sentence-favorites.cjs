@@ -27,6 +27,14 @@ function app(seed={},db=new IDBFactory()){
  assert(b.$('.saved-sentence').textContent.includes('Ещё одна попытка.'));
  b.ev('WFSpeech.play=(t,o)=>window.lastAudio=[t,o.key]');b.click('.saved-sentence .round');
  assert.equal(b.w.lastAudio[1],key);
+ b.ev("reviewSentences([{x:['First sentence.','','','Первое предложение.']},{x:['Second sentence.','','','Второе предложение.']},{x:['No translation.','','','']}])");
+ assert.equal(b.$('.sentence-cue').textContent,'First sentence.');assert(b.$('#lineAnswer').hidden);assert(!b.$('#lineGot').hidden);
+ b.click('#lineReveal');assert.equal(b.$('#lineAnswer p').textContent,'Первое предложение.');
+ b.click('#lineRUFirst');assert.equal(b.$('.sentence-cue').textContent,'Первое предложение.');assert(b.$('#lineAnswer').hidden);assert(b.$('#lineListen').hidden);
+ b.click('#lineReveal');assert.equal(b.$('#lineAnswer p').textContent,'First sentence.');assert(!b.$('#lineListen').hidden);
+ b.click('#lineGot');assert.equal(b.$('.sentence-cue').textContent,'Второе предложение.');assert(b.$('#lineAnswer').hidden);
+ b.click('#lineAgain');assert.equal(b.$('.sentence-cue').textContent,'No translation.');b.click('#lineGot');assert.equal(b.$('.sentence-cue').textContent,'Второе предложение.');
+ b.click('#lineENFirst');assert.equal(b.$('.sentence-cue').textContent,'Second sentence.');b.click('#lineGot');assert(b.$('#lineDone'));b.click('#lineDone');
  b.click('.saved-sentence .pill');assert.equal(b.$('#sheet .sentence-star').getAttribute('aria-pressed'),'true');
  b.click('#sheet .sentence-star');assert.equal(b.$$('.saved-sentence').length,0);
  assert.equal(b.$(star).getAttribute('aria-pressed'),'false');assert.equal(b.ev('W[0].ex[0][1]'),'attempt');

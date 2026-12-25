@@ -47,17 +47,18 @@
     const hint=ctx.dialog.querySelector('#ankiMatchHint');
     hint.textContent={
       merge:tx('Keep the original picture and progress. Add new meanings and examples and link the card to this deck.','Сохраним картинку и прогресс. Добавим новые определения и примеры, а в колоде появится ссылка на карточку.'),
+      restore:tx('Restore deck membership for existing cards only. No new cards, text, media or progress changes. Choose the original deck and its split size.','Восстановим принадлежность существующих карточек к колоде без новых карточек и изменения текста, медиа или прогресса. Выберите исходную колоду и размер блоков.'),
       skip:tx('Only new words will be imported. Matches will not be linked or changed.','Импортируем только новые слова. Совпадения пропустим без изменений и ссылок.'),
       separate:tx('Create separate cards unless the Anki ID already exists.','Создадим отдельные карточки, кроме записей с уже имеющимся ID.')
     }[opt.duplicateMode]||tx('Link matches and fill missing media without changing the text.','Свяжем совпадения и добавим недостающие медиа без изменения текста.');
     if(opt.linkCards){
       const {notes,added,linked,skipped,duplicates,conflicts}=WFAnki.linkPlan(ctx.pkg,opt,W,chosen);
       if(conflicts){
-        const skip=opt.duplicateMode==='skip',b=ctx.dialog.querySelector('#ankiCommit');
-        const summary=tx(`New ${added} · Duplicates ${duplicates}`,`Новых слов: ${added} · Дублей: ${duplicates}`);
+        const skip=opt.duplicateMode==='skip',restore=opt.duplicateMode==='restore',b=ctx.dialog.querySelector('#ankiCommit');
+        const summary=restore?tx(`Matches: ${linked} · Skipped: ${skipped}`,`Совпадений: ${linked} · Пропущено: ${skipped}`):tx(`New ${added} · Duplicates ${duplicates}`,`Новых слов: ${added} · Дублей: ${duplicates}`);
         const extra=conflicts.length?tx(' · Ambiguous, skipped: ',' · Неоднозначные, пропустим: ')+conflicts.length+' ('+conflicts.slice(0,4).join(', ')+(conflicts.length>4?'…':'')+')':'';
         ctx.dialog.querySelector('#ankiCount').textContent=summary+extra;
-        b.textContent=(skip?tx('Import new words','Импортировать новые'):linked?tx('Import and merge','Импортировать и объединить'):tx('Import','Импортировать'))+' · '+notes.length;
+        b.textContent=(restore?tx('Restore deck links','Восстановить связи колоды'):skip?tx('Import new words','Импортировать новые'):linked?tx('Import and merge','Импортировать и объединить'):tx('Import','Импортировать'))+' · '+notes.length;
         b.disabled=!notes.length;return;
       }
       ctx.dialog.querySelector('#ankiCount').textContent=tx(
@@ -195,6 +196,7 @@
       <label>${tx('What should happen to duplicates?','Что делать с дублями?')}<select id="ankiMode">
         <option value="merge" selected>${tx('Merge and link','Объединить и связать')}</option>
         <option value="skip">${tx('Skip duplicates','Не копировать дубли')}</option>
+        <option value="restore">${tx('Restore deck links only','Только восстановить связи колоды')}</option>
         <optgroup label="${tx('Other options','Другие варианты')}">
         <option value="strict">${tx('Link by ID or identical word and definition','Связать по ID или слову и определению')}</option>
         <option value="word">${tx('Link unique words even if meanings differ','Связать по слову даже при разных значениях')}</option>

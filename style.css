@@ -1325,3 +1325,6 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .review-known[open]>summary::after{transform:rotate(225deg)}
 .review-known .review-defer{width:100%;margin-top:2px;min-height:44px;font-size:14px}
 @media(prefers-reduced-motion:reduce){.review-known>summary::after{transition:none}}
+
+/* Favorite sentence practice */
+.sentence-review{display:grid;gap:14px;overflow-wrap:anywhere}.sentence-direction{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sentence-direction .pill[aria-pressed=true]{color:var(--ac);border-color:var(--ac);background:var(--ac2)}.sentence-cue,.sentence-answer p{font-size:20px;line-height:1.55}.sentence-answer{padding:10px 12px;border-radius:10px;background:var(--s2)}.sentence-review #lineListen{justify-self:start}.sentence-review .wf-language-actions{margin-top:4px}.recall-result.retry-only{justify-content:flex-end;background:transparent;border:0;padding:0}.recall-result.retry-only .try-again{max-width:none;color:var(--ac);border-color:var(--ln)}

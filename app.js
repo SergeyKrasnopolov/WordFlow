@@ -50,7 +50,7 @@ function rememberCardChanges(changes,source){
 }
 function saveUser(w){const old=W.find(x=>x.id===w.id);if(!rememberCardChanges([[old,w]],'edit'))return false;const copy=JSON.parse(JSON.stringify(w,(k,v)=>k!=='image'&&typeof v==='string'&&v.startsWith('data:')?undefined:v)),next={...USERW,[w.id]:copy};if(!storeJSON(UKEY,next))return false;USERW=next;return true}
 Object.values(USERW).forEach(u=>{const i=W.findIndex(x=>x.id===u.id);
-  if(i>=0){const o=W[i];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice();if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
+  if(i>=0){const o=W[i];if(!Object.hasOwn(u,'linkedBlocks')&&Array.isArray(o.linkedBlocks))u.linkedBlocks=[...o.linkedBlocks];u.ex=u.ex.map(x=>{const orig=o.ex.find(y=>y[0]+y[1]+y[2]===x[0]+x[1]+x[2]);const r=x.slice();if(orig&&orig[4])r[4]=orig[4];return r});W[i]=u}
   else W.push(u)});
 if(typeof WFImports!=='undefined')WFImports.register?.(Object.values(USERW).filter(w=>Array.isArray(w.ex)));
 let DELETED_WORDS=new Set();try{const d=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_deleted_words')||'[]');if(Array.isArray(d))DELETED_WORDS=new Set(d.filter(x=>typeof x==='string'))}catch(e){}
@@ -320,9 +320,11 @@ function addPersonalLine(section){
  };
  $('#ovl').classList.add('on');sh.scrollTop=0;en.focus();
 }
+const SENTENCE_DIRECTION_KEY='wf_sentence_direction';
 function reviewSentences(items){
  if(!items.length)return;
- const sh=$('#sheet'),queue=items.slice();let done=0;
+ const sh=$('#sheet'),queue=items.slice();let done=0,direction='en';
+ try{if(devicePrefStorage().getItem(SENTENCE_DIRECTION_KEY)==='ru')direction='ru'}catch{}
  function draw(){
   WFSpeech.stop();sh.scrollTop=0;
   if(!queue.length){
@@ -330,16 +332,23 @@ function reviewSentences(items){
    $('#lineDone').onclick=closeSheet;$('#lineDone').focus();return;
   }
   const {w,x,i}=queue[0],sentence=x.slice(0,3).join(''),ru=(x[3]||'').replace(/\*/g,'').trim();
-  const cue=ru||sentence.replace(/[a-z]+(?:['’][a-z]+)*/gi,s=>s[0]+'…');
-  sh.innerHTML=`<div style="display:grid;gap:14px;overflow-wrap:anywhere">
-   <div class="settings-heading"><h2>${tx('Recall','Вспомни')} · ${done}/${items.length}</h2><button class="pill" id="lineExit">${tx('Close','Закрыть')}</button></div>
-   <small class="mu">${ru?tx('Say it in English, then check.','Скажи по-английски и проверь себя.'):tx('Recall the sentence from the first letters.','Вспомни предложение по первым буквам.')}</small>
-   <p style="font-size:20px">${esc(cue)}</p><button class="btn" id="lineReveal">${tx('Show answer','Показать ответ')}</button>
-   <div id="lineAnswer" hidden><p style="font-size:20px">${esc(sentence)}</p>
-   <button class="pill" id="lineListen">▶ ${tx('Listen','Слушать')}</button>
-   <div class="wf-language-actions" style="margin-top:16px"><button class="btn g" id="lineAgain">${tx('Show again','Ещё раз')}</button><button class="btn" id="lineGot">${tx('I got it','Вспомнил')}</button></div></div></div>`;
+  const reverse=direction==='ru'&&!!ru;
+  sh.innerHTML=`<div class="sentence-review">
+   <div class="settings-heading"><h2>${tx('Sentences','Предложения')} · ${done+1}/${items.length}</h2><button class="pill" id="lineExit">${tx('Close','Закрыть')}</button></div>
+   <div class="sentence-direction" role="group" aria-label="${tx('Practice direction','Направление повторения')}">
+    <button class="pill" id="lineENFirst" aria-pressed="${direction==='en'}">EN → RU</button>
+    <button class="pill" id="lineRUFirst" aria-pressed="${direction==='ru'}">RU → EN</button>
+   </div>
+   <small class="mu">${reverse?tx('Recall the English sentence.','Вспомните предложение на английском.'):direction==='ru'?tx('No Russian translation; English shown instead.','Нет русского перевода — показан английский оригинал.'):tx('Do you understand the sentence?','Понимаете ли вы предложение?')}</small>
+   <p class="sentence-cue" lang="${reverse?'ru':'en'}">${esc(reverse?ru:sentence)}</p>
+   <button class="pill" id="lineListen" ${reverse?'hidden':''}>▶ ${tx('Listen','Слушать')}</button>
+   <button class="btn g" id="lineReveal">${tx('Show','Показать')}</button>
+   <div id="lineAnswer" class="sentence-answer" hidden><p lang="${reverse?'en':'ru'}">${esc(reverse?sentence:ru||tx('No translation saved.','Перевод не сохранён.'))}</p></div>
+   <div class="wf-language-actions"><button class="btn g" id="lineAgain">${tx('Show again','Ещё раз')}</button><button class="btn" id="lineGot">${tx(reverse?'I remembered':'I understand',reverse?'Вспомнил':'Понимаю')}</button></div></div>`;
+  function changeDirection(next){if(next===direction)return;direction=next;try{devicePrefStorage().setItem(SENTENCE_DIRECTION_KEY,next)}catch{}draw()}
+  $('#lineENFirst').onclick=()=>changeDirection('en');$('#lineRUFirst').onclick=()=>changeDirection('ru');
   $('#lineExit').onclick=closeSheet;
-  $('#lineReveal').onclick=()=>{$('#lineReveal').hidden=true;$('#lineAnswer').hidden=false;$('#lineListen').focus()};
+  $('#lineReveal').onclick=()=>{$('#lineReveal').hidden=true;$('#lineAnswer').hidden=false;$('#lineListen').hidden=false;$('#lineGot').focus()};
   $('#lineListen').onclick=()=>w?playFor(exampleKey(w,i),sentence,x[4]):speak(sentence);
   $('#lineAgain').onclick=()=>{queue.push(queue.shift());draw()};
   $('#lineGot').onclick=()=>{queue.shift();done++;draw()};
@@ -1319,7 +1328,8 @@ document.addEventListener('click',e=>{
  if(w)showCardDecks(w,!!b.closest('.vocab-word-detail'));
 },true);
 function cardSourceHTML(w){
- const full=String(t('blockNames')[w.block]||'').replace(/^Anki\s*·\s*/i,'').trim();if(!full)return '';
+ const active=SEL.has(w.block)?w.block:cardBlocks(w).find(i=>SEL.has(i))??w.block;
+ const full=String(t('blockNames')[active]||'').replace(/^Anki\s*·\s*/i,'').trim();if(!full)return '';
  const root=full.split('::')[0].trim();
  let short=/4000\s+essential\s+english\s+words?/i.test(root)?'4000 EEW':/new\s+general\s+(?:service|english)|\bNGSL\b/i.test(root)?'NGSL':/harry\s+potter/i.test(root)?'Harry Potter':root;
  if(short.length>18)short=short.slice(0,17)+'…';
@@ -1644,10 +1654,10 @@ function deck(steps,box,mode,screenId){
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
     if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong');}
-    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();revealLater(500)}
+    if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();showRecallRetry(root);revealLater(500);save()}
   }
   kbcheck.onclick=doCheck;
-  showbtn.onclick=()=>{done=true;lock();reveal(root,w);root.studyAudio.startRevealed()};
+  showbtn.onclick=()=>{done=true;lock();reveal(root,w);showRecallRetry(root);root.studyAudio.startRevealed();save()};
 
   if(testing){
    const grid=root.querySelector('.answer-choices'),note=root.querySelector('.choice-note'),modeButton=root.querySelector('.choosebtn');
@@ -1688,21 +1698,21 @@ function deck(steps,box,mode,screenId){
   }
   if(!testing)learnMemory(root,w);
   else root.querySelector('.try-again').onclick=()=>{
-   clearTimeout(revealTimer);stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;clearRecallSuccess(root);root.classList.remove('open');
+   clearTimeout(revealTimer);root.studyAudio?.cancelQueue();stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;clearRecallSuccess(root);root.classList.remove('open');
    kbinput.value='';kbinput.disabled=false;mic.disabled=false;kbcheck.disabled=false;helpbtn.disabled=false;showbtn.disabled=false;
    root.querySelectorAll('[data-answer],.answer-choice').forEach(b=>{b.disabled=false;b.classList.remove('wrong','correct')});resetAnswerMode();
    kbfield.classList.remove('ok','bad','near','short','empty');kbmsg.textContent='';helphint.textContent='';helphint.style.opacity=0;attemptsEl.textContent=t('attempts',attempts);kbinput.focus({preventScroll:true});save();
   };
   bindOwnExample(root,w);
   const audio=cardAudio(root,w,view);root.querySelector('.playall').onclick=()=>audio.continueAudio();
-  const snapshot=()=>({recall,attempts,done,success:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
+  const snapshot=()=>({recall,attempts,done,success:root.classList.contains('answered-correctly'),retry:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
   NAV[screenId].capture=snapshot;
   if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
    if(x.answer&&root.dataset.answer!==x.answer)root.querySelector('[data-answer="choice"]')?.click();
    root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
    if(x.open||done){reveal(root,w);if(testing)lock()}
    const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing);root.querySelector('.learn-show').hidden=!root.classList.contains('practicing')}
-   if(x.success)showRecallSuccess(root,x.successValue||x.memory||x.input||w.stem);
+   if(x.success)showRecallSuccess(root,x.successValue||x.memory||x.input||w.stem);else if(x.retry||(testing&&done))showRecallRetry(root);
   }
   root.addEventListener('input',()=>{clearTimeout(inputTimer);inputTimer=setTimeout(()=>{if(!restoringBackup)save()},160)});root.addEventListener('click',()=>queueMicrotask(save));
   if(!skipAutoplay)setTimeout(()=>{if(root.isConnected)audio.start()},0);
@@ -1779,7 +1789,11 @@ window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV.learn?.save
 document.addEventListener('visibilitychange',()=>{if(document.hidden){MIC_TEST?.audio?.pause();if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()}});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
+function showRecallRetry(root){
+ const result=root.querySelector('.recall-result');result.hidden=false;result.classList.add('retry-only');result.querySelector('.recall-success').hidden=true;
+}
 function showRecallSuccess(root,value){
+ const result=root.querySelector('.recall-result');result.classList.remove('retry-only');result.querySelector('.recall-success').hidden=false;
  root.classList.add('answered-correctly');syncOwnExampleVisibility(root);root.querySelector('.recall-answer').textContent=value;root.querySelector('.recall-result').hidden=false;
  const input=root.querySelector('.learn-input');if(input)input.disabled=true;
  root.querySelectorAll('.learn-check,.learn-help').forEach(b=>b.disabled=true);
@@ -1797,8 +1811,8 @@ function learnMemory(root,w){
  const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
  root.studyAudio?.cancelQueue();WFSpeech.stop();const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hint.textContent='';showRecallSuccess(root,input.value.trim());stopCardRecording();root.studyAudio?.correctWord();input.blur();focusOwnExample(root,true);NAV.learn.save()}};
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey){e.preventDefault();check()}});
- root.querySelector('.try-again').onclick=()=>{clearRecallSuccess(root);input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));practice(true);input.focus({preventScroll:true});NAV.learn.save()};
- root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';input.blur()};
+ root.querySelector('.try-again').onclick=()=>{root.studyAudio?.cancelQueue();WFSpeech.stop();clearRecallSuccess(root);input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));practice(true);input.focus({preventScroll:true});NAV.learn.save()};
+ root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';showRecallRetry(root);input.blur();NAV.learn.save()};
 }
 function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector('.learn-input')||screen.querySelector('.kbinput');return input&&!input.disabled&&!input.closest('[hidden]')&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
 // Vertical keyboard navigation follows the visible card, not the autoplay sequence.
@@ -3514,7 +3528,7 @@ function vocabularyDecks(indices){
  for(const i of indices){
   const name=t('blockNames')[i]||'',word=firstByBlock.get(i),legacy=name.match(/^Anki · (.+?)(?: · (\d+)–(\d+))?$/);
   if(!legacy&&!word?.ankiDeckName){standalone.push(i);continue}
-  const deck=word?.ankiDeckName||legacy?.[1]||name,root=deck.split('::')[0].trim()||deck;
+  const deck=legacy?.[1]||word?.ankiDeckName||name,root=deck.split('::')[0].trim()||deck;
   if(!groups.has(root))groups.set(root,[]);groups.get(root).push(i);
  }
  return {standalone,groups};
