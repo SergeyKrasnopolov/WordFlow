@@ -1758,7 +1758,7 @@ function deck(steps,box,mode,screenId){
   };
 
   helpbtn.title=tx('Help','Подсказка')+' · Ctrl + Enter';helpbtn.setAttribute('aria-keyshortcuts','Control+Enter');
-  helpbtn.onclick=()=>{helpOn=true;if(!kbinput.value.trim())shake();renderHelp(true)};
+  bindRecallHelp(helpbtn,kbinput,helphint,()=>{helpOn=true;if(!kbinput.value.trim())shake();renderHelp(true)});
 
   function lock(){root.querySelectorAll('[data-answer],.answer-choice').forEach(b=>b.disabled=true);kbinput.disabled=true;mic.disabled=true;kbcheck.disabled=true;helpbtn.disabled=true;showbtn.disabled=true}
 
@@ -1908,6 +1908,28 @@ window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV.learn?.save
 document.addEventListener('visibilitychange',()=>{if(document.hidden){MIC_TEST?.audio?.pause();if(!restoringBackup){const id=document.querySelector('.scr.on')?.id;NAV[id]?.resetRecalled?.(true);NAV.learn?.save();NAV.review?.save()}resetMicrophone()}});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
+// Help is an in-place action: tapping it must not dismiss the active keyboard.
+function bindRecallHelp(button,input,hint,show){
+ let keepFocus=false;
+ const preventBlur=e=>{
+  if(e.button!==0)return;
+  keepFocus=document.activeElement===input&&!input.disabled;
+  if(keepFocus)e.preventDefault();
+ };
+ button.addEventListener('pointerdown',preventBlur);
+ button.addEventListener('mousedown',preventBlur); // fallback for older touch browsers
+ button.addEventListener('pointercancel',()=>{keepFocus=false});
+ button.onclick=e=>{
+  const wasTyping=document.activeElement===input||(e.detail>0&&keepFocus);
+  keepFocus=false;
+  show();
+  if(!wasTyping||!input.isConnected||input.disabled||input.closest('[hidden]'))return;
+  // Some mobile browsers still move focus on tap; restore it inside the user gesture.
+  if(document.activeElement!==input)input.focus({preventScroll:true});
+  if(document.documentElement.dataset.keyboardOpen==='true'||!matchMedia('(hover: hover) and (pointer: fine)').matches)
+   hint.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'auto'});
+ };
+}
 function showRecallRetry(root){
  const result=root.querySelector('.recall-result');result.hidden=false;result.classList.add('retry-only');result.querySelector('.recall-success').hidden=true;
 }
@@ -1925,7 +1947,7 @@ function clearRecallSuccess(root){
 function learnMemory(root,w){
  const input=root.querySelector('.learn-input'),feedback=root.querySelector('.learn-feedback'),field=input.closest('.kbfield');
  const show=root.querySelector('.learn-show'),practice=on=>{root.classList.toggle('practicing',on);show.hidden=!on},reveal=()=>practice(false);let shown=0;const hint=root.querySelector('.learn-hint');
- root.querySelector('.learn-help').onclick=()=>{const g=input.value.trim().toLowerCase(),forms=[w.stem.toLowerCase(),w.en.toLowerCase()],ref=forms.find(f=>f.startsWith(g))||forms[0];let prefix=0;while(prefix<g.length&&g[prefix]===ref[prefix])prefix++;shown=Math.min(ref.length,Math.max(shown+1,prefix+1));hint.textContent=ref.slice(0,shown)+'·'.repeat(ref.length-shown);hint.style.opacity=1;practice(true);stopCardRecording()};
+ bindRecallHelp(root.querySelector('.learn-help'),input,hint,()=>{const g=input.value.trim().toLowerCase(),forms=[w.stem.toLowerCase(),w.en.toLowerCase()],ref=forms.find(f=>f.startsWith(g))||forms[0];let prefix=0;while(prefix<g.length&&g[prefix]===ref[prefix])prefix++;shown=Math.min(ref.length,Math.max(shown+1,prefix+1));hint.textContent=ref.slice(0,shown)+'·'.repeat(ref.length-shown);hint.style.opacity=1;practice(true);stopCardRecording()});
  input.addEventListener('input',()=>{shown=0;hint.textContent='';hint.style.opacity=0;field.classList.remove('ok','bad');feedback.textContent='';const entering=!!input.value.length,wasPracticing=root.classList.contains('practicing');practice(entering);if(entering&&!wasPracticing)stopCardRecording()});
  const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
  root.studyAudio?.cancelQueue();WFSpeech.stop();const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hint.textContent='';showRecallSuccess(root,input.value.trim());stopCardRecording();root.studyAudio?.correctWord();input.blur();focusOwnExample(root,true);NAV.learn.save()}};
