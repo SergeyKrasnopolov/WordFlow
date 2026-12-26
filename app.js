@@ -126,7 +126,7 @@ function refreshProgressViews(){
 }
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
-function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id)document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.resetRecalled?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
@@ -356,6 +356,79 @@ function reviewSentences(items){
  }
  $('#ovl').classList.add('on');draw();
 }
+function savedSentenceEntries(){
+ const found=new Map();
+ if(sentenceFavorites.size)for(const w of W)for(let i=0;i<w.ex.length;i++){
+  const k=exampleKey(w,i);if(sentenceFavorites.has(k))found.set(k,{w,i,x:w.ex[i]});
+ }
+ return personalLines().map(([en,ru])=>({x:[en,'','',ru]})).concat([...sentenceFavorites].reverse().map(k=>found.get(k)).filter(Boolean));
+}
+function sentenceTranslation(item){return (item.x[3]||'').replace(/\*/g,'').trim()}
+function speakSavedEnglish(item,options={}){
+ const text=item.x.slice(0,3).join('');
+ if(item.w)playFor(exampleKey(item.w,item.i),text,item.x[4],options);else WFSpeech.play(text,options);
+}
+function speakSavedRussian(item,options={}){
+ WFSpeech.play(sentenceTranslation(item),{engine:'system',lang:'ru-RU',skipOriginal:true,allowGenerate:false,...options});
+}
+let sentenceDrive=null;
+function stopSentenceDrive(){
+ if(!sentenceDrive)return;
+ const d=sentenceDrive;sentenceDrive=null;clearTimeout(d.timer);d.token++;WFSpeech.stop();
+}
+function renderSentencePractice(){
+ stopSentenceDrive();
+ const panel=$('#sentenceCard'),items=savedSentenceEntries(),translated=items.filter(x=>sentenceTranslation(x));
+ panel.innerHTML=`<h2>${tx('My sentences','Мои предложения')}</h2><p class="mu">${tx('Saved sentences','Сохранённые предложения')} · ${items.length}</p>
+ <button class="btn" id="mySentenceReview" ${items.length?'':'disabled'}>${tx('Practice cards','Повторить карточки')}</button>
+ <div class="sbox" style="margin-top:16px"><h3>${tx('Drive mode','Drive mode')}</h3>
+ <div class="practice-options"><label><span>${tx('Mode','Режим')}</span><select id="sentenceDriveMode"><option value="both">RU → EN</option><option value="ru">${tx('Russian only · Show','Только русский · Show')}</option></select></label>
+ <label><span>${tx('Answer delay (s)','Пауза до ответа (с)')}</span><input id="sentenceDriveDelay" type="number" min="1" max="60" value="5"></label></div>
+ <p class="mu">${translated.length} / ${items.length} ${tx('with Russian translations','с русским переводом')}</p>
+ <button class="btn" id="sentenceDriveStart" ${translated.length?'':'disabled'}>${tx('Start Drive','Начать Drive')}</button>
+ <div id="sentenceDriveRun" hidden></div></div>`;
+ $('#mySentenceReview').onclick=()=>reviewSentences(items);
+ const mode=$('#sentenceDriveMode'),delay=$('#sentenceDriveDelay');
+ try{mode.value=devicePrefStorage().getItem('wf_sentence_drive_mode')==='ru'?'ru':'both';delay.value=String(Math.max(1,Math.min(60,Number(devicePrefStorage().getItem('wf_sentence_drive_delay'))||5)))}catch{}
+ mode.onchange=()=>{try{devicePrefStorage().setItem('wf_sentence_drive_mode',mode.value)}catch{}};
+ delay.onchange=()=>{delay.value=String(Math.max(1,Math.min(60,Number(delay.value)||5)));try{devicePrefStorage().setItem('wf_sentence_drive_delay',delay.value)}catch{}};
+ $('#sentenceDriveStart').onclick=()=>startSentenceDrive(translated,mode.value,Math.max(1,Math.min(60,Number(delay.value)||5)));
+}
+function startSentenceDrive(items,mode,seconds){
+ if(!items.length)return;
+ stopSentenceDrive();const box=$('#sentenceDriveRun'),d={items,mode,seconds,k:0,token:0,timer:null,paused:false,stage:'ru',remaining:0,until:0,revealed:false};
+ sentenceDrive=d;$('#sentenceDriveStart').hidden=true;$('#sentenceDriveMode').disabled=$('#sentenceDriveDelay').disabled=true;box.hidden=false;
+ box.innerHTML=`<p class="mu" id="sdProgress"></p><p class="sentence-cue" id="sdCue" lang="ru"></p><p class="sentence-cue" id="sdAnswer" lang="en" hidden></p><p class="mu" id="sdStatus"></p>
+ <button class="pill" id="sdShow">${tx('Show','Показать')}</button>
+ <div class="drive-transport"><button type="button" class="pill" id="sdPrev" aria-label="${tx('Previous','Назад')}">⏮</button><button type="button" class="pill" id="sdRepeat" aria-label="${tx('Repeat','Повторить')}">↻</button><button type="button" class="pill" id="sdPause"></button><button type="button" class="pill" id="sdNext" aria-label="${tx('Next','Далее')}">⏭</button></div><button class="btn g" id="sdStop">${tx('Stop','Стоп')}</button>`;
+ const valid=token=>sentenceDrive===d&&d.token===token&&!d.paused;
+ const current=()=>items[d.k];
+ function paint(){
+  $('#sdProgress').textContent=(d.k+1)+' / '+items.length;$('#sdCue').textContent=sentenceTranslation(current());
+  $('#sdAnswer').textContent=current().x.slice(0,3).join('');$('#sdAnswer').hidden=!d.revealed;$('#sdShow').hidden=d.revealed;
+  $('#sdPrev').disabled=d.k===0;$('#sdPause').textContent=d.paused?tx('▶ Resume','▶ Продолжить'):tx('❚❚ Pause','❚❚ Пауза');
+ }
+ function halt(){clearTimeout(d.timer);d.token++;WFSpeech.stop()}
+ function fail(){if(sentenceDrive!==d)return;d.paused=true;paint();$('#sdStatus').textContent=tx('Audio unavailable. Resume or skip.','Озвучка недоступна. Продолжите или пропустите.')}
+ function playStage(){
+  if(sentenceDrive!==d||d.paused)return;
+  const token=++d.token;
+  if(d.stage==='ru'){ $('#sdStatus').textContent=tx('Listen and recall','Слушайте и вспоминайте');speakSavedRussian(current(),{lead:0,onend:()=>{if(valid(token))waitStage('wait',d.seconds*1000)},onerror:()=>{if(valid(token))fail()}})}
+  else if(d.stage==='en'){d.revealed=true;paint();$('#sdStatus').textContent=tx('English answer','Ответ на английском');speakSavedEnglish(current(),{lead:0,onend:()=>{if(valid(token))waitStage('after',1200)},onerror:()=>{if(valid(token))fail()}})}
+ }
+ function waitStage(stage,ms){
+  d.stage=stage;d.remaining=ms;d.until=Date.now()+ms;const token=++d.token;
+  const tick=()=>{if(!valid(token))return;d.remaining=Math.max(0,d.until-Date.now());$('#sdStatus').textContent=tx('Think · ','Подумайте · ')+Math.ceil(d.remaining/1000)+' s';
+   if(d.remaining>0){d.timer=setTimeout(tick,100);return}
+   if(stage==='wait'&&mode==='both'){d.stage='en';playStage()}else move(1);
+  };tick();
+ }
+ function move(delta){halt();const k=d.k+delta;if(k>=items.length){renderSentencePractice();toast(tx('Practice complete','Практика завершена'));return}d.k=Math.max(0,k);d.revealed=false;d.stage='ru';paint();if(!d.paused)playStage()}
+ $('#sdShow').onclick=()=>{d.revealed=true;paint()};
+ $('#sdPrev').onclick=()=>move(-1);$('#sdRepeat').onclick=()=>move(0);$('#sdNext').onclick=()=>move(1);$('#sdStop').onclick=renderSentencePractice;
+ $('#sdPause').onclick=()=>{if(d.paused){d.paused=false;paint();if(d.stage==='wait'||d.stage==='after')waitStage(d.stage,d.remaining);else if(!WFSpeech.resume())playStage()}else{d.paused=true;clearTimeout(d.timer);if(d.stage==='wait'||d.stage==='after')d.remaining=Math.max(0,d.until-Date.now());else WFSpeech.pause();paint();$('#sdStatus').textContent=tx('Paused','Пауза')}};
+ paint();playStage();
+}
 function mountSentenceFavorites(group){
  const section=document.createElement('details');section.id='sentenceFavorites';
  const summary=document.createElement('summary'),title=document.createElement('strong'),count=document.createElement('span');
@@ -364,15 +437,13 @@ function mountSentenceFavorites(group){
  const body=document.createElement('div'),query=document.createElement('input'),rows=document.createElement('div');
  query.type='search';query.className='search';query.placeholder=tx('Search sentences · EN / RU','Поиск по предложениям · EN / RU');query.setAttribute('aria-label',query.placeholder);
  const tools=document.createElement('div');tools.className='wf-language-actions';
- tools.innerHTML=`<button class="pill" id="lineAdd">${tx('+ Sentence','+ Предложение')}</button><button class="pill" id="lineReview">${tx('Practice','Повторить')}</button>`;
+ tools.innerHTML=`<button class="pill" id="lineAdd">${tx('+ Sentence','+ Предложение')}</button>`;
  tools.firstElementChild.onclick=()=>addPersonalLine(section);
  body.append(tools,query,rows);section.append(summary,body);group.after(section);
  let entries=[],limit=30;
  function render(){
   rows.replaceChildren();
   const term=searchKey(query.value),hits=term?entries.filter(({w,x})=>searchKey([w?.en||"",x.slice(0,3).join(''),x[3]].join(' ')).includes(term)):entries;
-  tools.lastElementChild.disabled=!hits.length;
-  tools.lastElementChild.onclick=()=>reviewSentences(hits);
   if(!hits.length){
    const msg=document.createElement('p');msg.className='mu';
    msg.textContent=entries.length?t('noResults'):tx('Tap the star at the end of an example.','Нажмите звёздочку в конце примера.');
@@ -404,12 +475,7 @@ function mountSentenceFavorites(group){
  }
  section.refresh=(clear=false)=>{
   if(clear)query.value="";
-  const found=new Map();
-  if(sentenceFavorites.size)for(const w of W)for(let i=0;i<w.ex.length;i++){
-   const k=exampleKey(w,i);if(sentenceFavorites.has(k))found.set(k,{w,i,x:w.ex[i]});
-  }
-  entries=[...sentenceFavorites].reverse().map(k=>found.get(k)).filter(Boolean);
-  entries=personalLines().map(([en,ru])=>({x:[en,"","",ru]})).concat(entries);
+  entries=savedSentenceEntries();
   count.textContent=String(entries.length);query.hidden=entries.length<5&&!query.value;
   if(section.open)render();
  };
@@ -743,22 +809,28 @@ function irregularDefinitionParts(value){
 function spokenDefinition(value){return irregularDefinitionParts(value).spoken.replace(/([.!?])?\s+\|\|\s+/g,(_,punct)=>(punct||'.')+' ')}
 function displayDefinition(value,render=esc){return irregularDefinitionParts(value).parts.map(p=>p.label?'<span class="definition-form-note" style="color:var(--mu);font-weight:400">'+render(p.text)+'</span>':render(p.text)).join('')}
 function definitionAudioChanged(key,text){return typeof key==='string'&&key.startsWith('d:')&&irregularDefinitionParts(text).changed}
-function definitionHasWord(w){
- const word=(w.stem||w.en.replace(/^to\s+/i,'')).trim();
- if(!word)return false;
- return new RegExp('(?<![A-Za-z])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![A-Za-z])','i').test(spokenDefinition(w.def));
-}
+function definitionHasWord(w){return WFStudy.containsWord(spokenDefinition(w.def),w)}
 function definitionPages(w){const raw=String(w.def||'');const pages=raw.split(/\s+\|\|\s+/).map(s=>s.trim()).filter(Boolean);return pages.length?pages:[raw]}
 function definitionParts(w){const pages=definitionPages(w);return pages.map(text=>({key:pages.length>1&&text!==w.primaryAudioText?'d:'+w.id+':sense:'+encodeURIComponent(text):'d:'+w.id,text}))}
 function definitionRecordingKeys(w){return [...new Set(['d:'+w.id,...definitionParts(w).map(p=>p.key),...Object.keys(REC).filter(k=>k.startsWith('d:'+w.id+':sense:'))])]}
 
-function definitionHTML(w){
- const word=(w.stem||w.en.replace(/^to\s+/i,'')).trim();
- if(!word)return displayDefinition(w.def);
- const pattern=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
- const re=new RegExp('(?<![A-Za-z])'+pattern+'(?![A-Za-z])','gi');
- return displayDefinition(w.def,text=>{let out='',last=0;for(const m of text.matchAll(re)){out+=esc(text.slice(last,m.index))+hiddenHTML(esc(m[0]),'');last=m.index+m[0].length}return out+esc(text.slice(last))});
+// Keep the stored example/audio key unchanged; repair missing or incomplete
+// target markup at display time using the same inflection matcher as lookup.
+function wordFormSplit(match,w){
+ const stem=String(w.stem||w.en||'').replace(/^to\s+/i,'').toLowerCase();
+ const form=match.toLowerCase(),root=form.startsWith(stem)?stem:stem.replace(/[ey]$/,'');
+ const n=root&&form.startsWith(root)&&root.length>=2?root.length:match.length;
+ return [match.slice(0,n),match.slice(n)];
 }
+function maskedForms(text,w,format=esc){
+ let out='',last=0;
+ for(const m of WFStudy.wordMatches(text,w)){
+  const [root,tail]=wordFormSplit(m[0],w);
+  out+=format(text.slice(last,m.index))+hiddenHTML(esc(root),format(tail));last=m.index+m[0].length;
+ }
+ return out+format(text.slice(last));
+}
+function definitionHTML(w){return displayDefinition(w.def,text=>maskedForms(text,w))}
 function bindMeaningSwipe(area,translation,move,current,count){
  let drag=null,suppress=0;
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -835,7 +907,7 @@ function quickExampleDraft(w,item,sentence,translation){
  const text=clean(sentence),original=item.slice(0,3).join('');
  if(!text)throw Error(t('errFill'));
  // Preserve the existing masked part for unchanged text, including imported irregular forms.
- let split=text===original?item.slice(0,3):splitSentence(text,w.stem);
+ let split=text===original?item.slice(0,3):splitSentence(text,w);
  if(!split&&item[1]){const mask=item[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),m=new RegExp('\\b'+mask+'\\b','i').exec(text);if(m)split=[text.slice(0,m.index),m[0],text.slice(m.index+m[0].length)]}
  if(!split)throw Error(t('needWordIn',w.stem));
  const changed=editorAudioTextKey(split.join(''))!==editorAudioTextKey(original);
@@ -889,6 +961,13 @@ async function commitQuickExample(w,key,before,draft){
  }finally{body.inert=wasInert;quickExampleSaving=false}
 }
 // The study sentence is an audio control. Only the inline editor exposes words.
+function findSentenceWord(value,current){
+ const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ').replace(/^to /,'').replace(/’/g,"'");
+ const key=norm(value);
+ // Exact entries retain priority (e.g. 'saw' as a noun); prefer the
+ // sentence's current card when it is a matching inflection.
+ return W.find(v=>norm(v.stem||v.en)===key)||(current&&WFStudy.wordForms(current).includes(key)?current:W.find(v=>WFStudy.wordForms(v).includes(key)));
+}
 function bindExampleWords(row,w,idx){
  const group=document.createElement('div'),choices=document.createElement('div'),action=document.createElement('div');
  group.className='example-study';choices.className='study-tokens';action.className='study-selected';
@@ -939,7 +1018,7 @@ function bindExampleWords(row,w,idx){
     const word=text.slice(words[start].index,words[end].index+words[end][0].length);
     const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ').replace(/^to /,'').replace(/’/g,"'");
     const value=word.toLowerCase(),key=norm(word);
-    const found=W.find(v=>norm(v.stem||v.en)===key);
+    const found=findSentenceWord(key,w);
     const button=document.createElement('button');button.type='button';button.className='pill';
     if(found){
      const info=document.createElement('span');info.textContent=[found.en,found.ru].filter(Boolean).join(' · ');
@@ -1123,8 +1202,9 @@ function translatedTarget(text,w){
 function exampleHTML(x,idx,w){
  const dialogue=/^\s*A\s*:/i.test(x.slice(0,3).join(''))&&/\s+B\s*:/i.test(x.slice(0,3).join(''));
  const dialogueText=v=>dialogue?esc(v).replace(/\s+(?=B\s*:)/i,'<br>'):esc(v);
+ const suffix=/^[A-Za-z'’]+/.exec(x[2])?.[0]||'';
  return `<div class="ex" data-idx="${idx}">
-   <div class="exhead"><button class="arrow trex" type="button" aria-label="translation" aria-expanded="false">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${dialogueText(x[0])}${hiddenHTML(esc(x[1]),dialogueText(x[2]))}</button><div class="ex-audio hid"></div></div>
+   <div class="exhead"><button class="arrow trex" type="button" aria-label="translation" aria-expanded="false">▾</button><button class="ex-text example-play" disabled title="${tx('Listen to example · Space / Ctrl + Space','Прослушать пример · Space / Ctrl + Space')}">${x[1]?maskedForms(x[0],w,dialogueText)+hiddenHTML(esc(x[1]),dialogueText(suffix))+maskedForms(x[2].slice(suffix.length),w,dialogueText):maskedForms(x.slice(0,3).join(''),w,dialogueText)}</button><div class="ex-audio hid"></div></div>
    <div class="ex-tr" data-card-translation="example" data-translation-index="${idx}">${cardTranslationContent(x[3],!!x.slice(0,3).join('').trim(),true,false,w)}</div>${exampleQuickHTML()}
  </div>`;
 }
@@ -1268,7 +1348,7 @@ function bindOwnExample(root,w){
  undo.onclick=()=>{if(undoValue&&input.value===undoValue.after){input.value=undoValue.before;resetSuggestion();report('Original restored','Исходный текст восстановлен')}else{undo.hidden=true;undoValue=null}};
  clear.onclick=()=>{if(confirm(tx('Clear this draft? Existing card examples will stay.','Очистить черновик? Примеры карточки останутся.')))resetDraft()};
  add.onclick=async()=>{
-  buttons();const sentence=clean(text()).replace(/\*/g,''),sp=splitSentence(sentence,w.stem);
+  buttons();const sentence=clean(text()).replace(/\*/g,''),sp=splitSentence(sentence,w);
   if(!sentence||!sp||!WFStudy.containsWord(sentence,w)){report(t('needWordIn',w.stem),t('needWordIn',w.stem));input.focus();return}
   if(suggested!==null){report('Accept the correction or edit the draft first.','Сначала примите исправление или отредактируйте черновик.');return}
   if(w.ex.some(x=>x.slice(0,3).join('').trim()===sentence)){report('This example is already in the card.','Этот пример уже есть в карточке.');return}
@@ -1277,6 +1357,7 @@ function bindOwnExample(root,w){
   try{
    if(!saveUser(next))return;
    Object.assign(w,next);
+   const savedSentences=new Set(sentenceFavorites);savedSentences.add(dest);if(storeJSON(SENTENCE_FAV_KEY,[...savedSentences]))sentenceFavorites=savedSentences;
    const desktop=matchMedia('(hover: hover) and (pointer: fine)').matches;
    const active=root.isConnected&&root.closest('.scr')?.classList.contains('on');
    resetDraft();updateRecordingCount();redrawCards();renderHome();renderBlocks();toast(tx('Example added to card','Пример добавлен в карточку'));
@@ -1433,12 +1514,12 @@ function restoreStudyQueue(ids,mode){
 }
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=null,reviewSource='review',started=false,pending=null,reviewEdits=Object.create(null);
- let visits=[];
+ let visits=[],restoredRecallOnLoad=false;
  const sessionKey='wf_session_'+mode;
  try{
   const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');
   const restored=x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&restoreStudyQueue(x.ids,mode);
-  if(restored){if(mode==='learn'&&Array.isArray(x.visits))visits=x.visits;queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null}}catch(e){}
+  if(restored){if(mode==='learn'&&Array.isArray(x.visits))visits=x.visits;queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null;restoredRecallOnLoad=!!pending?.success}}catch(e){}
  if(!queue)queue=queueFor(mode);
  else if(mode==='review'&&reviewSource==='review'){
   // Keep the saved card and draft when upgrading from a block-limited queue.
@@ -1689,7 +1770,7 @@ function deck(steps,box,mode,screenId){
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
   if(!testing)reveal(root,w);
   const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>root.classList.contains('open'),()=>{if(mode==='review')leaveReviewCard(root)});
-  if(testing)setTimeout(()=>focusStudyInput(),0);
+  if(testing&&!skipAutoplay)setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(mode==='learn'?(k===1?1:-1):(['forgot','hard'].includes(map[k])?1:-1),()=>advance(null,map[k]),mode==='learn'?b.textContent:t(['rateEasy','rateGood','rateHard','rateForgot'][k]))});
   if(mode==='review'){
@@ -1707,7 +1788,7 @@ function deck(steps,box,mode,screenId){
   const audio=cardAudio(root,w,view);root.querySelector('.playall').onclick=()=>audio.continueAudio();
   const snapshot=()=>({recall,attempts,done,success:root.classList.contains('answered-correctly'),retry:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
   NAV[screenId].capture=snapshot;
-  if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
+  if(restoredRecallOnLoad){if(pending?.success&&testing)pending=null;restoredRecallOnLoad=false}if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
    if(x.answer&&root.dataset.answer!==x.answer)root.querySelector('[data-answer="choice"]')?.click();
    root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
    if(x.open||done){reveal(root,w);if(testing)lock()}
@@ -1723,7 +1804,7 @@ function deck(steps,box,mode,screenId){
   const boundary=Math.max(i+1,highWater);
   queue=[...queue.slice(0,boundary),w,...queue.slice(boundary).filter(item=>item.id!==w.id)];
   save();
- },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{visits=[];started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
+ },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,resetRecalled:(preserveDraft=false)=>{const ui=NAV[screenId].capture?.();if(!ui?.success||(mode==='learn'&&!ui.recall))return false;const draft=preserveDraft?$(box).querySelector('.own-example-text')?.value:'';pending=null;draw(false,true);if(draft){const field=$(box).querySelector('.own-example-text');if(field){field.value=draft;field.dispatchEvent(new Event('input',{bubbles:true}))}}save();return true},redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{visits=[];started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
 let restoringBackup=false;
@@ -1786,7 +1867,7 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
 window.WordFlowPrepareCloudReload=active=>{restoringBackup=!!active;if(active){WFSpeech.stop();resetMicrophone()}};
 window.addEventListener('pagehide',()=>{closeMicTest();if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()});
 window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){MIC_TEST?.audio?.pause();if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){MIC_TEST?.audio?.pause();if(!restoringBackup){const id=document.querySelector('.scr.on')?.id;NAV[id]?.resetRecalled?.(true);NAV.learn?.save();NAV.review?.save()}resetMicrophone()}});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 
 function showRecallRetry(root){
@@ -3758,7 +3839,7 @@ function driveEligible(){
 function driveSaved(){const s=practiceRead(driveKnown()?'wf_drive_known_session':'wf_drive_session',null);return s&&Array.isArray(s.ids)&&Number.isInteger(s.k)&&s.k>=0&&s.k<s.ids.length?s:null}
 function drivePersist(){return storeJSON(driveKnown()?'wf_drive_known_session':'wf_drive_session',{ids:drv.words.map(w=>w.id),k:drv.k})}
 function driveAbortRecognition(){const r=drv.rec;drv.rec=null;try{r?.abort()}catch(_){}}
-let driveWakeLock=null,driveWakePending=false,driveWaitAudio=null,driveAwakeStatus='';
+let driveWakeLock=null,driveWakePending=false,driveWaitAudio=null,driveAwakeStatus='',driveTick=null;
 function paintDriveAwake(){const el=$('#drvKeepAwake');if(!el)return;el.checked=drivePrefs.keepAwake!==false;$('#drvKeepAwakeLabel').textContent=tx('Keep screen awake during Drive','Не гасить экран в Drive');$('#drvAwakeStatus').textContent=driveAwakeStatus}
 async function requestDriveWake(){
  if(!drv.on||drv.paused||drivePrefs.keepAwake===false||document.hidden||driveWakeLock||driveWakePending)return;
@@ -3769,7 +3850,7 @@ async function requestDriveWake(){
  finally{driveWakePending=false;paintDriveAwake()}
 }
 function releaseDriveWake(){const lock=driveWakeLock;driveWakeLock=null;driveAwakeStatus='';try{lock?.release()?.catch(()=>{})}catch(_){}paintDriveAwake()}
-function driveClearWait(){clearTimeout(drv.timer);drv.timer=null;const clip=driveWaitAudio;driveWaitAudio=null;if(clip){clip.audio.onended=clip.audio.onerror=null;try{clip.audio.pause()}catch(_){}URL.revokeObjectURL(clip.url)}}
+function driveClearWait(){clearInterval(driveTick);driveTick=null;clearTimeout(drv.timer);drv.timer=null;const clip=driveWaitAudio;driveWaitAudio=null;if(clip){clip.audio.onended=clip.audio.onerror=null;try{clip.audio.pause()}catch(_){}URL.revokeObjectURL(clip.url)}}
 function drivePauseWav(ms){
  const rate=8000,n=Math.ceil(ms*rate/1000),buf=new ArrayBuffer(44+n),v=new DataView(buf),bytes=new Uint8Array(buf);
  const tag=(i,s)=>{for(let k=0;k<s.length;k++)bytes[i+k]=s.charCodeAt(k)};
@@ -3853,7 +3934,7 @@ function driveSetPaused(paused){
   if(drv.phase==='wait'){drv.elapsed+=Date.now()-drv.waitStarted;driveClearWait()}
   else if(drv.phase==='listen')driveAbortRecognition();
   else WFSpeech.pause();
-  drivePersist();$('#dstat').textContent=tx('Paused','Пауза');
+  drivePersist();$('#dstat').textContent=tx('Paused','Пауза')+(drv.phase==='wait'?' · '+Math.ceil(Math.max(0,drivePrefs.delay*1000-drv.elapsed)/1000)+' s':'');
  }else{
   $('#dstat').textContent=drv.status||'';if(drv.phase!=='ready')prepareDriveAhead();
   requestDriveWake();
@@ -3977,7 +4058,7 @@ function driveMark(w,miss){if(drv.answerMarked||drivePrefs.mode!=='voice')return
 function driveScheduleWait(){
  driveClearWait();if(!drv.on||drv.paused||drv.phase!=='wait')return;
  const remaining=Math.max(0,drivePrefs.delay*1000-drv.elapsed-(Date.now()-drv.waitStarted));
- $('#dstat').textContent=tx('Think · ','Подумайте · ')+Math.ceil(remaining/1000)+' s';
+ const paint=()=>{if(drv.on&&!drv.paused&&drv.phase==='wait'){const status=tx('Think · ','Подумайте · ')+Math.ceil(Math.max(0,drivePrefs.delay*1000-drv.elapsed-(Date.now()-drv.waitStarted))/1000)+' s';if($('#dstat').textContent!==status)$('#dstat').textContent=status}};paint();driveTick=setInterval(paint,100);
  const run=drv.run;let done=false;const finish=()=>{if(done||!drv.on||drv.paused||drv.run!==run||drv.phase!=='wait')return;done=true;driveClearWait();driveAnswer(drv.words[drv.k],false,false)};
  drv.timer=setTimeout(finish,remaining);
  if(remaining>0&&typeof URL.createObjectURL==='function'){try{const audio=new Audio(),url=URL.createObjectURL(drivePauseWav(remaining));driveWaitAudio={audio,url};audio.src=url;audio.onended=()=>{if(driveWaitAudio?.audio===audio)finish()};audio.onerror=()=>{};audio.play()?.catch(()=>{})}catch(_){}}
@@ -4361,12 +4442,12 @@ function toggleWord(el){
 
 
 function showTab(k){
-  if(k!=='stories'){cancelStoryRecord();if(storyFilter==='passages'){storyFilter='all';storyLastId=null;stI=0}}PTAB=['drive','stories','books','write'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();if(k==='drive')drivePaint();
+  if(k!=='sentences')stopSentenceDrive();if(k!=='stories'){cancelStoryRecord();if(storyFilter==='passages'){storyFilter='all';storyLastId=null;stI=0}}PTAB=['drive','stories','books','write','sentences'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();if(k==='drive')drivePaint();if(k==='sentences')renderSentencePractice();
   $('#practiceBack').classList.remove('book-back');delete $('#practiceBack').dataset.books;$('#practiceBack').textContent=tx('← Practice','← Практика');
   if(k==='books')window.WFReading?.books();
   $('#pTabs').hidden=!!PTAB;$('#practiceBack').hidden=!PTAB;
   if(k!=='drive'&&typeof driveStop==='function')driveStop();
-  for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',books:'#bookCard',write:'#writeCard'})){const el=$(sel);if(el)el.hidden=n!==PTAB}
+  for(const [n,sel] of Object.entries({drive:'#drvCard',stories:'#stCard',books:'#bookCard',write:'#writeCard',sentences:'#sentenceCard'})){const el=$(sel);if(el)el.hidden=n!==PTAB}
   document.querySelectorAll('#pTabs button').forEach(b=>{const on=b.dataset.tab===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
 }
 $('#practiceBack').onclick=()=>{
@@ -4375,9 +4456,9 @@ $('#practiceBack').onclick=()=>{
 };
 $('#pTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)});
 function renderFree(){
-  if(PTAB==='books')window.WFReading?.books();
+  if(PTAB==='books')window.WFReading?.books();if(PTAB==='sentences')renderSentencePractice();
   $('#practiceBack').textContent=PTAB==='books'&&window.WFReading?.backLabel?WFReading.backLabel():$('#practiceBack').dataset.books?tx('← Books','← Книги'):tx('← Practice','← Практика');
-  for(const [id,title,desc] of [['drive',tx('Drive mode','Голосовая практика'),tx('Listen and answer aloud','Слушайте и отвечайте вслух')],['stories',tx('Short stories','Короткие истории'),tx('Read stories with familiar words','Читайте истории со знакомыми словами')],['books',tx('Books, Films, TV shows','Книги, фильмы, сериалы'),tx('Passages and vocabulary coverage','Отрывки и процент знакомых слов')],['write',tx('Write a story','Напишите историю'),tx('Use words you have studied','Используйте изученные слова')]])$('#pTabs [data-tab="'+id+'"]').innerHTML=`<span><b>${title}</b><small>${desc}</small></span><span aria-hidden="true">›</span>`;
+  for(const [id,title,desc] of [['drive',tx('Drive mode','Голосовая практика'),tx('Listen and answer aloud','Слушайте и отвечайте вслух')],['sentences',tx('My sentences','Мои предложения'),tx('Review and listen to saved sentences','Повторяйте и слушайте сохранённые предложения')],['stories',tx('Short stories','Короткие истории'),tx('Read stories with familiar words','Читайте истории со знакомыми словами')],['books',tx('Books, Films, TV shows','Книги, фильмы, сериалы'),tx('Passages and vocabulary coverage','Отрывки и процент знакомых слов')],['write',tx('Write a story','Напишите историю'),tx('Use words you have studied','Используйте изученные слова')]])$('#pTabs [data-tab="'+id+'"]').innerHTML=`<span><b>${title}</b><small>${desc}</small></span><span aria-hidden="true">›</span>`;
   $('#freeTitle').textContent=t('freeTitle');$('#freeSub').textContent=t('freeSub');
   $('#driveHint').textContent=tx('Say the word, “I don’t know”, or “pass”.','Назовите слово или скажите «I don’t know» / «pass», чтобы услышать ответ.');$('#audioSettingsBtn').textContent=tx('Audio settings','Настройки озвучки');$('#drvTitle').textContent=t('drvTitle');$('#drvDesc').textContent=t('drvDesc');drivePaint();
   $('#stTitle').textContent=t('stTitle');$('#stTrLbl').textContent=t('trStory');
@@ -4392,13 +4473,10 @@ $('#audioSettingsBtn').onclick=openAudioSettings;
 function splitSentence(sent,stem){
   const star=/\*([^*]+)\*/.exec(sent);
   if(star)return [sent.slice(0,star.index),star[1],sent.slice(star.index+star[0].length)];
-  const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  let m=new RegExp('\\b'+rx(stem),'i').exec(sent);                         // attempt -> attempted
-  if(m)return [sent.slice(0,m.index),m[0],sent.slice(m.index+m[0].length)];
-  const root=stem.replace(/[ey]$/i,'');                                      // persuade -> persuading
-  if(root.length>=3&&root!==stem){m=new RegExp('\\b'+rx(root),'i').exec(sent);                // hide the root only, the ending stays visible
-    if(m)return [sent.slice(0,m.index),m[0],sent.slice(m.index+m[0].length)]}
-  return null;
+  const w=typeof stem==='object'?stem:{stem,en:'to '+stem};
+  const m=WFStudy.wordMatches(sent,w)[0];if(!m)return null;
+  const [root]=wordFormSplit(m[0],w);
+  return [sent.slice(0,m.index),root,sent.slice(m.index+root.length)];
 }
 /* bold the Russian equivalent in the example translation unless the user already used *stars* */
 function autoBold(tr,w){

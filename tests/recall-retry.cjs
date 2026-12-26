@@ -46,5 +46,36 @@ function app(seed={}){
   const graded=ev('JSON.stringify(PROG)');x.$(selector).focus();assert(key('z',{ctrlKey:true}));assert.equal(ev('NAV.'+mode+'.cur().id'),id);assert.equal(ev('JSON.stringify(PROG)'),graded);
   x.dom.window.close();
  }
- console.log('PASS: retry, Enter checks without rating, configured audio, Ctrl+Z returns to previous card in Learn and Review');process.exit()
+ // Inflection-aware hiding does not modify the source example.
+ const family=(en,stem)=>({en,stem});
+ for(const [base,form] of [['frustrate','frustrating'],['go','went'],['write','written'],['study','studies'],['stop','stopped'],['child','children'],['take off','took off']])assert(study.containsWord(form,family('to '+base,base)),base+' / '+form);
+ for(const [base,other] of [['cat','catch'],['reliable','unreliable'],['go','goed'],['found','find']])assert(!study.containsWord(other,family(base,base)));
+ {
+  const x=app({wf_progress:JSON.stringify({attempt:'learning',maintain:study.learnStep(null,'again')}),wf_audio_settings:JSON.stringify({autoplayLevel:'off',reviewRevealLevel:'off'})});
+  const ev=code=>require('node:vm').runInContext(code,x.dom.getInternalVMContext());
+  assert.equal(ev("findSentenceWord('attempted',W[0]).id"),'attempt');
+  assert.match(ev("exampleHTML(['This is frustrating.','','',''],0,{en:'to frustrate',stem:'frustrate'})"),/study-target.*frustrat/);
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  for(const mode of ['review','learn']){
+   x.click('[data-go="'+mode+'"]');const id=ev('NAV.'+mode+'.cur().id'),progress=ev('JSON.stringify(PROG)');
+   const answer=x.$('#'+mode+' .kbinput');answer.value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');await wait(400);
+   assert(x.$('#'+mode+' .wc.open'),'correct recall opened');
+   x.click('[data-go="free"]');x.click('[data-go="'+mode+'"]');assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('NAV.'+mode+'.cur().id'),id);assert.equal(ev('JSON.stringify(PROG)'),progress);
+   x.$('#'+mode+' .kbinput').value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');
+   Object.defineProperty(x.w.document,'hidden',{value:true,configurable:true});x.w.document.dispatchEvent(new x.w.Event('visibilitychange'));await wait(400);
+   assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('JSON.stringify(PROG)'),progress);
+   Object.defineProperty(x.w.document,'hidden',{value:false,configurable:true});
+  }
+  x.dom.window.close();
+ }
+ {
+  const x=app({wf_audio_settings:JSON.stringify({autoplayLevel:'off'})}),ev=code=>require('node:vm').runInContext(code,x.dom.getInternalVMContext());
+  x.click('[data-go="learn"]');const input=x.$('#learn .learn-input');input.value=ev('NAV.learn.cur().stem');input.dispatchEvent(new x.w.Event('input'));x.click('#learn .learn-check');
+  x.click('[data-go="free"]');x.click('[data-go="learn"]');assert(x.$('#learn .wc.open'),'new Learn card stays visible');
+  ev("go('free');showTab('drive');drv.on=true;drv.words=[W[0]];drv.k=0;drivePrefs.mode='timer';drivePrefs.delay=4;driveWait()");
+  assert.match(x.$('#dstat').textContent,/4 s/);await new Promise(r=>setTimeout(r,1150));assert.match(x.$('#dstat').textContent,/3 s/);
+  ev('driveSetPaused(true)');const paused=x.$('#dstat').textContent;await new Promise(r=>setTimeout(r,1100));assert.equal(x.$('#dstat').textContent,paused);assert.match(paused,/3 s/);
+  ev('driveSetPaused(false)');await new Promise(r=>setTimeout(r,1050));assert.match(x.$('#dstat').textContent,/2 s/);ev('driveStop()');assert.equal(ev('driveTick'),null);x.dom.window.close();
+ }
+ console.log('PASS: recall, keyboard, inflection masking/lookup, reset on return, and live Drive countdown');process.exit()
 })().catch(e=>{console.error(e);process.exit(1)})

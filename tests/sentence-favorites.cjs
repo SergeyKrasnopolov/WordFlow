@@ -35,6 +35,16 @@ function app(seed={},db=new IDBFactory()){
  b.click('#lineGot');assert.equal(b.$('.sentence-cue').textContent,'Второе предложение.');assert(b.$('#lineAnswer').hidden);
  b.click('#lineAgain');assert.equal(b.$('.sentence-cue').textContent,'No translation.');b.click('#lineGot');assert.equal(b.$('.sentence-cue').textContent,'Второе предложение.');
  b.click('#lineENFirst');assert.equal(b.$('.sentence-cue').textContent,'Second sentence.');b.click('#lineGot');assert(b.$('#lineDone'));b.click('#lineDone');
+ // The list remains in Blocks; Practice contains cards and the separate Drive.
+ assert(!b.$('#lineReview'));
+ b.click('[data-go="free"]');b.click('[data-tab="sentences"]');assert(!b.$('#sentenceCard').hidden);assert(!b.$('#mySentenceReview').disabled);
+ const heard=[];let finish; b.w.capture=(t,o)=>{heard.push([t,o.lang||'en-US']);finish=o.onend};b.ev('WFSpeech.play=capture');
+ b.$('#sentenceDriveDelay').value='1';b.click('#sentenceDriveStart');
+ assert.deepEqual(heard,[['Ещё одна попытка.','ru-RU']]);assert(b.$('#sdAnswer').hidden);finish();await wait(1150);
+ assert.deepEqual(heard,[['Ещё одна попытка.','ru-RU'],['One more attempt.','en-US']]);assert(!b.$('#sdAnswer').hidden);
+ b.click('#sdStop');b.$('#sentenceDriveMode').value='ru';b.click('#sentenceDriveStart');assert(b.$('#sdAnswer').hidden);b.click('#sdShow');assert(!b.$('#sdAnswer').hidden);assert.equal(heard.at(-1)[1],'ru-RU');
+ b.click('[data-go="blocks"]');assert.equal(b.ev('sentenceDrive'),null);
+ b.click('#sentenceFavorites > summary');if(!b.$('#sentenceFavorites').open)b.click('#sentenceFavorites > summary');await wait(20);
  b.click('.saved-sentence .pill');assert.equal(b.$('#sheet .sentence-star').getAttribute('aria-pressed'),'true');
  b.click('#sheet .sentence-star');assert.equal(b.$$('.saved-sentence').length,0);
  assert.equal(b.$(star).getAttribute('aria-pressed'),'false');assert.equal(b.ev('W[0].ex[0][1]'),'attempt');

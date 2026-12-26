@@ -124,25 +124,61 @@
   if(days<365){const n=Math.round(days/30.4375*10)/10;return ru?'Через '+n+' '+(Number.isInteger(n)?plural(n,['месяц','месяца','месяцев']):'месяца'):'In '+n+' month'+(n===1?'':'s')}
   const n=Math.round(days/365.25*10)/10;return ru?'Через '+(n===1?'год':n+' '+(Number.isInteger(n)?plural(n,['год','года','лет']):'года')):'In '+n+' year'+(n===1?'':'s');
  }
+ // Inflection, not arbitrary prefixes: keep unrelated words such as "reliable" and
+ // "unreliable" separate. Irregular families also support multiword verbs.
+ const irregularGroups=('be am is are was were been being;have has had having;do does did done doing;go goes went gone going;'+
+ 'get gets got gotten getting;make made;take took taken;come came;become became;run ran;see saw seen;'+
+ 'say said;tell told;think thought;know knew known;find found;give gave given;write wrote written;read read;'+
+ 'eat ate eaten;drink drank drunk;drive drove driven;ride rode ridden;fly flew flown;swim swam swum;'+
+ 'begin began begun;break broke broken;bring brought;buy bought;catch caught;choose chose chosen;'+
+ 'cut cut;draw drew drawn;fall fell fallen;feel felt;fight fought;forget forgot forgotten;forgive forgave forgiven;'+
+ 'freeze froze frozen;grow grew grown;hear heard;hide hid hidden;hit hit;hold held;keep kept;leave left;'+
+ 'lend lent;let let;lose lost;meet met;pay paid;put put;rise rose risen;ring rang rung;sell sold;send sent;'+
+ 'set set;shake shook shaken;shine shone;shoot shot;show showed shown;sing sang sung;sit sat;sleep slept;'+
+ 'speak spoke spoken;spend spent;stand stood;steal stole stolen;stick stuck;strike struck stricken;'+
+ 'swear swore sworn;teach taught;tear tore torn;throw threw thrown;understand understood;wake woke woken;wear wore worn;win won;'+
+ 'lie lay lain lying;lay laid laying;lead led;mean meant;deal dealt;feed fed;bleed bled;hang hung;seek sought;'+
+ 'bite bit bitten;blow blew blown;build built;burn burnt burned;dream dreamt dreamed;learn learnt learned;'+
+ 'smell smelt smelled;spell spelt spelled;spill spilt spilled;spoil spoilt spoiled;split split;spread spread;'+
+ 'shut shut; hurt hurt;cost cost;quit quit;beat beat beaten; bend bent; bind bound; bear bore borne born;'+
+ 'sweep swept;weep wept;dig dug;dive dove dived;light lit lighted;mistake mistook mistaken;overcome overcame overcome;'+
+ 'arise arose arisen;awake awoke awoken;forbid forbade forbidden;withdraw withdrew withdrawn;'+
+ 'sink sank sunk;spring sprang sprung;sting stung;stink stank stunk;stride strode stridden;swing swung;'+
+ 'wind wound;grind ground;flee fled;creep crept;kneel knelt;leap leapt leaped;prove proved proven;'+
+ 'broadcast broadcast;burst burst;cast cast;fit fit fitted;upset upset;bet bet;bid bid;reset reset;'+
+ 'shrink shrank shrunk;slide slid;spin spun;split split;spit spat spit;swear swore sworn;thrust thrust;'+
+ 'child children;person people;man men;woman women;mouse mice;tooth teeth;foot feet;goose geese;ox oxen').split(';').map(s=>s.trim().split(/\s+/));
+ const normalizeForm=s=>String(s||'').trim().toLowerCase().replace(/^to\s+/,'').replace(/’/g,"'").replace(/\s+/g,' ');
  function wordForms(w){
-  const stem=w.stem.toLowerCase(),forms=new Set([stem,...(w.forms||[])]);
-  if(/^to\s/i.test(w.en)){
-   forms.add(stem+'s');forms.add(stem+'ed');forms.add(stem+'ing');
-   if(stem.endsWith('e')){forms.add(stem+'d');forms.add(stem.slice(0,-1)+'ing')}
-   if(/[^aeiou]y$/.test(stem)){forms.add(stem.slice(0,-1)+'ies');forms.add(stem.slice(0,-1)+'ied')}
+  const stem=normalizeForm(w.stem||w.en),forms=new Set([stem,...(Array.isArray(w.forms)?w.forms.map(normalizeForm):[])]);
+  if(!stem)return [];
+  const [head,...tail]=stem.split(' '),suffix=tail.length?' '+tail.join(' '):'';
+  const add=v=>forms.add(v+suffix);
+  // A bare word can also be another lemma (found, saw, left). Only expand
+  // the irregular family of a base form, or an explicitly labelled V2/V3 card.
+  const labelled=/\(V[23]\)\s+of\s+([a-z]+)/i.exec(w.def||'')?.[1]?.toLowerCase();
+  const family=irregularGroups.find(g=>g[0]===(labelled||head));
+  if(family)family.forEach(add);
+  const base=family?.[0]||head;
+  if(/^[a-z]+$/.test(base)){
+   add(/[^aeiou]y$/.test(base)?base.slice(0,-1)+'ies':/(s|x|z|ch|sh|o)$/.test(base)?base+'es':base+'s');
+   const verb=/^to\s/i.test(w.en)||!w.en||!tail.length;
+   if(verb){
+    const double=/[^aeiou][aeiou][^aeiouwxy]$/.test(base)&&((base.match(/[aeiou]+/g)||[]).length===1||/^(admit|commit|permit|occur|refer|prefer|regret|begin|forget|transfer|control|submit|equip|format|stop|plan)$/.test(base));
+    if(!family)add(/[^aeiou]y$/.test(base)?base.slice(0,-1)+'ied':base.endsWith('e')?base+'d':double?base+base.at(-1)+'ed':base+'ed');
+    add(base.endsWith('ie')?base.slice(0,-2)+'ying':/[^e]e$/.test(base)&&!/(ee|oe|ye)$/.test(base)?base.slice(0,-1)+'ing':double?base+base.at(-1)+'ing':base+'ing');
+   }
   }
-  return [...forms];
+  return [...forms].filter(Boolean);
  }
  const escapeRx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
- function containsWord(text,w){
-  return wordForms(w).some(form=>new RegExp('(^|[^a-z])'+escapeRx(form.toLowerCase())+'(?=$|[^a-z])','i').test(text));
+ function wordMatches(text,w){
+  const alt=wordForms(w).sort((a,b)=>b.length-a.length).map(s=>escapeRx(s).replace(/ /g,'\\s+').replace(/'/g,"['’]")).join('|');
+  return alt?[...String(text).matchAll(new RegExp("(?<![A-Za-z])(?:"+alt+")(?![A-Za-z])",'gi'))]:[];
  }
- /* how many times the word occurs in the text, in any of its forms */
- function countWord(text,w){
-  const alt=wordForms(w).map(f=>escapeRx(f.toLowerCase())).sort((a,b)=>b.length-a.length).join('|');
-  return (String(text).match(new RegExp('(^|[^a-z])(?:'+alt+')(?=$|[^a-z])','gi'))||[]).length;
- }
+ function containsWord(text,w){return wordMatches(text,w).length>0}
+ function countWord(text,w){return wordMatches(text,w).length}
  function successCount(value){return (read(value).history||[]).filter(log=>log.rating>=F.Rating.Good&&['review','manual','recall'].includes(log.source)).length}
- const api={learnStep,successCount,read,rate,reviewRecord,reviewBase,introduce,deferKnown,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&!s.learnPending&&!s.masteredAt&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
+ const api={learnStep,successCount,read,rate,reviewRecord,reviewBase,introduce,deferKnown,wordForms,wordMatches,containsWord,countWord,dayLabel,intervalLabel,parameters,isDue:(v,now=Date.now())=>{const s=read(v);return s.seen&&!s.learnPending&&!s.masteredAt&&s.due<=now},isEstablished:v=>{const s=read(v);return s.seen&&s.card.state===F.State.Review}};
  root.WFStudy=api;if(typeof module!=='undefined')module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
