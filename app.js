@@ -16,6 +16,20 @@ if(Object.values(PROG).some(v=>!v||v.version!==2)){
   if(storeJSON(PKEY,migrated))PROG=migrated;
  }catch(e){toast(tx('Progress migration could not be saved','Не удалось сохранить перенос прогресса'))}
 }
+/* Presentation preference only: never changes access, deck membership or study data. */
+const INTERFACE_MODE_KEY='wf_interface_complexity',INTERFACE_MODES=['basic','standard','advanced'];
+function initialInterfaceMode(){
+ const profile=globalThis.WFProfiles?.storage??localStorage;
+ try{
+  const saved=JSON.parse(profile.getItem(INTERFACE_MODE_KEY)||'null');
+  if(INTERFACE_MODES.includes(saved))return saved;
+  const existing=Object.keys(PROG).length>0||['wf_intro_v1','wf_level_plan_v1','wf_user_words','wf_blocks','wf_own_examples'].some(k=>profile.getItem(k)!==null)||devicePrefStorage().getItem('wf_audio_settings')!==null;
+  const mode=existing?'advanced':'basic';profile.setItem(INTERFACE_MODE_KEY,JSON.stringify(mode));return mode;
+ }catch(_){return Object.keys(PROG).length?'advanced':'basic'}
+}
+let INTERFACE_MODE=initialInterfaceMode();
+document.documentElement.dataset.interfaceMode=INTERFACE_MODE;
+function basicInterface(){return INTERFACE_MODE==='basic'}
 L.en.st_known='Learned';L.ru.st_known='Выучено';L.en.st_learning='Learn';L.ru.st_learning='Изучается';L.en.st_new='New';L.ru.st_new='Новое';L.en.st_next='Next';L.ru.st_next='Next';
 L.en.wordsLearned='Words learned';L.ru.wordsLearned='Выучено слов';
 L.en.progress='Learning progress';L.ru.progress='Прогресс обучения';
@@ -573,7 +587,7 @@ function bindHold(el,action){
  let timer=null,x=0,y=0,held=false;
  const cancel=()=>{clearTimeout(timer);timer=null};
  el.addEventListener('pointerdown',e=>{
-  if(e.button>0)return;cancel();held=false;x=e.clientX;y=e.clientY;
+  if(e.button>0||basicInterface())return;cancel();held=false;x=e.clientX;y=e.clientY;
   timer=setTimeout(()=>{timer=null;if(!el.isConnected||el.disabled||!el.closest('.scr')?.classList.contains('on')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover'))return;held=true;el.holdAction(e.target)},450);
  });
  el.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)cancel()});
@@ -926,7 +940,7 @@ function exampleQuickHTML(){
 }
 function exampleGesture(dx,dy){return Math.abs(dx)>=30&&Math.abs(dx)>Math.abs(dy)*1.3}
 let quickExampleSaving=false;
-function quickExampleVisible(root,row){return root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&(EXAMPLE_ACTION_MODE==='swipe'||row.querySelector('.ex-tr').classList.contains('show'))&&(EXAMPLE_ACTION_MODE!=='hidden'||row.classList.contains('quick-direct'))}
+function quickExampleVisible(root,row){return !basicInterface()&&root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&(EXAMPLE_ACTION_MODE==='swipe'||row.querySelector('.ex-tr').classList.contains('show'))&&(EXAMPLE_ACTION_MODE!=='hidden'||row.classList.contains('quick-direct'))}
 function quickExampleDraft(w,item,sentence,translation){
  const text=clean(sentence),original=item.slice(0,3).join('');
  if(!text)throw Error(t('errFill'));
@@ -1255,9 +1269,9 @@ let OWN_EXAMPLE_VIS='collapsed',OWN_EXAMPLE_MODES={learn:false,review:true};
 try{const v=JSON.parse(devicePrefStorage().getItem(OWN_EXAMPLE_VIS_KEY)||'null');if(['expanded','collapsed'].includes(v))OWN_EXAMPLE_VIS=v;const modes=JSON.parse(devicePrefStorage().getItem(OWN_EXAMPLE_MODES_KEY)||'null');for(const mode of ['learn','review'])if(typeof modes?.[mode]==='boolean')OWN_EXAMPLE_MODES[mode]=modes[mode]}catch(_){}
 function ownExampleEnabled(mode){return OWN_EXAMPLE_MODES[mode==='learn'?'learn':'review']}
 function ownExampleMode(root){return root.dataset.studyMode||(root.querySelector('.learn-entry')?'learn':'review')}
-function syncOwnExampleVisibility(root){const el=root?.querySelector('.own-example');if(!el)return;const mode=ownExampleMode(root);el.hidden=!ownExampleEnabled(mode)||(mode==='learn'&&!root.classList.contains('answered-correctly'));if(el.hidden&&document.activeElement?.closest('.own-example')===el)document.activeElement.blur()}
+function syncOwnExampleVisibility(root){const el=root?.querySelector('.own-example');if(!el)return;const mode=ownExampleMode(root);el.hidden=basicInterface()||!ownExampleEnabled(mode)||(mode==='learn'&&!root.classList.contains('answered-correctly'));if(el.hidden&&document.activeElement?.closest('.own-example')===el)document.activeElement.blur()}
 function focusOwnExample(root,automatic=false){
- if(!root?.isConnected||!root.closest('.scr')?.classList.contains('on')||!root.classList.contains('open')||root.classList.contains('practicing')||root.classList.contains('leaving')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover')||!ownExampleEnabled(ownExampleMode(root))||(automatic&&OWN_EXAMPLE_VIS!=='expanded'))return false;
+ if(basicInterface()||!root?.isConnected||!root.closest('.scr')?.classList.contains('on')||!root.classList.contains('open')||root.classList.contains('practicing')||root.classList.contains('leaving')||$('#ovl').classList.contains('on')||document.querySelector('#sheet.card-popover')||!ownExampleEnabled(ownExampleMode(root))||(automatic&&OWN_EXAMPLE_VIS!=='expanded'))return false;
  const own=root.querySelector('.own-example'),input=own?.querySelector('.own-example-text');
  if(!own||own.hidden||!input||input.disabled)return false;
  own.open=true;input.focus();return document.activeElement===input;
@@ -1274,7 +1288,7 @@ function applyKeyboardHints(root=document){root.querySelectorAll(STUDY_INPUTS).f
 function keyboardHintAttrs(sentence=false){return `autocomplete="off" autocorrect="${KEYBOARD_HINTS?'on':'off'}" spellcheck="${KEYBOARD_HINTS}" autocapitalize="${KEYBOARD_HINTS&&sentence?'sentences':'off'}"`}
 document.addEventListener('focusin',e=>{if(e.target.matches?.(STUDY_INPUTS))applyKeyboardHints(e.target.parentElement)});
 const OWN_CHECK_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
-function ownExampleHTML(w,mode){return `<details class="own-example" ${!ownExampleEnabled(mode)||mode==='learn'?'hidden':''} ${OWN_EXAMPLE_VIS==='expanded'?'open':''} data-own-example="${esc(w.id)}"><summary title="${tx('Open and focus example','Открыть поле примера')} · Alt + Space (Alt + M)" aria-keyshortcuts="Alt+Space Alt+M">${tx('My example sentence','Мой пример предложения')}</summary><div class="own-example-input-row" data-check-state="unchecked"><textarea class="own-example-text" style="resize:none" ${keyboardHintAttrs(true)} maxlength="300" aria-label="${tx('Your example','Ваш пример')}" placeholder="${tx('Write or dictate a sentence…','Напишите или продиктуйте…')}"></textarea><div class="own-example-input-tools"><button type="button" class="pill own-example-check" aria-label="${tx('Check sentence','Проверить предложение')}">${OWN_CHECK_ICON}</button><button type="button" class="pill own-example-dictate" aria-label="${tx('Dictate text','Продиктовать текст')}" title="${tx('Dictate text without saving audio','Продиктовать текст без сохранения аудио')}" aria-pressed="false"><span class="own-example-dictate-icon" aria-hidden="true">${DICTATION_WAVE}</span><span class="own-example-dictate-label">${tx('Dictate','Диктовать')}</span></button></div></div><div class="own-example-check-state mu" role="status"></div><div class="own-example-diff" hidden aria-live="polite"></div><details class="own-example-explanation" hidden><summary>${tx('Why? · Corrections','Почему? · Исправления')}</summary><div class="own-example-explanation-body"></div></details><button type="button" class="pill own-example-undo" hidden>${tx('Undo fix','Отменить исправление')}</button><div class="own-example-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}"><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В карточку')}</button><button type="button" class="pill own-example-clear" aria-label="${tx('Clear all','Очистить всё')}" title="${tx('Clear all','Очистить всё')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button></div><p class="mu own-example-status" role="status"></p><p class="mu own-example-keys">${tx('Enter: check / fix · Ctrl + Enter: add · Shift + Space: dictate · Esc: close','Enter: проверить / исправить · Ctrl + Enter: добавить · Shift + Space: диктовка · Esc: свернуть')}</p></details>`}
+function ownExampleHTML(w,mode){return `<details class="own-example" ${basicInterface()||!ownExampleEnabled(mode)||mode==='learn'?'hidden':''} ${OWN_EXAMPLE_VIS==='expanded'?'open':''} data-own-example="${esc(w.id)}"><summary title="${tx('Open and focus example','Открыть поле примера')} · Alt + Space (Alt + M)" aria-keyshortcuts="Alt+Space Alt+M">${tx('My example sentence','Мой пример предложения')}</summary><div class="own-example-input-row" data-check-state="unchecked"><textarea class="own-example-text" style="resize:none" ${keyboardHintAttrs(true)} maxlength="300" aria-label="${tx('Your example','Ваш пример')}" placeholder="${tx('Write or dictate a sentence…','Напишите или продиктуйте…')}"></textarea><div class="own-example-input-tools"><button type="button" class="pill own-example-check" aria-label="${tx('Check sentence','Проверить предложение')}">${OWN_CHECK_ICON}</button><button type="button" class="pill own-example-dictate" aria-label="${tx('Dictate text','Продиктовать текст')}" title="${tx('Dictate text without saving audio','Продиктовать текст без сохранения аудио')}" aria-pressed="false"><span class="own-example-dictate-icon" aria-hidden="true">${DICTATION_WAVE}</span><span class="own-example-dictate-label">${tx('Dictate','Диктовать')}</span></button></div></div><div class="own-example-check-state mu" role="status"></div><div class="own-example-diff" hidden aria-live="polite"></div><details class="own-example-explanation" hidden><summary>${tx('Why? · Corrections','Почему? · Исправления')}</summary><div class="own-example-explanation-body"></div></details><button type="button" class="pill own-example-undo" hidden>${tx('Undo fix','Отменить исправление')}</button><div class="own-example-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}"><button type="button" class="pill own-example-add">${tx('+ Add to card','+ В карточку')}</button><button type="button" class="pill own-example-clear" aria-label="${tx('Clear all','Очистить всё')}" title="${tx('Clear all','Очистить всё')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></button></div><p class="mu own-example-status" role="status"></p><p class="mu own-example-keys">${tx('Enter: check / fix · Ctrl + Enter: add · Shift + Space: dictate · Esc: close','Enter: проверить / исправить · Ctrl + Enter: добавить · Shift + Space: диктовка · Esc: свернуть')}</p></details>`}
 function bindOwnExample(root,w){
  const box=root.querySelector('.own-example');if(!box)return;
  const q=s=>box.querySelector(s),input=q('.own-example-text'),check=q('.own-example-check'),dictation=q('.own-example-dictate'),add=q('.own-example-add'),clear=q('.own-example-clear'),diff=q('.own-example-diff'),statusEl=q('.own-example-status'),stateEl=q('.own-example-check-state'),row=q('.own-example-input-row'),explanation=q('.own-example-explanation'),why=q('.own-example-explanation-body'),undo=q('.own-example-undo');
@@ -2336,10 +2350,33 @@ function settingsReturn(){return `<button type="button" class="btn g" id="settin
 function settingsSource(){if($('#ovl').classList.contains('on')&&$('#settingsDone'))return 'settings';if($('#sheet').classList.contains('card-popover')&&CARD_MENU)return 'menu';return 'close'}
 function backFromSettings(){closeMicTest();WFSpeech.stop();if(SETTINGS_PARENT==='language-engine')openLanguageTools();else if(SETTINGS_PARENT==='settings')openSettings();else if(SETTINGS_PARENT==='menu'&&CARD_MENU)openCardMenu(CARD_MENU,true);else if(SETTINGS_PARENT==='profile'){closeSheet();if(profileMenu)profileMenu.open=true}else closeSheet()}
 function bindSettingsBack(){for(const id of ['settingsBack','settingsReturn']){const button=$('#'+id);if(button)button.onclick=backFromSettings}$('#sheet').scrollTop=0}
+function interfaceModeDescription(){
+ return {basic:tx('Cards, decks and essential settings.','Карточки, колоды и основные настройки.'),standard:tx('Practice, personal examples and card editing.','Практика, свои примеры и редактирование карточек.'),advanced:tx('All tools and detailed settings.','Все инструменты и детальные настройки.')}[INTERFACE_MODE];
+}
+function interfaceModeHTML(){
+ return `<div class="sbox interface-mode-box"><strong>${tx('Interface level','Уровень интерфейса')}</strong><div class="interface-mode-switch" role="group" aria-label="${tx('Interface level','Уровень интерфейса')}">${INTERFACE_MODES.map(mode=>`<button type="button" data-interface-choice="${mode}" aria-pressed="${mode===INTERFACE_MODE}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join('')}</div><p class="mu" id="interfaceModeDescription" aria-live="polite">${interfaceModeDescription()}</p></div>`;
+}
+function markInterfaceRows(selector,level){
+ $('#sheet').querySelectorAll(selector).forEach(el=>(el.closest('.srow')||el).classList.add('ui-'+level));
+}
+function setInterfaceMode(mode){
+ if(!INTERFACE_MODES.includes(mode)||mode===INTERFACE_MODE)return;
+ if(restoringBackup||VOCAB_DELETING||window.WFKokoro?.isBusy?.()||window.WFLanguageEngine?.status?.()?.busy||window.WFCloud?.isBusy?.()){toast(tx('Finish active work first','Сначала завершите активные операции'));return}
+ if(!storeJSON(INTERFACE_MODE_KEY,mode))return;
+ INTERFACE_MODE=mode;document.documentElement.dataset.interfaceMode=mode;
+ if(basicInterface()){
+  closeVocabSwipe();
+  if(VOCAB_BULK){clearVocabBulk();renderBlocks()}
+  if($('#free').classList.contains('on'))go('home');
+ }
+ document.querySelectorAll('.wc').forEach(syncOwnExampleVisibility);
+ $('#sheet').querySelectorAll('[data-interface-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.interfaceChoice===mode)));
+ const description=$('#interfaceModeDescription');if(description)description.textContent=interfaceModeDescription();
+}
 function openSettings(){
  closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
- $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
+ $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}${interfaceModeHTML()}<div class="sbox settings-list">
  ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsIntro"><span>${tx('Vocabulary level & assessment','Уровень и оценка словарного запаса')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
@@ -2362,7 +2399,11 @@ ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device sett
  };
  $('#sentenceLine').onchange=e=>{const v=e.target.value;if(!LINE_MODES.includes(v))return;try{devicePrefStorage().setItem('wf_line',v);LINE=v;applyLine()}catch(_){e.target.value=LINE;toast(tx('Could not save on this device','Не удалось сохранить на устройстве'))}};
  $('#navStyle').onchange=e=>{const value=e.target.value;if(!['normal','compact','collapsed'].includes(value))return;if(storeJSON(NAV_STYLE_KEY,value)){NAV_STYLE=value;NAV_EXPANDED=false;applyNavStyle()}else e.target.value=NAV_STYLE};
- if(window.WFReading){WFReading.interfaceControls?.($('#sentenceLine').closest('.srow'));const b=document.createElement('button');b.className='btn g';b.textContent=tx('Example sources and count','Источники и число примеров');b.onclick=()=>WFReading.settings();$('#exampleActionsMode').closest('.srow').after(b)}
+ if(window.WFReading){WFReading.interfaceControls?.($('#sentenceLine').closest('.srow'));const b=document.createElement('button');b.className='btn g ui-advanced';b.textContent=tx('Example sources and count','Источники и число примеров');b.onclick=()=>WFReading.settings();$('#exampleActionsMode').closest('.srow').after(b)}
+ $('#sheet').querySelectorAll('[data-interface-choice]').forEach(b=>b.onclick=()=>setInterfaceMode(b.dataset.interfaceChoice));
+ markInterfaceRows('#settingsMicrophone,#settingsMask,#reviewSelectedOnly,#hideLearnedToggle,#highlightWord,#ownExampleLearnToggle,#ownExampleReviewToggle,#showWordStar,#showStar','standard');
+ markInterfaceRows('#settingsLanguageTools,#settingsKeys,#sentenceLine,#navStyle,#ownExampleVisibility,#exampleActionsMode,#keyboardHintsToggle,#shortcutHoverToggle,#showCardSource,#showSource','advanced');
+ const deviceBox=$('#deviceMode')?.closest('.sbox');if(deviceBox){deviceBox.classList.add('ui-advanced');deviceBox.previousElementSibling?.classList.add('ui-advanced')}
  $('#exampleActionsMode').onchange=e=>{const value=e.target.value;if(!EXAMPLE_ACTION_MODES.includes(value))return;if(storeJSON(EXAMPLE_ACTION_KEY,value)){EXAMPLE_ACTION_MODE=value;applyExampleActionMode()}else e.target.value=EXAMPLE_ACTION_MODE};
  $('#keyboardHintsToggle').onchange=e=>{if(storeJSON(KEYBOARD_HINTS_KEY,!e.target.checked)){KEYBOARD_HINTS=!e.target.checked;applyKeyboardHints()}else e.target.checked=!KEYBOARD_HINTS};
  for(const [mode,id] of [['learn','ownExampleLearnToggle'],['review','ownExampleReviewToggle']])$('#'+id).onchange=e=>{const next={...OWN_EXAMPLE_MODES,[mode]:e.target.checked};if(storeJSON(OWN_EXAMPLE_MODES_KEY,next)){OWN_EXAMPLE_MODES=next;applyOwnExampleVisibility();$('#ownExampleVisibility').disabled=!next.learn&&!next.review}else e.target.checked=ownExampleEnabled(mode)};
@@ -2581,6 +2622,8 @@ function openAudioSettings(block=null){
  <div class="srow col"><div class="preset-label"><span>${tx('Pause between parts','Пауза между частями')}</span><span>${tx('sec','с')}</span></div>${chips('gap',[300,600,1000,1500,3000,4000,5000].map(n=>[n,String(n/1000)]),prefs.playAllPauseMs,'pause-options')}</div>
 
  </div><div class="two"><button type="button" class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button type="button" class="btn" id="audioClose">${tx('Done','Готово')}</button></div>${settingsReturn()}`;
+ markInterfaceRows('#finishReviewClip,#audioMine,#showRecordButtons,#showTranscription,[data-gap]','standard');
+ markInterfaceRows('#audioAhead,#kokoroBatch,#skipDefinitionWithWord,[data-pause]','advanced');
  $('#audioAhead').onchange=e=>{
   try{devicePrefStorage().setItem('wf_audio_ahead',JSON.stringify(e.target.checked))}catch(_){e.target.checked=aheadEnabled()}
   scheduleAhead();
@@ -3699,7 +3742,7 @@ function renderBlocks(){
  }else{
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
   const audit=duplicateCardReport();
-  list.innerHTML=`<p class="mu" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p><div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
+  list.innerHTML=`<p class="mu ui-advanced" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p><div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
   if(!VOCAB_BULK){
    const group=list.querySelector('.vocab-group');
    mountSentenceFavorites(group);
@@ -3756,7 +3799,7 @@ function closeVocabSwipe(except=null){document.querySelectorAll('#blocks .vocab-
 function setVocabSwipe(row,open){closeVocabSwipe(row);row.classList.toggle('is-open',open);row.querySelector(':scope > .vocab-swipe-delete')?.setAttribute('tabindex',open?'0':'-1');row.style.removeProperty('--vocab-swipe-offset')}
 const vocabScreen=$('#blocks');
 vocabScreen.addEventListener('pointerdown',e=>{
- if(VOCAB_BULK||VOCAB_DELETING||e.button>0||e.target.closest('[data-swipe-kind]'))return;
+ if(basicInterface()||VOCAB_BULK||VOCAB_DELETING||e.button>0||e.target.closest('[data-swipe-kind]'))return;
  const row=e.target.closest('.vocab-swipe');closeVocabSwipe(row);if(!row)return;
  vocabSwipeGesture={row,id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,horizontal:false,wasOpen:row.classList.contains('is-open')};
 });

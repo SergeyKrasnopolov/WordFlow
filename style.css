@@ -1341,3 +1341,26 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .placement-band{display:grid;grid-template-columns:28px 1fr 85px;align-items:center;gap:8px;font-size:.9rem}
 .placement-band span{text-align:right;font-variant-numeric:tabular-nums}
 .placement-page #placementAvailable,.placement-page details{padding:10px;font-size:.9rem}
+
+/* Interface complexity is independent of subscriptions and stored preferences. */
+.interface-mode-box{padding:14px;display:grid;gap:10px;margin-bottom:12px}
+.interface-mode-box p{margin:0;font-size:12px;line-height:1.4}
+.interface-mode-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--bg);border:1px solid var(--ln)}
+.interface-mode-switch button{min-width:0;padding:10px 4px;border-radius:9px;font-size:13px;font-weight:600;color:var(--mu);background:transparent}
+.interface-mode-switch button[aria-pressed=true]{background:var(--ac);color:#fff}
+:root[data-interface-mode=basic] .ui-standard,
+:root:is([data-interface-mode=basic],[data-interface-mode=standard]) .ui-advanced{display:none!important}
+:root[data-interface-mode=basic] #nav [data-go=free],
+:root[data-interface-mode=basic] #home .tile[data-go=free],
+:root[data-interface-mode=basic] #home p:has(#ownExLabel),
+:root[data-interface-mode=basic] #blocks :is(.vocab-top-actions,#createBlockBtn,#importReadingBtn,#importAnkiBtn,#vocabBulkToggle,#vocabBulkDelete,#sentenceFavorites,.vocab-swipe-delete),
+:root[data-interface-mode=basic] .wc :is(.card-tools,.sentence-star,.favorite,.vrec,.vdel,.own-example,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.example-study,[data-add-definition],.edit-inline-translation,.edit-word-translation),
+:root:is([data-interface-mode=basic],[data-interface-mode=standard]) #blocks :is([data-block-definitions],[data-block-translations],[data-block-audio],[data-deck-definitions],[data-deck-translations],[data-deck-audio]){display:none!important}
+:root[data-interface-mode=basic] #nav .nav-items button{flex:1}
+@media(min-width:760px){:root[data-interface-mode=basic] #home .grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:759px){:root[data-interface-mode=basic] #home .tile[data-go=blocks]{grid-column:1/-1}}
+
+:root[data-interface-mode=basic] .mm-sec:has([data-acc=word]),
+:root[data-interface-mode=basic] .mm-row:has([data-msw=myVoice],[data-msw=showRecordButtons],[data-msw=finishReviewClip],[data-m=gap]),
+:root:is([data-interface-mode=basic],[data-interface-mode=standard]) .mm-sec:has([data-acc=keys]),
+:root:is([data-interface-mode=basic],[data-interface-mode=standard]) .mm-row:has([data-msw=skipDefinitionWithWord],[data-m=pause],[data-m=line],[data-msw=hsuffix],[data-msw=hfirst]){display:none!important}
