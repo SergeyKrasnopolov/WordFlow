@@ -1557,13 +1557,13 @@ function deck(steps,box,mode,screenId){
  try{
   const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');
   const restored=x&&Array.isArray(x.ids)&&Number.isInteger(x.i)&&x.i>=0&&x.i<x.ids.length&&restoreStudyQueue(x.ids,mode);
-  if(restored){if(mode==='learn'&&Array.isArray(x.visits))visits=x.visits;queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;reviewEdits=mode==='review'&&x.reviewEdits&&typeof x.reviewEdits==='object'?Object.assign(Object.create(null),x.reviewEdits):Object.create(null);pending=mode==='review'&&i<highWater&&!reviewEdits[queue[i].id]?null:x.ui||null;restoredRecallOnLoad=!!pending?.success}}catch(e){}
+  if(restored){if(mode==='learn'&&Array.isArray(x.visits))visits=x.visits;queue=restored;i=x.i;highWater=Math.max(i,Math.min(queue.length,Number(x.highWater)||0));reviewSource=x.source==='manual'?'manual':'review';started=true;if(mode==='review'){
+   // Older sessions keyed corrections by word ID. New sessions key by encounter,
+   // so a word becoming due again receives a new FSRS review, not a correction.
+   if(x.reviewEditsByIndex&&typeof x.reviewEditsByIndex==='object')reviewEdits=Object.assign(Object.create(null),x.reviewEditsByIndex);
+   else for(let k=0;k<highWater;k++){const record=x.reviewEdits?.[queue[k].id];if(record)reviewEdits[k]=record}
+  }pending=mode==='review'&&i<highWater&&!reviewEdits[i]?null:x.ui||null;restoredRecallOnLoad=!!pending?.success}}catch(e){}
  if(!queue)queue=queueFor(mode);
- else if(mode==='review'&&reviewSource==='review'){
-  // Keep the saved card and draft when upgrading from a block-limited queue.
-  const scheduled=new Set(queue.map(w=>w.id));
-  for(const w of queueFor('review'))if(!scheduled.has(w.id))queue.push(w);
- }
  else if(mode==='learn'){
   // Progress sync may introduce pending recalls absent from this device's session.
   const scheduled=new Set(queue.slice(i));
@@ -1571,7 +1571,24 @@ function deck(steps,box,mode,screenId){
   if(missing.length)queue.splice(Math.max(i+1,highWater),0,...missing);
  }
  let inputTimer;
- function save(){clearTimeout(inputTimer);if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,...(mode==='review'?{reviewEdits}:{visits})});}
+ function save(){clearTimeout(inputTimer);if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,...(mode==='review'?{reviewEditsByIndex:reviewEdits}:{visits})});}
+ // Only pending encounters count as queued. Previously graded words may
+ // become due again (including within this very session).
+ function appendDueReviews(){
+  if(mode!=='review'||reviewSource!=='review')return false;
+  const scheduled=new Set(queue.slice(Math.max(highWater,i)).map(w=>w.id));
+  const due=queueFor('review').filter(w=>!scheduled.has(w.id));
+  if(!due.length)return false;
+  queue.push(...due);return true;
+ }
+ function refreshDue(){
+  if(!started||mode!=='review'||reviewSource!=='review'||!$('#review.on')||document.hidden||restoringBackup||document.querySelector('#ovl.on,dialog[open],#sheet.card-popover'))return false;
+  if(!appendDueReviews())return false;
+  // Appending never rebuilds the active card, stops playback or loses a draft.
+  if(!$(box).querySelector('.wc'))draw();
+  else paintStudySteps($(steps),i,queue.length);
+  save();return true;
+ }
  // Session IDs can outlive a change of schedule. Never drop a past grade
  // being corrected with Back, or an explicitly requested early review.
  function discardStaleReviews(){
@@ -1580,7 +1597,7 @@ function deck(steps,box,mode,screenId){
   let end=i;
   while(end<queue.length){
    const id=queue[end].id;
-   if(reviewEdits[id]||(WFStudy.isDue(PROG[id],now)&&(!HIDE_LEARNED||!learned(queue[end]))))break;
+   if(reviewEdits[end]||(WFStudy.isDue(PROG[id],now)&&(!HIDE_LEARNED||!learned(queue[end]))))break;
    end++;
   }
   if(end===i)return false;
@@ -1589,19 +1606,19 @@ function deck(steps,box,mode,screenId){
   return true;
  }
  function resume(){
-  const changed=discardStaleReviews();
+  const appended=appendDueReviews(),changed=discardStaleReviews();
   if(!started||i>=queue.length)restart();
-  else if(changed)draw();
-  else $(box).querySelector('.wc')?.studyAudio?.start();
+  else if(changed||!$(box).querySelector('.wc'))draw();
+  else{if(appended)paintStudySteps($(steps),i,queue.length);$(box).querySelector('.wc')?.studyAudio?.start()}
   started=true;save();
  }
 
  const prevBtn=$(screenId==='learn'?'#lprev':'#rprev');
  prevBtn.onclick=()=>{if(i>0&&!$(box).querySelector('.leaving')){i--;pending=null;draw(mode!=='review');save();$(box).firstElementChild.classList.add('returning')}};
- function reviewBaseline(w){return WFStudy.reviewBase(PROG[w.id],reviewEdits[w.id])}
- function reviewTime(w){return reviewEdits[w.id]?.deferredAt||WFStudy.read(PROG[w.id]).last}
+ function reviewBaseline(w){return WFStudy.reviewBase(PROG[w.id],reviewEdits[i])}
+ function reviewTime(w){return reviewEdits[i]?.deferredAt||WFStudy.read(PROG[w.id]).last}
  function gradeReview(w,st){
-  const correction=i<highWater||!!reviewEdits[w.id],base=correction?reviewBaseline(w):WFStudy.read(PROG[w.id]);
+  const correction=i<highWater||!!reviewEdits[i],base=correction?reviewBaseline(w):WFStudy.read(PROG[w.id]);
   if(!base){toast(tx('Previous rating cannot be safely changed; it was saved before this update or changed elsewhere.','Предыдущую оценку нельзя безопасно изменить: она сохранена до обновления или изменена на другом устройстве.'));return 'unchanged'}
   const at=correction?reviewTime(w):Date.now();
   const rated=st==='defer'?WFStudy.deferKnown(base,at):WFStudy.rate(base,st,at,{source:reviewSource});
@@ -1609,7 +1626,7 @@ function deck(steps,box,mode,screenId){
   if(!record){if(correction)toast(tx('Previous rating was kept.','Предыдущая оценка сохранена.'));return 'unchanged'}
   const next={...PROG,[w.id]:rated};
   if(!storeJSON(PKEY,next))return false;
-  PROG=next;vocabularyDirty=true;reviewEdits[w.id]=record;return true;
+  PROG=next;vocabularyDirty=true;reviewEdits[i]=record;return true;
  }
  function advanceLearn(cur,st){
   const visit=visits[i]?.id===cur.id?visits[i]:null,current=PROG[cur.id];
@@ -1672,7 +1689,7 @@ function deck(steps,box,mode,screenId){
    });
  }
  function draw(cardTransition=false,skipAutoplay=false){
-  discardStaleReviews();
+  appendDueReviews();discardStaleReviews();
   if(mode==='learn'&&i>=highWater){
    // A saved queue may predate progress from another device.
    while(i<queue.length){
@@ -1700,7 +1717,7 @@ function deck(steps,box,mode,screenId){
   const recall=mode==='learn'&&!!(visits[i]?.id===w.id?visits[i].before:PROG[w.id])?.learnPending;
   if(mode==='learn'&&pending&&!!pending.recall!==recall)pending=null;
   const testing=mode==='review'||recall,view=testing?'review':'learn';
-  const base=mode==='review'&&reviewEdits[w.id]?reviewBaseline(w):PROG[w.id];
+  const base=mode==='review'&&reviewEdits[i]?reviewBaseline(w):PROG[w.id];
   const c=$(box);c.innerHTML=cardHTML(w,view,recall,!!(base?.knownCount||base?.deferredUntil));const root=c.firstElementChild;
 
 
@@ -1803,7 +1820,7 @@ function deck(steps,box,mode,screenId){
   // Learn = first look (word is shown at once); Got it -> Review as "learning". Review = recall; only a recalled word becomes "known".
   // A deferred card reopened from history keeps the same first-look actions as a new card.
   const map=mode==='learn'?[recall?'learn':'familiar','again']:['easy','good','hard','forgot'];
-  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[w.id],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],correcting?reviewTime(w):Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
+  root.querySelectorAll('.nx').forEach((b,k)=>{b.onclick=()=>advance(null,map[k]);if(mode==='review'){const correcting=i<highWater||!!reviewEdits[i],base=correcting?reviewBaseline(w):PROG[w.id];const next=correcting&&!base?null:WFStudy.rate(base,map[k],correcting?reviewTime(w):Date.now(),{source:reviewSource});const label=document.createElement('small');label.textContent=next?formatDue(next):tx('Rating kept','Без изменения');b.append(label)}});
   if(mode==='learn'){NAV[screenId].left=()=>advance(null,map[0]);NAV[screenId].right=()=>advance(null,map[1])}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
   if(!testing)reveal(root,w);
@@ -1842,7 +1859,7 @@ function deck(steps,box,mode,screenId){
   const boundary=Math.max(i+1,highWater);
   queue=[...queue.slice(0,boundary),w,...queue.slice(boundary).filter(item=>item.id!==w.id)];
   save();
- },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,resetRecalled:(preserveDraft=false)=>{const ui=NAV[screenId].capture?.();if(!ui?.success||(mode==='learn'&&!ui.recall))return false;const draft=preserveDraft?$(box).querySelector('.own-example-text')?.value:'';pending=null;draw(false,true);if(draft){const field=$(box).querySelector('.own-example-text');if(field){field.value=draft;field.dispatchEvent(new Event('input',{bubbles:true}))}}save();return true},redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{visits=[];started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
+ },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,refreshDue,resetRecalled:(preserveDraft=false)=>{const ui=NAV[screenId].capture?.();if(!ui?.success||(mode==='learn'&&!ui.recall))return false;const draft=preserveDraft?$(box).querySelector('.own-example-text')?.value:'';pending=null;draw(false,true);if(draft){const field=$(box).querySelector('.own-example-text');if(field){field.value=draft;field.dispatchEvent(new Event('input',{bubbles:true}))}}save();return true},redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{visits=[];started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
 let restoringBackup=false;
@@ -1907,6 +1924,11 @@ window.addEventListener('pagehide',()=>{closeMicTest();if(!restoringBackup){NAV.
 window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){MIC_TEST?.audio?.pause();if(!restoringBackup){const id=document.querySelector('.scr.on')?.id;NAV[id]?.resetRecalled?.(true);NAV.learn?.save();NAV.review?.save()}resetMicrophone()}});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
+// Check active Review even while the completion screen is visible. Card
+// transitions and resume also check synchronously so there is no empty flash.
+setInterval(()=>NAV.review.refreshDue(),3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)NAV.review.refreshDue()});
+
 
 // Help is an in-place action: tapping it must not dismiss the active keyboard.
 function bindRecallHelp(button,input,hint,show){
