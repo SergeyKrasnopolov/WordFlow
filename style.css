@@ -1328,3 +1328,16 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 /* Favorite sentence practice */
 .sentence-review{display:grid;gap:14px;overflow-wrap:anywhere}.sentence-direction{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sentence-direction .pill[aria-pressed=true]{color:var(--ac);border-color:var(--ac);background:var(--ac2)}.sentence-cue,.sentence-answer p{font-size:20px;line-height:1.55}.sentence-answer{padding:10px 12px;border-radius:10px;background:var(--s2)}.sentence-review #lineListen{justify-self:start}.sentence-review .wf-language-actions{margin-top:4px}.recall-result.retry-only{justify-content:flex-end;background:transparent;border:0;padding:0}.recall-result.retry-only .try-again{max-width:none;color:var(--ac);border-color:var(--ln)}
+
+/* Optional vocabulary assessment and level path */
+.placement-page{display:grid;gap:12px;overflow-wrap:anywhere}
+.placement-page progress{width:100%;height:9px;accent-color:var(--ac)}
+.placement-page .placement-cue{font-size:1.25rem;line-height:1.5}
+.placement-page form{display:grid;gap:10px}
+.placement-page input{width:100%;min-width:0;background:var(--s1);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:12px;font-size:1rem}
+.placement-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.placement-stats>div{border:1px solid var(--ln);border-radius:12px;padding:12px;display:grid;gap:5px}
+.placement-stats strong{font-size:1.25rem}
+.placement-band{display:grid;grid-template-columns:28px 1fr 85px;align-items:center;gap:8px;font-size:.9rem}
+.placement-band span{text-align:right;font-variant-numeric:tabular-nums}
+.placement-page #placementAvailable,.placement-page details{padding:10px;font-size:.9rem}

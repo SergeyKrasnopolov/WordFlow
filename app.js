@@ -96,7 +96,30 @@ function addDailyWords(amount=5){const n=Number(amount);if(!Number.isInteger(n)|
 const REVIEW_SELECTED_KEY='wf_review_selected_only';
 let reviewSelectedOnly=false;
 try{reviewSelectedOnly=(globalThis.WFProfiles?.storage??localStorage).getItem(REVIEW_SELECTED_KEY)==='true'}catch{}
-const studyPool=mode=>mode==='review'&&!reviewSelectedOnly?W:pool();
+const LEVEL_PLAN_KEY='wf_level_plan_v1';
+const LEVELS=['A1','A2','B1','B2','C1','C2'];
+let levelPlan={mode:'blocks',level:0,lower:10,assessment:null};
+try{const p=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(LEVEL_PLAN_KEY)||'null');if(p&&['blocks','level'].includes(p.mode)&&Number.isInteger(p.level)&&p.level>=0&&p.level<6)levelPlan={...levelPlan,...p,lower:Math.max(0,Math.min(30,Number.isInteger(p.lower)?p.lower:10))}}catch{}
+const levelPath=()=>levelPlan.mode==='level'&&!!globalThis.WFPlacement;
+function setLevelPlan(p,refresh=true){
+ const next={...levelPlan,...p};
+ if(!storeJSON(LEVEL_PLAN_KEY,next))return false;
+ levelPlan=next;
+ if(refresh){NAV.learn?.restart();renderHome();renderBlocks()}
+ return true;
+}
+function levelRecommendation(){
+ if(!levelPath())return null;
+ const target=levelPlan.level,cutoff=Date.now()-30*86400000;
+ const cards=W.filter(w=>WFPlacement.levelOf(w)===target);
+ const rated=cards.filter(w=>PROG[w.id]!=null).map(w=>state(w).history?.filter(h=>['review','recall','manual'].includes(h.source)&&Date.parse(h.review)>=cutoff).at(-1)).filter(Boolean);
+ if(rated.length<20)return null;
+ const success=rated.filter(h=>h.rating>=3).length/rated.length;
+ if(success>=.85&&target<5&&!cards.some(w=>PROG[w.id]?.learnPending)&&cards.filter(w=>!state(w).seen).length<10)return target+1;
+ if(success<=.45&&target>0)return target-1;
+ return null;
+}
+const studyPool=mode=>mode==='review'&&!reviewSelectedOnly||mode==='learn'&&levelPath()?W:pool();
 const reviewEligible=(w,p)=>p.seen&&!p.learnPending&&!p.masteredAt&&(!HIDE_LEARNED||!learned(w));
 function queueFor(mode){
  const selected=studyPool(mode);
@@ -116,7 +139,8 @@ function queueFor(mode){
  }
  const first=new Set(priority);
  const waiting=selected.filter(w=>!first.has(w)&&PROG[w.id]?.learnPending);
- return priority.concat(waiting,selected.filter(w=>!first.has(w)&&(PROG[w.id]==null||!state(w).seen)));
+ const waitingSet=new Set(waiting),fresh=selected.filter(w=>!first.has(w)&&!waitingSet.has(w)&&(PROG[w.id]==null||!state(w).seen));
+ return priority.concat(waiting,levelPath()?WFPlacement.order(fresh,levelPlan.level,levelPlan.lower).words:fresh);
 }
 // Study changes are synchronous. Rebuild hidden vocabulary only on return.
 let vocabularyDirty=false;
@@ -1529,7 +1553,7 @@ function deck(steps,box,mode,screenId){
  else if(mode==='learn'){
   // Progress sync may introduce pending recalls absent from this device's session.
   const scheduled=new Set(queue.slice(i));
-  const missing=pool().filter(w=>PROG[w.id]?.learnPending&&!scheduled.has(w));
+  const missing=studyPool('learn').filter(w=>PROG[w.id]?.learnPending&&!scheduled.has(w));
   if(missing.length)queue.splice(Math.max(i+1,highWater),0,...missing);
  }
  let inputTimer;
@@ -1650,7 +1674,7 @@ function deck(steps,box,mode,screenId){
   if(document.querySelector('.scr.on')?.id===screenId)scheduleAhead();const previous=$(box).querySelector('.wc');previous?.querySelector('.own-example')?.resetOwnDraft?.();if(!KEEP_MORE)closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();if(document.querySelector('.scr.on')?.id===screenId){stopCardRecording();if(mode==='review'&&cardTransition)leaveReviewCard(previous);else{previous?.studyAudio?.cancelQueue();reviewCarry=null;WFSpeech.stop()}}prevBtn.disabled=i===0;paintStudySteps($(steps),i,queue.length);
   const dailyEl=$('#ldaily');if(dailyEl){if(mode==='learn'){const count=dailyCount(),limit=dailyLimit(),pct=Math.min(100,Math.round(count/limit*100));dailyEl.innerHTML=`<div class="daily-head"><span>${tx('Today','Сегодня')}</span><b>${count} / ${limit}</b></div><div class="daily-bar" role="progressbar" aria-valuenow="${count}" aria-valuemin="0" aria-valuemax="${limit}"><i style="width:${pct}%"></i></div>`;dailyEl.hidden=false}else dailyEl.hidden=true}
   if(mode==='learn'&&i>=highWater&&i<queue.length&&(!state(queue[i]).seen||state(queue[i]).deferredUntil)&&dailyCount()>=dailyLimit()){NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;$(box).innerHTML=`<div class="card daily-done"><h2>${tx('Daily goal reached','Дневная цель достигнута')}</h2><p class="mu">${tx('You started ','Вы начали изучать ')}${dailyCount()} ${tx('new words today. Familiar words are not counted.','новых слов сегодня. Уже знакомые слова не учитываются.')}</p><label class="daily-amount" for="dailyAmount"><span>${tx('Extra words','Дополнительные слова')}</span><input id="dailyAmount" type="number" inputmode="numeric" min="1" max="100" step="1" value="5"></label><button class="btn" id="dailyMore">${tx('Add 5 more words','Добавить ещё 5 слов')}</button><button class="btn g" id="dailyReview">${tx('Go to Review','Перейти к повторению')}</button></div>`;const amount=$('#dailyAmount'),more=$('#dailyMore');const update=()=>{const n=Number(amount.value);more.disabled=!Number.isInteger(n)||n<1||n>100;more.textContent=more.disabled?tx('Enter 1–100 words','Введите от 1 до 100 слов'):tx('Add '+n+' more '+(n===1?'word':'words'),'Добавить ещё: '+n);return !more.disabled};amount.oninput=update;amount.onchange=update;more.onclick=()=>{if(update())addDailyWords(Number(amount.value))};amount.onkeydown=e=>{if(e.key==='Enter'&&!e.repeat){e.preventDefault();more.click()}};$('#dailyReview').onclick=()=>go('review');update();return}
-  if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p><button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;return}
+  if(i>=queue.length){const empty=!queue.length;$(box).innerHTML=`<div class="card" style="text-align:center"><h1>${t(empty?'emptyTitle':'doneTitle')}</h1><p class="mu" style="margin:8px 0 16px">${mode==='learn'&&levelPath()?tx('No more new cards in this level path. Choose another level or study selected decks.','В выбранном уровне больше нет новых карточек. Выбери другой уровень или выбранные колоды.'):empty?t(mode==='learn'?'emptyLearn':'emptyReview'):t('doneSub')}</p>${mode==='learn'&&levelPath()?'<button class="btn g" id="changeLevelPlan">'+tx('Change level','Изменить уровень')+'</button>':''}<button class="btn" data-go="home">${t('toHome')}</button></div>`;NAV[screenId].capture=null;NAV[screenId].left=NAV[screenId].right=null;const change=$(box).querySelector('#changeLevelPlan');if(change)change.onclick=()=>openWelcome(false);return}
   const w=queue[i];const target=w.stem.toLowerCase();let attempts=3,done=false,revealTimer=null,resetAnswerMode=()=>{};
   const isVerb=/^to\s/i.test(w.en);
   const forms=isVerb?[target,'to '+target]:[target];
@@ -1798,7 +1822,7 @@ function deck(steps,box,mode,screenId){
   root.addEventListener('input',()=>{clearTimeout(inputTimer);inputTimer=setTimeout(()=>{if(!restoringBackup)save()},160)});root.addEventListener('click',()=>queueMicrotask(save));
   if(!skipAutoplay)setTimeout(()=>{if(root.isConnected)audio.start()},0);
  }
- function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&[...SEL].some(i=>inBlock(w,i))){queue.push(w);draw()}}
+ function append(w){if(mode==='learn'&&!queue.includes(w)&&status(w)==='new'&&(levelPath()?WFPlacement.levelOf(w)===levelPlan.level:[...SEL].some(i=>inBlock(w,i)))){queue.push(w);draw()}}
  NAV[screenId]={prioritizeMany:words=>{if(!started)return;const boundary=Math.max(i,highWater),previous=queue.slice(0,boundary),ids=new Set(words.map(w=>w.id)),doneIds=new Set(previous.map(w=>w.id));const fresh=words.filter(w=>!doneIds.has(w.id));queue=[...previous,...fresh,...queue.slice(boundary).filter(w=>!ids.has(w.id))];i=boundary;highWater=boundary;pending=null;draw();save()},queueAfterCurrent:w=>{
   if(!started||!queue[i])return;
   const boundary=Math.max(i+1,highWater);
@@ -2201,68 +2225,94 @@ function renderGreeting(){
  $('#hiText').textContent=showName?t('hi').replace(/!$/,'')+', '+name+'!':t('hi');
 }
 window.addEventListener('wf:profile-renamed',renderGreeting);
+function renderLevelAccess(){
+ const home=$('#home .top'),blocks=$('#blist');if(!globalThis.WFPlacement)return;const suggest=levelRecommendation();
+ for(const [anchor,id] of [[home,'wfLevelHome'],[blocks,'wfLevelBlocks']]){
+  if(!anchor)continue;
+  let el=$('#'+id);if(!el){el=document.createElement('button');el.className='pill';el.id=id;el.type='button';el.style.margin='8px 0';if(id==='wfLevelHome')anchor.after(el);else anchor.before(el)}
+  el.hidden=id==='wfLevelHome'&&!!$('#wfWelcome')||id==='wfLevelBlocks'&&(VOCAB_BLOCK!==null||!!VOCAB_BULK);
+  el.textContent=levelPath()?tx('Learn by level: ','Обучение по уровню: ')+LEVELS[levelPlan.level]+(suggest!=null?' · '+tx('Suggested: ','Рекомендуем: ')+LEVELS[suggest]:'') :tx('Learn: selected blocks · Levels','Learn: выбранные колоды · Уровни');
+  el.onclick=()=>openWelcome(false);
+ }
+}
 function renderWelcome(){
  let el=$('#wfWelcome');
+ if(!globalThis.WFPlacement)return;
  try{if((globalThis.WFProfiles?.storage??localStorage).getItem('wf_intro_v1')==='true'||Object.keys(PROG).length){el?.remove();return}}catch{}
- if(!el){
-  el=document.createElement('aside');el.id='wfWelcome';el.className='wf-language-offer';
-  $('#home .top').after(el);
- }
- el.innerHTML=`<strong>${tx('Meet WordSkill','Знакомство с WordSkill')}</strong><p>${tx('Quick guide and 6 questions. What can you recall without options?','Короткая инструкция и 6 заданий. Какие слова получится вспомнить без вариантов?')}</p><div class="wf-language-actions"><button class="btn" id="introOpen">${tx('Get started','Начать')}</button><button class="btn g" id="introSkip">${tx('Skip','Пропустить')}</button></div>`;
- $('#introSkip').onclick=finishWelcome;
+ if(!el){el=document.createElement('aside');el.id='wfWelcome';el.className='wf-language-offer';$('#home .top').after(el)}
+ el.innerHTML=`<strong>${tx('Find your vocabulary level','Определи уровень словарного запаса')}</strong><p>${tx('Take the optional assessment or choose a starting level.','Пройди необязательный тест или выбери начальный уровень.')}</p><div class="wf-language-actions"><button class="btn" id="introOpen">${tx('Get started','Начать')}</button><button class="btn g" id="introSkip">${tx('Start at A1','Начать с A1')}</button></div>`;
+ $('#introSkip').onclick=()=>{if(setLevelPlan({mode:'level',level:0})){finishWelcome();renderLevelAccess()}};
  $('#introOpen').onclick=()=>openWelcome(false);
 }
 function finishWelcome(){storeJSON('wf_intro_v1',true);$('#wfWelcome')?.remove()}
 function openWelcome(settings){
+ if(!globalThis.WFPlacement){toast(tx('Level assessment unavailable','Оценка уровня недоступна'));return}
  SETTINGS_PARENT=settings?'settings':'close';SETTINGS_PAGE='intro';
- const sh=$('#sheet'),items=[
-  ['Could you ___ a quiet place for lunch?','recommend',['repair','recommend','carry'],'посоветовать'],
-  ['I left my coat at home. It ___ get cold tonight.','might',['might','must have','has'],'возможно'],
-  ['How ___ do you take the train? Every Monday.','often',['far','long','often'],'часто'],
-  ['Can you ___ me move this desk?','help',null,'помочь'],
-  ['Please ___ the phone. My hands are wet.','answer',null,'ответить'],
-  ['Close your eyes and ___ a beach at sunset.','imagine',null,'представить']
- ];
- const answers=[];
- function page(title,body){
-  sh.innerHTML=settingsHeading(title,true,settings?tx('Back to settings','Назад к настройкам'):tx('Close','Закрыть'))+'<div style="display:grid;gap:12px">'+body+'</div>';
+ stopSentenceDrive();driveStop();WFSpeech.stop();
+ const sh=$('#sheet');
+ const page=(title,body)=>{
+  sh.innerHTML=settingsHeading(title,true,settings?tx('Back to settings','Назад к настройкам'):tx('Close','Закрыть'))+'<div class="placement-page">'+body+'</div>';
   bindSettingsBack();$('#ovl').classList.add('on');
-  const focus=sh.querySelector('input')||sh.querySelector('h2');focus.tabIndex=focus.tagName==='INPUT'?0:-1;focus.focus();
+  const focus=sh.querySelector('#placementInput')||sh.querySelector('h2');if(focus){focus.tabIndex=focus.tagName==='INPUT'?0:-1;focus.focus({preventScroll:true})}
+ };
+ const safeLevel=v=>Math.max(0,Math.min(5,Number(v)||0));
+ const choose=(level,assessment=levelPlan.assessment)=>{
+  const prior=Number($('#placementLower')?.value??levelPlan.lower);
+  if(!setLevelPlan({mode:'level',level:safeLevel(level),lower:Math.max(0,Math.min(30,prior)),assessment}))return;
+  finishWelcome();renderLevelAccess();backFromSettings();
+ };
+ const range=x=>x.low.toLocaleString(LANG==='ru'?'ru-RU':'en-US')+'–'+x.high.toLocaleString(LANG==='ru'?'ru-RU':'en-US');
+ function result(r){
+  const rows=r.bands.map(b=>`<div class="placement-band"><b>${b.level}</b><progress max="1" value="${b.score??0}"></progress><span>${b.score==null?'—':Math.round(b.score*100)+'%'} (${b.n})</span></div>`).join('');
+  page(tx('Vocabulary estimate','Оценка словарного запаса'),`<p class="mu">${tx('Approximate result from','Приблизительный результат по')} ${r.questions} ${tx('questions. Not a CEFR certificate.','заданиям. Не сертификат CEFR.')}</p>
+   <div class="placement-stats"><div><small>${tx('Recognition','Пассивный запас')}</small><strong>≈ ${r.passive.center.toLocaleString()}</strong><small>${range(r.passive)}</small></div><div><small>${tx('Cued recall','Активный запас')}</small><strong>≈ ${r.active.center.toLocaleString()}</strong><small>${range(r.active)}</small></div></div>
+   <small class="mu">${tx('Rough intervals within the reference list of','Ориентировочные интервалы в пределах справочника из')} ${r.total.toLocaleString()} ${tx('headwords, not all English words. Recall includes definition and first-letter cues.','слов, а не всего английского языка. Припоминание проверено с определением и первой буквой.')}</small>
+   ${rows}<h3>${tx('Recommended starting level','Рекомендуемый начальный уровень')} · ${LEVELS[r.recommended]}</h3>
+   <button class="btn" id="placementAccept">${tx('Start from ','Начать с ')}${LEVELS[r.recommended]}</button><button class="btn g" id="placementLevelChoice">${tx('Choose another level','Выбрать другой уровень')}</button><button class="btn g" id="placementRetry">${tx('Retake','Пройти снова')}</button>`);
+  $('#placementAccept').onclick=()=>choose(r.recommended,r);$('#placementLevelChoice').onclick=()=>menu(r.recommended,r);$('#placementRetry').onclick=run;
  }
- function done(){finishWelcome();backFromSettings()}
- function draw(){
-  const i=answers.length;
-  if(i===items.length){
-   const score=start=>answers.slice(start,start+3).filter(Boolean).length;
-   const mistakes=items.filter((_,k)=>!answers[k]);
-   page(tx('Your results','Результат'),`<strong id="introScore">${tx('With options','С вариантами')} · ${score(0)}/3<br>${tx('Typed from memory','По памяти')} · ${score(3)}/3</strong>
-    <p>${mistakes.length?tx('Read these sentences aloud. Then cover the bold words and try again.','Прочитай вслух. Затем закрой выделенные слова и повтори по памяти.'):tx('Try using two of these words in a story in Practice.','Попробуй использовать два слова из теста в своей истории в Практике.')}</p>
-    ${(mistakes.length?mistakes:items).map(([line,word,,ru])=>'<p>'+line.replace('___','<b>'+word+'</b>')+(LANG==='ru'?' · '+ru:'')+'</p>').join('')}
-    <small class="mu">${tx('This short exercise does not measure your language level or affect reviews.','Это тренировка, она не определяет уровень языка и не меняет расписание повторений.')}</small>
-    <button class="btn" id="introDone">${tx('Done','Готово')}</button><button class="btn g" id="introRetry">${tx('Try again','Ещё раз')}</button>`);
-   finishWelcome();$('#introDone').onclick=backFromSettings;$('#introRetry').onclick=()=>{answers.length=0;draw()};return;
-  }
-  const [line,word,options,ru]=items[i];
-  const submit=value=>{if(answers.length!==i)return;answers.push(value.trim().toLowerCase()===word);draw()};
-  const prompt=options?tx('Choose a word','Выбери слово'):tx('Type the missing word','Введи пропущенное слово');
-  page(prompt+' · '+(i+1)+'/6',`<p style="font-size:1.2em" id="introLine">${options?line:line.replace('___',word[0]+'_'.repeat(word.length-1))}</p>
-   ${options?options.map(v=>'<button class="btn g" data-quiz="'+v+'">'+v+'</button>').join(''):`<form id="introForm" style="display:grid;gap:12px"><input style="width:100%;min-width:0;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:18px" id="introInput" aria-labelledby="introLine" lang="en" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="${LANG==='ru'?ru:tx('Whole word','Слово целиком')}"><button class="btn">${tx('Next','Далее')}</button></form>`}
-   <button class="btn g" id="introPass">${tx('I don’t know','Не знаю')}</button>`);
-  for(const b of sh.querySelectorAll('[data-quiz]'))b.onclick=()=>submit(b.dataset.quiz);
-  if(!options)$('#introForm').onsubmit=e=>{e.preventDefault();submit($('#introInput').value)};
-  $('#introPass').onclick=()=>submit('');
+ function run(){
+  const test=WFPlacement.makeTest();
+  function draw(){
+   const q=test.next();if(!q){result(WFPlacement.report(test.results));return}
+   const {item,type}=q,number=test.results.length+1,cloze=item.context;
+   const title=type==='recognize'?tx('Choose the meaning','Выбери значение'):type==='context'?tx('Complete the sentence','Дополни предложение'):tx('Recall the word','Вспомни слово');
+   const cue=type==='recognize'?esc(item.word):type==='context'?esc(cloze):esc(item.def)+'<br><small>'+esc(LANG==='ru'?item.ru:'')+'</small><small> · '+esc(item.word[0])+'…</small>';
+   const options=q.options.map((x,i)=>`<button class="btn g" data-placement-option="${i}">${esc(type==='recognize'?(LANG==='ru'?x.ru:x.def):x.word)}</button>`).join('');
+   page(title,`<small class="mu">${tx('Question','Задание')} ${number} · ${tx('48–60 total','48–60 всего')}</small><progress max="60" value="${number-1}"></progress><p class="placement-cue" id="placementCue">${cue}</p>${type==='recall'?`<form id="placementForm"><input id="placementInput" aria-labelledby="placementCue" lang="en" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${tx('Type the English word','Введите английское слово')}" required><button class="btn">${tx('Next','Далее')}</button></form>`:options}
+    <button class="btn g" id="placementPass">${tx('I don’t know','Не знаю')}</button><button class="pill" id="placementQuit">${tx('Skip test','Пропустить тест')}</button>`);
+   let used=false;const submit=v=>{if(used)return;used=true;test.submit(v);draw()};
+   sh.querySelectorAll('[data-placement-option]').forEach(b=>b.onclick=()=>submit(q.options[+b.dataset.placementOption].word));
+   if(type==='recall')$('#placementForm').onsubmit=e=>{e.preventDefault();submit($('#placementInput').value)};
+   $('#placementPass').onclick=()=>submit('');$('#placementQuit').onclick=()=>menu();
+  }draw();
  }
- page(tx('Meet WordSkill','Знакомство с WordSkill'),[
-  [t('navBlocks'),tx('Select blocks for new words. You can also import your own deck.','Выбери блоки для новых слов или импортируй свою колоду.')],
-  [t('navLearn'),tx('Start learning a word, then try typing it when it comes back.','Начни учить слово. Когда оно вернётся, попробуй ввести его по памяти.')],
-  [t('navReview'),tx('Rate how easily you recalled the word. By default, all blocks are included.','Оцени, насколько легко вспомнил слово. По умолчанию повторяются все блоки.')],
-  [t('navFree'),tx('Listen in Drive mode or write a short story using your words.','Слушай слова в голосовом режиме или составь из них короткую историю.')]
- ].map(([label,desc])=>'<p><b>'+label+'</b><br>'+desc+'</p>').join('')+`<button class="btn" id="introTest">${tx('Try 6 questions','Пройти тест · 6 заданий')}</button><button class="btn g" id="introDone">${tx('Finish without test','Завершить без теста')}</button>`);
- $('#introTest').onclick=draw;$('#introDone').onclick=done;
+ function menu(selected=levelPlan.level,assessment=levelPlan.assessment){
+  const suggest=levelRecommendation(),stored=assessment?.passive&&assessment?.active&&Number.isInteger(assessment.recommended)?assessment:null;
+  const available=Array(6).fill(0);for(const w of W){const i=WFPlacement.levelOf(w);if(i>=0)available[i]++}
+  const opts=LEVELS.map((l,i)=>`<option value="${i}" ${i===selected?'selected':''}>${l} · ${available[i]}</option>`).join('');
+  page(tx('Vocabulary learning','Обучение лексике'),`<p class="mu">${tx('Choose a level path or study the selected decks without a level filter.','Выбери обучение по уровню или выбранные колоды без фильтра уровня.')}</p>
+   <button class="btn" id="placementTest">${tx('Determine my level · 5–10 min','Определить уровень · 5–10 мин')}</button>
+   ${stored?`<p class="mu">${tx('Last assessment: ','Последний тест: ')}${LEVELS[safeLevel(stored.recommended)]} · ${tx('recognition','пассивный запас')} ${range(stored.passive)} · ${tx('recall','активный запас')} ${range(stored.active)}</p>`:''}
+   ${suggest!=null?`<button class="pill" id="placementSuggested">${tx('Based on recent study: ','По последним повторениям: ')}${LEVELS[suggest]}</button>`:''}
+   <div class="sbox"><label class="srow"><span>${tx('Starting level','Начальный уровень')}</span><select id="placementLevel">${opts}</select></label>
+   <label class="srow"><span>${tx('Earlier levels (%)','Предыдущие уровни (%)')}</span><select id="placementLower">${[0,5,10,15,20,25,30].map(v=>`<option value="${v}" ${v===levelPlan.lower?'selected':''}>${v}%</option>`).join('')}</select></label>
+   <p class="mu" id="placementAvailable"></p><small class="mu">${tx('Without a matched level: ','Без определённого уровня: ')}${W.length-available.reduce((a,b)=>a+b,0)} · ${tx('available in their original decks','доступны в прежних колодах')}</small></div>
+   <button class="btn" id="placementApply">${tx('Start level path','Начать по уровню')}</button>
+   <button class="btn g" id="placementSkip">${tx('Skip and start at A1','Пропустить и начать с A1')}</button>
+   <button class="btn g" id="placementBlocks">${tx('Study selected decks','Учить выбранные колоды')}</button>
+   <details><summary>${tx('How levels are assigned','Как определяются уровни')}</summary><p class="mu">${tx('Based on CEFR-J 1.5 (Yukio Tono, TUFS) and Octanove C1/C2 1.0 (CC BY-SA 4.0). Approximate headword levels; different meanings may differ. Unclassified cards stay in their decks. Pending recalls and Learn next have priority.','По CEFR-J 1.5 (Yukio Tono, TUFS) и Octanove C1/C2 1.0 (CC BY-SA 4.0). Уровни слов ориентировочные, значения могут различаться. Слова без уровня остаются в колодах. Незавершённое обучение и Learn next имеют приоритет.')}</p><a href="https://github.com/openlanguageprofiles/olp-en-cefrj" target="_blank" rel="noopener noreferrer">${tx('Reference data and terms','Данные и условия использования')}</a></details>`);
+  const update=()=>{const level=safeLevel($('#placementLevel').value),lower=Number($('#placementLower').value),fresh=W.filter(w=>PROG[w.id]==null||!state(w).seen),plan=WFPlacement.order(fresh,level,lower);
+   $('#placementAvailable').textContent=tx('New cards: ','Новые карточки: ')+plan.current+' · '+tx('earlier levels','предыдущие уровни')+' '+(plan.words.length-plan.current)+(plan.current?'':'. '+tx('No new cards at this level. Import a deck or select another level.','Нет новых карточек этого уровня. Импортируй колоду или выбери другой уровень.'));
+  };update();$('#placementLevel').onchange=update;$('#placementLower').onchange=update;
+  $('#placementTest').onclick=run;$('#placementApply').onclick=()=>choose($('#placementLevel').value,stored);$('#placementSkip').onclick=()=>choose(0,stored);
+  $('#placementBlocks').onclick=()=>{if(setLevelPlan({mode:'blocks',assessment:stored})){finishWelcome();renderLevelAccess();backFromSettings()}};
+  if($('#placementSuggested'))$('#placementSuggested').onclick=()=>{ $('#placementLevel').value=String(suggest);update()};
+ }menu();
 }
 function renderHome(){
-  renderWelcome();
-  const words=pool(),c=counts(words),rev=c.nRev>0,n=rev?c.nRev:c.nNew;
+  renderWelcome();renderLevelAccess();
+  const words=pool(),c=counts(words);if(levelPath())c.nNew=queueFor('learn').length;const rev=c.nRev>0,n=rev?c.nRev:c.nNew;
   renderGreeting();
   $('#dateText').textContent=t('today')+' '+new Date().toLocaleDateString(LANG==='ru'?'ru-RU':'en-US',{day:'numeric',month:'long'});
   $('#dueLabel').textContent=t(rev?'dueLabel':'heroNew');$('#dueCount').textContent=t('words',n);$('#estimateLabel').textContent=t('estimate',Math.max(1,Math.round(n*0.7)));
@@ -2290,7 +2340,7 @@ function openSettings(){
  closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}<div class="sbox settings-list">
- ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsIntro"><span>${tx('Quick guide & test','Знакомство и тест')}</span><span class="v">›</span></button>
+ ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsIntro"><span>${tx('Vocabulary level & assessment','Уровень и оценка словарного запаса')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsAudio"><span>${tx('Audio','Озвучка')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMicrophone"><span>${tx('Microphone','Микрофон')}</span><span class="v">›</span></button>
  <button type="button" class="srow link" id="settingsMask"><span>${tx('Hidden word','Скрытое слово')}</span><span class="v">${t('mask_'+MASK)} ›</span></button>`}
@@ -3663,7 +3713,7 @@ function renderBlocks(){
   list.querySelectorAll('.vocab-deck').forEach((el,j)=>{const root=[...groups.keys()][j];el.addEventListener('toggle',()=>{if(!el.isConnected||VOCAB_BULK)return;if(el.open)VOCAB_DECK_OPEN.add(root);else VOCAB_DECK_OPEN.delete(root)})});
   list.querySelector('.vocab-archive')?.addEventListener('toggle',e=>{VOCAB_ARCHIVE=e.target.open});
  }
- renderSearch();paintVocabBulk();
+ renderSearch();paintVocabBulk();renderLevelAccess();
 }
 async function createVocabularyCategory(){
  const sh=$('#sheet');sh.innerHTML=`<h2>${tx('Add category','Создать подборку')}</h2><input id="vocabName" maxlength="80" placeholder="${tx('Category name','Название подборки')}"><p class="serr" id="vocabNameError"></p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="vocabSave">${t('save')}</button></div>`;$('#ovl').classList.add('on');$('#sCancel').onclick=closeSheet;$('#vocabName').focus();
@@ -3694,6 +3744,7 @@ function toggleStudyBlocks(indices){
  const all=valid.every(i=>SEL.has(i)),next=new Set(SEL);
  for(const i of valid)all?next.delete(i):next.add(i);
  if(!storeJSON('wf_blocks',[...next]))return;SEL=next;
+ if(levelPath())setLevelPlan({mode:'blocks'},false);
  renderBlocks();renderHome();NAV.learn.restart();if(reviewSelectedOnly)NAV.review.restart();
 }
 document.addEventListener('click',e=>{
