@@ -1272,8 +1272,13 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 }
 /* Both elements use the same displacement. The row edge clips the offscreen tools. */
 :root[data-example-actions=swipe] .wc .ex.example-quick-open{
- --sentence-offset:calc(-1 * var(--sentence-travel))
+ --sentence-offset:calc(-1 * var(--sentence-first-travel))
 }
+:root[data-example-actions=swipe] .wc .ex.example-quick-open.example-quick-full{--sentence-offset:calc(-1 * var(--sentence-travel))}
+:root[data-example-actions=swipe] .wc .ex:not(.example-quick-full)>.example-quick-actions .example-quick-delete{pointer-events:none}
+.example-undo{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px;padding:8px 10px;border:1px solid var(--ln);border-radius:10px;background:var(--s2);font-size:13px;color:var(--mu)}
+.example-undo .pill{min-height:32px;color:var(--ac);font-weight:650;flex:none}
+
 :root[data-example-actions=swipe] .wc.open:not(.practicing) .ex[data-idx]>.exhead{
  grid-area:1/1;min-width:0;translate:var(--sentence-offset,0px);transition:translate .17s ease-out
 }

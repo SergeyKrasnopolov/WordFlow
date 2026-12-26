@@ -164,8 +164,17 @@ function refreshProgressViews(){
 }
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
-function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.resetRecalled?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from!==id)clearExampleUndo();if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.resetRecalled?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+// A tap that began on a card cannot turn into a navigation tap when the
+// layout changes under the finger (e.g. hiding a translation or keyboard).
+let navigationPress=null;
+document.addEventListener('pointerdown',e=>{if(e.isPrimary!==false&&e.button===0)navigationPress={button:e.target.closest?.('[data-go]')||null,at:Date.now()}},true);
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-go]');
+ if(button&&e.detail>0&&navigationPress&&Date.now()-navigationPress.at<1000&&navigationPress.button!==button){e.preventDefault();e.stopImmediatePropagation()}
+},true);
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
+
 document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
 
 function speechError(e){const msg=String(e?.message||'');toast(msg.startsWith('Kokoro')?tx('Kokoro: check the model in Audio settings. ','Kokoro: проверьте модель в настройках Audio. ')+msg.replace(/^Kokoro:\s*/,''):t('toastNoTTS'))}
@@ -939,7 +948,44 @@ function exampleQuickHTML(){
  <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill danger" data-quick-delete-translation hidden>${tx('Delete translation','Удалить перевод')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
 }
 function exampleGesture(dx,dy){return Math.abs(dx)>=30&&Math.abs(dx)>Math.abs(dy)*1.3}
-let quickExampleSaving=false;
+let quickExampleSaving=false,exampleUndo=null;
+function clearExampleUndo(screen=null){
+ if(!exampleUndo||screen&&exampleUndo.screen!==screen)return;
+ const item=exampleUndo;exampleUndo=null;clearTimeout(item.timer);item.element.remove();
+}
+window.addEventListener('pagehide',()=>clearExampleUndo());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearExampleUndo()});
+function offerExampleUndo(w,screen,index,key,previousEx,previousRemoved,expectedEx,expectedRemoved,blobs,full){
+ clearExampleUndo();
+ const root=document.querySelector('#'+screen+'.on .wc');
+ if(document.hidden||root?.studyWord!==w)return;
+ const element=document.createElement('div'),message=document.createElement('span'),button=document.createElement('button');
+ element.className='example-undo';element.setAttribute('role','status');
+ message.textContent=full?tx('Sentence deleted','Предложение удалено'):tx('Translation deleted','Перевод удалён');
+ button.type='button';button.className='pill';button.textContent=tx('Undo','Отменить');element.append(message,button);
+ const rows=[...root.querySelectorAll('.ex[data-idx]')],row=rows[index];
+ if(full&&row)row.before(element);else if(row)row.after(element);else if(rows.length)rows.at(-1).after(element);else root.querySelector('.inline-definition').after(element);
+ const item={screen,key,element,timer:null};
+ exampleUndo=item;item.timer=setTimeout(()=>{if(exampleUndo===item)clearExampleUndo()},6000);
+ button.onclick=async()=>{
+  if(exampleUndo!==item||quickExampleSaving||document.hidden||!element.isConnected)return;
+  if(JSON.stringify(w.ex)!==expectedEx||JSON.stringify(w.removedOriginalAudio||[])!==expectedRemoved){clearExampleUndo();toast(tx('Card changed; undo unavailable','Карточка изменилась; отмена недоступна'));return}
+  button.disabled=true;clearTimeout(item.timer);
+  const storage=globalThis.WFProfiles?.storage??localStorage,previous=USERW,previousStored=storage.getItem(UKEY),next={...w,ex:previousEx,removedOriginalAudio:previousRemoved};
+  const wasInert=document.body.inert;quickExampleSaving=true;document.body.inert=true;
+  try{
+   if(!saveUser(next))throw Error(tx('Could not restore','Не удалось восстановить'));
+   try{if(blobs.length)await WFAudio.putMany(blobs)}catch(error){
+    try{if(previousStored===null)storage.removeItem(UKEY);else storage.setItem(UKEY,previousStored);USERW=previous;window.WFCloud?.changed?.(UKEY)}catch(_){}
+    throw error;
+   }
+   for(const [k,blob] of blobs){if(REC[k])URL.revokeObjectURL(REC[k]);REC[k]=URL.createObjectURL(blob)}
+   Object.assign(w,next);clearExampleUndo();refreshQuickExampleCards(w);toast(tx('Restored','Восстановлено'));
+  }catch(_){clearExampleUndo();toast(tx('Could not undo deletion','Не удалось отменить удаление'))}
+  finally{quickExampleSaving=false;document.body.inert=wasInert}
+ };
+}
+
 function quickExampleVisible(root,row){return !basicInterface()&&root.classList.contains('open')&&!root.classList.contains('practicing')&&!root.classList.contains('leaving')&&(EXAMPLE_ACTION_MODE==='swipe'||row.querySelector('.ex-tr').classList.contains('show'))&&(EXAMPLE_ACTION_MODE!=='hidden'||row.classList.contains('quick-direct'))}
 function quickExampleDraft(w,item,sentence,translation){
  const text=clean(sentence),original=item.slice(0,3).join('');
@@ -977,6 +1023,10 @@ async function commitQuickExample(w,key,before,draft){
  // Freeze the fallback keys of every remaining row before a deletion can shift indices.
  const ex=w.ex.map((x,i)=>[...x.slice(0,4),x[4]||null,exampleKey(w,i)]),removed=new Set(w.removedOriginalAudio||[]);
  const invalidate=!draft||draft.changed;
+ const screen=document.querySelector('.scr.on')?.id,active=document.querySelector('.scr.on .wc');
+ const undoable=active?.studyWord===w&&(!draft||(!draft.changed&&!!String(before[3]||'').trim()&&!draft.translation));
+ const previousEx=undoable?JSON.parse(JSON.stringify(w.ex)):null,previousRemoved=undoable?[...(w.removedOriginalAudio||[])]:null,blobs=[];
+ clearExampleUndo();
  if(draft){ex[idx]=[...draft.split,draft.translation,draft.changed?null:ex[idx][4],key];if(draft.changed)removed.add(key)}
  else{ex.splice(idx,1);removed.delete(key)}
  const next={...w,ex,removedOriginalAudio:[...removed]},previous=USERW,storage=globalThis.WFProfiles?.storage??localStorage,previousStored=storage.getItem(UKEY);
@@ -984,6 +1034,7 @@ async function commitQuickExample(w,key,before,draft){
  const body=document.body,wasInert=body.inert;body.inert=true;
  try{
   stopCardRecording();document.querySelectorAll('.wc').forEach(card=>card.studyAudio?.cancelQueue());WFSpeech.stop();
+  if(undoable&&invalidate)for(const k of [key,generatedKey(key)]){const blob=await WFAudio.get(k);if(blob)blobs.push([k,blob])}
   if(!saveUser(next))throw Error(tx('Could not save changes.','Не удалось сохранить изменения.'));
   if(invalidate){
    const keys=[key,generatedKey(key)];
@@ -994,6 +1045,7 @@ async function commitQuickExample(w,key,before,draft){
    for(const k of keys){if(REC[k])URL.revokeObjectURL(REC[k]);delete REC[k]}
   }
   Object.assign(w,next);refreshQuickExampleCards(w);
+  if(undoable)offerExampleUndo(w,screen,idx,key,previousEx,previousRemoved,JSON.stringify(w.ex),JSON.stringify(w.removedOriginalAudio||[]),blobs,!draft);
   toast(!draft?tx('Example deleted','Пример удалён'):draft.changed?tx('Saved · old audio removed','Сохранено · старое аудио удалено'):t('toastCardSaved'));
   return true;
  }finally{body.inert=wasInert;quickExampleSaving=false}
@@ -1032,7 +1084,7 @@ function bindExampleWords(row,w,idx){
   if(quickExampleSaving||!row.closest('.wc.open:not(.practicing)')||(EXAMPLE_ACTION_MODE!=='swipe'&&!row.querySelector('.ex-tr.show'))||!row.querySelector('.example-quick-confirm').hidden)return;
   expand(group.hidden);
  };
- shortcut.onclick=()=>{row.toggleWords();row.classList.remove('example-quick-open')};
+ shortcut.onclick=()=>{row.toggleWords();row.setQuickSwipe?.(0)};
  row.closeWords=()=>expand(false);
  function render(){
   const text=w.ex[idx].slice(0,3).join('');
@@ -1110,7 +1162,7 @@ document.addEventListener('click',e=>{
 function bindExampleQuick(root,w){
  root.addEventListener('click',e=>{
   if(e.target.closest('.example-quick-actions,.example-quick-confirm'))return;
-  root.querySelector('.example-quick-open')?.classList.remove('example-quick-open');
+  root.querySelector('.example-quick-open')?.setQuickSwipe?.(0);
  });
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
   const idx=Number(row.dataset.idx),key=exampleKey(w,idx),q=s=>row.querySelector(s);
@@ -1147,7 +1199,7 @@ function bindExampleQuick(root,w){
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
   const label=value=>{correct.querySelector('span').textContent=value;correct.title=value;correct.setAttribute('aria-label',value)};
   function dismissConfirmation(){pending=null;discard.hidden=true;deleteTranslation.hidden=true;banner.classList.remove('delete-choice');banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
-  function reset(closeSwipe=false){row.closeWords();dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing','quick-direct');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
+  function reset(closeSwipe=false){row.closeWords();dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing','quick-direct');if(closeSwipe)row.setQuickSwipe?.(0);label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
   row.resetQuickExample=()=>{if(!quickExampleSaving)reset(true)};
   const available=()=>quickExampleVisible(root,row)&&(EXAMPLE_ACTION_MODE!=='swipe'||row.classList.contains('example-quick-open')||row.classList.contains('quick-direct'))&&!quickExampleSaving;
   const anotherDraft=()=>[...root.querySelectorAll('.ex[data-idx]')].some(other=>other!==row&&(other.classList.contains('example-quick-editing')||!other.querySelector('.example-quick-confirm').hidden));
@@ -1156,7 +1208,7 @@ function bindExampleQuick(root,w){
   function prompt(draft,removeTranslation=false){pending={draft};deleteTranslation.hidden=true;banner.classList.remove('delete-choice');banner.hidden=false;banner.querySelector('p').textContent=removeTranslation?tx('Delete just the translation? The sentence and audio will stay.','Удалить только перевод? Предложение и аудио останутся.'):draft?(draft.changed?tx('Save changes? The original audio and your recording for this example will be deleted.','Сохранить изменения? Оригинальная озвучка и ваша запись этого примера будут удалены.'):tx('Save changes? Audio will be kept.','Сохранить изменения? Аудио сохранится.')):tx('Delete this example and both audio recordings?','Удалить этот пример и обе аудиозаписи?');confirm.textContent=draft?tx('Confirm','Подтвердить'):tx('Delete','Удалить');confirm.classList.toggle('danger',!draft);sentence.disabled=translation.disabled=true;correct.disabled=copy.disabled=del.disabled=abort.disabled=true;confirm.focus({preventScroll:true})}
   row.leaveEditor=next=>{
    if(sentence.value===before.slice(0,3).join('')&&translation.value===(before[3]||'')){reset(true);return true}
-   if(!pending)correct.click();
+   if(!pending){try{prompt(quickExampleDraft(w,before,sentence.value,translation.value))}catch(e){report(e.message);sentence.focus({preventScroll:true});return false}}
    if(editor.hidden)return true;
    if(pending){
     pending.next=next;discard.hidden=false;confirm.textContent=tx('Save','Сохранить');
@@ -1169,14 +1221,14 @@ function bindExampleQuick(root,w){
    if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;
     if(EXAMPLE_ACTION_MODE==='swipe'){
      if(!q('.ex-tr.show'))q('.trex').click();
-     row.classList.remove('example-quick-open');row.classList.add('quick-direct');
+     row.setQuickSwipe?.(0);row.classList.add('quick-direct');
     }
     before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
     translateStatus.textContent='';sentence.value=item.slice(0,3).join('');translation.value=item[3]||'';row.closeWords();editor.hidden=false;row.classList.add('example-quick-editing');copy.hidden=del.hidden=true;abort.hidden=false;label(tx('Save changes','Сохранить изменения'));return}
-   try{const draft=quickExampleDraft(w,before,sentence.value,translation.value);if(draft.split.join('')===before.slice(0,3).join('')&&draft.translation===(before[3]||'')){reset();return}prompt(draft)}
+   try{const draft=quickExampleDraft(w,before,sentence.value,translation.value);if(draft.split.join('')===before.slice(0,3).join('')&&draft.translation===(before[3]||'')){reset();return}submitQuick(draft)}
    catch(e){report(e.message);sentence.focus({preventScroll:true})}
   };
-  copy.onclick=()=>{if(!available()||!current())return;row.classList.remove('example-quick-open');copyTranslationSource(current().slice(0,3).join(''))};
+  copy.onclick=()=>{if(!available()||!current())return;row.setQuickSwipe?.(0);copyTranslationSource(current().slice(0,3).join(''))};
   function prepareDeletion(){
    if(!available()||!current()||!finishOther()||!banner.hidden)return false;
    row.closeWords();before=current().slice();report('');return true;
@@ -1185,13 +1237,15 @@ function bindExampleQuick(root,w){
   // The trash on an expanded translation keeps its existing direct action.
   row.confirmTranslationDeletion=()=>{
    if(!prepareDeletion())return;
-   if(String(before[3]||'').trim())prompt(translationDeletion(),true);else prompt(null);
+   submitQuick(String(before[3]||'').trim()?translationDeletion():null);
   };
   // The swipe toolbar's trash lets the learner confirm either operation.
   del.onclick=()=>{
+   if(EXAMPLE_ACTION_MODE==='swipe'&&!row.classList.contains('example-quick-full'))return;
    if(!prepareDeletion())return;
    const fromSwipe=row.classList.contains('example-quick-open'),hasTranslation=!!String(before[3]||'').trim();
-   if(fromSwipe){row.classList.remove('example-quick-open');row.classList.add('quick-direct')}
+   if(fromSwipe){row.setQuickSwipe?.(0);row.classList.add('quick-direct')}
+   if(!hasTranslation){submitQuick(null);return}
    prompt(null);pending.fromSwipe=fromSwipe;
    if(hasTranslation){
     pending.choice=true;banner.classList.add('delete-choice');deleteTranslation.hidden=false;
@@ -1201,21 +1255,29 @@ function bindExampleQuick(root,w){
    banner.scrollIntoView?.({block:'nearest'});
   };
   abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
-  cancel.onclick=()=>{if(!quickExampleSaving){const fromSwipe=pending?.fromSwipe;dismissConfirmation();if(editor.hidden){row.classList.remove('quick-direct');if(fromSwipe)row.classList.add('example-quick-open')}(editor.hidden?del:correct).focus({preventScroll:true})}};
+  cancel.onclick=()=>{if(!quickExampleSaving){const fromSwipe=pending?.fromSwipe;dismissConfirmation();if(editor.hidden){row.classList.remove('quick-direct');if(fromSwipe)row.setQuickSwipe?.(2)}(editor.hidden?del:correct).focus({preventScroll:true})}};
   async function submitQuick(draft){
-   if(!available()||!pending||!before)return;const {next}=pending;confirm.disabled=cancel.disabled=deleteTranslation.disabled=true;
+   if(!available()||!before)return;const next=pending?.next;confirm.disabled=cancel.disabled=deleteTranslation.disabled=true;
    try{if(await commitQuickExample(w,key,before,draft))next?.()}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=deleteTranslation.disabled=false}
   }
-  confirm.onclick=()=>submitQuick(pending?.draft);
+  confirm.onclick=()=>{if(pending)submitQuick(pending.draft)};
   deleteTranslation.onclick=()=>{if(pending?.choice)submitQuick(translationDeletion())};
-  for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click();else row.classList.remove('example-quick-open')}});
-  const travel=176;
-  row.style.setProperty('--sentence-travel',travel+'px');
+  for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click();else row.setQuickSwipe?.(0)}});
+  const firstTravel=148,travel=176;
+  const swipeStage=()=>row.classList.contains('example-quick-full')?2:row.classList.contains('example-quick-open')?1:0;
+  row.setQuickSwipe=stage=>{
+   row.classList.toggle('example-quick-open',stage>0);row.classList.toggle('example-quick-full',stage===2);
+   del.tabIndex=EXAMPLE_ACTION_MODE==='swipe'&&stage<2?-1:0;
+   del.setAttribute('aria-disabled',String(EXAMPLE_ACTION_MODE==='swipe'&&stage<2));
+  };
+  row.setQuickSwipe(0);
+  row.style.setProperty('--sentence-first-travel',firstTravel+'px');row.style.setProperty('--sentence-travel',travel+'px');
   row.addEventListener('pointerdown',e=>{
+   if(e.isPrimary!==false&&e.button===0)suppress=0;
    if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||!q('.example-study').hidden)return;
    if(!e.target.closest('.exhead,.example-quick-actions')||e.target.closest('.sentence-star,.vrec,.trex,input,textarea'))return;
    suppress=0;
-   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false,offset:row.classList.contains('example-quick-open')?-travel:0};
+   const stage=swipeStage();gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false,stage,offset:stage===2?-travel:stage===1?-firstTravel:0};
   });
   const resetDrag=()=>{gesture=null;row.classList.remove('sentence-dragging');row.style.removeProperty('--sentence-offset')};
   row.addEventListener('pointermove',e=>{
@@ -1227,7 +1289,7 @@ function bindExampleQuick(root,w){
     g.horizontal=true;row.classList.add('sentence-dragging');
     try{row.setPointerCapture?.(e.pointerId)}catch(_){}
    }
-   row.style.setProperty('--sentence-offset',Math.max(-travel,Math.min(0,g.offset+dx))+'px');
+   row.style.setProperty('--sentence-offset',Math.max(g.stage===0?-firstTravel:-travel,Math.min(0,g.offset+dx))+'px');
   });
   row.addEventListener('pointerup',e=>{
    const g=gesture;if(!g||g.id!==e.pointerId)return;
@@ -1235,12 +1297,12 @@ function bindExampleQuick(root,w){
    const dx=e.clientX-g.x,dy=e.clientY-g.y;
    if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}
    root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});
-   row.classList.toggle('example-quick-open',dx<0);
+   row.setQuickSwipe(dx<0?Math.min(2,g.stage+1):Math.max(0,g.stage-1));
    suppress=Date.now()+450;e.stopPropagation();
   });
   row.addEventListener('pointercancel',resetDrag);
   row.addEventListener('lostpointercapture',e=>{if(e.target===row)resetDrag()});
-  row.addEventListener('click',e=>{if(Date.now()<suppress&&!e.target.closest('.example-quick-actions,.example-study,.example-quick-editor,.example-quick-confirm,.trex,[data-card-translation]')){e.preventDefault();e.stopImmediatePropagation()}},true);
+  row.addEventListener('click',e=>{if(Date.now()<suppress&&(e.detail>0||!e.target.closest('.example-quick-actions,.example-study,.example-quick-editor,.example-quick-confirm,.trex,[data-card-translation]'))){e.preventDefault();e.stopImmediatePropagation()}},true);
  });
 }
 
@@ -1713,7 +1775,7 @@ function deck(steps,box,mode,screenId){
    });
  }
  function draw(cardTransition=false,skipAutoplay=false){
-  appendDueReviews();discardStaleReviews();
+  clearExampleUndo(screenId);appendDueReviews();discardStaleReviews();
   if(mode==='learn'&&i>=highWater){
    // A saved queue may predate progress from another device.
    while(i<queue.length){
@@ -1751,7 +1813,7 @@ function deck(steps,box,mode,screenId){
   function showTranslation(button,open){
    button.classList.toggle('open',open);button.setAttribute('aria-expanded',String(open));
    translationPanel(button)?.classList.toggle('show',open);
-   if(!open)button.closest('.ex')?.resetQuickExample?.();
+   if(!open){if(exampleUndo?.screen===screenId)clearExampleUndo(screenId);button.closest('.ex')?.resetQuickExample?.()}
   }
   const arrows=root.querySelectorAll('.trword,.trdef,.trex');
   for(const button of arrows)button.onclick=()=>{
@@ -2442,7 +2504,7 @@ function setInterfaceMode(mode){
  const description=$('#interfaceModeDescription');if(description)description.textContent=interfaceModeDescription();
 }
 function openSettings(){
- closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
+ clearExampleUndo();closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}${interfaceModeHTML()}<div class="sbox settings-list">
  ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsIntro"><span>${tx('Vocabulary level & assessment','Уровень и оценка словарного запаса')}</span><span class="v">›</span></button>
@@ -2889,7 +2951,7 @@ function closeSheet(){
 function finishSettings(){WFSpeech.stop();if(CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet();SETTINGS_PAGE='root'}
 function leaveCardEditor(){captureCardEditor();stopCardRecording();restoreSheet();$('#sheet').classList.remove('card-editor-sheet')}
 function openCardMenu(scr,preserve=false){
- if(CARD_EDITOR?.saving)return;
+ if(CARD_EDITOR?.saving)return;clearExampleUndo();
  if(preserve)leaveCardEditor();else if(closeSheet()===false)return;
  CARD_MENU=scr;CARD_SECTION_PARENT='menu';SETTINGS_PAGE='menu';stopCardRecording();WFSpeech.stop();
  $('#sheet').innerHTML=`<div class="sbox settings-list" role="menu" aria-label="${tx('Card','Карточка')}">
