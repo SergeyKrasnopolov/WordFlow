@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.87',date:'2026-12-26',changes:[{en:'Swipe an example to reveal a fourth action: delete. Confirm deleting the translation only or the entire sentence with its audio.',ru:'При свайпе предложения доступен четвёртый значок — корзина. Подтвердите удаление только перевода или всего предложения вместе с озвучкой.'}]},
   {version:'2.6.86',date:'2026-12-26',changes:[{en:'Review automatically adds newly due cards, including words due again after a difficult answer. The current card, draft and progress stay intact; no need to reopen Review.',ru:'Review автоматически добавляет слова, срок повторения которых наступил, в том числе после сложного ответа. Текущая карточка, ввод и прогресс сохраняются; не нужно выходить из Review.'}]},
   {version:'2.6.85',date:'2026-12-26',changes:[{en:'Tapping Help while typing in Learn or Review keeps the keyboard open and brings the hint into view.',ru:'При нажатии Help во время ввода в Learn и Review клавиатура остаётся открытой, подсказка видна.'}]},
   {version:'2.6.84',date:'2026-12-26',changes:[{en:'Choose Basic, Standard or Advanced in Settings. New users start with essential study controls; existing users keep all tools. Switch any time without losing progress or preferences.',ru:'Выбирайте Basic, Standard или Advanced в настройках. Новым пользователям — основные инструменты, существующим — полный интерфейс. Переключение без потери прогресса и настроек.'}]},

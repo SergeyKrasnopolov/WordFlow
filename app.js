@@ -936,7 +936,7 @@ function exampleQuickHTML(){
  const icons={edit:'<path d="m15 5 4 4M4 20l4-.8L20 7l-4-4L4 15z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',delete:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>'};
  return `<div class="example-quick-editor" hidden><label>${tx('English example','Пример на английском')}<textarea class="example-quick-sentence" rows="2" ${keyboardHintAttrs(true)}></textarea></label><label>${tx('Translation','Перевод')}<textarea class="example-quick-translation" rows="2"></textarea></label></div>
  <div class="example-quick-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}">${[['edit',tx('Correct','Исправить')],['copy',tx('Copy','Копировать')],['delete',tx('Delete','Удалить')]].map(([key,label])=>`<button type="button" class="pill example-quick-${key}" data-example-action="${key}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg><span>${label}</span></button>`).join('')}<button type="button" class="pill" data-example-action="cancel" hidden>${t('cancel')}</button></div>
- <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
+ <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill danger" data-quick-delete-translation hidden>${tx('Delete translation','Удалить перевод')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
 }
 function exampleGesture(dx,dy){return Math.abs(dx)>=30&&Math.abs(dx)>Math.abs(dy)*1.3}
 let quickExampleSaving=false;
@@ -1109,7 +1109,7 @@ document.addEventListener('click',e=>{
 },true);
 function bindExampleQuick(root,w){
  root.addEventListener('click',e=>{
-  if(e.target.closest('.example-quick-actions'))return;
+  if(e.target.closest('.example-quick-actions,.example-quick-confirm'))return;
   root.querySelector('.example-quick-open')?.classList.remove('example-quick-open');
  });
  root.querySelectorAll('.ex[data-idx]').forEach(row=>{
@@ -1124,7 +1124,7 @@ function bindExampleQuick(root,w){
   play.addEventListener('contextmenu',e=>e.preventDefault());
   bindExampleWords(row,w,idx);
   play.after(sentenceStar(w,idx));
-  const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
+  const editor=q('.example-quick-editor'),sentence=q('.example-quick-sentence'),translation=q('.example-quick-translation'),error=q('.example-quick-error'),banner=q('.example-quick-confirm'),confirm=q('[data-quick-confirm]'),cancel=q('[data-quick-cancel]'),deleteTranslation=q('[data-quick-delete-translation]'),correct=q('[data-example-action=edit]'),copy=q('[data-example-action=copy]'),del=q('[data-example-action=delete]'),abort=q('[data-example-action=cancel]');
   let gesture=null,suppress=0,before=null,pending=null;
   const translateDraft=document.createElement('button'),translateStatus=document.createElement('small');
   translateDraft.type='button';translateDraft.className='pill';translateStatus.setAttribute('role','status');
@@ -1138,7 +1138,7 @@ function bindExampleQuick(root,w){
    if(before&&(sentence.value!==before.slice(0,3).join('')||translation.value!==(before[3]||''))){
     report(tx('Save or cancel your changes first.','Сначала сохраните или отмените правки.'));return;
    }
-   del.click();
+   row.confirmTranslationDeletion();
   };
   const discard=document.createElement('button');
   discard.type='button';discard.className='pill';discard.hidden=true;
@@ -1146,14 +1146,14 @@ function bindExampleQuick(root,w){
   discard.onclick=()=>{if(!quickExampleSaving){const next=pending?.next;reset(true);next?.()}};
   const report=msg=>{error.textContent=msg;error.hidden=!msg};
   const label=value=>{correct.querySelector('span').textContent=value;correct.title=value;correct.setAttribute('aria-label',value)};
-  function dismissConfirmation(){pending=null;discard.hidden=true;banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
+  function dismissConfirmation(){pending=null;discard.hidden=true;deleteTranslation.hidden=true;banner.classList.remove('delete-choice');banner.hidden=true;sentence.disabled=translation.disabled=false;correct.disabled=copy.disabled=del.disabled=abort.disabled=false;report('')}
   function reset(closeSwipe=false){row.closeWords();dismissConfirmation();before=null;editor.hidden=true;row.classList.remove('example-quick-editing','quick-direct');if(closeSwipe)row.classList.remove('example-quick-open');label(tx('Correct','Исправить'));copy.hidden=del.hidden=false;abort.hidden=true}
   row.resetQuickExample=()=>{if(!quickExampleSaving)reset(true)};
   const available=()=>quickExampleVisible(root,row)&&(EXAMPLE_ACTION_MODE!=='swipe'||row.classList.contains('example-quick-open')||row.classList.contains('quick-direct'))&&!quickExampleSaving;
   const anotherDraft=()=>[...root.querySelectorAll('.ex[data-idx]')].some(other=>other!==row&&(other.classList.contains('example-quick-editing')||!other.querySelector('.example-quick-confirm').hidden));
   const finishOther=()=>{if(!anotherDraft())return true;toast(tx('Finish or cancel the current example first.','Сначала сохраните или отмените правку текущего примера.'));return false};
   const current=()=>w.ex.find((_,i)=>exampleKey(w,i)===key);
-  function prompt(draft,removeTranslation=false){pending={draft};banner.hidden=false;banner.querySelector('p').textContent=removeTranslation?tx('Delete just the translation? The sentence and audio will stay.','Удалить только перевод? Предложение и аудио останутся.'):draft?(draft.changed?tx('Save changes? The original audio and your recording for this example will be deleted.','Сохранить изменения? Оригинальная озвучка и ваша запись этого примера будут удалены.'):tx('Save changes? Audio will be kept.','Сохранить изменения? Аудио сохранится.')):tx('Delete this example and both audio recordings?','Удалить этот пример и обе аудиозаписи?');confirm.textContent=draft?tx('Confirm','Подтвердить'):tx('Delete','Удалить');confirm.classList.toggle('danger',!draft);sentence.disabled=translation.disabled=true;correct.disabled=copy.disabled=del.disabled=abort.disabled=true;confirm.focus({preventScroll:true})}
+  function prompt(draft,removeTranslation=false){pending={draft};deleteTranslation.hidden=true;banner.classList.remove('delete-choice');banner.hidden=false;banner.querySelector('p').textContent=removeTranslation?tx('Delete just the translation? The sentence and audio will stay.','Удалить только перевод? Предложение и аудио останутся.'):draft?(draft.changed?tx('Save changes? The original audio and your recording for this example will be deleted.','Сохранить изменения? Оригинальная озвучка и ваша запись этого примера будут удалены.'):tx('Save changes? Audio will be kept.','Сохранить изменения? Аудио сохранится.')):tx('Delete this example and both audio recordings?','Удалить этот пример и обе аудиозаписи?');confirm.textContent=draft?tx('Confirm','Подтвердить'):tx('Delete','Удалить');confirm.classList.toggle('danger',!draft);sentence.disabled=translation.disabled=true;correct.disabled=copy.disabled=del.disabled=abort.disabled=true;confirm.focus({preventScroll:true})}
   row.leaveEditor=next=>{
    if(sentence.value===before.slice(0,3).join('')&&translation.value===(before[3]||'')){reset(true);return true}
    if(!pending)correct.click();
@@ -1177,15 +1177,39 @@ function bindExampleQuick(root,w){
    catch(e){report(e.message);sentence.focus({preventScroll:true})}
   };
   copy.onclick=()=>{if(!available()||!current())return;row.classList.remove('example-quick-open');copyTranslationSource(current().slice(0,3).join(''))};
-  del.onclick=()=>{if(!available()||!current()||!finishOther())return;row.closeWords();before=current().slice();report('');
-   if(String(before[3]||'').trim())prompt({split:before.slice(0,3),translation:'',changed:false},true);else prompt(null)};
-  abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
-  cancel.onclick=()=>{if(!quickExampleSaving){dismissConfirmation();if(editor.hidden)row.classList.remove('quick-direct');(editor.hidden?del:correct).focus({preventScroll:true})}};
-  confirm.onclick=async()=>{if(!available()||!pending||!before)return;const {draft,next}=pending;confirm.disabled=cancel.disabled=true;
-   try{if(await commitQuickExample(w,key,before,draft))next?.()}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=false}
+  function prepareDeletion(){
+   if(!available()||!current()||!finishOther()||!banner.hidden)return false;
+   row.closeWords();before=current().slice();report('');return true;
+  }
+  const translationDeletion=()=>({split:before.slice(0,3),translation:'',changed:false});
+  // The trash on an expanded translation keeps its existing direct action.
+  row.confirmTranslationDeletion=()=>{
+   if(!prepareDeletion())return;
+   if(String(before[3]||'').trim())prompt(translationDeletion(),true);else prompt(null);
   };
+  // The swipe toolbar's trash lets the learner confirm either operation.
+  del.onclick=()=>{
+   if(!prepareDeletion())return;
+   const fromSwipe=row.classList.contains('example-quick-open'),hasTranslation=!!String(before[3]||'').trim();
+   if(fromSwipe){row.classList.remove('example-quick-open');row.classList.add('quick-direct')}
+   prompt(null);pending.fromSwipe=fromSwipe;
+   if(hasTranslation){
+    pending.choice=true;banner.classList.add('delete-choice');deleteTranslation.hidden=false;
+    banner.querySelector('p').textContent=tx('Delete only the translation, or delete the entire sentence with its translation and audio?','Удалить только перевод или всё предложение вместе с переводом и озвучкой?');
+    confirm.textContent=tx('Delete sentence','Удалить предложение');
+   }
+   banner.scrollIntoView?.({block:'nearest'});
+  };
+  abort.onclick=()=>{if(!quickExampleSaving){reset();correct.focus({preventScroll:true})}};
+  cancel.onclick=()=>{if(!quickExampleSaving){const fromSwipe=pending?.fromSwipe;dismissConfirmation();if(editor.hidden){row.classList.remove('quick-direct');if(fromSwipe)row.classList.add('example-quick-open')}(editor.hidden?del:correct).focus({preventScroll:true})}};
+  async function submitQuick(draft){
+   if(!available()||!pending||!before)return;const {next}=pending;confirm.disabled=cancel.disabled=deleteTranslation.disabled=true;
+   try{if(await commitQuickExample(w,key,before,draft))next?.()}catch(e){dismissConfirmation();report(e.message)}finally{confirm.disabled=cancel.disabled=deleteTranslation.disabled=false}
+  }
+  confirm.onclick=()=>submitQuick(pending?.draft);
+  deleteTranslation.onclick=()=>{if(pending?.choice)submitQuick(translationDeletion())};
   for(const area of [editor,q('.example-quick-actions'),banner])area.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'&&!quickExampleSaving){e.preventDefault();if(!banner.hidden)cancel.click();else if(!editor.hidden)abort.click();else row.classList.remove('example-quick-open')}});
-  const travel=132;
+  const travel=176;
   row.style.setProperty('--sentence-travel',travel+'px');
   row.addEventListener('pointerdown',e=>{
    if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||!q('.example-study').hidden)return;
@@ -3602,7 +3626,7 @@ function bindCardTranslations(root,w){
     if(kind==='example'){
      const row=panel.closest('.ex');
      if(panel.querySelector('[data-generate-card-translation]:disabled'))return;
-     row.classList.add('quick-direct');row.querySelector(remove?'[data-example-action=delete]':'[data-example-action=edit]').click();
+     row.classList.add('quick-direct');if(remove)row.confirmTranslationDeletion();else row.querySelector('[data-example-action=edit]').click();
     }else if(kind==='definition'&&!remove)editDefinition(panel,w,task);
     else editWordTranslation(panel,w,task,remove);
     return;

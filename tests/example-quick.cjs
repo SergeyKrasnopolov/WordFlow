@@ -41,12 +41,12 @@ function app(seed={},db=new IDBFactory()){
  // Swipe works before revealing the translation. A click synthesized after a drag must not dismiss the menu.
  const c=app({wf_example_actions:JSON.stringify('swipe')});c.click('[data-go="learn"]');const row=c.$('#learn .ex[data-idx="0"]'),arrow=row.querySelector('.trex'),actions=row.querySelector('.example-quick-actions');
  const opened=()=>row.classList.contains('example-quick-open');
- const gesture=(dir=-1)=>{for(const [type,clientX] of [['pointerdown',160],...[20,64,108,132].map(d=>['pointermove',160+dir*d]),['pointerup',160+dir*132]]){
+ const gesture=(dir=-1)=>{for(const [type,clientX] of [['pointerdown',160],...[20,64,108,144,176].map(d=>['pointermove',160+dir*d]),['pointerup',160+dir*176]]){
   const event=new c.w.MouseEvent(type,{bubbles:true,clientX,clientY:100});Object.defineProperty(event,'pointerId',{value:1});row.querySelector('.example-play').dispatchEvent(event);
   if(type==='pointermove'){
    assert(row.classList.contains('sentence-dragging'));
    const distance=Math.abs(clientX-160);
-   assert.equal(row.style.getPropertyValue('--sentence-offset'),(dir<0?-distance:opened()?distance-132:0)+'px');
+   assert.equal(row.style.getPropertyValue('--sentence-offset'),(dir<0?-distance:opened()?distance-176:0)+'px');
    assert.equal(c.w.getComputedStyle(actions).visibility,'visible');
    assert.equal(c.w.getComputedStyle(actions).pointerEvents,'none');
    for(const el of [row.querySelector('.exhead'),actions])assert.equal(c.w.getComputedStyle(el).translate,'var(--sentence-offset,0px)');
@@ -70,6 +70,24 @@ function app(seed={},db=new IDBFactory()){
  assert.equal(displayOf(row.querySelector('.ex-tr>.trash-inline-translation')),'none');
  assert.equal(displayOf(row.querySelector('.inline-tools .study-book')),'none');
  gesture();assert(opened());arrow.click();assert(!opened());assert.equal(c.w.getComputedStyle(actions).visibility,'hidden');
+ // Four visible swipe actions, with a choice even when the translation is collapsed.
+ assert.equal(actions.children.length,5);assert.equal(c.w.getComputedStyle(actions).gridTemplateColumns,'repeat(4,40px)');
+ if(!row.querySelector('.ex-tr').classList.contains('show'))arrow.click();
+ if(row.querySelector('.ex-tr').classList.contains('show'))arrow.click();
+ const orig=c.ev('JSON.stringify(NAV.learn.cur().ex)'),key=c.ev('exampleKey(NAV.learn.cur(),0)');
+ await c.ev('WFAudio.put(exampleKey(NAV.learn.cur(),0),new Blob(["mine"]))');
+ gesture();actions.querySelector('.example-quick-delete').click();
+ assert(!row.querySelector('.example-quick-confirm').hidden);assert.equal(displayOf(row.querySelector('.example-quick-confirm')),'block');
+ assert(!row.querySelector('[data-quick-delete-translation]').hidden);assert.equal(c.ev('JSON.stringify(NAV.learn.cur().ex)'),orig);
+ row.querySelector('[data-quick-cancel]').click();assert(opened());assert.equal(c.ev('JSON.stringify(NAV.learn.cur().ex)'),orig);
+ actions.querySelector('.example-quick-delete').click();row.querySelector('[data-quick-delete-translation]').click();await wait(60);
+ assert.equal(c.ev('NAV.learn.cur().ex[0][3]'),'');assert.equal(c.ev('NAV.learn.cur().ex.length'),JSON.parse(orig).length);assert(await c.ev('WFAudio.get(exampleKey(NAV.learn.cur(),0))'));
+ // Full deletion is explicit, also when the example has no translation.
+ const fresh=c.$('#learn .ex[data-idx="0"]');fresh.classList.add('example-quick-open');fresh.querySelector('.example-quick-delete').click();assert(!fresh.querySelector('.example-quick-confirm').hidden);
+ assert(fresh.querySelector('[data-quick-delete-translation]').hidden);fresh.querySelector('[data-quick-confirm]').click();await wait(60);
+ assert.equal(c.ev('NAV.learn.cur().ex.length'),JSON.parse(orig).length-1);assert.equal(await c.ev('WFAudio.get("'+key+'")'),undefined);
+ // Full deletion of a translated sentence does not need an earlier translation-only delete.
+ const second=c.$('#learn .ex[data-idx="0"]');if(second){const beforeLength=c.ev('NAV.learn.cur().ex.length');second.classList.add('example-quick-open');second.querySelector('.example-quick-delete').click();assert(!second.querySelector('[data-quick-delete-translation]').hidden);second.querySelector('[data-quick-confirm]').click();await wait(60);assert.equal(c.ev('NAV.learn.cur().ex.length'),beforeLength-1)}
  for(const x of [a,b,c])x.w.close();
  console.log('PASS: inline example actions, translation gating, confirmation, cancellation, rollback, audio invalidation, stable keys, progress and swipe mode');
 })().catch(e=>{console.error(e);process.exitCode=1});
