@@ -80,10 +80,11 @@ function app(seed={},db=new IDBFactory()){
  if(row.querySelector('.ex-tr').classList.contains('show'))arrow.click();
  const orig=c.ev('JSON.stringify(NAV.learn.cur().ex)'),key=c.ev('exampleKey(NAV.learn.cur(),0)');
  await c.ev('WFAudio.put(exampleKey(NAV.learn.cur(),0),new Blob(["mine"]))');
- gesture();assert(opened()&&!full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,-1);
+ gesture();assert(opened()&&!full());const trash=actions.querySelector('.example-quick-delete');assert.equal(trash.tabIndex,-1);assert.notEqual(displayOf(trash),'none','trash occupies the fourth slot even in the preview');assert.equal(c.w.getComputedStyle(trash).pointerEvents,'none');
  actions.querySelector('.example-quick-delete').click();assert(row.querySelector('.example-quick-confirm').hidden);
- gesture(-1,24,actions.querySelector('.study-book'));assert(full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,0);gesture(1,40,actions.querySelector('.example-quick-delete'));assert(!opened()&&!full());gesture(-1,176);assert(full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,0);const ghost=new c.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1});actions.querySelector('.example-quick-delete').dispatchEvent(ghost);assert(ghost.defaultPrevented);assert(row.querySelector('.example-quick-confirm').hidden);
- actions.querySelector('.example-quick-delete').click();assert(!row.querySelector('.example-quick-confirm').hidden);
+ gesture(-1,24,actions.querySelector('.study-book'));assert(full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,0);gesture(1,40,actions.querySelector('.example-quick-delete'));assert(!opened()&&!full());gesture(-1,176);assert(full());assert.equal(trash.tabIndex,0);for(const button of actions.querySelectorAll('button:not([hidden])')){assert.notEqual(displayOf(button),'none','button is visible: '+button.className);assert.equal(c.w.getComputedStyle(button).pointerEvents,'auto');}const ghost=new c.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1});actions.querySelector('.example-quick-delete').dispatchEvent(ghost);assert(ghost.defaultPrevented);assert(row.querySelector('.example-quick-confirm').hidden);
+ for(const type of ['pointerdown','pointerup']){const event=new c.w.MouseEvent(type,{bubbles:true,cancelable:true,button:0,clientX:240,clientY:100});Object.defineProperty(event,'pointerId',{value:2});trash.dispatchEvent(event)}
+ trash.dispatchEvent(new c.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));assert(!row.querySelector('.example-quick-confirm').hidden);
  assert(!row.querySelector('[data-quick-delete-translation]').hidden);assert.equal(c.ev('JSON.stringify(NAV.learn.cur().ex)'),orig);
  row.querySelector('[data-quick-delete-translation]').click();await wait(60);
  assert.equal(c.ev('NAV.learn.cur().ex[0][3]'),'');assert.equal(c.ev('NAV.learn.cur().ex.length'),JSON.parse(orig).length);assert(await c.ev('WFAudio.get(exampleKey(NAV.learn.cur(),0))'));
@@ -101,6 +102,10 @@ function app(seed={},db=new IDBFactory()){
  fresh=c.$('#learn .ex[data-idx="0"]');fresh.setQuickSwipe(2);fresh.querySelector('.example-quick-delete').click();fresh.querySelector('[data-quick-delete-translation]').click();await wait(60);assert(c.$('#learn .example-undo'));await wait(6100);assert(!c.$('#learn .example-undo'));
  fresh=c.$('#learn .ex[data-idx="0"]');fresh.setQuickSwipe(2);fresh.querySelector('.example-quick-delete').click();await wait(60);assert(c.$('#learn .example-undo'));Object.defineProperty(c.w.document,'hidden',{value:true,configurable:true});c.w.document.dispatchEvent(new c.w.Event('visibilitychange'));assert(!c.$('.example-undo'));Object.defineProperty(c.w.document,'hidden',{value:false,configurable:true});
  fresh=c.$('#learn .ex[data-idx="0"]');fresh.setQuickSwipe(2);fresh.querySelector('.example-quick-delete').click();fresh.querySelector('[data-quick-confirm]').click();await wait(60);assert(c.$('#learn .example-undo'));c.click('[data-go="home"]');assert(!c.$('.example-undo'));
+ c.click('[data-go="review"]');c.click('#review .showbtn');await wait(400);
+ const reviewRow=c.$('#review .ex[data-idx="0"]'),reviewTrash=reviewRow.querySelector('.example-quick-delete');
+ reviewRow.setQuickSwipe(2);assert.notEqual(displayOf(reviewTrash),'none');assert.equal(c.w.getComputedStyle(reviewTrash).pointerEvents,'auto');
+ reviewTrash.click();assert(!reviewRow.querySelector('.example-quick-confirm').hidden);reviewRow.querySelector('[data-quick-cancel]').click();
  for(const x of [a,b,c])x.w.close();
  console.log('PASS: inline example actions, translation gating, direct save, rollback, reversible deletion, stable keys, two-stage swipe and protected navigation');
 })().catch(e=>{console.error(e);process.exitCode=1});

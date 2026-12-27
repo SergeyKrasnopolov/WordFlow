@@ -67,7 +67,8 @@ html.highlight-word .card.wc.open:not(.practicing) :is(.study-target,.ex-tr b,.d
 .card.wc .ex .study-book{color:var(--ac)}
 .card.wc .ex .study-book svg{width:22px;height:22px}
 .card.wc .ex .study-book[aria-pressed=true]{background:color-mix(in srgb,var(--ac) 22%,var(--s2))}
-.card.wc .ex .example-quick-actions .example-quick-delete,.card.wc .example-quick-editing .example-quick-actions .study-book{display:none}
+/* The expanded swipe toolbar contains four actions; do not hide its trash. */
+:root:not([data-example-actions=swipe]) .card.wc .ex .example-quick-actions .example-quick-delete,.card.wc .example-quick-editing .example-quick-actions .study-book{display:none}
 .card.wc .choosing-words .exhead>:is(.example-play,.sentence-star,.ex-audio){display:none!important}
 .card.wc .exhead .example-study{flex:1;align-self:flex-start;user-select:none;touch-action:pan-y}
 .wc .study-selected:empty{display:none}
