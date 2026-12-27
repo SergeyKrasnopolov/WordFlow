@@ -58,8 +58,20 @@ function app(seed={}){
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   for(const mode of ['review','learn']){
    x.click('[data-go="'+mode+'"]');const id=ev('NAV.'+mode+'.cur().id'),progress=ev('JSON.stringify(PROG)');
+   const pencil=()=>x.$('#'+mode+' .card-edit'),checkEditor=()=>{
+    assert.equal(pencil().dataset.editCard,mode);pencil().click();
+    assert(x.$('#'+mode+' .wc > #sheet.card-popover'),'menu belongs to active screen');
+    x.click('#menuEditCard');assert(x.$('#ovl.on #cardEditorForm'),'editor opens');
+    assert.equal(ev('CARD_EDITOR.scr'),mode);assert.equal(ev('CARD_EDITOR.word.id'),id);
+   };
+   if(mode==='learn')assert(ev('NAV.learn.capture().recall'),'this is a repeated new Learn card');
+   checkEditor();x.$('#eRu').value='Проверочный перевод '+mode;await ev('saveCardEditor()');
+   assert.equal(ev('NAV.'+mode+'.cur().ru'),'Проверочный перевод '+mode);
+   assert.equal(ev('JSON.stringify(PROG)'),progress);assert.equal(ev('NAV.'+mode+'.cur().id'),id);
+   assert(!x.$('#'+mode+' .wc.open'),'editing does not reveal the answer');
    const answer=x.$('#'+mode+' .kbinput');answer.value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');await wait(400);
    assert(x.$('#'+mode+' .wc.open'),'correct recall opened');
+   checkEditor();x.click('#sCancel');assert(x.$('#'+mode+' .wc.open'),'editor cancel preserves checked answer');
    const clock=x.w.Date.now;let shift=0;x.w.Date.now=()=>clock()+shift;
    x.click('[data-go="free"]');shift+=1000;x.click('[data-go="'+mode+'"]');assert(x.$('#'+mode+' .wc.open'),'quick return keeps correct answer');
    x.click('[data-go="free"]');shift+=5100;x.click('[data-go="'+mode+'"]');assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('NAV.'+mode+'.cur().id'),id);assert.equal(ev('JSON.stringify(PROG)'),progress);
