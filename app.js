@@ -2370,14 +2370,10 @@ function renderGreeting(){
 }
 window.addEventListener('wf:profile-renamed',renderGreeting);
 function renderLevelAccess(){
- const home=$('#home .top'),blocks=$('#blist');if(!globalThis.WFPlacement)return;const suggest=levelRecommendation();
- for(const [anchor,id] of [[home,'wfLevelHome'],[blocks,'wfLevelBlocks']]){
-  if(!anchor)continue;
-  let el=$('#'+id);if(!el){el=document.createElement('button');el.className='pill';el.id=id;el.type='button';el.style.margin='8px 0';if(id==='wfLevelHome')anchor.after(el);else anchor.before(el)}
-  el.hidden=id==='wfLevelHome'&&!!$('#wfWelcome')||id==='wfLevelBlocks'&&(VOCAB_BLOCK!==null||!!VOCAB_BULK);
-  el.textContent=levelPath()?tx('Learn by level: ','Обучение по уровню: ')+LEVELS[levelPlan.level]+(suggest!=null?' · '+tx('Suggested: ','Рекомендуем: ')+LEVELS[suggest]:'') :tx('Learn: selected blocks · Levels','Learn: выбранные колоды · Уровни');
-  el.onclick=()=>openWelcome(false);
- }
+ const el=$('#wfLevelBlocks');if(!el||!globalThis.WFPlacement)return;
+ const suggest=levelRecommendation();
+ el.textContent=levelPath()?tx('Learn by level: ','Обучение по уровню: ')+LEVELS[levelPlan.level]+(suggest!=null?' · '+tx('Suggested: ','Рекомендуем: ')+LEVELS[suggest]:'') :tx('Learn: selected blocks · Levels','Learn: выбранные колоды · Уровни');
+ el.onclick=()=>openWelcome(false);
 }
 function renderWelcome(){
  let el=$('#wfWelcome');
@@ -3261,7 +3257,7 @@ function paintVocabBulk(){
  const active=!!VOCAB_BULK,toggle=$('#vocabBulkToggle'),del=$('#vocabBulkDelete'),section=$('#blocks');
  if(!toggle||!del)return;
  section.classList.toggle('bulk-mode',active);section.classList.toggle('bulk-busy',VOCAB_DELETING);
- toggle.textContent=VOCAB_DELETING?tx('Deleting…','Удаление…'):active?tx('Cancel','Отмена'):tx('Select','Выбрать');toggle.disabled=VOCAB_DELETING;toggle.setAttribute('aria-pressed',String(active));
+ toggle.hidden=!active;toggle.textContent=VOCAB_DELETING?tx('Deleting…','Удаление…'):tx('Cancel','Отмена');toggle.disabled=VOCAB_DELETING;toggle.setAttribute('aria-pressed',String(active));
  del.hidden=!active||!VOCAB_SELECTED.size;del.disabled=VOCAB_DELETING;del.title=tx('Delete selected','Удалить выбранное');del.setAttribute('aria-label',del.title);
  const title=$('#blocksTitle');title.textContent=active?tx('Selected: ','Выбрано: ')+VOCAB_SELECTED.size:VOCAB_BLOCK===null?tx('Vocabulary','Словарь'):t('blockNames')[VOCAB_BLOCK]||'';
  $('#bSearch').disabled=VOCAB_DELETING||VOCAB_BULK==='blocks';$('#vocabBack').disabled=VOCAB_DELETING;
@@ -3314,7 +3310,7 @@ async function deleteVocabSelection(explicit=null){
  }catch(e){if(deleted){clearVocabBulk();refreshAfterDelete()}toast(tx('Could not complete deletion: ','Не удалось завершить удаление: ')+e.message)}
  finally{VOCAB_DELETING=false;renderBlocks()}
 }
-$('#vocabBulkToggle').onclick=()=>{if(VOCAB_DELETING)return;if(VOCAB_BULK)clearVocabBulk();else {VOCAB_BULK=VOCAB_BLOCK!==null||$('#bSearch').value.trim()?'words':'blocks';VOCAB_SELECTED.clear();WFSpeech.stop()}renderBlocks()};
+$('#vocabBulkToggle').onclick=()=>{if(VOCAB_DELETING||!VOCAB_BULK)return;clearVocabBulk();renderBlocks()};
 $('#vocabBulkDelete').onclick=()=>deleteVocabSelection();
 function blockSelection(i){const on=SEL.has(i);return `<button type="button" class="vocab-select vocab-study-check${on?' sel':''}" data-pick="${i}" aria-pressed="${on}" aria-label="${tx('Include in study','Включить в обучение')}" title="${tx('Include in study','Включить в обучение')}">${on?'✓':''}</button>`}
 function groupStudySelection(indices){const n=indices.filter(i=>SEL.has(i)).length,all=n===indices.length,partial=n>0&&!all;return `<button type="button" class="vocab-study-check vocab-group-check${all?' sel':''}${partial?' partial':''}" data-study-group="${indices.join(',')}" aria-pressed="${all?'true':partial?'mixed':'false'}" aria-label="${tx('Select all blocks for study','Выбрать все блоки для обучения')}" title="${tx('Select all blocks for study','Выбрать все блоки для обучения')} · ${n}/${indices.length}">${all?'✓':partial?'−':''}</button>`}
@@ -3861,7 +3857,7 @@ function renderBlocks(){
  vocabularyDirty=false;
  const names=t('blockNames');if(VOCAB_BLOCK!==null&&!names[VOCAB_BLOCK])VOCAB_BLOCK=null;
  const detail=VOCAB_BLOCK!==null,header=$('#vocabBack'),list=$('#blist');
- header.hidden=!detail;header.setAttribute('aria-label',tx('Back to categories','Назад к подборкам'));$('#vocabAddCategory').textContent=tx('+ Add category','+ Создать подборку');$('#blocksTitle').textContent=detail?names[VOCAB_BLOCK]:tx('Vocabulary','Словарь');$('#blocksSub').textContent=detail?'':tx('Choose categories for learning separately from browsing.','Выбор категорий для обучения не зависит от просмотра.');$('#blocksSub').hidden=detail;
+ header.hidden=!detail;header.setAttribute('aria-label',tx('Back to categories','Назад к подборкам'));$('#vocabAddCategory').textContent=tx('+ Block','+ Блок');$('#blocksTitle').textContent=detail?names[VOCAB_BLOCK]:tx('Vocabulary','Словарь');
  $('#bSearch').placeholder=detail?tx('Search this deck · EN / RU','Поиск в колоде · EN / RU'):tx('Search words · EN / RU','Поиск слов · EN / RU');$('#createBlockBtn').textContent=tx('+ Word','+ Слово');
  const reader=$('#importReadingBtn');if(reader&&window.WFReading){reader.hidden=detail;reader.textContent=tx('Book or subtitles','Книга или субтитры');reader.onclick=WFReading.open}
  $('#vocabAddCategory').hidden=detail;$('#importAnkiBtn').textContent=tx('Import deck (.apkg)','Импорт колоды (.apkg)');
@@ -3872,15 +3868,16 @@ function renderBlocks(){
  }else{
   const custom=names.map((n,i)=>n&&i>=3?i:-1).filter(i=>i>=0),archive=[0,1].filter(i=>names[i]),{standalone,groups}=vocabularyDecks(custom);
   const audit=duplicateCardReport();
-  list.innerHTML=`<p class="mu ui-advanced" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p><div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details>`;
+  list.innerHTML=`<div class="vocab-group">${names[2]?vocabularyCategory(2):''}</div>${custom.length?`<h3 class="vocab-group-label">${tx('Collections','Подборки')}</h3>${standalone.length?`<div class="vocab-group">${standalone.map(i=>vocabularyCategory(i)).join('')}</div>`:''}${[...groups].map(([root,indices])=>vocabularyDeckHTML(root,indices)).join('')}`:'<p class="mu vocab-empty">'+tx('Import a deck or add a category.','Импортируйте колоду или создайте подборку.')+'</p>'}<details class="vocab-archive" ${VOCAB_ARCHIVE?'open':''}><summary>${tx('Archive · starter vocabulary','Архив · базовый словарь')} <span class="mu">${archive.filter(i=>SEL.has(i)).length} / ${archive.length} ${tx('selected','выбрано')}</span></summary><div class="vocab-group">${archive.map(i=>vocabularyCategory(i)).join('')}</div></details><p class="mu ui-advanced" style="font-size:12px;margin:6px 0 10px">${tx('Duplicate words: ','Повторяющихся слов: ')}${audit.duplicateWords} · ${tx('extra cards: ','лишних карточек: ')}${audit.extraCards} · ${tx('total: ','всего: ')}${audit.total}</p>`;
   if(!VOCAB_BULK){
    const group=list.querySelector('.vocab-group');
+   if(globalThis.WFPlacement){const level=document.createElement('button');level.type='button';level.id='wfLevelBlocks';level.className='pill vocab-level-access';group.after(level)}
    mountSentenceFavorites(group);
    if(W.some(readingCard)){
     const btn=document.createElement('button');btn.className='pill';btn.id='translateReading';
     btn.textContent=tx('Translate · Harry Potter + The Office','Перевести · Harry Potter + The Office');
     btn.onclick=()=>openTranslationBatch(W.filter(readingCard),true);
-    group.before(btn);
+    list.append(btn);
    }
   }
   list.querySelectorAll('.vocab-deck').forEach((el,j)=>{const root=[...groups.keys()][j];el.addEventListener('toggle',()=>{if(!el.isConnected||VOCAB_BULK)return;if(el.open)VOCAB_DECK_OPEN.add(root);else VOCAB_DECK_OPEN.delete(root)})});
@@ -3928,6 +3925,39 @@ let vocabSwipeGesture=null,vocabSwipeClickUntil=0;
 function closeVocabSwipe(except=null){document.querySelectorAll('#blocks .vocab-swipe.is-open').forEach(el=>{if(el!==except){el.classList.remove('is-open');el.querySelector(':scope > .vocab-swipe-delete')?.setAttribute('tabindex','-1')}})}
 function setVocabSwipe(row,open){closeVocabSwipe(row);row.classList.toggle('is-open',open);row.querySelector(':scope > .vocab-swipe-delete')?.setAttribute('tabindex',open?'0':'-1');row.style.removeProperty('--vocab-swipe-offset')}
 const vocabScreen=$('#blocks');
+// A long press enters destructive selection, never changes study checkboxes.
+let vocabHold=null,vocabHoldSuppress=false,vocabHoldRelease=0;
+function vocabHoldTarget(target){
+ if(basicInterface()||VOCAB_BULK||VOCAB_DELETING||target.closest('[data-pick],[data-study-group],[data-swipe-kind]'))return null;
+ const category=target.closest('.vocab-category-main[data-exp]');
+ if(category)return {row:category,kind:'blocks',keys:+category.dataset.exp>=3?[category.dataset.exp]:[]};
+ const word=target.closest('.vocab-word-main[data-vocab-word],#bResults .row[data-w]');
+ if(word)return {row:word,kind:'words',keys:[word.dataset.vocabWord||word.dataset.w]};
+ const summary=target.closest('.vocab-deck > summary');
+ if(summary)return {row:summary,kind:'blocks',keys:summary.parentElement.dataset.vocabDeck.split(',')};
+ return null;
+}
+function cancelVocabHold(){if(vocabHold){clearTimeout(vocabHold.timer);vocabHold=null}}
+function beginVocabBulk(target){
+ if(!target.row.isConnected||!vocabScreen.classList.contains('on')||basicInterface()||VOCAB_BULK||VOCAB_DELETING)return false;
+ VOCAB_BULK=target.kind;VOCAB_SELECTED=new Set(target.keys);WFSpeech.stop();closeVocabSwipe();vocabSwipeGesture=null;renderBlocks();return true;
+}
+vocabScreen.addEventListener('pointerdown',e=>{
+ cancelVocabHold();vocabHoldSuppress=false;vocabHoldRelease=0;
+ if(e.button!==0||e.isPrimary===false)return;
+ const target=vocabHoldTarget(e.target);if(!target)return;
+ const hold={...target,id:e.pointerId,x:e.clientX,y:e.clientY};
+ hold.timer=setTimeout(()=>{if(vocabHold!==hold)return;vocabHold=null;if(beginVocabBulk(hold))vocabHoldSuppress=true},500);
+ vocabHold=hold;
+});
+document.addEventListener('pointermove',e=>{const h=vocabHold;if(h&&h.id===e.pointerId&&Math.hypot(e.clientX-h.x,e.clientY-h.y)>10)cancelVocabHold()});
+function finishVocabHold(e){if(vocabHold?.id===e.pointerId)cancelVocabHold();if(vocabHoldSuppress)vocabHoldRelease=Date.now()+450}
+document.addEventListener('pointerup',finishVocabHold);document.addEventListener('pointercancel',finishVocabHold);
+window.addEventListener('blur',cancelVocabHold);document.addEventListener('visibilitychange',cancelVocabHold);
+vocabScreen.addEventListener('contextmenu',e=>{if(vocabHold||vocabHoldSuppress||vocabHoldTarget(e.target))e.preventDefault()});
+vocabScreen.addEventListener('keydown',e=>{if(e.shiftKey&&(e.key==='Enter'||e.key===' ')){const target=vocabHoldTarget(e.target);if(target){e.preventDefault();beginVocabBulk(target)}}});
+vocabScreen.addEventListener('click',e=>{if(vocabHoldSuppress&&(!vocabHoldRelease||Date.now()<vocabHoldRelease)){e.preventDefault();e.stopImmediatePropagation();vocabHoldSuppress=false}},true);
+
 vocabScreen.addEventListener('pointerdown',e=>{
  if(basicInterface()||VOCAB_BULK||VOCAB_DELETING||e.button>0||e.target.closest('[data-swipe-kind]'))return;
  const row=e.target.closest('.vocab-swipe');closeVocabSwipe(row);if(!row)return;

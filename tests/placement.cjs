@@ -29,10 +29,10 @@ function app(seed={}){
 }
 {
  const a=app();assert(a.$('#introSkip'));a.click('#introSkip');assert.equal(a.ev('levelPlan.level'),0);assert(a.ev('levelPath()'));assert(!a.$('#wfWelcome'));assert(a.ev("queueFor('learn').every(w=>WFPlacement.levelOf(w)===0)"));
- a.click('#wfLevelHome');a.click('#placementTest');
+ assert(!a.$('#wfLevelHome'));a.click('[data-go="blocks"]');a.click('#wfLevelBlocks');a.click('#placementTest');
  for(let i=0;i<60&&a.$('#placementPass');i++)a.click('#placementPass');
  assert(a.$('#placementAccept'));const before=a.ev('JSON.stringify(PROG)');a.click('#placementAccept');assert.equal(a.ev('levelPlan.level'),0);assert.equal(a.ev('JSON.stringify(PROG)'),before);
- a.click('#wfLevelHome');a.click('#placementBlocks');assert(!a.ev('levelPath()'));assert(a.ev("queueFor('learn').length")>1);
+ a.click('#wfLevelBlocks');a.click('#placementBlocks');assert(!a.ev('levelPath()'));assert(a.ev("queueFor('learn').length")>1);
  a.dom.window.close();
 }
 {
