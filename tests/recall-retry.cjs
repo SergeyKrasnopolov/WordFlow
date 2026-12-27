@@ -60,11 +60,15 @@ function app(seed={}){
    x.click('[data-go="'+mode+'"]');const id=ev('NAV.'+mode+'.cur().id'),progress=ev('JSON.stringify(PROG)');
    const answer=x.$('#'+mode+' .kbinput');answer.value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');await wait(400);
    assert(x.$('#'+mode+' .wc.open'),'correct recall opened');
-   x.click('[data-go="free"]');x.click('[data-go="'+mode+'"]');assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('NAV.'+mode+'.cur().id'),id);assert.equal(ev('JSON.stringify(PROG)'),progress);
-   x.$('#'+mode+' .kbinput').value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');
-   Object.defineProperty(x.w.document,'hidden',{value:true,configurable:true});x.w.document.dispatchEvent(new x.w.Event('visibilitychange'));await wait(400);
+   const clock=x.w.Date.now;let shift=0;x.w.Date.now=()=>clock()+shift;
+   x.click('[data-go="free"]');shift+=1000;x.click('[data-go="'+mode+'"]');assert(x.$('#'+mode+' .wc.open'),'quick return keeps correct answer');
+   x.click('[data-go="free"]');shift+=5100;x.click('[data-go="'+mode+'"]');assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('NAV.'+mode+'.cur().id'),id);assert.equal(ev('JSON.stringify(PROG)'),progress);
+   x.$('#'+mode+' .kbinput').value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');await wait(400);
+   const visible=hidden=>{Object.defineProperty(x.w.document,'hidden',{value:hidden,configurable:true});x.w.document.dispatchEvent(new x.w.Event('visibilitychange'))};
+   visible(true);shift+=1000;visible(false);assert(x.$('#'+mode+' .wc.open'),'quick background return keeps correct answer');
+   visible(true);shift+=2500;visible(true);shift+=2600;visible(false);
    assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('JSON.stringify(PROG)'),progress);
-   Object.defineProperty(x.w.document,'hidden',{value:false,configurable:true});
+   x.w.Date.now=clock;
   }
   x.dom.window.close();
  }

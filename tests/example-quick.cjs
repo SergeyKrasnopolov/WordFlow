@@ -47,14 +47,14 @@ function app(seed={},db=new IDBFactory()){
  const c=app({wf_example_actions:JSON.stringify('swipe')});c.click('[data-go="learn"]');const row=c.$('#learn .ex[data-idx="0"]'),arrow=row.querySelector('.trex'),actions=row.querySelector('.example-quick-actions');
  const opened=()=>row.classList.contains('example-quick-open');
  const full=()=>row.classList.contains('example-quick-full');
- const gesture=(dir=-1)=>{const stage=full()?2:opened()?1:0,offset=stage===2?-176:stage===1?-148:0;
- for(const [type,clientX] of [['pointerdown',200],...[20,64,108,144,176].map(d=>['pointermove',200+dir*d]),['pointerup',200+dir*176]]){
-  const event=new c.w.MouseEvent(type,{bubbles:true,clientX,clientY:100});Object.defineProperty(event,'pointerId',{value:1});row.querySelector('.example-play').dispatchEvent(event);
+ const gesture=(dir=-1,distance=144,target=row.querySelector('.example-play'))=>{const stage=full()?2:opened()?1:0,offset=stage===2?-176:stage===1?-148:0;
+ for(const [type,clientX] of [['pointerdown',200],...[distance/2,distance].map(d=>['pointermove',200+dir*d]),['pointerup',200+dir*distance]]){
+  const event=new c.w.MouseEvent(type,{bubbles:true,clientX,clientY:100});Object.defineProperty(event,'pointerId',{value:1});target.dispatchEvent(event);
   if(type==='pointermove'){
    assert(row.classList.contains('sentence-dragging'));
-   assert.equal(row.style.getPropertyValue('--sentence-offset'),Math.max(stage===0?-148:-176,Math.min(0,offset+clientX-200))+'px');
+   assert.equal(row.style.getPropertyValue('--sentence-offset'),Math.max(-176,Math.min(0,offset+clientX-200))+'px');
    assert.equal(c.w.getComputedStyle(actions).visibility,'visible');
-   for(const el of [row.querySelector('.exhead'),actions])assert.equal(c.w.getComputedStyle(el).translate,'var(--sentence-offset,0px)');
+   assert.equal(c.w.getComputedStyle(row.querySelector('.exhead')).translate,'var(--sentence-offset,0px)');assert.equal(c.w.getComputedStyle(actions).translate,'calc(var(--sentence-travel,176px) + var(--sentence-offset,0px))');
   }
  }row.click()};
  const displayOf=el=>c.w.getComputedStyle(el).display;
@@ -82,7 +82,7 @@ function app(seed={},db=new IDBFactory()){
  await c.ev('WFAudio.put(exampleKey(NAV.learn.cur(),0),new Blob(["mine"]))');
  gesture();assert(opened()&&!full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,-1);
  actions.querySelector('.example-quick-delete').click();assert(row.querySelector('.example-quick-confirm').hidden);
- gesture();assert(full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,0);const ghost=new c.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1});actions.querySelector('.example-quick-delete').dispatchEvent(ghost);assert(ghost.defaultPrevented);assert(row.querySelector('.example-quick-confirm').hidden);
+ gesture(-1,24,actions.querySelector('.study-book'));assert(full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,0);gesture(1,40,actions.querySelector('.example-quick-delete'));assert(!opened()&&!full());gesture(-1,176);assert(full());assert.equal(actions.querySelector('.example-quick-delete').tabIndex,0);const ghost=new c.w.MouseEvent('click',{bubbles:true,cancelable:true,detail:1});actions.querySelector('.example-quick-delete').dispatchEvent(ghost);assert(ghost.defaultPrevented);assert(row.querySelector('.example-quick-confirm').hidden);
  actions.querySelector('.example-quick-delete').click();assert(!row.querySelector('.example-quick-confirm').hidden);
  assert(!row.querySelector('[data-quick-delete-translation]').hidden);assert.equal(c.ev('JSON.stringify(NAV.learn.cur().ex)'),orig);
  row.querySelector('[data-quick-delete-translation]').click();await wait(60);

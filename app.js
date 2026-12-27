@@ -164,7 +164,7 @@ function refreshProgressViews(){
 }
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
-function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from!==id)clearExampleUndo();if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.resetRecalled?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from!==id)clearExampleUndo();if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.leaveRecall?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].returnRecall?.();NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 // A tap that began on a card cannot turn into a navigation tap when the
 // layout changes under the finger (e.g. hiding a translation or keyboard).
 let navigationPress=null;
@@ -947,7 +947,7 @@ function exampleQuickHTML(){
  <div class="example-quick-actions" role="group" aria-label="${tx('Example actions','Действия с примером')}">${[['edit',tx('Correct','Исправить')],['copy',tx('Copy','Копировать')],['delete',tx('Delete','Удалить')]].map(([key,label])=>`<button type="button" class="pill example-quick-${key}" data-example-action="${key}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[key]}</svg><span>${label}</span></button>`).join('')}<button type="button" class="pill" data-example-action="cancel" hidden>${t('cancel')}</button></div>
  <div class="example-quick-confirm" hidden role="group" aria-label="${tx('Confirm changes','Подтвердить изменения')}"><p role="status"></p><div><button type="button" class="pill" data-quick-cancel>${t('cancel')}</button><button type="button" class="pill danger" data-quick-delete-translation hidden>${tx('Delete translation','Удалить перевод')}</button><button type="button" class="pill" data-quick-confirm>${tx('Confirm','Подтвердить')}</button></div></div><p class="example-quick-error" role="status" hidden></p>`
 }
-function exampleGesture(dx,dy){return Math.abs(dx)>=30&&Math.abs(dx)>Math.abs(dy)*1.3}
+function exampleGesture(dx,dy,min=30){return Math.abs(dx)>=min&&Math.abs(dx)>Math.abs(dy)*1.3}
 let quickExampleSaving=false,exampleUndo=null;
 function clearExampleUndo(screen=null){
  if(!exampleUndo||screen&&exampleUndo.screen!==screen)return;
@@ -1275,7 +1275,7 @@ function bindExampleQuick(root,w){
   row.addEventListener('pointerdown',e=>{
    if(e.isPrimary!==false&&e.button===0)suppress=0;
    if(EXAMPLE_ACTION_MODE!=='swipe'||!quickExampleVisible(root,row)||quickExampleSaving||!editor.hidden||!banner.hidden||anotherDraft()||e.button>0||e.isPrimary===false||!q('.example-study').hidden)return;
-   if(!e.target.closest('.exhead,.example-quick-actions')||e.target.closest('.sentence-star,.vrec,.trex,input,textarea'))return;
+   if((!e.target.closest('.exhead,.example-quick-actions,.ex-tr')&&e.target!==row)||e.target.closest('input,textarea,.inline-tools'))return;
    suppress=0;
    const stage=swipeStage();gesture={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false,stage,offset:stage===2?-travel:stage===1?-firstTravel:0};
   });
@@ -1289,15 +1289,16 @@ function bindExampleQuick(root,w){
     g.horizontal=true;row.classList.add('sentence-dragging');
     try{row.setPointerCapture?.(e.pointerId)}catch(_){}
    }
-   row.style.setProperty('--sentence-offset',Math.max(g.stage===0?-firstTravel:-travel,Math.min(0,g.offset+dx))+'px');
+   row.style.setProperty('--sentence-offset',Math.max(-travel,Math.min(0,g.offset+dx))+'px');
   });
   row.addEventListener('pointerup',e=>{
    const g=gesture;if(!g||g.id!==e.pointerId)return;
    resetDrag();if(EXAMPLE_ACTION_MODE!=='swipe')return;
    const dx=e.clientX-g.x,dy=e.clientY-g.y;
-   if(!exampleGesture(dx,dy)){if(g.horizontal)suppress=Date.now()+450;return}
+   const valid=exampleGesture(dx,dy,g.stage===1&&dx<0?16:30);
+   if(!valid){if(g.horizontal)suppress=Date.now()+450;return}
    root.querySelectorAll('.example-quick-open').forEach(el=>{if(el!==row)el.resetQuickExample?.()});
-   row.setQuickSwipe(dx<0?Math.min(2,g.stage+1):Math.max(0,g.stage-1));
+   row.setQuickSwipe(dx>0?0:g.stage>0||-dx>=travel-8?2:1);
    suppress=Date.now()+450;e.stopPropagation();
   });
   row.addEventListener('pointercancel',resetDrag);
@@ -1638,7 +1639,8 @@ function restoreStudyQueue(ids,mode){
 }
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=null,reviewSource='review',started=false,pending=null,reviewEdits=Object.create(null);
- let visits=[],restoredRecallOnLoad=false;
+ let visits=[],restoredRecallOnLoad=false,recallAwayAt=null;
+ const recallGrace=5000;
  const sessionKey='wf_session_'+mode;
  try{
   const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');
@@ -1648,7 +1650,7 @@ function deck(steps,box,mode,screenId){
    // so a word becoming due again receives a new FSRS review, not a correction.
    if(x.reviewEditsByIndex&&typeof x.reviewEditsByIndex==='object')reviewEdits=Object.assign(Object.create(null),x.reviewEditsByIndex);
    else for(let k=0;k<highWater;k++){const record=x.reviewEdits?.[queue[k].id];if(record)reviewEdits[k]=record}
-  }pending=mode==='review'&&i<highWater&&!reviewEdits[i]?null:x.ui||null;restoredRecallOnLoad=!!pending?.success}}catch(e){}
+  }pending=mode==='review'&&i<highWater&&!reviewEdits[i]?null:x.ui||null;recallAwayAt=Number.isFinite(x.recallAwayAt)?x.recallAwayAt:null;restoredRecallOnLoad=!!pending?.success&&(recallAwayAt===null||Date.now()-recallAwayAt>=recallGrace||Date.now()<recallAwayAt)}}catch(e){}
  if(!queue)queue=queueFor(mode);
  else if(mode==='learn'){
   // Progress sync may introduce pending recalls absent from this device's session.
@@ -1657,7 +1659,7 @@ function deck(steps,box,mode,screenId){
   if(missing.length)queue.splice(Math.max(i+1,highWater),0,...missing);
  }
  let inputTimer;
- function save(){clearTimeout(inputTimer);if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,...(mode==='review'?{reviewEditsByIndex:reviewEdits}:{visits})});}
+ function save(){clearTimeout(inputTimer);if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,recallAwayAt,...(mode==='review'?{reviewEditsByIndex:reviewEdits}:{visits})});}
  // Only pending encounters count as queued. Previously graded words may
  // become due again (including within this very session).
  function appendDueReviews(){
@@ -1945,7 +1947,7 @@ function deck(steps,box,mode,screenId){
   const boundary=Math.max(i+1,highWater);
   queue=[...queue.slice(0,boundary),w,...queue.slice(boundary).filter(item=>item.id!==w.id)];
   save();
- },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,refreshDue,resetRecalled:(preserveDraft=false)=>{const ui=NAV[screenId].capture?.();if(!ui?.success||(mode==='learn'&&!ui.recall))return false;const draft=preserveDraft?$(box).querySelector('.own-example-text')?.value:'';pending=null;draw(false,true);if(draft){const field=$(box).querySelector('.own-example-text');if(field){field.value=draft;field.dispatchEvent(new Event('input',{bubbles:true}))}}save();return true},redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{visits=[];started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
+ },prioritize:w=>{if(!started)return;const previous=queue.slice(0,i);const rest=queue.slice(i).filter(x=>x.id!==w.id);queue=[...previous,w,...rest];pending=null;draw();save()},save,resume,refreshDue,leaveRecall:()=>{if(recallAwayAt===null)recallAwayAt=Date.now();save()},returnRecall:()=>{if(recallAwayAt===null)return;const elapsed=Date.now()-recallAwayAt;recallAwayAt=null;if(elapsed>=recallGrace||elapsed<0)NAV[screenId].resetRecalled(true);save()},resetRecalled:(preserveDraft=false)=>{const ui=NAV[screenId].capture?.();if(!ui?.success||(mode==='learn'&&!ui.recall))return false;const draft=preserveDraft?$(box).querySelector('.own-example-text')?.value:'';pending=null;draw(false,true);if(draft){const field=$(box).querySelector('.own-example-text');if(field){field.value=draft;field.dispatchEvent(new Event('input',{bubbles:true}))}}save();return true},redraw:(skipAutoplay=false)=>{pending=NAV[screenId].capture?.();draw(false,skipAutoplay)},restart,append,startWith:w=>{visits=[];started=true;pending=null;reviewSource='manual';queue=[w,...queueFor(mode).filter(x=>x.id!==w.id)];i=0;highWater=0;reviewEdits=Object.create(null);draw();save()},cur:()=>queue[i],remaining:()=>started?queue.slice(i):queueFor(mode)};
  draw();
 }
 let restoringBackup=false;
@@ -2006,9 +2008,10 @@ window.WordFlowLibraryApply=async(initial,changes)=>{
  }finally{if(!applied)body.inert=wasInert}
 };
 window.WordFlowPrepareCloudReload=active=>{restoringBackup=!!active;if(active){WFSpeech.stop();resetMicrophone()}};
-window.addEventListener('pagehide',()=>{closeMicTest();if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}resetMicrophone()});
-window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV.learn?.save();NAV.review?.save()}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){MIC_TEST?.audio?.pause();if(!restoringBackup){const id=document.querySelector('.scr.on')?.id;NAV[id]?.resetRecalled?.(true);NAV.learn?.save();NAV.review?.save()}resetMicrophone()}});
+window.addEventListener('pagehide',()=>{closeMicTest();if(!restoringBackup){NAV[document.querySelector('.scr.on')?.id]?.leaveRecall?.();NAV.learn?.save();NAV.review?.save()}resetMicrophone()});
+window.addEventListener('beforeunload',()=>{if(!restoringBackup){NAV[document.querySelector('.scr.on')?.id]?.leaveRecall?.();NAV.learn?.save();NAV.review?.save()}});
+window.addEventListener('pageshow',()=>{if(!restoringBackup&&!document.hidden)NAV[document.querySelector('.scr.on')?.id]?.returnRecall?.()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){MIC_TEST?.audio?.pause();if(!restoringBackup){const id=document.querySelector('.scr.on')?.id;NAV[id]?.leaveRecall?.();NAV.learn?.save();NAV.review?.save()}resetMicrophone()}else if(!restoringBackup)NAV[document.querySelector('.scr.on')?.id]?.returnRecall?.()});
 deck('#lsteps','#lcard','learn','learn');deck('#rsteps','#rcard','review','review');
 // Check active Review even while the completion screen is visible. Card
 // transitions and resume also check synchronously so there is no empty flash.

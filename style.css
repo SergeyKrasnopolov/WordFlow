@@ -1283,9 +1283,9 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
  grid-area:1/1;min-width:0;translate:var(--sentence-offset,0px);transition:translate .17s ease-out
 }
 :root[data-example-actions=swipe] .card.wc.open:not(.practicing) .ex:not(.example-quick-editing)>.example-quick-actions{
- display:grid;grid-area:1/1/2/2;position:absolute;inset:0 auto var(--sentence-gap,0px) 100%;z-index:1;
+ display:grid;grid-area:1/1/2/2;position:absolute;inset:0 0 var(--sentence-gap,0px) auto;z-index:1;
  grid-template-columns:repeat(4,40px);gap:4px;margin:auto 0;width:172px;height:38px;
- translate:var(--sentence-offset,0px);visibility:hidden;pointer-events:none;
+ translate:calc(var(--sentence-travel,176px) + var(--sentence-offset,0px));visibility:hidden;pointer-events:none;
  transition:translate .17s ease-out,visibility 0s .17s
 }
 :root[data-example-actions=swipe] .card.wc.open:not(.practicing) .ex:not(.example-quick-editing):is(.sentence-dragging,.example-quick-open)>.example-quick-actions{
@@ -1301,7 +1301,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 :root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions .pill{height:38px;padding:0;border-radius:11px;color:var(--mu)}
 :root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions .study-book{color:var(--ac)}
 :root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions .example-quick-delete{color:var(--bad)}
-:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-copy{order:-1}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-copy{order:-1;grid-column:1;grid-row:1}
 :root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing) .example-quick-actions svg{height:18px;width:18px}
 :root[data-example-actions=swipe] .card.wc .example-quick-editor{position:relative}
 :root[data-example-actions=swipe] .card.wc .example-quick-editor .editor-trash{position:absolute;right:0;top:0;display:grid;place-items:center;width:34px;height:34px;padding:0;color:var(--mu)}
@@ -1378,3 +1378,8 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 #blocks #bSearch{margin-bottom:8px}
 #blocks .vocab-level-access{display:block;width:100%;margin:12px 0;text-align:left;padding:12px 14px;color:var(--ac);border:1px solid var(--ln);border-radius:12px;background:var(--s1)}
 .vocab-category-main,.vocab-word-main,#bResults .row,.vocab-deck>summary{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y}
+
+/* Pin the whole sentence toolbar to the right edge when fully revealed. */
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing)>.example-quick-actions>.example-quick-edit{grid-column:2;grid-row:1}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing)>.example-quick-actions>.study-book{grid-column:3;grid-row:1}
+:root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing)>.example-quick-actions>.example-quick-delete{grid-column:4;grid-row:1}
