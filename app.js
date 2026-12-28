@@ -987,7 +987,7 @@ function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.qu
  };
  root.showDefinitionAudio=key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)paint(n)};
  root.activeDefinitionKey=()=>parts[index]?.key;
- const move=d=>{if(translation.querySelector('textarea')||root.querySelector('.ex-tr.show textarea,.example-quick-editor:not([hidden])')){toast(tx('Save or cancel the translation first','Сохраните или отмените правку перевода'));return}const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();root.studyAudio?.cancelQueue();if(parts.some(p=>p.key===WFSpeech.current()?.key)||root.studyAudio?.ownsCurrent())WFSpeech.stop();paint(n);root.studyAudio?.select(parts[n].key)};
+ const move=d=>{if(translation.querySelector('textarea')||root.querySelector('.ex-tr.show textarea,.example-quick-editor:not([hidden])')){toast(tx('Save or cancel the translation first','Сохраните или отмените правку перевода'));return}const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();root.studyAudio?.cancelQueue();if(parts.some(p=>p.key===WFSpeech.current()?.key)||root.studyAudio?.ownsCurrent())WFSpeech.stop();paint(n);if(translation.classList.contains('show'))generateCardTranslation(translation,w,true);root.studyAudio?.select(parts[n].key)};
  if(nav){nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
  bindMeaningSwipe(area,translation,move,()=>index,parts.length)}
  paint(0);
@@ -1062,10 +1062,10 @@ function refreshQuickExampleCards(w){
   const own=root.querySelector('.own-example'),ownOpen=own?.open,ownText=own?.querySelector('.own-example-text')?.value;
   NAV[mode].redraw(true);
   const fresh=$('#'+mode+' .wc');if(!fresh)continue;
-  if(wordOpen)fresh.querySelector('.trword').click();
-  if(defOpen)fresh.querySelector('.trdef').click();
+  if(wordOpen)fresh.openCardTranslation(fresh.querySelector('.trword'),false);
+  if(defOpen)fresh.openCardTranslation(fresh.querySelector('.trdef'),false);
   if(definition)fresh.showDefinitionAudio?.(definition);
-  fresh.querySelectorAll('.ex[data-idx]').forEach(row=>{if(expanded.has(row.quickExampleKey)){row.querySelector('.trex').click();}});
+  fresh.querySelectorAll('.ex[data-idx]').forEach(row=>{if(expanded.has(row.quickExampleKey)){fresh.openCardTranslation(row.querySelector('.trex'),false);}});
   const newOwn=fresh.querySelector('.own-example');if(newOwn&&own){newOwn.open=ownOpen;const input=newOwn.querySelector('.own-example-text');if(ownText){input.value=ownText;input.dispatchEvent(new Event('input',{bubbles:true}))}}
   NAV[mode].save();
  }
@@ -1275,7 +1275,7 @@ function bindExampleQuick(root,w){
    if(!available())return;report('');
    if(editor.hidden){if(!finishOther())return;const item=current();if(!item)return;
     if(EXAMPLE_ACTION_MODE==='swipe'){
-     if(!q('.ex-tr.show'))q('.trex').click();
+     if(!q('.ex-tr.show'))root.openCardTranslation(q('.trex'),false);
      row.setQuickSwipe?.(0);row.classList.add('quick-direct');
     }
     before=item.slice();stopCardRecording();root.studyAudio?.cancelQueue();WFSpeech.stop();
@@ -1874,11 +1874,12 @@ function deck(steps,box,mode,screenId){
    if(!open){if(exampleUndo?.screen===screenId)clearExampleUndo(screenId);button.closest('.ex')?.resetQuickExample?.()}
   }
   const arrows=root.querySelectorAll('.trword,.trdef,.trex');
-  for(const button of arrows)button.onclick=()=>{
+  root.openCardTranslation=(button,automatic)=>{
    const open=!button.classList.contains('open');
    for(const other of arrows)if(other.classList.contains('open'))showTranslation(other,false);
-   if(open)showTranslation(button,true);
+   if(open){showTranslation(button,true);if(automatic)generateCardTranslation(translationPanel(button),w,true)}
   };
+  for(const button of arrows)button.onclick=()=>root.openCardTranslation(button,true);
   root.studyWord=w;
   root.querySelector('.study-image-button').onclick=()=>openStudyImage(root,w);
   bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w);bindInlineDefinition(root,w);
@@ -3734,6 +3735,39 @@ function editWordTranslation(panel,w,task,remove=false){
  };
  field.value=remove?'':before;if(remove)save();else field.focus();
 }
+// Share a request across redraws and meaning switches. Opening a row is an
+// explicit translation action; restoring the display after editing is not.
+const cardTranslationPending=new Map(),autoTranslationDeclined=new Set();
+async function generateCardTranslation(panel,w,automatic=false){
+ const button=panel?.querySelector('[data-generate-card-translation]');
+ if(!button||button.disabled||!panel.classList.contains('show'))return;
+ const kind=panel.dataset.cardTranslation,index=Number(panel.dataset.translationIndex),task=cardTranslationTask(w,kind,index);
+ if(!task.source||!translationTaskCurrent(task,w)||!W.includes(w))return;
+ const profile=translationConsentKey(),key=JSON.stringify([profile,task.id,kind,index,task.source]);
+ let request=cardTranslationPending.get(key);
+ if(!request){
+  if(automatic&&!translationAllowed()&&autoTranslationDeclined.has(profile))return;
+  if(!translationConsentOK()){if(automatic)autoTranslationDeclined.add(profile);return}
+  autoTranslationDeclined.delete(profile);
+  request=(async()=>{
+   const value=await requestTranslation(task.source);
+   if(translationConsentKey()!==profile||!W.includes(w))return;
+   if(!await saveMissingTranslation(task,value)&&translationTaskCurrent(task,w))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
+   if(translationConsentKey()!==profile)return;
+   const current=W.find(x=>x.id===task.id);if(!current||cardTranslationTask(current,kind,index).source!==task.source)return;
+   const saved=kind==='word'?current.ru:kind==='definition'?definitionTranslation(current,index):current.ex?.[index]?.[3];
+   if(String(saved||'').trim())refreshCardTranslation(task,saved);
+  })();
+  cardTranslationPending.set(key,request);
+ }
+ const status=panel.querySelector('[role=status]');translationBusy(button,true);status.textContent='';
+ try{await request}
+ catch(error){if(button.isConnected)status.textContent=error.message||tx('Translation failed','Не удалось перевести')}
+ finally{
+  if(cardTranslationPending.get(key)===request)cardTranslationPending.delete(key);
+  if(button.isConnected)translationBusy(button,false);
+ }
+}
 function bindCardTranslations(root,w){
  root.querySelectorAll('[data-card-translation]').forEach(panel=>{
   panel.onclick=async e=>{
@@ -3751,19 +3785,7 @@ function bindCardTranslations(root,w){
     return;
    }
    if(e.target.closest('[data-copy-card-translation]')){const text=kind==='definition'?(root.querySelector('.definition-play')?.audioPart?.text||task.source):task.source;await copyTranslationSource(kind==='definition'?spokenDefinition(text):text,panel.querySelector('[role=status]'));return}
-   const button=e.target.closest('[data-generate-card-translation]');if(!button||button.disabled)return;
-   if(!task.source||!translationTaskCurrent(task,w)||!translationConsentOK())return;
-   const status=panel.querySelector('[role=status]');translationBusy(button,true);status.textContent='';
-   try{
-    const value=await requestTranslation(task.source);
-    if(!await saveMissingTranslation(task,value)&&translationTaskCurrent(task,w))throw Error(tx('Could not save translation.','Не удалось сохранить перевод.'));
-    const current=W.find(x=>x.id===task.id);if(!current||cardTranslationTask(current,kind,index).source!==task.source)return;
-    const saved=kind==='word'?current.ru:kind==='definition'?definitionTranslation(current,index):current.ex?.[index]?.[3];
-    if(!String(saved||'').trim())return;
-    // Do not redraw the study card or reset its in-progress answer or example draft.
-    refreshCardTranslation(task,saved);
-   }catch(error){if(button.isConnected)status.textContent=error.message||tx('Translation failed','Не удалось перевести')}
-   finally{if(button.isConnected)translationBusy(button,false)}
+   if(e.target.closest('[data-generate-card-translation]'))await generateCardTranslation(panel,w);
   }
  });
 }
