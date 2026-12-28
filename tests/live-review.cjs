@@ -34,6 +34,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  await grade('good');const twice=ev('state(W.find(w=>w.id==="attempt"))');
  assert.equal(twice.history.length,2);assert.equal(twice.last,hardDue);
  assert(!$('#review .wc'));assert.deepEqual(ids(),[]);
+ assert.equal($('#reviewToLearn').previousElementSibling.dataset.go,'home');
+ assert.equal($('#reviewToLearn').dataset.go,'learn');
+ assert.match($('#reviewToLearn').textContent,/10/);
  // Back edits only the most recent encounter, rather than adding a third review.
  click('#rprev');assert.deepEqual(ids(),['attempt']);await grade('hard');
  const corrected=ev('state(W.find(w=>w.id==="attempt"))');
@@ -50,5 +53,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  legacy.click('#nav [data-go="review"]');legacy.click('#rprev');legacy.click('#review .showbtn');legacy.click('#review [data-grade="good"]');await wait(30);
  assert.equal(legacy.ev('state(W.find(w=>w.id==="attempt")).history.length'),1);assert.equal(legacy.ev('state(W.find(w=>w.id==="attempt")).history[0].rating'),3);
  legacy.dom.window.close();
+ // Empty Review exposes Learn below Home, with the same day goal as Learn.
+ const empty=app({wf_daily_goal:'12'});empty.ev('storeJSON("wf_daily_learn",{date:dailyDate(),ids:["a","b","c"],extra:2})');
+ empty.click('#nav [data-go="review"]');
+ assert.equal(empty.$('#reviewToLearn').previousElementSibling.dataset.go,'home');
+ assert.match(empty.$('#reviewToLearn').textContent,/11/);
+ empty.ev('storeJSON("wf_daily_learn",{date:dailyDate(),ids:Array.from({length:15},(_,i)=>String(i)),extra:2});NAV.review.refreshDue()');
+ assert.match(empty.$('#reviewToLearn').textContent,/\(0\)/);
+ empty.click('#reviewToLearn');assert(empty.$('#learn.on'));assert(!empty.$('#learn #reviewToLearn'));assert.match(empty.$('#ldaily').textContent,/15 \/ 14/);
+ empty.dom.window.close();
  console.log('PASS: live Review additions, hard-card second visit, draft preservation, completion auto-resume, Back and old session migration');process.exit()
 })().catch(e=>{console.error(e);process.exit(1)});

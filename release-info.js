@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.94',date:'2026-12-28',changes:[{en:'After Review, go directly to Learn and see how many new words remain to today’s goal.',ru:'После Review можно сразу перейти в Learn и увидеть остаток новых слов до дневной цели.'}]},
   {version:'2.6.93',date:'2026-12-28',changes:[{en:'Save an individual definition with its star. Browse favorite definitions in Blocks; switching meanings preserves independent favorites.',ru:'Звёздочка для отдельного определения. Избранные определения доступны в Blocks; каждое значение сохраняется отдельно.'}]},
   {version:'2.6.92',date:'2026-12-27',changes:[{en:'Fix the old inline style that hid Delete even when the sentence swipe toolbar was fully open. All four actions now display in the original swipe layout.',ru:'Убрано старое правило, скрывавшее корзину даже при полном раскрытии меню свайпом. Все четыре действия отображаются в прежней компоновке.'}]},
   {version:'2.6.91',date:'2026-12-27',changes:[{en:'Fix the pencil on repeated Learn cards. The card menu and editor always open for the current card in Learn or Review.',ru:'Исправлен карандаш при повторном показе слова в Learn. Меню и редактор открываются для текущей карточки в Learn или Review.'}]},
