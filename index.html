@@ -121,14 +121,16 @@ html.highlight-word .card.wc.open:not(.practicing) :is(.study-target,.ex-tr b,.d
 .book-item[open] small{display:none}
  .sentence-footer{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .wc:not(.open) .sentence-footer,.wc.practicing .sentence-footer,.wc .example-quick-editing .sentence-footer{display:none}
-:is(.sentence-star,.word-label .favorite){background:transparent;border:0;border-radius:10px;display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;color:var(--tx);cursor:pointer;opacity:.18;transition:opacity .15s,color .15s}
-:is(.sentence-star,.word-label .favorite) svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round}
-:is(.sentence-star,.word-label .favorite)[aria-pressed=true]{color:#e4a626;opacity:1}
-:is(.sentence-star,.word-label .favorite)[aria-pressed=true] svg{fill:currentColor}
-:is(.sentence-star,.word-label .favorite):focus-visible{opacity:1;outline:2px solid var(--ac)}
-@media(hover:hover){:is(.sentence-star,.word-label .favorite):hover{opacity:1}}
+:is(.sentence-star,.definition-star,.word-label .favorite){background:transparent;border:0;border-radius:10px;display:inline-grid;place-items:center;flex:none;width:40px;height:40px;padding:0;color:var(--tx);cursor:pointer;opacity:.18;transition:opacity .15s,color .15s}
+:is(.sentence-star,.definition-star,.word-label .favorite) svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linejoin:round}
+:is(.sentence-star,.definition-star,.word-label .favorite)[aria-pressed=true]{color:#e4a626;opacity:1}
+:is(.sentence-star,.definition-star,.word-label .favorite)[aria-pressed=true] svg{fill:currentColor}
+:is(.sentence-star,.definition-star,.word-label .favorite):focus-visible{opacity:1;outline:2px solid var(--ac)}
+@media(hover:hover){:is(.sentence-star,.definition-star,.word-label .favorite):hover{opacity:1}}
  .hide-example-source .wc .sentence-footer,.hide-example-star .wc .sentence-star,.hide-example-star .vocab-word-detail .sentence-star,
 .wc.practicing .exhead .sentence-star{display:none}
+.hide-definition-star .wc .definition-star,.hide-definition-star .vocab-word-detail .definition-star{display:none!important}
+.wc .defrow>.definition-star{width:32px;height:32px;align-self:center;flex:none}
 .wc .exhead>.sentence-star{align-self:flex-end;width:32px;height:32px;margin:0 0 0 -4px}
 .sentence-end{display:none}
 @supports (anchor-scope: --sentence-end) and (left:anchor(--sentence-end left)){
@@ -136,16 +138,16 @@ html.highlight-word .card.wc.open:not(.practicing) :is(.study-target,.ex-tr b,.d
  html:not(.hide-example-star) .wc:not(.practicing) .ex .sentence-end{display:inline-block;width:28px;height:1em;vertical-align:middle;anchor-name:--sentence-end}
  .wc .exhead>.sentence-star{position:absolute;left:anchor(--sentence-end left);top:anchor(--sentence-end center);transform:translateY(-50%);margin:0;width:28px;height:28px}
 }
-#sentenceFavorites{border-radius:16px;background:var(--s1);padding:0 14px;margin:10px 0;color:var(--tx)}
-#sentenceFavorites>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:15px 0}
-#sentenceFavorites>summary:before{content:'★';color:#e4a626}
-#sentenceFavorites>summary span{margin-left:auto}
-#sentenceFavorites>summary:after{content:'›';color:var(--mu);font-size:21px}
-#sentenceFavorites[open]>summary:after{transform:rotate(90deg)}
-#sentenceFavorites .saved-sentence{gap:4px;line-height:1.45}
+:is(#sentenceFavorites,#definitionFavorites){border-radius:16px;background:var(--s1);padding:0 14px;margin:10px 0;color:var(--tx)}
+:is(#sentenceFavorites,#definitionFavorites)>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:15px 0}
+:is(#sentenceFavorites,#definitionFavorites)>summary:before{content:'★';color:#e4a626}
+:is(#sentenceFavorites,#definitionFavorites)>summary span{margin-left:auto}
+:is(#sentenceFavorites,#definitionFavorites)>summary:after{content:'›';color:var(--mu);font-size:21px}
+:is(#sentenceFavorites,#definitionFavorites)[open]>summary:after{transform:rotate(90deg)}
+:is(#sentenceFavorites,#definitionFavorites) .saved-sentence{gap:4px;line-height:1.45}
 .saved-sentence>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .saved-sentence .pill{color:var(--ac);font-size:12px;margin-bottom:5px}
-#sentenceFavorites p.mu{font-size:14px;padding-bottom:10px;margin:4px 0}
+:is(#sentenceFavorites,#definitionFavorites) p.mu{font-size:14px;padding-bottom:10px;margin:4px 0}
 #sentenceFavorites input[hidden]{display:none}
 #hiText{overflow-wrap:anywhere}
 #wfCloud .wf-profile-menu-head,#wfCloud .wf-update-row{display:grid;grid-template-columns:minmax(0,1fr) min(42%,112px);gap:2px 8px;align-items:center;padding:6px 0;min-height:48px}

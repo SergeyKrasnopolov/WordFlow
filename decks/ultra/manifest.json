@@ -1,0 +1,46 @@
+{
+  "id": "wordskill-ultra-en-ru",
+  "version": "0.1.0",
+  "status": "draft",
+  "targetHeadwordsAndExpressions": 5000,
+  "languages": {
+    "learning": "en",
+    "translation": "ru"
+  },
+  "levels": [
+    "A1",
+    "A2",
+    "B1",
+    "B2",
+    "C1",
+    "C2"
+  ],
+  "countingUnit": "one normalized headword or fixed multiword expression, grouping distinct important meanings, not inflections",
+  "content": "Original English definitions, Russian meaning translations and definition translations, two original bilingual example sentences for every sense, no audio yet.",
+  "frequencyNote": "First pilot is selected editorially from very common basic vocabulary; no verified corpus frequency rank is assigned. Before full release choose and record licensed frequency reference and audit 5000 entries.",
+  "levelNote": "Headword levels in this pilot were checked against existing CEFR reference; per-sense bands are editorial estimates, not official CEFR certification.",
+  "sources": [
+    {
+      "purpose": "CEFR headword reference",
+      "name": "CEFR-J Wordlist v1.5 (Yukio Tono, Tokyo University of Foreign Studies) and Octanove Vocabulary Profile C1/C2 v1.0 (Octanove Labs)",
+      "url": "https://github.com/openlanguageprofiles/olp-en-cefrj",
+      "licenseNote": "See cefr-data.js and repository third-party notices; C1/C2 reference data CC BY-SA 4.0."
+    },
+    {
+      "purpose": "Candidate for frequency ordering (not imported yet)",
+      "name": "New General Service List - Graded Reader (Charles Browne and Brent Culligan)",
+      "url": "https://www.newgeneralservicelist.com/ngsl-graded-reader",
+      "license": "CC BY-SA 4.0"
+    }
+  ],
+  "batches": [
+    {
+      "file": "a1-001.json",
+      "cardLevel": "A1",
+      "cards": 50,
+      "senses": 77,
+      "examples": 154
+    }
+  ],
+  "publication": "Not loaded into the learner dictionary yet. Publishing requires reviewed content and a non-destructive membership/ID mapping for existing imports, so current users do not get duplicate cards or lose progress."
+}

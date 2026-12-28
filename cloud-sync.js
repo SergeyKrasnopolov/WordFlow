@@ -4,7 +4,7 @@
  'use strict';
  const URL_BASE='https://plsjlyxyxmcgoqpdcicp.supabase.co';
  const PUBLIC_KEY='sb_publishable__hkqrdhUEPU0fkqWrWmFFw_hh0Odhk3';
- const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks','wf_sentence_favorites'];
+ const KEYS=['wf_progress','wf_next','wf_favorites','wf_session_learn','wf_session_review','wf_last_study','wf_daily_learn','wf_daily_goal','wf_hide_learned','wf_blocks','wf_sentence_favorites','wf_definition_favorites'];
  // Only IDs travel between devices. The app and legacy backups keep numeric indices.
  function blockMap(){
   const ids=new Map(Array.from({length:root.WF_IMPORT_BASE_BLOCKS||3},(_,i)=>[i,'builtin:'+i]));
@@ -27,7 +27,7 @@
  function snapshot(storage,ids){return Object.fromEntries(KEYS.map(k=>[k,localValue(storage,k,ids)]))}
  // Only study results and explicit lists travel between devices. The old
  // envelope still accepts session/settings fields for older clients.
- const SHARED=['wf_progress','wf_next','wf_favorites','wf_sentence_favorites','wf_daily_learn','wf_blocks'];
+ const SHARED=['wf_progress','wf_next','wf_favorites','wf_sentence_favorites','wf_definition_favorites','wf_daily_learn','wf_blocks'];
  const meaningful=p=>Object.fromEntries(SHARED.map(k=>[k,p[k]??null]));
  const same=(a,b)=>a===b||JSON.stringify(a)===JSON.stringify(b);
  const unique=(a,b)=>[...new Set([...a,...b])];
@@ -115,7 +115,7 @@
  }
  function normalized(payload){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('Invalid cloud progress');
-  const out={};for(const k of KEYS){const v=k==='wf_sentence_favorites'?(payload[k]??null):payload[k];if(v!==null&&typeof v!=='string')throw Error('Invalid progress field');if(v!==null)JSON.parse(v);out[k]=v}
+  const out={};for(const k of KEYS){const v=['wf_sentence_favorites','wf_definition_favorites'].includes(k)?(payload[k]??null):payload[k];if(v!==null&&typeof v!=='string')throw Error('Invalid progress field');if(v!==null)JSON.parse(v);out[k]=v}
   for(const k of SHARED){
    if(out[k]==null)continue;
    const obj=readField(out,k,k==='wf_progress'||k==='wf_daily_learn'?{}:[]);

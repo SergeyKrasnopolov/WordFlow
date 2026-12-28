@@ -1,0 +1,1738 @@
+[
+  {
+    "id": "ultra:be",
+    "headword": "be",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:be:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "быть; являться",
+        "definitionEn": "Exist in a particular state, place, or role.",
+        "definitionRu": "Находиться в определённом состоянии, месте или роли.",
+        "examples": [
+          {
+            "en": "I am ready for the trip.",
+            "ru": "Я готов к поездке."
+          },
+          {
+            "en": "My sister is at home.",
+            "ru": "Моя сестра дома."
+          }
+        ]
+      },
+      {
+        "id": "ultra:be:s02",
+        "pos": "aux",
+        "cefr": "A1",
+        "translationRu": "вспомогательный глагол",
+        "definitionEn": "Used with an -ing form for an action in progress.",
+        "definitionRu": "Употребляется с формой на -ing для продолжающегося действия.",
+        "examples": [
+          {
+            "en": "We are waiting outside.",
+            "ru": "Мы ждём на улице."
+          },
+          {
+            "en": "He was walking to school.",
+            "ru": "Он шёл в школу."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:have",
+    "headword": "have",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:have:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "иметь; обладать",
+        "definitionEn": "Own, hold, or possess something.",
+        "definitionRu": "Владеть чем-либо или располагать чем-либо.",
+        "examples": [
+          {
+            "en": "She has a small garden.",
+            "ru": "У неё есть небольшой сад."
+          },
+          {
+            "en": "I have two tickets for tonight.",
+            "ru": "У меня два билета на сегодня."
+          }
+        ]
+      },
+      {
+        "id": "ultra:have:s02",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "есть; пить; принимать пищу",
+        "definitionEn": "Eat or drink something, especially a meal.",
+        "definitionRu": "Употреблять пищу или напиток, особенно во время приёма пищи.",
+        "examples": [
+          {
+            "en": "Let's have lunch at noon.",
+            "ru": "Давай пообедаем в полдень."
+          },
+          {
+            "en": "He had some tea before work.",
+            "ru": "Он выпил чаю перед работой."
+          }
+        ]
+      },
+      {
+        "id": "ultra:have:s03",
+        "pos": "aux",
+        "cefr": "A2",
+        "translationRu": "вспомогательный глагол",
+        "definitionEn": "Used with a past participle to connect an earlier event with a later time.",
+        "definitionRu": "Употребляется с причастием прошедшего времени для связи более раннего события с последующим временем.",
+        "examples": [
+          {
+            "en": "I have lost my keys.",
+            "ru": "Я потерял ключи."
+          },
+          {
+            "en": "She has finished her homework.",
+            "ru": "Она закончила домашнюю работу."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:do",
+    "headword": "do",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:do:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "делать; выполнять",
+        "definitionEn": "Perform a task or activity.",
+        "definitionRu": "Выполнять работу или действие.",
+        "examples": [
+          {
+            "en": "I do my homework after dinner.",
+            "ru": "Я делаю уроки после ужина."
+          },
+          {
+            "en": "She did the dishes this morning.",
+            "ru": "Она вымыла посуду сегодня утром."
+          }
+        ]
+      },
+      {
+        "id": "ultra:do:s02",
+        "pos": "aux",
+        "cefr": "A1",
+        "translationRu": "вспомогательный глагол",
+        "definitionEn": "Used to form questions and negative statements in simple tenses.",
+        "definitionRu": "Употребляется для образования вопросов и отрицаний в простых временах.",
+        "examples": [
+          {
+            "en": "Do you live near here?",
+            "ru": "Ты живёшь поблизости?"
+          },
+          {
+            "en": "He does not eat meat.",
+            "ru": "Он не ест мясо."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:go",
+    "headword": "go",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:go:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "идти; ехать; отправляться",
+        "definitionEn": "Move from one place to another.",
+        "definitionRu": "Перемещаться из одного места в другое.",
+        "examples": [
+          {
+            "en": "We go to school by bus.",
+            "ru": "Мы ездим в школу на автобусе."
+          },
+          {
+            "en": "She went home early.",
+            "ru": "Она ушла домой рано."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:come",
+    "headword": "come",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:come:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "приходить; приезжать",
+        "definitionEn": "Move toward the speaker or a place being discussed.",
+        "definitionRu": "Двигаться к говорящему или к месту, о котором идёт речь.",
+        "examples": [
+          {
+            "en": "Can you come to my house?",
+            "ru": "Можешь прийти ко мне домой?"
+          },
+          {
+            "en": "He came to the office at nine.",
+            "ru": "Он пришёл в офис в девять."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:get",
+    "headword": "get",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:get:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "получать",
+        "definitionEn": "Receive or obtain something.",
+        "definitionRu": "Получать или приобретать что-либо.",
+        "examples": [
+          {
+            "en": "I got a message from Anna.",
+            "ru": "Я получил сообщение от Анны."
+          },
+          {
+            "en": "You can get a ticket online.",
+            "ru": "Ты можешь купить билет через интернет."
+          }
+        ]
+      },
+      {
+        "id": "ultra:get:s02",
+        "pos": "v",
+        "cefr": "A2",
+        "translationRu": "становиться",
+        "definitionEn": "Change into a different state or condition.",
+        "definitionRu": "Переходить в другое состояние.",
+        "examples": [
+          {
+            "en": "It gets cold at night.",
+            "ru": "Ночью становится холодно."
+          },
+          {
+            "en": "I'm getting tired.",
+            "ru": "Я начинаю уставать."
+          }
+        ]
+      },
+      {
+        "id": "ultra:get:s03",
+        "pos": "v",
+        "cefr": "A2",
+        "translationRu": "добираться",
+        "definitionEn": "Reach a place after travelling.",
+        "definitionRu": "Достигать места после поездки или пути.",
+        "examples": [
+          {
+            "en": "How do I get to the station?",
+            "ru": "Как мне добраться до вокзала?"
+          },
+          {
+            "en": "We got home before dark.",
+            "ru": "Мы добрались домой до темноты."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:make",
+    "headword": "make",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:make:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "делать; создавать",
+        "definitionEn": "Create or produce something.",
+        "definitionRu": "Создавать или изготовлять что-либо.",
+        "examples": [
+          {
+            "en": "I made a cake for her birthday.",
+            "ru": "Я испёк торт на её день рождения."
+          },
+          {
+            "en": "Can you make a paper boat?",
+            "ru": "Ты можешь сделать бумажный кораблик?"
+          }
+        ]
+      },
+      {
+        "id": "ultra:make:s02",
+        "pos": "v",
+        "cefr": "A2",
+        "translationRu": "заставлять; вызывать",
+        "definitionEn": "Cause someone or something to act or feel a certain way.",
+        "definitionRu": "Вызывать у кого-либо определённое действие или чувство.",
+        "examples": [
+          {
+            "en": "That story made me smile.",
+            "ru": "Эта история заставила меня улыбнуться."
+          },
+          {
+            "en": "The loud music makes him nervous.",
+            "ru": "Громкая музыка заставляет его нервничать."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:take",
+    "headword": "take",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:take:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "брать; взять",
+        "definitionEn": "Pick up, carry away, or accept something.",
+        "definitionRu": "Поднимать, уносить или принимать что-либо.",
+        "examples": [
+          {
+            "en": "Take an umbrella with you.",
+            "ru": "Возьми с собой зонт."
+          },
+          {
+            "en": "She took the last apple.",
+            "ru": "Она взяла последнее яблоко."
+          }
+        ]
+      },
+      {
+        "id": "ultra:take:s02",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "пользоваться транспортом",
+        "definitionEn": "Travel by a particular vehicle or route.",
+        "definitionRu": "Ехать на определённом транспорте или по маршруту.",
+        "examples": [
+          {
+            "en": "I take the train to work.",
+            "ru": "Я езжу на работу на поезде."
+          },
+          {
+            "en": "We took a taxi to the hotel.",
+            "ru": "Мы поехали в гостиницу на такси."
+          }
+        ]
+      },
+      {
+        "id": "ultra:take:s03",
+        "pos": "v",
+        "cefr": "A2",
+        "translationRu": "занимать время",
+        "definitionEn": "Require a certain amount of time.",
+        "definitionRu": "Требовать определённого количества времени.",
+        "examples": [
+          {
+            "en": "The walk takes twenty minutes.",
+            "ru": "Прогулка занимает двадцать минут."
+          },
+          {
+            "en": "It took me an hour to cook dinner.",
+            "ru": "Мне понадобился час, чтобы приготовить ужин."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:give",
+    "headword": "give",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:give:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "давать; дарить",
+        "definitionEn": "Pass something to another person, often for them to keep.",
+        "definitionRu": "Передавать что-либо другому человеку, часто насовсем.",
+        "examples": [
+          {
+            "en": "Please give me the blue pen.",
+            "ru": "Пожалуйста, дай мне синюю ручку."
+          },
+          {
+            "en": "He gave her flowers.",
+            "ru": "Он подарил ей цветы."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:know",
+    "headword": "know",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:know:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "знать",
+        "definitionEn": "Possess information about a fact, subject, or person.",
+        "definitionRu": "Обладать информацией о факте, теме или человеке.",
+        "examples": [
+          {
+            "en": "I know the answer.",
+            "ru": "Я знаю ответ."
+          },
+          {
+            "en": "Do you know my brother?",
+            "ru": "Ты знаком с моим братом?"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:think",
+    "headword": "think",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:think:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "думать; считать",
+        "definitionEn": "Form an opinion or consider an idea.",
+        "definitionRu": "Составлять мнение или обдумывать мысль.",
+        "examples": [
+          {
+            "en": "I think this bag is too big.",
+            "ru": "Думаю, эта сумка слишком большая."
+          },
+          {
+            "en": "She thought about her next holiday.",
+            "ru": "Она думала о следующем отпуске."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:see",
+    "headword": "see",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:see:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "видеть",
+        "definitionEn": "Notice something with the eyes.",
+        "definitionRu": "Воспринимать что-либо зрением.",
+        "examples": [
+          {
+            "en": "I can see the sea from here.",
+            "ru": "Отсюда я вижу море."
+          },
+          {
+            "en": "Did you see the bird?",
+            "ru": "Ты видел птицу?"
+          }
+        ]
+      },
+      {
+        "id": "ultra:see:s02",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "встречаться; навещать",
+        "definitionEn": "Meet or visit someone.",
+        "definitionRu": "Встречаться с кем-либо или навещать кого-либо.",
+        "examples": [
+          {
+            "en": "I'm going to see my doctor tomorrow.",
+            "ru": "Завтра я иду к врачу."
+          },
+          {
+            "en": "We saw our friends on Sunday.",
+            "ru": "В воскресенье мы встретились с друзьями."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:look",
+    "headword": "look",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:look:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "смотреть",
+        "definitionEn": "Direct your eyes toward something.",
+        "definitionRu": "Направлять взгляд на что-либо.",
+        "examples": [
+          {
+            "en": "Look at the photo on the wall.",
+            "ru": "Посмотри на фотографию на стене."
+          },
+          {
+            "en": "He looked out of the window.",
+            "ru": "Он выглянул в окно."
+          }
+        ]
+      },
+      {
+        "id": "ultra:look:s02",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "выглядеть",
+        "definitionEn": "Have a particular appearance.",
+        "definitionRu": "Иметь определённый внешний вид.",
+        "examples": [
+          {
+            "en": "You look happy today.",
+            "ru": "Ты сегодня выглядишь счастливым."
+          },
+          {
+            "en": "The soup looks good.",
+            "ru": "Суп выглядит аппетитно."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:want",
+    "headword": "want",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:want:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "хотеть",
+        "definitionEn": "Wish to obtain something or perform an action.",
+        "definitionRu": "Желать получить что-либо или выполнить действие.",
+        "examples": [
+          {
+            "en": "I want a glass of water.",
+            "ru": "Я хочу стакан воды."
+          },
+          {
+            "en": "They want to learn English.",
+            "ru": "Они хотят выучить английский."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:need",
+    "headword": "need",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:need:s01",
+        "pos": "v",
+        "cefr": "A2",
+        "translationRu": "нуждаться; требоваться",
+        "definitionEn": "Require something because it is necessary.",
+        "definitionRu": "Испытывать необходимость в чём-либо.",
+        "examples": [
+          {
+            "en": "I need a new key.",
+            "ru": "Мне нужен новый ключ."
+          },
+          {
+            "en": "We need to leave soon.",
+            "ru": "Нам нужно скоро уходить."
+          }
+        ]
+      },
+      {
+        "id": "ultra:need:s02",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "необходимость; потребность",
+        "definitionEn": "Something essential for a person or situation.",
+        "definitionRu": "То, что необходимо человеку или в определённой ситуации.",
+        "examples": [
+          {
+            "en": "Everyone has different needs.",
+            "ru": "У всех разные потребности."
+          },
+          {
+            "en": "There is no need to hurry.",
+            "ru": "Нет необходимости спешить."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:like",
+    "headword": "like",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:like:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "нравиться; любить",
+        "definitionEn": "Enjoy something or feel positively about someone.",
+        "definitionRu": "Получать удовольствие от чего-либо или испытывать симпатию к кому-либо.",
+        "examples": [
+          {
+            "en": "I like this song.",
+            "ru": "Мне нравится эта песня."
+          },
+          {
+            "en": "He likes cooking with his son.",
+            "ru": "Ему нравится готовить вместе с сыном."
+          }
+        ]
+      },
+      {
+        "id": "ultra:like:s02",
+        "pos": "prep",
+        "cefr": "A1",
+        "translationRu": "как; похожий на",
+        "definitionEn": "Similar to someone or something.",
+        "definitionRu": "Имеющий сходство с кем-либо или чем-либо.",
+        "examples": [
+          {
+            "en": "She looks like her mother.",
+            "ru": "Она похожа на свою маму."
+          },
+          {
+            "en": "It tastes like honey.",
+            "ru": "На вкус это как мёд."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:love",
+    "headword": "love",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:love:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "любить",
+        "definitionEn": "Feel deep affection for someone or enjoy something very much.",
+        "definitionRu": "Испытывать глубокую привязанность или получать большое удовольствие от чего-либо.",
+        "examples": [
+          {
+            "en": "I love my family.",
+            "ru": "Я люблю свою семью."
+          },
+          {
+            "en": "She loves dancing.",
+            "ru": "Она обожает танцевать."
+          }
+        ]
+      },
+      {
+        "id": "ultra:love:s02",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "любовь",
+        "definitionEn": "A feeling of very strong affection.",
+        "definitionRu": "Чувство очень сильной привязанности.",
+        "examples": [
+          {
+            "en": "Her love for music began at school.",
+            "ru": "Её любовь к музыке зародилась в школе."
+          },
+          {
+            "en": "He showed his love by listening.",
+            "ru": "Он проявил любовь, выслушав её."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:say",
+    "headword": "say",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:say:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "говорить; сказать",
+        "definitionEn": "Express words aloud or in writing.",
+        "definitionRu": "Выражать что-либо словами устно или письменно.",
+        "examples": [
+          {
+            "en": "What did she say?",
+            "ru": "Что она сказала?"
+          },
+          {
+            "en": "He said hello to the driver.",
+            "ru": "Он поздоровался с водителем."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:tell",
+    "headword": "tell",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:tell:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "рассказывать; сообщать",
+        "definitionEn": "Give someone information using words.",
+        "definitionRu": "Передавать кому-либо информацию словами.",
+        "examples": [
+          {
+            "en": "Tell me about your day.",
+            "ru": "Расскажи мне о своём дне."
+          },
+          {
+            "en": "He told me the time.",
+            "ru": "Он сказал мне, который час."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:ask",
+    "headword": "ask",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:ask:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "спрашивать",
+        "definitionEn": "Request information from someone.",
+        "definitionRu": "Запрашивать информацию у кого-либо.",
+        "examples": [
+          {
+            "en": "Can I ask you a question?",
+            "ru": "Могу я задать тебе вопрос?"
+          },
+          {
+            "en": "She asked where the shop was.",
+            "ru": "Она спросила, где находится магазин."
+          }
+        ]
+      },
+      {
+        "id": "ultra:ask:s02",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "просить",
+        "definitionEn": "Request that someone provide something or perform an action.",
+        "definitionRu": "Просить кого-либо дать что-либо или выполнить действие.",
+        "examples": [
+          {
+            "en": "Ask your brother to help.",
+            "ru": "Попроси брата помочь."
+          },
+          {
+            "en": "He asked for a glass of water.",
+            "ru": "Он попросил стакан воды."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:answer",
+    "headword": "answer",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:answer:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "отвечать",
+        "definitionEn": "Respond to a question, message, or request.",
+        "definitionRu": "Реагировать на вопрос, сообщение или просьбу.",
+        "examples": [
+          {
+            "en": "Please answer my question.",
+            "ru": "Пожалуйста, ответь на мой вопрос."
+          },
+          {
+            "en": "She answered the phone.",
+            "ru": "Она ответила на звонок."
+          }
+        ]
+      },
+      {
+        "id": "ultra:answer:s02",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "ответ",
+        "definitionEn": "A spoken or written response to a question.",
+        "definitionRu": "Устная или письменная реакция на вопрос.",
+        "examples": [
+          {
+            "en": "Do you know the answer?",
+            "ru": "Ты знаешь ответ?"
+          },
+          {
+            "en": "I wrote my answer in the box.",
+            "ru": "Я написал свой ответ в поле."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:work",
+    "headword": "work",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:work:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "работать",
+        "definitionEn": "Perform an activity in order to earn money or achieve a result.",
+        "definitionRu": "Выполнять деятельность для заработка или достижения результата.",
+        "examples": [
+          {
+            "en": "He works in a small shop.",
+            "ru": "Он работает в маленьком магазине."
+          },
+          {
+            "en": "I worked from home yesterday.",
+            "ru": "Вчера я работал из дома."
+          }
+        ]
+      },
+      {
+        "id": "ultra:work:s02",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "работать; функционировать",
+        "definitionEn": "Operate correctly or produce the intended result.",
+        "definitionRu": "Исправно действовать или давать ожидаемый результат.",
+        "examples": [
+          {
+            "en": "Does this lamp work?",
+            "ru": "Эта лампа работает?"
+          },
+          {
+            "en": "The key didn't work.",
+            "ru": "Ключ не подошёл."
+          }
+        ]
+      },
+      {
+        "id": "ultra:work:s03",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "работа; труд",
+        "definitionEn": "Activities or tasks that require effort, often as part of a job.",
+        "definitionRu": "Дела и задачи, требующие усилий, часто в рамках профессии.",
+        "examples": [
+          {
+            "en": "I have a lot of work today.",
+            "ru": "У меня сегодня много работы."
+          },
+          {
+            "en": "She went home after work.",
+            "ru": "Она пошла домой после работы."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:study",
+    "headword": "study",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:study:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "учиться; изучать",
+        "definitionEn": "Spend time trying to understand a subject.",
+        "definitionRu": "Тратить время на освоение предмета.",
+        "examples": [
+          {
+            "en": "I study English every morning.",
+            "ru": "Я изучаю английский каждое утро."
+          },
+          {
+            "en": "He studied for the test.",
+            "ru": "Он готовился к тесту."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:learn",
+    "headword": "learn",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:learn:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "учить; узнавать",
+        "definitionEn": "Gain knowledge or a new skill through experience or practice.",
+        "definitionRu": "Получать знания или новый навык через опыт или практику.",
+        "examples": [
+          {
+            "en": "We learn ten new words a day.",
+            "ru": "Мы учим десять новых слов в день."
+          },
+          {
+            "en": "She learned to swim last summer.",
+            "ru": "Она научилась плавать прошлым летом."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:read",
+    "headword": "read",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:read:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "читать",
+        "definitionEn": "Understand written or printed words.",
+        "definitionRu": "Понимать написанные или напечатанные слова.",
+        "examples": [
+          {
+            "en": "I read a book before bed.",
+            "ru": "Я читаю книгу перед сном."
+          },
+          {
+            "en": "He read the letter slowly.",
+            "ru": "Он медленно прочитал письмо."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:write",
+    "headword": "write",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:write:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "писать",
+        "definitionEn": "Form letters or words on paper or a screen.",
+        "definitionRu": "Создавать буквы или слова на бумаге или экране.",
+        "examples": [
+          {
+            "en": "Write your name here.",
+            "ru": "Напиши своё имя здесь."
+          },
+          {
+            "en": "She wrote a note for her son.",
+            "ru": "Она написала записку сыну."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:speak",
+    "headword": "speak",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:speak:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "говорить; разговаривать",
+        "definitionEn": "Use your voice to communicate or use a language.",
+        "definitionRu": "Общаться голосом или пользоваться языком.",
+        "examples": [
+          {
+            "en": "Do you speak English?",
+            "ru": "Ты говоришь по-английски?"
+          },
+          {
+            "en": "He spoke slowly and clearly.",
+            "ru": "Он говорил медленно и чётко."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:listen",
+    "headword": "listen",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:listen:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "слушать",
+        "definitionEn": "Pay attention to sounds or spoken words.",
+        "definitionRu": "Прислушиваться к звукам или произнесённым словам.",
+        "examples": [
+          {
+            "en": "Listen to the story.",
+            "ru": "Послушай рассказ."
+          },
+          {
+            "en": "She listens to music on the bus.",
+            "ru": "Она слушает музыку в автобусе."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:walk",
+    "headword": "walk",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:walk:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "ходить; идти пешком",
+        "definitionEn": "Move on foot at a normal pace.",
+        "definitionRu": "Передвигаться пешком в обычном темпе.",
+        "examples": [
+          {
+            "en": "We walk to school every day.",
+            "ru": "Мы ходим в школу пешком каждый день."
+          },
+          {
+            "en": "He walked across the park.",
+            "ru": "Он прошёл через парк."
+          }
+        ]
+      },
+      {
+        "id": "ultra:walk:s02",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "прогулка",
+        "definitionEn": "A short journey on foot, often for pleasure.",
+        "definitionRu": "Короткое путешествие пешком, часто ради удовольствия.",
+        "examples": [
+          {
+            "en": "Let's go for a walk.",
+            "ru": "Давай прогуляемся."
+          },
+          {
+            "en": "We had a long walk by the river.",
+            "ru": "Мы долго гуляли у реки."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:run",
+    "headword": "run",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:run:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "бежать; бегать",
+        "definitionEn": "Move on foot faster than at an ordinary walking pace.",
+        "definitionRu": "Передвигаться пешком быстрее обычного шага.",
+        "examples": [
+          {
+            "en": "I run in the park on Saturdays.",
+            "ru": "По субботам я бегаю в парке."
+          },
+          {
+            "en": "The children ran to the gate.",
+            "ru": "Дети побежали к воротам."
+          }
+        ]
+      },
+      {
+        "id": "ultra:run:s02",
+        "pos": "v",
+        "cefr": "B1",
+        "translationRu": "управлять; руководить",
+        "definitionEn": "Manage an organisation, business, or activity.",
+        "definitionRu": "Управлять организацией, бизнесом или видом деятельности.",
+        "examples": [
+          {
+            "en": "She runs a small café.",
+            "ru": "Она управляет небольшим кафе."
+          },
+          {
+            "en": "He runs the club with his sister.",
+            "ru": "Он руководит клубом вместе с сестрой."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:eat",
+    "headword": "eat",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:eat:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "есть; кушать",
+        "definitionEn": "Put food into your mouth, chew it, and swallow it.",
+        "definitionRu": "Класть пищу в рот, жевать и глотать её.",
+        "examples": [
+          {
+            "en": "I eat fruit every morning.",
+            "ru": "Я ем фрукты каждое утро."
+          },
+          {
+            "en": "They ate dinner together.",
+            "ru": "Они поужинали вместе."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:drink",
+    "headword": "drink",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:drink:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "пить",
+        "definitionEn": "Take liquid into your mouth and swallow it.",
+        "definitionRu": "Принимать жидкость в рот и глотать её.",
+        "examples": [
+          {
+            "en": "Drink some water after your walk.",
+            "ru": "Выпей воды после прогулки."
+          },
+          {
+            "en": "He drank a cup of tea.",
+            "ru": "Он выпил чашку чая."
+          }
+        ]
+      },
+      {
+        "id": "ultra:drink:s02",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "напиток",
+        "definitionEn": "A liquid intended for people to swallow.",
+        "definitionRu": "Жидкость, предназначенная для употребления человеком.",
+        "examples": [
+          {
+            "en": "Would you like a hot drink?",
+            "ru": "Хочешь горячий напиток?"
+          },
+          {
+            "en": "We bought two cold drinks.",
+            "ru": "Мы купили два холодных напитка."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:buy",
+    "headword": "buy",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:buy:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "покупать",
+        "definitionEn": "Obtain something by paying money for it.",
+        "definitionRu": "Приобретать что-либо за деньги.",
+        "examples": [
+          {
+            "en": "I need to buy new shoes.",
+            "ru": "Мне нужно купить новую обувь."
+          },
+          {
+            "en": "She bought a train ticket.",
+            "ru": "Она купила билет на поезд."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:pay",
+    "headword": "pay",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:pay:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "платить",
+        "definitionEn": "Give money in exchange for goods, services, or a debt.",
+        "definitionRu": "Отдавать деньги за товары, услуги или в счёт долга.",
+        "examples": [
+          {
+            "en": "Can I pay by card?",
+            "ru": "Могу я оплатить картой?"
+          },
+          {
+            "en": "He paid for the meal.",
+            "ru": "Он заплатил за еду."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:help",
+    "headword": "help",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:help:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "помогать",
+        "definitionEn": "Make an activity easier for someone by offering support.",
+        "definitionRu": "Облегчать кому-либо выполнение действия, оказывая поддержку.",
+        "examples": [
+          {
+            "en": "Can you help me with this bag?",
+            "ru": "Можешь помочь мне с этой сумкой?"
+          },
+          {
+            "en": "She helped her father cook.",
+            "ru": "Она помогла отцу приготовить еду."
+          }
+        ]
+      },
+      {
+        "id": "ultra:help:s02",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "помощь",
+        "definitionEn": "Support given to someone who needs it.",
+        "definitionRu": "Поддержка, оказываемая тому, кто в ней нуждается.",
+        "examples": [
+          {
+            "en": "Thank you for your help.",
+            "ru": "Спасибо за помощь."
+          },
+          {
+            "en": "I need some help with my homework.",
+            "ru": "Мне нужна помощь с домашней работой."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:use",
+    "headword": "use",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:use:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "использовать",
+        "definitionEn": "Employ an object, method, or resource for a purpose.",
+        "definitionRu": "Применять предмет, метод или ресурс для определённой цели.",
+        "examples": [
+          {
+            "en": "You can use my pen.",
+            "ru": "Можешь воспользоваться моей ручкой."
+          },
+          {
+            "en": "I use a map to find new places.",
+            "ru": "Я пользуюсь картой, чтобы находить новые места."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:open",
+    "headword": "open",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:open:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "открывать",
+        "definitionEn": "Move something so that an entrance or container becomes accessible.",
+        "definitionRu": "Перемещать что-либо так, чтобы стал доступен вход или содержимое.",
+        "examples": [
+          {
+            "en": "Open the window, please.",
+            "ru": "Открой окно, пожалуйста."
+          },
+          {
+            "en": "She opened the box carefully.",
+            "ru": "Она осторожно открыла коробку."
+          }
+        ]
+      },
+      {
+        "id": "ultra:open:s02",
+        "pos": "adj",
+        "cefr": "A1",
+        "translationRu": "открытый",
+        "definitionEn": "Not closed, or available for people to enter.",
+        "definitionRu": "Не закрытый или доступный для входа.",
+        "examples": [
+          {
+            "en": "The shop is open until six.",
+            "ru": "Магазин открыт до шести."
+          },
+          {
+            "en": "Leave the door open.",
+            "ru": "Оставь дверь открытой."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:close",
+    "headword": "close",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:close:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "закрывать",
+        "definitionEn": "Move something so that an opening is covered or blocked.",
+        "definitionRu": "Перемещать что-либо так, чтобы отверстие оказалось закрытым.",
+        "examples": [
+          {
+            "en": "Please close the door.",
+            "ru": "Пожалуйста, закрой дверь."
+          },
+          {
+            "en": "The shop closes at seven.",
+            "ru": "Магазин закрывается в семь."
+          }
+        ]
+      },
+      {
+        "id": "ultra:close:s02",
+        "pos": "adj",
+        "cefr": "A2",
+        "translationRu": "близкий",
+        "definitionEn": "Near in distance or connected by a strong personal relationship.",
+        "definitionRu": "Находящийся рядом или связанный тесными личными отношениями.",
+        "examples": [
+          {
+            "en": "The school is close to our house.",
+            "ru": "Школа находится рядом с нашим домом."
+          },
+          {
+            "en": "She is my close friend.",
+            "ru": "Она моя близкая подруга."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:start",
+    "headword": "start",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:start:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "начинать",
+        "definitionEn": "Begin an activity or process.",
+        "definitionRu": "Приступать к действию или процессу.",
+        "examples": [
+          {
+            "en": "Let's start the lesson.",
+            "ru": "Давай начнём урок."
+          },
+          {
+            "en": "The film starts at eight.",
+            "ru": "Фильм начинается в восемь."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:finish",
+    "headword": "finish",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:finish:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "заканчивать",
+        "definitionEn": "Bring an activity or task to its end.",
+        "definitionRu": "Доводить действие или задачу до завершения.",
+        "examples": [
+          {
+            "en": "I need to finish my homework.",
+            "ru": "Мне нужно закончить домашнюю работу."
+          },
+          {
+            "en": "She finished the book yesterday.",
+            "ru": "Она дочитала книгу вчера."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:stop",
+    "headword": "stop",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:stop:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "останавливаться; прекращать",
+        "definitionEn": "End an action or movement.",
+        "definitionRu": "Прекращать действие или движение.",
+        "examples": [
+          {
+            "en": "The bus stopped near the park.",
+            "ru": "Автобус остановился у парка."
+          },
+          {
+            "en": "Stop talking for a minute.",
+            "ru": "Перестань говорить на минуту."
+          }
+        ]
+      },
+      {
+        "id": "ultra:stop:s02",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "остановка",
+        "definitionEn": "A place where a bus or similar vehicle regularly picks up passengers.",
+        "definitionRu": "Место, где автобус или другой транспорт регулярно забирает пассажиров.",
+        "examples": [
+          {
+            "en": "Wait for me at the bus stop.",
+            "ru": "Подожди меня на автобусной остановке."
+          },
+          {
+            "en": "Our stop is the next one.",
+            "ru": "Наша остановка следующая."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:live",
+    "headword": "live",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:live:s01",
+        "pos": "v",
+        "cefr": "A1",
+        "translationRu": "жить; проживать",
+        "definitionEn": "Have your usual home in a particular place.",
+        "definitionRu": "Иметь постоянное место проживания в определённом месте.",
+        "examples": [
+          {
+            "en": "I live near the station.",
+            "ru": "Я живу рядом с вокзалом."
+          },
+          {
+            "en": "They lived in Spain for two years.",
+            "ru": "Они жили в Испании два года."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:home",
+    "headword": "home",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:home:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "дом; жилище",
+        "definitionEn": "The place where a person usually lives.",
+        "definitionRu": "Место постоянного проживания человека.",
+        "examples": [
+          {
+            "en": "This flat is our home.",
+            "ru": "Эта квартира — наш дом."
+          },
+          {
+            "en": "I left my phone at home.",
+            "ru": "Я оставил телефон дома."
+          }
+        ]
+      },
+      {
+        "id": "ultra:home:s02",
+        "pos": "adv",
+        "cefr": "A1",
+        "translationRu": "домой; дома",
+        "definitionEn": "Toward or at the place where someone lives.",
+        "definitionRu": "В направлении или в месте проживания человека.",
+        "examples": [
+          {
+            "en": "I'm going home now.",
+            "ru": "Я сейчас иду домой."
+          },
+          {
+            "en": "She came home late.",
+            "ru": "Она пришла домой поздно."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:time",
+    "headword": "time",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:time:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "время",
+        "definitionEn": "The continuous passage of moments, or an amount of it.",
+        "definitionRu": "Непрерывное течение мгновений или определённый его отрезок.",
+        "examples": [
+          {
+            "en": "I don't have much time today.",
+            "ru": "У меня сегодня мало времени."
+          },
+          {
+            "en": "We spent some time at the beach.",
+            "ru": "Мы провели некоторое время на пляже."
+          }
+        ]
+      },
+      {
+        "id": "ultra:time:s02",
+        "pos": "n",
+        "cefr": "A2",
+        "translationRu": "раз; случай",
+        "definitionEn": "An occasion on which something happens.",
+        "definitionRu": "Случай, когда происходит определённое событие.",
+        "examples": [
+          {
+            "en": "This is my first time here.",
+            "ru": "Я здесь впервые."
+          },
+          {
+            "en": "He called me three times.",
+            "ru": "Он позвонил мне три раза."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:day",
+    "headword": "day",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:day:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "день; сутки",
+        "definitionEn": "A period of twenty-four hours or the hours when there is daylight.",
+        "definitionRu": "Период в двадцать четыре часа или светлая часть суток.",
+        "examples": [
+          {
+            "en": "We stayed there for three days.",
+            "ru": "Мы пробыли там три дня."
+          },
+          {
+            "en": "It was a warm sunny day.",
+            "ru": "Это был тёплый солнечный день."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:water",
+    "headword": "water",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:water:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "вода",
+        "definitionEn": "The clear liquid found in rivers, lakes, and rain.",
+        "definitionRu": "Прозрачная жидкость, встречающаяся в реках, озёрах и дожде.",
+        "examples": [
+          {
+            "en": "Can I have some water?",
+            "ru": "Можно мне немного воды?"
+          },
+          {
+            "en": "The water in the lake was cold.",
+            "ru": "Вода в озере была холодной."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:food",
+    "headword": "food",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:food:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "еда; пища",
+        "definitionEn": "Things that people or animals eat to stay healthy and alive.",
+        "definitionRu": "То, что люди или животные едят для поддержания здоровья и жизни.",
+        "examples": [
+          {
+            "en": "We bought food for the weekend.",
+            "ru": "Мы купили еду на выходные."
+          },
+          {
+            "en": "The baby needs soft food.",
+            "ru": "Ребёнку нужна мягкая пища."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:money",
+    "headword": "money",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:money:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "деньги",
+        "definitionEn": "Coins, banknotes, or funds used to buy goods and services.",
+        "definitionRu": "Монеты, банкноты или средства для покупки товаров и услуг.",
+        "examples": [
+          {
+            "en": "I save money for travel.",
+            "ru": "Я откладываю деньги на путешествия."
+          },
+          {
+            "en": "She didn't have enough money.",
+            "ru": "У неё не хватило денег."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:friend",
+    "headword": "friend",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:friend:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "друг; подруга",
+        "definitionEn": "Someone you know well and enjoy spending time with.",
+        "definitionRu": "Человек, которого ты хорошо знаешь и с которым приятно проводить время.",
+        "examples": [
+          {
+            "en": "My friend lives nearby.",
+            "ru": "Мой друг живёт неподалёку."
+          },
+          {
+            "en": "We met some friends after school.",
+            "ru": "Мы встретились с друзьями после школы."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ultra:family",
+    "headword": "family",
+    "cefr": "A1",
+    "senses": [
+      {
+        "id": "ultra:family:s01",
+        "pos": "n",
+        "cefr": "A1",
+        "translationRu": "семья",
+        "definitionEn": "A group of people related by birth, marriage, or long-term personal bonds.",
+        "definitionRu": "Группа людей, связанных родством, браком или длительными близкими отношениями.",
+        "examples": [
+          {
+            "en": "My family eats together on Sundays.",
+            "ru": "Моя семья обедает вместе по воскресеньям."
+          },
+          {
+            "en": "She visited her family last week.",
+            "ru": "На прошлой неделе она навестила семью."
+          }
+        ]
+      }
+    ]
+  }
+]

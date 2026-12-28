@@ -320,6 +320,59 @@ function sentenceStar(w,i){
  };
  return b;
 }
+// Definition favorites use the word ID and meaning text, not the audio key
+// or page number (both can change when meanings are added/reordered).
+const DEFINITION_FAV_KEY='wf_definition_favorites';
+let definitionFavorites=new Set();
+try{const saved=JSON.parse((globalThis.WFProfiles?.storage??localStorage).getItem(DEFINITION_FAV_KEY));if(Array.isArray(saved))definitionFavorites=new Set(saved.filter(k=>typeof k==='string'))}catch{}
+const definitionFavoriteKey=(w,text)=>JSON.stringify([w.id,String(text).trim()]);
+function paintDefinitionStar(b){
+ const on=definitionFavorites.has(b.dataset.definitionStar);
+ b.setAttribute('aria-pressed',String(on));
+ b.title=on?tx('Remove definition from favorites','Убрать определение из избранного'):tx('Save definition to favorites','Добавить определение в избранное');
+ b.setAttribute('aria-label',b.title);
+}
+function saveDefinitionFavorites(next){
+ if(!storeJSON(DEFINITION_FAV_KEY,[...next]))return false;
+ definitionFavorites=next;document.querySelectorAll('[data-definition-star]').forEach(paintDefinitionStar);
+ $('#definitionFavorites')?.refresh?.();return true;
+}
+function definitionStar(w,text){
+ const b=document.createElement('button');b.type='button';b.className='definition-star';
+ b.innerHTML=favoriteIcon;b.dataset.definitionStar=definitionFavoriteKey(w,text);b.hidden=!String(text).trim();paintDefinitionStar(b);
+ b.onclick=e=>{e.stopPropagation();if(b.hidden)return;const next=new Set(definitionFavorites),key=b.dataset.definitionStar;next.has(key)?next.delete(key):next.add(key);saveDefinitionFavorites(next)};
+ return b;
+}
+function migrateDefinitionFavorites(w,rows){
+ const next=new Set(definitionFavorites);let changed=false;
+ for(const text of definitionPages(w)){
+  const old=definitionFavoriteKey(w,text);if(!next.has(old))continue;
+  const row=rows.find(r=>r.originalText===text);
+  const updated=row?.text?.trim();if(updated===text)continue;
+  next.delete(old);changed=true;if(updated)next.add(definitionFavoriteKey(w,updated));
+ }
+ if(changed)saveDefinitionFavorites(next);
+}
+function mountDefinitionFavorites(anchor){
+ const section=document.createElement('details');section.id='definitionFavorites';
+ const summary=document.createElement('summary'),title=document.createElement('strong'),count=document.createElement('span'),body=document.createElement('div');
+ title.textContent=tx('Favorite definitions','Избранные определения');count.className='mu';summary.append(title,count);section.append(summary,body);anchor.after(section);
+ section.refresh=()=>{
+  const hits=[];if(definitionFavorites.size)for(const w of W)for(const [i,p] of definitionParts(w).entries())if(p.text&&definitionFavorites.has(definitionFavoriteKey(w,p.text)))hits.push({w,i,p});
+  count.textContent=String(hits.length);if(!section.open)return;body.replaceChildren();
+  if(!hits.length){const p=document.createElement('p');p.className='mu';p.textContent=tx('Tap the star next to a definition.','Нажмите звёздочку рядом с определением.');body.append(p);return}
+  for(const {w,i,p} of hits){
+   const row=document.createElement('div');row.className='vocab-example saved-sentence';
+   const details=document.createElement('div'),word=document.createElement('button'),def=document.createElement('p'),ru=document.createElement('p'),audio=document.createElement('button');
+   word.type='button';word.className='pill';word.textContent=w.en;word.onclick=()=>openWordInfo(w);
+   def.textContent=p.text;ru.className='mu';ru.textContent=definitionTranslation(w,i);
+   details.append(word,def);if(ru.textContent)details.append(ru);
+   audio.type='button';audio.className='round o';audio.innerHTML=PLAY;audio.setAttribute('aria-label',tx('Play definition','Озвучить определение'));audio.onclick=()=>playFor(p.key,p.text);
+   row.append(details,audio,definitionStar(w,p.text));body.append(row);
+  }
+ };
+ section.addEventListener('toggle',()=>section.refresh());section.refresh();
+}
 const PERSONAL_LINES='wf_personal_sentences_v1';
 function personalLines(){
  try{
@@ -921,12 +974,13 @@ function bindMeaningSwipe(area,translation,move,current,count){
 }
 function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.querySelector('.definition-play'),voice=root.querySelector('.defaudio'),nav=root.querySelector('.definition-pages');let index=-1;
  const translation=root.querySelector('.def-translation'),credit=root.querySelector('.sense-credit');
+ const star=definitionStar(w,'');area.after(star);
  const paint=n=>{if(n===index||!parts[n])return;index=n;const p=parts[index];
   window.WFReading?.paint(root,w,index);
   translation.dataset.translationIndex=String(index);
   translation.innerHTML=cardTranslationContent(definitionTranslation(w,index),!!p.text,false,false,w);
   credit.innerHTML=definitionCreditHTML(w.definitionCredits?.[index]||(!index?w.definitionCredit:null),true);
-  area.classList.remove('playing-original','playing-mine','recording-text');area.innerHTML=definitionHTML({...w,def:p.text});
+  area.classList.remove('playing-original','playing-mine','recording-text');area.innerHTML=definitionHTML({...w,def:p.text});star.dataset.definitionStar=definitionFavoriteKey(w,p.text);star.hidden=!p.text.trim();paintDefinitionStar(star);
   voiceRow(voice,p.key,p.text);voice.querySelector('.vplay').hidden=true;area.classList.add('defplay');bindAudioText(area,voice,p.key);
   if(nav){nav.querySelector('span').textContent=(index+1)+' / '+parts.length;nav.querySelector('[data-def-prev]').disabled=index===0;nav.querySelector('[data-def-next]').disabled=index===parts.length-1}
  };
@@ -2530,7 +2584,7 @@ ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device sett
  $('#navStyle').onchange=e=>{const value=e.target.value;if(!['normal','compact','collapsed'].includes(value))return;if(storeJSON(NAV_STYLE_KEY,value)){NAV_STYLE=value;NAV_EXPANDED=false;applyNavStyle()}else e.target.value=NAV_STYLE};
  if(window.WFReading){WFReading.interfaceControls?.($('#sentenceLine').closest('.srow'));const b=document.createElement('button');b.className='btn g ui-advanced';b.textContent=tx('Example sources and count','Источники и число примеров');b.onclick=()=>WFReading.settings();$('#exampleActionsMode').closest('.srow').after(b)}
  $('#sheet').querySelectorAll('[data-interface-choice]').forEach(b=>b.onclick=()=>setInterfaceMode(b.dataset.interfaceChoice));
- markInterfaceRows('#settingsMicrophone,#settingsMask,#reviewSelectedOnly,#hideLearnedToggle,#highlightWord,#ownExampleLearnToggle,#ownExampleReviewToggle,#showWordStar,#showStar','standard');
+ markInterfaceRows('#settingsMicrophone,#settingsMask,#reviewSelectedOnly,#hideLearnedToggle,#highlightWord,#ownExampleLearnToggle,#ownExampleReviewToggle,#showWordStar,#showStar,#showDefinitionStar','standard');
  markInterfaceRows('#settingsLanguageTools,#settingsKeys,#sentenceLine,#navStyle,#ownExampleVisibility,#exampleActionsMode,#keyboardHintsToggle,#shortcutHoverToggle,#showCardSource,#showSource','advanced');
  const deviceBox=$('#deviceMode')?.closest('.sbox');if(deviceBox){deviceBox.classList.add('ui-advanced');deviceBox.previousElementSibling?.classList.add('ui-advanced')}
  $('#exampleActionsMode').onchange=e=>{const value=e.target.value;if(!EXAMPLE_ACTION_MODES.includes(value))return;if(storeJSON(EXAMPLE_ACTION_KEY,value)){EXAMPLE_ACTION_MODE=value;applyExampleActionMode()}else e.target.value=EXAMPLE_ACTION_MODE};
@@ -3167,7 +3221,7 @@ function openWordInfo(w){
  const sh=$('#sheet');WFSpeech.stop();
  sh.innerHTML=`<div class="vocab-word-detail"><div class="vocab-word-head"><span class="mu">${t('st_'+status(w))} · ${cardSourceHTML(w)}</span><button class="pill" id="sCancel" aria-label="${t('cancel')}">×</button></div><div class="wh"><b>${esc(w.en)}</b><span class="mu">${esc(w.tr)}</span><button class="round o" id="wiPlay" aria-label="${t('defListen')}">${PLAY}</button></div>${cardImageHTML(w)}<h2 class="vocab-translation">${esc(w.ru)}</h2>${definitionParts(w).map((part,i)=>part.text?`<div class="vocab-example"><div><p class="wdef">${displayDefinition(part.text)}</p><p class="mu">${esc(definitionTranslation(w,i))}</p>${definitionCreditHTML(w.definitionCredits?.[i]||(!i?w.definitionCredit:null))}</div><button class="round o" data-wi-def="${i}" aria-label="${t('defListen')} ${i+1}">${PLAY}</button></div>`:'').join('')}${w.ex.map((x,i)=>`<div class="vocab-example"><details><summary>${esc(x[0])}<b>${esc(x[1])}</b>${esc(x[2])}</summary><p class="mu">${esc(String(x[3]||'').replace(/\\*/g,''))}</p></details><button class="round o" data-wi-example="${i}" aria-label="${tx('Play example','Слушать пример')}">${PLAY}</button></div>`).join('')}</div>
  <div class="sbox vocab-word-actions">${status(w)!=='known'?`<button class="srow link" id="wiKnown">${tx('Mark as already known','Отметить как знакомое')}</button>`:''}<button class="srow link" id="wiStudy">${tx('Start learning','Начать изучение')}</button>${!learned(w)?`<button class="srow link" id="learnNext">${NEXT.includes(w.id)?tx('Cancel Next','Отменить Next'):tx('Learn next','Учить следующим')}</button>`:''}<button class="srow link" id="wiFavorite">${FAV.has(w.id)?tx('Remove from My words','Убрать из Моих слов'):tx('Add to My words','Добавить в Мои слова')}</button><button class="srow link" id="wiEdit">${tx('Edit','Редактировать')}</button><button class="srow link danger" id="wiDelete">${tx('Remove word','Удалить слово')}</button></div>`;
- $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);sh.querySelectorAll('[data-wi-def]').forEach(b=>b.onclick=()=>{const p=definitionParts(w)[+b.dataset.wiDef];playFor(p.key,p.text)});
+ $('#wiPlay').onclick=()=>playFor('w:'+w.id,w.stem);sh.querySelectorAll('[data-wi-def]').forEach(b=>{const p=definitionParts(w)[+b.dataset.wiDef];b.after(definitionStar(w,p.text));b.onclick=()=>playFor(p.key,p.text)});
  sh.querySelectorAll('[data-wi-example]').forEach(b=>{
   if(window.WFReading&&!WFReading.visible(w,+b.dataset.wiExample,null)){b.closest('.vocab-example').remove();return}
   b.after(sentenceStar(w,+b.dataset.wiExample));b.onclick=()=>{const i=+b.dataset.wiExample,x=w.ex[i];playFor(exampleKey(w,i),x.slice(0,3).join(''),x[4])}});
@@ -3228,6 +3282,7 @@ function editBlockImage(i){
  $('#blockImageFile').onchange=e=>{const file=e.target.files[0];if(!file)return;if(file.size>12*1024*1024){toast(tx('Choose an image under 12 MB','Выберите картинку до 12 МБ'));return;}const reader=new FileReader();reader.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));reader.onload=()=>{if(!e.target.isConnected)return;const img=new Image();img.onload=()=>{if(!e.target.isConnected)return;const canvas=document.createElement('canvas'),scale=Math.min(1,256/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);save(canvas.toDataURL('image/png'))};img.onerror=()=>toast(tx('Could not read image','Не удалось прочитать картинку'));img.src=reader.result};reader.readAsDataURL(file)};
 }
 function purgeWordState(w){
+ migrateDefinitionFavorites(w,[]);
  const id=w.id,keys=['w:'+id,...definitionRecordingKeys(w),'own-example:'+id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))],recordKeys=[...keys,...keys.map(generatedKey)];
  recordKeys.forEach(key=>{if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}});WFAudio.remove(recordKeys).catch(()=>{});
  const progress={...PROG};delete progress[id];if(storeJSON(PKEY,progress))PROG=progress;
@@ -3273,6 +3328,7 @@ function handleVocabBulkClick(e){
  const selected=VOCAB_SELECTED.has(key);row.setAttribute('aria-pressed',String(selected));row.querySelector('.vocab-bulk-check').textContent=selected?'✓':'';const deck=row.closest('.vocab-deck'),allButton=deck?.querySelector('[data-bulk-deck]');if(allButton){const keys=allButton.dataset.bulkDeck.split(','),n=keys.filter(key=>VOCAB_SELECTED.has(key)).length,all=n===keys.length;allButton.setAttribute('aria-pressed',String(all));allButton.textContent=(all?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки'))+' · '+n+'/'+keys.length}paintVocabBulk();return true
 }
 function purgeBulkWordState(words){
+ for(const w of words)migrateDefinitionFavorites(w,[]);
  const ids=new Set(words.map(w=>w.id)),keys=words.flatMap(w=>['w:'+w.id,...definitionRecordingKeys(w),'own-example:'+w.id,...(w.ex||[]).map((_,i)=>exampleKey(w,i))]),recordKeys=[...keys,...keys.map(generatedKey)];
  for(const key of recordKeys){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
  const progress={...PROG},users={...USERW},examples={...OWN_EX};for(const id of ids){delete progress[id];delete users[id];delete examples[id];FAV.delete(id)}
@@ -3629,7 +3685,7 @@ function editDefinition(panel,w,task){
    status.textContent=tx('Could not update audio. Try again.','Не удалось обновить аудио. Повторите попытку.');return;
   }finally{quickExampleSaving=false;document.body.inert=wasInert}
   for(const k of keys){if(REC[k])URL.revokeObjectURL(REC[k]);delete REC[k]}
-  Object.assign(w,next);root.classList.remove('editing-definition');
+  migrateDefinitionFavorites(w,senses);Object.assign(w,next);root.classList.remove('editing-definition');
   refreshQuickExampleCards(w);card.querySelector('.wc')?.showDefinitionAudio?.(key);
   toast(t('toastCardSaved'));nextAction?.();
  };
@@ -3875,7 +3931,7 @@ function renderBlocks(){
   if(!VOCAB_BULK){
    const group=list.querySelector('.vocab-group');
    if(globalThis.WFPlacement){const level=document.createElement('button');level.type='button';level.id='wfLevelBlocks';level.className='pill vocab-level-access';group.after(level)}
-   mountSentenceFavorites(group);
+   mountSentenceFavorites(group);mountDefinitionFavorites($('#sentenceFavorites')||group);
    if(W.some(readingCard)){
     const btn=document.createElement('button');btn.className='pill';btn.id='translateReading';
     btn.textContent=tx('Translate · Harry Potter + The Office','Перевести · Harry Potter + The Office');
@@ -4887,7 +4943,7 @@ globalThis.WFKokoro?.subscribe?.(()=>{syncEditorAudio();refreshLines()});
 
 const newExampleKey=id=>id+':example:'+(window.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 function editorSenses(w){
- return definitionPages(w).map((text,i)=>({text,ru:definitionTranslation(w,i),credit:w.definitionCredits?.[i]||(!i?w.definitionCredit:null)}));
+ return definitionPages(w).map((text,i)=>({text,originalText:text,ru:definitionTranslation(w,i),credit:w.definitionCredits?.[i]||(!i?w.definitionCredit:null)}));
 }
 function packEditorSenses(ctx){
  const rows=ctx.senses;
@@ -5247,7 +5303,7 @@ async function saveCardEditor(){
  const keep=new Set(next.ex.map((_,i)=>exampleKey(next,i))),deleted=w.ex.map((_,i)=>exampleKey(w,i)).filter(key=>!keep.has(key)),discard=[...deleted,...deleted.map(generatedKey)];
  if(!Object.hasOwn(next,'image'))delete w.image;
  if(!Object.hasOwn(next,'imageCredit'))delete w.imageCredit;
- Object.assign(w,next);ctx.saved=true;closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(changedWithAudio?tx('Saved. Audio for changed text was detached.','Сохранено. Озвучка изменённого текста отвязана.'):t('toastCardSaved'));
+ migrateDefinitionFavorites(w,kept);Object.assign(w,next);ctx.saved=true;closeSheet();redrawCards();renderHome();renderBlocks();renderSearch();toast(changedWithAudio?tx('Saved. Audio for changed text was detached.','Сохранено. Озвучка изменённого текста отвязана.'):t('toastCardSaved'));
  for(const key of discard){if(REC[key]){URL.revokeObjectURL(REC[key]);delete REC[key]}}
  updateRecordingCount();if(discard.length)WFAudio.remove(discard).catch(()=>{});
 }

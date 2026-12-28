@@ -90,6 +90,7 @@ window.WFReading=(()=>{
  try{prefs=JSON.parse(storage().getItem(pref))||{}}catch{}
  const visibilityOptions=[
   ['showWordStar','hide-word-star','Star next to the word','Звёздочка у слова'],
+  ['showDefinitionStar','hide-definition-star','Star next to definitions','Звёздочка у определения'],
   ['showStar','hide-example-star','Star next to examples','Звёздочки у предложений'],
   ['showCardSource','hide-card-source','Word source','Источник слова'],
   ['showSource','hide-example-source','Example sources','Источники предложений']
