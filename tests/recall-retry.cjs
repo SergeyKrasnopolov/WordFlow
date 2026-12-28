@@ -72,13 +72,13 @@ function app(seed={}){
    const answer=x.$('#'+mode+' .kbinput');answer.value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');await wait(400);
    assert(x.$('#'+mode+' .wc.open'),'correct recall opened');
    checkEditor();x.click('#sCancel');assert(x.$('#'+mode+' .wc.open'),'editor cancel preserves checked answer');
-   const clock=x.w.Date.now;let shift=0;x.w.Date.now=()=>clock()+shift;
-   x.click('[data-go="free"]');shift+=1000;x.click('[data-go="'+mode+'"]');assert(x.$('#'+mode+' .wc.open'),'quick return keeps correct answer');
-   x.click('[data-go="free"]');shift+=5100;x.click('[data-go="'+mode+'"]');assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('NAV.'+mode+'.cur().id'),id);assert.equal(ev('JSON.stringify(PROG)'),progress);
+   const clock=x.w.Date.now,baseTime=clock();let shift=0;x.w.Date.now=()=>baseTime+shift;
+   x.click('[data-go="free"]');shift+=299999;x.click('[data-go="'+mode+'"]');assert(x.$('#'+mode+' .wc.open'),'return just under five minutes keeps correct answer');
+   x.click('[data-go="free"]');shift+=300000;x.click('[data-go="'+mode+'"]');assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('NAV.'+mode+'.cur().id'),id);assert.equal(ev('JSON.stringify(PROG)'),progress);
    x.$('#'+mode+' .kbinput').value=ev('NAV.'+mode+'.cur().stem');x.click('#'+mode+' .kbcheck');await wait(400);
    const visible=hidden=>{Object.defineProperty(x.w.document,'hidden',{value:hidden,configurable:true});x.w.document.dispatchEvent(new x.w.Event('visibilitychange'))};
-   visible(true);shift+=1000;visible(false);assert(x.$('#'+mode+' .wc.open'),'quick background return keeps correct answer');
-   visible(true);shift+=2500;visible(true);shift+=2600;visible(false);
+   visible(true);shift+=299999;visible(false);assert(x.$('#'+mode+' .wc.open'),'background return just under five minutes keeps correct answer');
+   visible(true);shift+=150000;visible(true);shift+=150000;visible(false);
    assert(!x.$('#'+mode+' .wc.open'));assert.equal(ev('JSON.stringify(PROG)'),progress);
    x.w.Date.now=clock;
   }
@@ -87,7 +87,7 @@ function app(seed={}){
  {
   const x=app({wf_audio_settings:JSON.stringify({autoplayLevel:'off'})}),ev=code=>require('node:vm').runInContext(code,x.dom.getInternalVMContext());
   x.click('[data-go="learn"]');const input=x.$('#learn .learn-input');input.value=ev('NAV.learn.cur().stem');input.dispatchEvent(new x.w.Event('input'));x.click('#learn .learn-check');
-  x.click('[data-go="free"]');x.click('[data-go="learn"]');assert(x.$('#learn .wc.open'),'new Learn card stays visible');
+  const clock=x.w.Date.now;let shift=0;x.w.Date.now=()=>clock()+shift;x.click('[data-go="free"]');shift+=600000;x.click('[data-go="learn"]');assert(x.$('#learn .wc.open'),'new Learn card stays visible even after ten minutes');x.w.Date.now=clock;
   ev("go('free');showTab('drive');drv.on=true;drv.words=[W[0]];drv.k=0;drivePrefs.mode='timer';drivePrefs.delay=4;driveWait()");
   assert.match(x.$('#dstat').textContent,/4 s/);await new Promise(r=>setTimeout(r,1150));assert.match(x.$('#dstat').textContent,/3 s/);
   ev('driveSetPaused(true)');const paused=x.$('#dstat').textContent;await new Promise(r=>setTimeout(r,1100));assert.equal(x.$('#dstat').textContent,paused);assert.match(paused,/3 s/);

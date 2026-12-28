@@ -1695,7 +1695,7 @@ function restoreStudyQueue(ids,mode){
 function deck(steps,box,mode,screenId){
  let i=0,highWater=0,queue=null,reviewSource='review',started=false,pending=null,reviewEdits=Object.create(null);
  let visits=[],restoredRecallOnLoad=false,recallAwayAt=null;
- const recallGrace=5000;
+ const recallGrace=5*60*1000;
  const sessionKey='wf_session_'+mode;
  try{
   const x=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem(sessionKey)||'null');

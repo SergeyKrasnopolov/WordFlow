@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.96',date:'2026-12-28',changes:[{en:'Keep correctly recalled answers visible when returning to the app or study screen within five minutes instead of five seconds.',ru:'Правильный ответ остаётся открытым при возврате в приложение или раздел обучения в течение пяти минут вместо пяти секунд.'}]},
   {version:'2.6.95',date:'2026-12-28',changes:[{en:'Opening a missing word, definition or example translation automatically requests and saves it with existing translation permission.',ru:'При раскрытии отсутствующего перевода слова, определения или примера перевод автоматически загружается и сохраняется с учётом разрешения.'}]},
   {version:'2.6.94',date:'2026-12-28',changes:[{en:'After Review, go directly to Learn and see how many new words remain to today’s goal.',ru:'После Review можно сразу перейти в Learn и увидеть остаток новых слов до дневной цели.'}]},
   {version:'2.6.93',date:'2026-12-28',changes:[{en:'Save an individual definition with its star. Browse favorite definitions in Blocks; switching meanings preserves independent favorites.',ru:'Звёздочка для отдельного определения. Избранные определения доступны в Blocks; каждое значение сохраняется отдельно.'}]},
