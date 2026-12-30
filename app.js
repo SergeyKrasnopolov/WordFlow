@@ -100,6 +100,10 @@ try{let m=devicePrefStorage().getItem('wf_mask');if(m==='first'){m='blank';HIDE.
 const pool=()=>{const blocks=[...SEL];return W.filter(w=>blocks.some(i=>inBlock(w,i)))};          // words of the selected blocks
 let HIDE_LEARNED=false;try{HIDE_LEARNED=(globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_hide_learned')==='1'}catch(e){}
 function showTranscription(){try{return (globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_show_transcription')!=='0'}catch(e){return true}}
+function transcriptionInTranslation(){try{return (globalThis.WFProfiles?.storage??localStorage).getItem('wf_transcription_in_translation')==='1'}catch(_){return false}}
+function applyTranscriptionLayout(){document.documentElement.dataset.transcription=!showTranscription()?'hidden':transcriptionInTranslation()?'translation':'compact'}
+applyTranscriptionLayout();
+
 const DAILY_GOAL_KEY='wf_daily_goal';let DAILY_GOAL=10;try{const n=Number((globalThis.WFProfiles?.storage ?? localStorage).getItem(DAILY_GOAL_KEY));if(Number.isInteger(n)&&n>=1&&n<=100)DAILY_GOAL=n}catch(e){}
 const dailyDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function dailyState(){let s;try{s=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_daily_learn')||'null')}catch(e){}if(!s||s.date!==dailyDate()||!Array.isArray(s.ids)||!Number.isInteger(s.extra))s={date:dailyDate(),ids:[],extra:0};return s}
@@ -169,10 +173,21 @@ function go(id){if(!document.getElementById(id)?.classList.contains('scr'))retur
 // A tap that began on a card cannot turn into a navigation tap when the
 // layout changes under the finger (e.g. hiding a translation or keyboard).
 let navigationPress=null;
-document.addEventListener('pointerdown',e=>{if(e.isPrimary!==false&&e.button===0)navigationPress={button:e.target.closest?.('[data-go]')||null,at:Date.now()}},true);
+const navTarget=e=>e.target.closest?.('[data-go]')||null;
+function rememberNavPress(e){navigationPress={button:navTarget(e),cancelled:false,at:Date.now(),touch:e.pointerType==='touch'||e.type==='touchstart'}}
+document.addEventListener('pointerdown',e=>{if(e.isPrimary!==false&&e.button===0&&!(e.pointerType==='mouse'&&e.sourceCapabilities?.firesTouchEvents))rememberNavPress(e)},true);
+// Older Android WebViews can synthesize a click from touch without PointerEvents.
+document.addEventListener('touchstart',e=>{if(e.touches.length===1)rememberNavPress(e);else navigationPress=null},{capture:true,passive:true});
+document.addEventListener('pointercancel',()=>{if(navigationPress)navigationPress.cancelled=true},true);
+document.addEventListener('touchcancel',()=>{if(navigationPress)navigationPress.cancelled=true},true);
+document.addEventListener('pointerup',e=>{if(navigationPress&&navigationPress.button!==navTarget(e))navigationPress.cancelled=true},true);
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&navTarget(e))navigationPress=null},true);
 document.addEventListener('click',e=>{
- const button=e.target.closest('[data-go]');
- if(button&&e.detail>0&&navigationPress&&Date.now()-navigationPress.at<1000&&navigationPress.button!==button){e.preventDefault();e.stopImmediatePropagation()}
+ const button=navTarget(e);if(!button)return;
+ // A zero-detail synthesized touch click is still a pointer click. Do not
+ // let delayed/retargeted clicks activate the bottom bar after a card resize.
+ const pointer=e.detail>0||!!e.pointerType||e.sourceCapabilities?.firesTouchEvents||(e.isTrusted&&navigationPress?.touch);
+ if(pointer&&(!navigationPress||navigationPress.cancelled||navigationPress.button!==button)){e.preventDefault();e.stopImmediatePropagation()}
 },true);
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 
@@ -1035,11 +1050,16 @@ function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.qu
   credit.innerHTML=definitionCreditHTML(w.definitionCredits?.[index]||(!index?w.definitionCredit:null),true);
   area.classList.remove('playing-original','playing-mine','recording-text');area.innerHTML=definitionHTML({...w,def:p.text});star.dataset.definitionStar=definitionFavoriteKey(w,p.text);star.hidden=!p.text.trim();paintDefinitionStar(star);
   voiceRow(voice,p.key,p.text);voice.querySelector('.vplay').hidden=true;area.classList.add('defplay');bindAudioText(area,voice,p.key);
+  const current=WFSpeech.current(),playing=current?.key===p.key;
+  area.classList.toggle('playing-original',!!playing&&!current.recording);area.classList.toggle('playing-mine',!!playing&&current.recording);area.classList.toggle('generating-audio',!!playing&&current.phase==='generating');area.setAttribute('aria-pressed',String(!!playing));
+  if(playing&&current.phase==='generating')area.setAttribute('aria-busy','true');else area.removeAttribute('aria-busy');
+  if(current)trackProgress();
+
   if(nav){nav.querySelector('span').textContent=(index+1)+' / '+parts.length;nav.querySelector('[data-def-prev]').disabled=index===0;nav.querySelector('[data-def-next]').disabled=index===parts.length-1}
  };
  root.showDefinitionAudio=key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)paint(n)};
  root.activeDefinitionKey=()=>parts[index]?.key;
- const move=d=>{if(translation.querySelector('textarea')||root.querySelector('.ex-tr.show textarea,.example-quick-editor:not([hidden])')){toast(tx('Save or cancel the translation first','Сохраните или отмените правку перевода'));return}const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();root.studyAudio?.cancelQueue();if(parts.some(p=>p.key===WFSpeech.current()?.key)||root.studyAudio?.ownsCurrent())WFSpeech.stop();paint(n);if(translation.classList.contains('show'))generateCardTranslation(translation,w,true);root.studyAudio?.select(parts[n].key)};
+ const move=d=>{if(translation.querySelector('textarea')||root.querySelector('.ex-tr.show textarea,.example-quick-editor:not([hidden])')){toast(tx('Save or cancel the translation first','Сохраните или отмените правку перевода'));return}const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();paint(n);if(translation.classList.contains('show'))generateCardTranslation(translation,w,true);if(!root.classList.contains('playing-all')&&!WFSpeech.current())root.studyAudio?.select(parts[n].key)};
  if(nav){nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
  bindMeaningSwipe(area,translation,move,()=>index,parts.length)}
  paint(0);
@@ -1657,11 +1677,11 @@ function cardHTML(w,mode,recall=false,secondKnown=false){
  const ex=w.ex.map((x,i)=>exampleHTML(x,i,w)).join('');
  const synonyms=[...new Set((Array.isArray(w.syn)?w.syn:[]).filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim()))].filter(s=>!WFStudy.containsWord(s,w));const synonymsHTML=synonyms.length?`<p class="card-synonyms${mode==='learn'?' hid':''}"><span>${tx('Synonyms','Синонимы')}:</span> ${esc(synonyms.join(' · '))}</p>`:'';
  // the word block: at the top while learning (it is the point of the card), at the bottom in Review (it is the revealed answer)
- const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="big word-play">${esc(w.en)}</button>${starHTML(w,true)}</div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><p class="mu transcription" ${showTranscription()?'':'hidden'}>${esc(w.tr||'')}</p><div class="word-translation" data-card-translation="word">${wordTranslationHTML(w.ru,!!w.en)}</div></div>`;
+ const wordBlock=`<div class="hid wordblock"><div class="word-heading"><div class="word-title"><div class="word-label"><button class="arrow trword" type="button" aria-label="${t('translation')}" aria-expanded="false">▾</button><div class="word-text-group"><button type="button" class="big word-play">${esc(w.en)}</button>${w.tr?`<p class="mu transcription transcription-compact">${esc(w.tr)}</p>`:''}</div>${starHTML(w,true)}</div><div class="word-actions"><div class="rbox"></div><button class="pill playall word-playall" type="button" aria-pressed="false">${tx('▶ Continue audio','▶ Продолжить аудио')}</button></div></div></div><div class="word-translation" data-card-translation="word">${wordTranslationHTML(w.ru,!!w.en)}</div>${w.tr?`<p class="mu transcription transcription-after">${esc(w.tr)}</p>`:''}</div>`;
  return `<div class="card wc" data-study-mode="${learning?'learn':'review'}"><div class="card-meta"><span class="pill card-status">${state(w).deferredUntil?dueText(w):t('st_'+status(w))}</span>${cardSourceHTML(w)}</div><div class="card-tools"><button type="button" class="study-image-button" title="${tx('Edit image','Изменить картинку')}" aria-label="${tx('Edit image','Изменить картинку')}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 5"/></svg></button><button type="button" class="card-edit" data-edit-card="${learning?'learn':'review'}" aria-label="${t('menuEdit')}" title="${t('menuEdit')}" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg></button></div>
   ${cardImageHTML(w)}
   ${mode==='learn'?wordBlock:''}
-  <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}">‹</button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}">›</button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div><div class="sense-credit">${definitionCreditHTML(w.definitionCredit,true)}</div>
+  <div class="defrow${definitionPages(w).length>1?' defrow-multi':''}"><button type="button" class="arrow trdef" aria-label="${t('translation')}" aria-expanded="false">▾</button><button type="button" class="def definition-play" title="${tx('Listen to the definition','Прослушать определение')}">${definitionHTML(w)}</button><div class="defaudio"></div></div>${definitionPages(w).length>1?`<div class="definition-pages"><button type="button" class="pill" data-def-prev aria-label="${tx('Previous meaning','Предыдущее значение')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><span class="mu" aria-live="polite"></span><button type="button" class="pill" data-def-next aria-label="${tx('Next meaning','Следующее значение')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></div>`:''}<div class="def-translation" data-card-translation="definition">${cardTranslationContent(definitionTranslation(w),!!w.def)}</div><div class="sense-credit">${definitionCreditHTML(w.definitionCredit,true)}</div>
   <div class="inline-definition"></div>
   ${ex}
   ${synonymsHTML}
@@ -1931,7 +1951,7 @@ function deck(steps,box,mode,screenId){
    for(const other of arrows)if(other.classList.contains('open'))showTranslation(other,false);
    if(open){showTranslation(button,true);if(automatic)generateCardTranslation(translationPanel(button),w,true)}
   };
-  for(const button of arrows)button.onclick=()=>root.openCardTranslation(button,true);
+  for(const button of arrows)button.onclick=e=>{e.preventDefault();e.stopPropagation();root.openCardTranslation(button,true)};
   root.studyWord=w;
   root.querySelector('.study-image-button').onclick=()=>openStudyImage(root,w);
   bindCardTranslations(root,w);bindDefinitionPages(root,w);bindExampleQuick(root,w);bindInlineDefinition(root,w);
@@ -2855,20 +2875,21 @@ function openAudioSettings(block=null){
 
  ${sw('showRecordButtons',tx('Show record buttons','Показывать кнопки записи'),prefs.showRecordButtons)}
  ${sw('showTranscription',tx('Show phonetic transcription','Показывать транскрипцию'),showTranscription())}
+ ${sw('transcriptionInTranslation',tx('Transcription only with translation','Транскрипция только с переводом'),transcriptionInTranslation())}
  <div class="srow col"><div class="preset-label"><span>${tx('Speed','Скорость')}</span><span>×</span></div>${chips('speed',[.5,.75,1,1.25,1.5,2].map(n=>[n,String(n)]),prefs.speed,'speed-options')}</div>
  <div class="srow col"><div class="preset-label"><span>${tx('Pause before playback','Пауза перед воспроизведением')}</span><span>${tx('sec','с')}</span></div>${chips('pause',[0,150,300,600].map(n=>[n,String(n/1000)]),prefs.pauseMs,'pause-options')}</div>
  <div class="srow col"><div class="preset-label"><span>${tx('Pause between parts','Пауза между частями')}</span><span>${tx('sec','с')}</span></div>${chips('gap',[300,600,1000,1500,3000,4000,5000].map(n=>[n,String(n/1000)]),prefs.playAllPauseMs,'pause-options')}</div>
 
  </div><div class="two"><button type="button" class="btn g" id="audioSample">${tx('Listen','Прослушать')}</button><button type="button" class="btn" id="audioClose">${tx('Done','Готово')}</button></div>${settingsReturn()}`;
- markInterfaceRows('#finishReviewClip,#audioMine,#showRecordButtons,#showTranscription,[data-gap]','standard');
+ markInterfaceRows('#finishReviewClip,#audioMine,#showRecordButtons,#showTranscription,#transcriptionInTranslation,[data-gap]','standard');
  markInterfaceRows('#audioAhead,#kokoroBatch,#skipDefinitionWithWord,[data-pause]','advanced');
  $('#audioAhead').onchange=e=>{
   try{devicePrefStorage().setItem('wf_audio_ahead',JSON.stringify(e.target.checked))}catch(_){e.target.checked=aheadEnabled()}
   scheduleAhead();
  };
- $('#speechEngine').value=prefs.engine||'system';$('#kokoroVoice').value=prefs.kokoroVoice||'am_michael';
- const update=()=>{WFSpeech.configure({engine:$('#speechEngine').value,kokoroVoice:$('#kokoroVoice').value,showRecordButtons:$('#showRecordButtons').checked,myVoice:$('#audioMine').checked,skipDefinitionWithWord:$('#skipDefinitionWithWord').checked,finishReviewClip:$('#finishReviewClip').checked});try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_show_transcription',$('#showTranscription').checked?'1':'0')}catch(e){}applyRecordingVisibility()};
- for(const id of ['speechEngine','kokoroVoice','audioMine','skipDefinitionWithWord','showRecordButtons','showTranscription','finishReviewClip'])$('#'+id).oninput=update;bindAutoplaySelect($('#sheet'));bindReviewRevealSelect($('#sheet'));
+ $('#transcriptionInTranslation').disabled=!showTranscription();$('#speechEngine').value=prefs.engine||'system';$('#kokoroVoice').value=prefs.kokoroVoice||'am_michael';
+ const update=()=>{WFSpeech.configure({engine:$('#speechEngine').value,kokoroVoice:$('#kokoroVoice').value,showRecordButtons:$('#showRecordButtons').checked,myVoice:$('#audioMine').checked,skipDefinitionWithWord:$('#skipDefinitionWithWord').checked,finishReviewClip:$('#finishReviewClip').checked});try{(globalThis.WFProfiles?.storage ?? localStorage).setItem('wf_show_transcription',$('#showTranscription').checked?'1':'0');(globalThis.WFProfiles?.storage??localStorage).setItem('wf_transcription_in_translation',$('#transcriptionInTranslation').checked?'1':'0')}catch(e){}applyTranscriptionLayout();$('#transcriptionInTranslation').disabled=!showTranscription();applyRecordingVisibility()};
+ for(const id of ['speechEngine','kokoroVoice','audioMine','skipDefinitionWithWord','showRecordButtons','showTranscription','transcriptionInTranslation','finishReviewClip'])$('#'+id).oninput=update;bindAutoplaySelect($('#sheet'));bindReviewRevealSelect($('#sheet'));
  for(const attr of ['speed','pause','gap'])$('#sheet').querySelectorAll('[data-'+attr+']').forEach(b=>b.onclick=()=>{
   WFSpeech.configure({[attr==='pause'?'pauseMs':attr==='gap'?'playAllPauseMs':'speed']:Number(b.dataset[attr])});
   $('#sheet').querySelectorAll('[data-'+attr+']').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',String(x===b))});

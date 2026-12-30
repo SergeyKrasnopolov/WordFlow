@@ -1386,3 +1386,21 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 
 /* Personal recording confirmation, with a touch-friendly undo action. */
 .recording-undo{position:fixed;z-index:61;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:12px;width:max-content;max-width:calc(100% - 24px);padding:8px 10px 8px 14px;border:1px solid var(--ln);border-radius:14px;background:var(--s2);color:var(--tx);box-shadow:0 6px 24px #0004;font-size:14px}.recording-undo .pill{min-height:44px;color:var(--ac);font-weight:650;flex:none}
+
+/* Keep pronunciation with the word, independent of wrapping audio controls. */
+.card.wc .wordblock{margin:8px 0 10px}
+.card.wc .word-label{align-items:flex-start}
+.card.wc .word-label .trword,.card.wc .word-label .favorite{margin-top:5px}
+.card.wc .word-text-group{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:100%;gap:0}
+.card.wc .word-text-group .word-play{max-width:100%;width:100%;margin:0}
+.card.wc .wordblock .transcription{display:none;margin:0;font-size:13px;line-height:1.15;overflow-wrap:anywhere}
+:root[data-transcription="compact"] .card.wc .wordblock .transcription-compact{display:block;margin:2px 0 0}
+:root[data-transcription="translation"] .card.wc .wordblock .word-translation.show+.transcription-after{display:block;margin:3px 0 0 32px}
+.card.wc .word-title{row-gap:2px}
+.card.wc .definition-pages{gap:2px;margin:0 0 3px;min-height:0}
+.card.wc .definition-pages .pill{display:inline-grid;place-items:center;min-height:26px;height:26px;min-width:36px;width:36px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--ac)}
+.card.wc .definition-pages .pill svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.card.wc .definition-pages .pill:disabled{color:var(--mu);opacity:.28;cursor:default}
+.card.wc .definition-pages .pill:not(:disabled):active{background:var(--ac2)}
+.card.wc .definition-pages .mu{font-size:11px;min-width:32px;line-height:1}
+.card.wc .arrow{touch-action:manipulation}

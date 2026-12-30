@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.98',date:'2026-12-30',changes:[{en:'Compact phonetic transcription with an optional translation-only layout, slim meaning arrows, uninterrupted audio while browsing definitions, and stronger protection against accidental Practice navigation.',ru:'Компактная транскрипция с режимом показа только с переводом, тонкие стрелки определений, перелистывание без остановки аудио и усиленная защита от случайного перехода в Practice.'}]},
   {version:'2.6.97',date:'2026-12-30',changes:[{en:'Undo a saved personal recording for six seconds, restoring the previous take or removing the first take. Moving on keeps the new recording.',ru:'Отмена личной записи в течение шести секунд: восстановление прежней записи или удаление первой. При переходе дальше новая запись сохраняется.'}]},
   {version:'2.6.96',date:'2026-12-28',changes:[{en:'Keep correctly recalled answers visible when returning to the app or study screen within five minutes instead of five seconds.',ru:'Правильный ответ остаётся открытым при возврате в приложение или раздел обучения в течение пяти минут вместо пяти секунд.'}]},
   {version:'2.6.95',date:'2026-12-28',changes:[{en:'Opening a missing word, definition or example translation automatically requests and saves it with existing translation permission.',ru:'При раскрытии отсутствующего перевода слова, определения или примера перевод автоматически загружается и сохраняется с учётом разрешения.'}]},
