@@ -1491,6 +1491,21 @@ function focusOwnExample(root,automatic=false){
  own.open=true;input.focus();return document.activeElement===input;
 }
 function applyOwnExampleVisibility(){document.querySelectorAll('.own-example').forEach(el=>{el.open=OWN_EXAMPLE_VIS==='expanded';syncOwnExampleVisibility(el.closest('.wc'))})}
+const VISUAL_ANSWER_KEY='wf_visual_answer_feedback';let VISUAL_ANSWER=true;
+try{VISUAL_ANSWER=JSON.parse(devicePrefStorage().getItem(VISUAL_ANSWER_KEY)||'true')!==false}catch(_){}
+function paintAnswerField(field,g,forms,synonyms=[],force=false){
+ field.classList.remove('short','bad','ok','near','empty');
+ if(g&&(force||VISUAL_ANSWER))field.classList.add(forms.includes(g)?'ok':synonyms.includes(g)?'near':forms.some(f=>f.startsWith(g))?'short':'bad');
+}
+function answerHintHTML(g,ref,reveal=false){
+ const vis=c=>c===' '?'␣':esc(c),prefix=ref.startsWith(g);let h='';
+ for(let k=0;k<Math.max(g.length,ref.length);k++){
+  if(k<g.length)h+=`<span style="color:var(--${g[k]===ref[k]?'ok':'bad'})">${vis(g[k])}</span>`;
+  else if(reveal&&k<g.length+Number(reveal)&&prefix)h+=`<span style="color:var(--wa);text-decoration:underline">${vis(ref[k])}</span>`;
+  else h+='<span style="color:var(--mu)">·</span>';
+ }
+ return h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${ref.length} ${t('letters')}</span>`;
+}
 const KEYBOARD_HINTS_KEY='wf_keyboard_hints';let KEYBOARD_HINTS=false;try{KEYBOARD_HINTS=JSON.parse(devicePrefStorage().getItem(KEYBOARD_HINTS_KEY)||'false')===true}catch(_){}
 const STUDY_INPUTS='.kbinput,.learn-input,.own-example-text,#writeText,#stCorrectText';
 const AUTO_GROW_NATIVE=globalThis.CSS?.supports?.('field-sizing','content')===true;
@@ -1929,7 +1944,6 @@ function deck(steps,box,mode,screenId){
   const isSyn=g=>synForms.includes(g);   // verbs: "attempt" and "to attempt" are both right
   const isOk=g=>forms.includes(g),pre=g=>forms.some(f=>f.startsWith(g)),refFor=g=>forms.find(f=>f.startsWith(g))||target;
   const norm=()=>kbinput.value.trim().toLowerCase().replace(/\s+/g,' ');
-  const vis=c=>c===' '?'␣':esc(c);
   const recall=mode==='learn'&&!!(visits[i]?.id===w.id?visits[i].before:PROG[w.id])?.learnPending;
   if(mode==='learn'&&pending&&!!pending.recall!==recall)pending=null;
   const testing=mode==='review'||recall,view=testing?'review':'learn';
@@ -1959,25 +1973,20 @@ function deck(steps,box,mode,screenId){
         kbmsg=root.querySelector('.kbmsg'),helphint=root.querySelector('.helphint'),attemptsEl=root.querySelector('.attempts'),
         kbcheck=root.querySelector('.kbcheck'),helpbtn=root.querySelector('.helpbtn'),showbtn=root.querySelector('.showbtn');
 
-  let helpOn=false;
-  function paint(){const g=norm();kbfield.classList.remove('short','bad','ok','near','empty');
-    if(!g)return;kbfield.classList.add(isOk(g)?'ok':isSyn(g)?'near':pre(g)?'short':'bad')}
-  function shake(){kbfield.classList.remove('shake');void kbfield.offsetWidth;kbfield.classList.add('shake','empty');setTimeout(()=>kbfield.classList.remove('empty'),900)}
+  let helpOn=false,hintReveal=false,checked=false;
+  function paint(force=false){paintAnswerField(kbfield,norm(),forms,synForms,force)}
+  root.refreshTypingFeedback=()=>{if(!done){paint(checked);if(!VISUAL_ANSWER&&!checked){helpOn=false;helphint.textContent='';helphint.style.opacity=0}}};
+  function shake(){kbfield.classList.remove('shake');void kbfield.offsetWidth;kbfield.classList.add('shake');if(!norm()){kbfield.classList.add('empty');setTimeout(()=>kbfield.classList.remove('empty'),900)}}
   function renderHelp(reveal){   // reveal = Help was just pressed: show the next letter; while typing it stays hidden
-    const g=norm();const R=refFor(g);const okPrefix=R.startsWith(g);let h='';
-    for(let k=0;k<Math.max(g.length,R.length);k++){
-      if(k<g.length)h+=`<span style="color:var(--${g[k]===R[k]?'ok':'bad'})">${vis(g[k])}</span>`;
-      else if(reveal&&k===g.length&&okPrefix)h+=`<span style="color:var(--wa);text-decoration:underline">${vis(R[k])}</span>`;
-      else h+='<span style="color:var(--mu)">·</span>';
-    }
-    helphint.innerHTML=h+` <span class="mu" style="letter-spacing:0;font-size:13px;font-weight:400">${R.length} ${t('letters')}</span>`;helphint.style.opacity=1;
+    const g=norm(),R=refFor(g);hintReveal=!!reveal;
+    helphint.innerHTML=answerHintHTML(g,R,reveal);helphint.style.opacity=1;
     if(!g){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty')}
     else if(isOk(g)){kbmsg.style.color='var(--ok)';kbmsg.textContent=t('helpDone')}
     else if(isSyn(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0])}
     else if(pre(g)){kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,R.length)}
     else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong')}
   }
-  kbinput.addEventListener('input',()=>{paint();kbmsg.textContent='';if(helpOn)renderHelp(false);else helphint.style.opacity=0});
+  kbinput.addEventListener('input',()=>{checked=false;paint();kbmsg.textContent='';if(helpOn&&VISUAL_ANSWER)renderHelp(false);else{helpOn=false;helphint.textContent='';helphint.style.opacity=0}});
   kbinput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing){e.preventDefault();if(!e.repeat)doCheck()}});
   mic.onclick=()=>{
     if(done)return;
@@ -2000,16 +2009,16 @@ function deck(steps,box,mode,screenId){
   function doCheck(){
     if(done)return;
     const g=norm();
-    if(!g){shake();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgEmpty');return}
+    checked=true;paint(true);
+    if(!g){helpOn=true;renderHelp(true);shake();return}
     if(!reviewClipCarrying()){root.studyAudio?.cancelQueue();WFSpeech.stop()}
-    if(isOk(g)){paint();kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();showRecallSuccess(root,kbinput.value.trim());helphint.textContent='';stopCardRecording();kbinput.blur();if(ownExampleEnabled('review')&&OWN_EXAMPLE_VIS==='expanded'){reveal(root,w);root.studyAudio.startRevealed(true);focusOwnExample(root,true)}else revealLater(350,true);save();return}
-    if(isSyn(g)){paint();kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgSyn',g,target[0]);return}   // a synonym costs no attempt
+    if(isOk(g)){paint(true);kbmsg.style.color='var(--ok)';kbmsg.textContent=t('msgCorrect');done=true;lock();showRecallSuccess(root,kbinput.value.trim());helphint.textContent='';stopCardRecording();kbinput.blur();if(ownExampleEnabled('review')&&OWN_EXAMPLE_VIS==='expanded'){reveal(root,w);root.studyAudio.startRevealed(true);focusOwnExample(root,true)}else revealLater(350,true);save();return}
+    helpOn=true;renderHelp(true);
+    if(isSyn(g))return;   // a synonym costs no attempt
     shake();attempts--;attemptsEl.textContent=t('attempts',Math.max(attempts,0));
-    if(g.length<refFor(g).length){kbfield.classList.add('short');kbmsg.style.color='var(--wa)';kbmsg.textContent=t('msgShortN',g.length,refFor(g).length);}
-    else{kbmsg.style.color='var(--bad)';kbmsg.textContent=t('msgWrong');}
     if(attempts<=0){done=true;kbmsg.style.color='var(--mu)';kbmsg.textContent=t('msgOut');lock();showRecallRetry(root);revealLater(500);save()}
   }
-  kbcheck.onclick=doCheck;
+  bindRecallHelp(kbcheck,kbinput,helphint,doCheck);
   showbtn.onclick=()=>{done=true;lock();reveal(root,w);showRecallRetry(root);root.studyAudio.startRevealed();save()};
 
   if(testing){
@@ -2051,20 +2060,20 @@ function deck(steps,box,mode,screenId){
   }
   if(!testing)learnMemory(root,w);
   else root.querySelector('.try-again').onclick=()=>{
-   clearTimeout(revealTimer);root.studyAudio?.cancelQueue();stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;clearRecallSuccess(root);root.classList.remove('open');
+   clearTimeout(revealTimer);root.studyAudio?.cancelQueue();stopCardRecording();WFSpeech.stop();done=false;attempts=3;helpOn=false;checked=false;hintReveal=false;clearRecallSuccess(root);root.classList.remove('open');
    kbinput.value='';kbinput.disabled=false;mic.disabled=false;kbcheck.disabled=false;helpbtn.disabled=false;showbtn.disabled=false;
    root.querySelectorAll('[data-answer],.answer-choice').forEach(b=>{b.disabled=false;b.classList.remove('wrong','correct')});resetAnswerMode();
    kbfield.classList.remove('ok','bad','near','short','empty');kbmsg.textContent='';helphint.textContent='';helphint.style.opacity=0;attemptsEl.textContent=t('attempts',attempts);kbinput.focus({preventScroll:true});save();
   };
   bindOwnExample(root,w);
   const audio=cardAudio(root,w,view);root.querySelector('.playall').onclick=()=>audio.continueAudio();
-  const snapshot=()=>({recall,attempts,done,success:root.classList.contains('answered-correctly'),retry:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,message:kbmsg.textContent});
+  const snapshot=()=>({recall,attempts,done,success:root.classList.contains('answered-correctly'),retry:!root.querySelector('.recall-result').hidden,successValue:root.querySelector('.recall-answer').textContent,open:root.classList.contains('open'),practicing:root.classList.contains('practicing'),answer:root.dataset.answer,input:kbinput.value,memory:root.querySelector('.learn-input')?.value||'',wrong:[...root.querySelectorAll('.answer-choice.wrong span')].map(el=>el.textContent),hint:helphint.textContent,hintActive:helpOn,hintReveal,checked,learnHint:root.captureLearnHint?.(),message:kbmsg.textContent});
   NAV[screenId].capture=snapshot;
-  if(restoredRecallOnLoad){if(pending?.success&&testing)pending=null;restoredRecallOnLoad=false}if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helphint.textContent=x.hint||'';helphint.style.opacity=x.hint?'1':'0';kbmsg.textContent=x.message||'';
+  if(restoredRecallOnLoad){if(pending?.success&&testing)pending=null;restoredRecallOnLoad=false}if(pending){const x=pending;pending=null;attempts=Number.isInteger(x.attempts)?Math.max(0,Math.min(3,x.attempts)):3;done=!!x.done;kbinput.value=typeof x.input==='string'?x.input:'';attemptsEl.textContent=t('attempts',attempts);helpOn=!!(x.hintActive??x.hint);checked=!!x.checked;paint(checked);if(helpOn&&!done)renderHelp(!!x.hintReveal);kbmsg.textContent=x.message||'';
    if(x.answer&&root.dataset.answer!==x.answer)root.querySelector('[data-answer="choice"]')?.click();
    root.querySelectorAll('.answer-choice').forEach(b=>{if((x.wrong||[]).includes(b.querySelector('span').textContent)){b.disabled=true;b.classList.add('wrong')}});
    if(x.open||done){reveal(root,w);if(testing)lock()}
-   const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.classList.toggle('practicing',!!x.practicing);root.querySelector('.learn-show').hidden=!root.classList.contains('practicing')}
+   const memory=root.querySelector('.learn-input');if(memory){memory.value=x.memory||'';memory.dispatchEvent(new Event('input',{bubbles:true}));root.restoreLearnHint?.(x.learnHint);root.classList.toggle('practicing',!!x.practicing);root.querySelector('.learn-show').hidden=!root.classList.contains('practicing')}
    if(x.success)showRecallSuccess(root,x.successValue||x.memory||x.input||w.stem);else if(x.retry||(testing&&done))showRecallRetry(root);
   }
   root.addEventListener('input',()=>{clearTimeout(inputTimer);inputTimer=setTimeout(()=>{if(!restoringBackup)save()},160)});root.addEventListener('click',()=>queueMicrotask(save));
@@ -2186,14 +2195,22 @@ function clearRecallSuccess(root){
 }
 function learnMemory(root,w){
  const input=root.querySelector('.learn-input'),feedback=root.querySelector('.learn-feedback'),field=input.closest('.kbfield');
- const show=root.querySelector('.learn-show'),practice=on=>{root.classList.toggle('practicing',on);show.hidden=!on},reveal=()=>practice(false);let shown=0;const hint=root.querySelector('.learn-hint');
- bindRecallHelp(root.querySelector('.learn-help'),input,hint,()=>{const g=input.value.trim().toLowerCase(),forms=[w.stem.toLowerCase(),w.en.toLowerCase()],ref=forms.find(f=>f.startsWith(g))||forms[0];let prefix=0;while(prefix<g.length&&g[prefix]===ref[prefix])prefix++;shown=Math.min(ref.length,Math.max(shown+1,prefix+1));hint.textContent=ref.slice(0,shown)+'·'.repeat(ref.length-shown);hint.style.opacity=1;practice(true);stopCardRecording()});
- input.addEventListener('input',()=>{shown=0;hint.textContent='';hint.style.opacity=0;field.classList.remove('ok','bad');feedback.textContent='';const entering=!!input.value.length,wasPracticing=root.classList.contains('practicing');practice(entering);if(entering&&!wasPracticing)stopCardRecording()});
- const check=()=>{const value=input.value.trim().toLowerCase().replace(/\s+/g,' ');if(!value){feedback.textContent=t('msgEmpty');input.focus();return}
- root.studyAudio?.cancelQueue();WFSpeech.stop();const correct=[w.stem.toLowerCase(),w.en.toLowerCase()].includes(value);field.classList.toggle('ok',correct);field.classList.toggle('bad',!correct);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hint.textContent='';showRecallSuccess(root,input.value.trim());stopCardRecording();root.studyAudio?.correctWord();input.blur();focusOwnExample(root,true);NAV.learn.save()}};
+ const show=root.querySelector('.learn-show'),practice=on=>{root.classList.toggle('practicing',on);show.hidden=!on},reveal=()=>practice(false),hint=root.querySelector('.learn-hint');
+ const forms=[...new Set([w.stem.toLowerCase(),w.en.toLowerCase()])],norm=()=>input.value.trim().toLowerCase().replace(/\s+/g,' '),refFor=g=>forms.find(f=>f.startsWith(g))||forms[0];
+ let helpOn=false,checked=false,hintReveal=false;
+ const paint=(force=false)=>paintAnswerField(field,norm(),forms,[],force);
+ const renderHelp=(showNext=false)=>{const g=norm(),ref=refFor(g);hintReveal=Number(showNext)||0;hint.innerHTML=answerHintHTML(g,ref,hintReveal);hint.style.opacity=1};
+ const hideHint=()=>{helpOn=false;hintReveal=false;hint.textContent='';hint.style.opacity=0};
+ root.refreshTypingFeedback=()=>{if(!input.disabled){paint(checked);if(!VISUAL_ANSWER&&!checked)hideHint()}};
+ root.captureLearnHint=()=>({helpOn,checked,hintReveal});
+ root.restoreLearnHint=x=>{if(!x)return;checked=!!x.checked;helpOn=!!x.helpOn;paint(checked);if(helpOn)renderHelp(Number(x.hintReveal)||0)};
+ bindRecallHelp(root.querySelector('.learn-help'),input,hint,()=>{helpOn=true;renderHelp(Math.min(refFor(norm()).length,(Number(hintReveal)||0)+1));practice(true);stopCardRecording()});
+ input.addEventListener('input',()=>{checked=false;paint();feedback.textContent='';if(helpOn&&VISUAL_ANSWER)renderHelp();else hideHint();const entering=!!input.value.length,wasPracticing=root.classList.contains('practicing');practice(entering||helpOn);if(entering&&!wasPracticing)stopCardRecording()});
+ const check=()=>{const value=norm();checked=true;paint(true);if(!value){helpOn=true;renderHelp(true);practice(true);feedback.textContent=t('msgEmpty');input.focus();return}
+ root.studyAudio?.cancelQueue();WFSpeech.stop();const correct=forms.includes(value);feedback.textContent=t(correct?'msgCorrect':'msgWrong');if(correct){reveal();hideHint();showRecallSuccess(root,input.value.trim());stopCardRecording();root.studyAudio?.correctWord();input.blur();focusOwnExample(root,true);NAV.learn.save()}else{helpOn=true;renderHelp(true);practice(true);NAV.learn.save()}};
  input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.isComposing){e.preventDefault();if(!e.repeat)check()}});
  root.querySelector('.try-again').onclick=()=>{root.studyAudio?.cancelQueue();WFSpeech.stop();clearRecallSuccess(root);input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));practice(true);input.focus({preventScroll:true});NAV.learn.save()};
- root.querySelector('.learn-check').onclick=check;show.onclick=()=>{reveal();feedback.textContent='';showRecallRetry(root);input.blur();NAV.learn.save()};
+ bindRecallHelp(root.querySelector('.learn-check'),input,hint,check);show.onclick=()=>{reveal();hideHint();feedback.textContent='';showRecallRetry(root);input.blur();NAV.learn.save()};
 }
 function studyInput(){const screen=document.querySelector('.scr.on');const input=screen.querySelector('.learn-input')||screen.querySelector('.kbinput');return input&&!input.disabled&&!input.closest('[hidden]')&&(!input.closest('.wc.open')||screen.id==='learn')&&!input.closest('.wc.leaving')?input:null}
 // Vertical keyboard navigation follows the visible card, not the autoplay sequence.
@@ -2643,7 +2660,7 @@ function openSettings(){
  <button type="button" class="srow link" id="settingsLanguageTools"><span>${tx('Language engine','Языковой движок')}</span><span class="v">›</span></button><button type="button" class="srow link" id="settingsKeys"><span>${tx('Keyboard shortcuts (computer)','Горячие клавиши (для компьютера)')}</span><span class="v">›</span></button></div>
 ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device settings','Настройки устройства')}</div><div class="sbox"><label class="srow"><span>${tx('Device','Устройство')}</span><select id="deviceMode"><option value="auto">Auto · ${globalThis.WFDeviceSettings.detected==='desktop'?tx('Computer','Компьютер'):tx('Phone','Телефон')}</option><option value="desktop">${tx('Computer','Компьютер')}</option><option value="phone">${tx('Phone','Телефон')}</option></select></label></div>`:''}
  <div class="sgroup">${tx('Learning','Обучение')}</div><div class="sbox"><label class="srow"><span>${tx('New words / day','Новых слов в день')}</span><input id="dailyGoalInput" type="number" min="1" max="100" step="1" value="${DAILY_GOAL}" style="width:76px;text-align:center"></label><label class="srow"><span>${tx('Review only selected blocks','Повторять только выбранные блоки')}</span><input type="checkbox" class="swi" id="reviewSelectedOnly" ${reviewSelectedOnly?'checked':''}></label><label class="srow"><span>${tx('Hide learned words','Скрыть выученные слова')}</span><input type="checkbox" class="swi" id="hideLearnedToggle" ${HIDE_LEARNED?'checked':''}></label></div>
- <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><label class="srow"><span>${tx('Highlight the word being learned','Выделять изучаемое слово')}</span><input id="highlightWord" class="swi" type="checkbox" ${highlightWord?'checked':''}></label><div class="srow"><label for="sentenceLine">${tx('Line under sentences','Линия под предложением')}</label><select id="sentenceLine">${[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]].map(([v,label])=>`<option value="${v}" ${LINE===v?'selected':''}>${label}</option>`).join('')}</select></div><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><label class="srow"><span>${tx('My sentence in Learning','Моё предложение в Learning')}</span><input type="checkbox" class="swi" id="ownExampleLearnToggle" ${ownExampleEnabled('learn')?'checked':''}></label><label class="srow"><span>${tx('My sentence in Review','Моё предложение в Review')}</span><input type="checkbox" class="swi" id="ownExampleReviewToggle" ${ownExampleEnabled('review')?'checked':''}></label><label class="srow"><span>${tx('My sentence: display','Моё предложение: отображение')}</span><select id="ownExampleVisibility" ${!OWN_EXAMPLE_MODES.learn&&!OWN_EXAMPLE_MODES.review?'disabled':''}><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option></select></label><label class="srow"><span>${tx('Edit examples from card','Править примеры из карточки')}</span><select id="exampleActionsMode">${[['hidden',tx('Compact icons','Компактные значки')],['buttons',tx('Text buttons','Кнопки с текстом')],['swipe',tx('Swipe','Свайп')]].map(([v,label])=>`<option value="${v}" ${EXAMPLE_ACTION_MODE===v?'selected':''}>${label}</option>`).join('')}</select></label><label class="srow"><span>${tx('Keyboard suggestion hide','Скрывать подсказки клавиатуры')}</span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${!KEYBOARD_HINTS?'checked':''}></label>
+ <div class="sgroup">${tx('Interface','Интерфейс')}</div><div class="sbox"><label class="srow"><span>${tx('Visual feedback while typing','Подсветка правильности при вводе')}</span><input id="visualAnswerFeedback" class="swi" type="checkbox" ${VISUAL_ANSWER?'checked':''}></label><label class="srow"><span>${tx('Highlight the word being learned','Выделять изучаемое слово')}</span><input id="highlightWord" class="swi" type="checkbox" ${highlightWord?'checked':''}></label><div class="srow"><label for="sentenceLine">${tx('Line under sentences','Линия под предложением')}</label><select id="sentenceLine">${[['full',tx('With labels','С подписями')],['line',tx('Line only','Только линия')],['off',tx('Off','Нет')]].map(([v,label])=>`<option value="${v}" ${LINE===v?'selected':''}>${label}</option>`).join('')}</select></div><label class="srow"><span>${tx('Navigation bar','Панель навигации')}</span><select id="navStyle"><option value="normal" ${NAV_STYLE==='normal'?'selected':''}>${tx('Normal','Обычная')}</option><option value="compact" ${NAV_STYLE==='compact'?'selected':''}>${tx('Compact','Компактная')}</option><option value="collapsed" ${NAV_STYLE==='collapsed'?'selected':''}>${tx('Collapsible','Сворачиваемая')}</option></select></label><label class="srow"><span>${tx('My sentence in Learning','Моё предложение в Learning')}</span><input type="checkbox" class="swi" id="ownExampleLearnToggle" ${ownExampleEnabled('learn')?'checked':''}></label><label class="srow"><span>${tx('My sentence in Review','Моё предложение в Review')}</span><input type="checkbox" class="swi" id="ownExampleReviewToggle" ${ownExampleEnabled('review')?'checked':''}></label><label class="srow"><span>${tx('My sentence: display','Моё предложение: отображение')}</span><select id="ownExampleVisibility" ${!OWN_EXAMPLE_MODES.learn&&!OWN_EXAMPLE_MODES.review?'disabled':''}><option value="collapsed" ${OWN_EXAMPLE_VIS==='collapsed'?'selected':''}>${tx('Collapsed','Свёрнуто')}</option><option value="expanded" ${OWN_EXAMPLE_VIS==='expanded'?'selected':''}>${tx('Expanded','Раскрыто')}</option></select></label><label class="srow"><span>${tx('Edit examples from card','Править примеры из карточки')}</span><select id="exampleActionsMode">${[['hidden',tx('Compact icons','Компактные значки')],['buttons',tx('Text buttons','Кнопки с текстом')],['swipe',tx('Swipe','Свайп')]].map(([v,label])=>`<option value="${v}" ${EXAMPLE_ACTION_MODE===v?'selected':''}>${label}</option>`).join('')}</select></label><label class="srow"><span>${tx('Keyboard suggestion hide','Скрывать подсказки клавиатуры')}</span><input type="checkbox" class="swi" id="keyboardHintsToggle" ${!KEYBOARD_HINTS?'checked':''}></label>
  ${globalThis.WFDeviceSettings?.mode==='desktop'?`<label class="srow"><span>${tx('Shortcut hints on hover','Горячие клавиши при наведении')}</span><input type="checkbox" class="swi" id="shortcutHoverToggle" ${shortcutHintsEnabled()?'checked':''}></label>`:''}
  <div class="srow"><span>${tx('Language','Язык')}</span><span class="seg"><button type="button" data-l="en" class="${LANG==='en'?'on':''}">EN</button><button type="button" data-l="ru" class="${LANG==='ru'?'on':''}">RU</button></span></div>
  <div class="srow"><span>${tx('Theme','Тема')}</span><span class="seg"><button type="button" data-th="light" class="${cur()==='light'?'on':''}">${tx('Light','Светлая')}</button><button type="button" data-th="dark" class="${cur()==='dark'?'on':''}">${tx('Dark','Тёмная')}</button></span></div></div>
@@ -2664,6 +2681,7 @@ ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device sett
  markInterfaceRows('#settingsLanguageTools,#settingsKeys,#sentenceLine,#navStyle,#ownExampleVisibility,#exampleActionsMode,#keyboardHintsToggle,#shortcutHoverToggle,#showCardSource,#showSource','advanced');
  const deviceBox=$('#deviceMode')?.closest('.sbox');if(deviceBox){deviceBox.classList.add('ui-advanced');deviceBox.previousElementSibling?.classList.add('ui-advanced')}
  $('#exampleActionsMode').onchange=e=>{const value=e.target.value;if(!EXAMPLE_ACTION_MODES.includes(value))return;if(storeJSON(EXAMPLE_ACTION_KEY,value)){EXAMPLE_ACTION_MODE=value;applyExampleActionMode()}else e.target.value=EXAMPLE_ACTION_MODE};
+ $('#visualAnswerFeedback').onchange=e=>{if(storeJSON(VISUAL_ANSWER_KEY,e.target.checked)){VISUAL_ANSWER=e.target.checked;document.querySelectorAll('.wc').forEach(card=>card.refreshTypingFeedback?.())}else e.target.checked=VISUAL_ANSWER};
  $('#keyboardHintsToggle').onchange=e=>{if(storeJSON(KEYBOARD_HINTS_KEY,!e.target.checked)){KEYBOARD_HINTS=!e.target.checked;applyKeyboardHints()}else e.target.checked=!KEYBOARD_HINTS};
  for(const [mode,id] of [['learn','ownExampleLearnToggle'],['review','ownExampleReviewToggle']])$('#'+id).onchange=e=>{const next={...OWN_EXAMPLE_MODES,[mode]:e.target.checked};if(storeJSON(OWN_EXAMPLE_MODES_KEY,next)){OWN_EXAMPLE_MODES=next;applyOwnExampleVisibility();$('#ownExampleVisibility').disabled=!next.learn&&!next.review}else e.target.checked=ownExampleEnabled(mode)};
  $('#ownExampleVisibility').onchange=e=>{const value=e.target.value;if(!['expanded','collapsed'].includes(value))return;if(storeJSON(OWN_EXAMPLE_VIS_KEY,value)){OWN_EXAMPLE_VIS=value;applyOwnExampleVisibility()}else e.target.value=OWN_EXAMPLE_VIS};

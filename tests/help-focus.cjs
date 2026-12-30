@@ -33,4 +33,25 @@ for(const mode of ['learn','review']){
  if(mode==='review'){card.querySelector('.choosebtn').click();help.focus();press('click');assert.notEqual(doc.activeElement,input);assert.equal(card.dataset.answer,'choice')}
  dom.window.close();
 }
+// Automatic check hints and optional live feedback work for first Learn
+// encounters and Review, without changing progress until a rating is made.
+for(const mode of ['learn','review']){
+ const {dom,w,ev}=app(),doc=w.document,$=q=>doc.querySelector(q);
+ $('[data-go="'+mode+'"]').click();
+ const card=$('#'+mode+' .wc'),input=card.querySelector(mode==='learn'?'.learn-input':'.kbinput'),field=input.closest('.kbfield'),hint=card.querySelector(mode==='learn'?'.learn-hint':'.helphint'),check=card.querySelector(mode==='learn'?'.learn-check':'.kbcheck'),help=card.querySelector(mode==='learn'?'.learn-help':'.helpbtn');
+ const word=ev('NAV.'+mode+'.cur().stem'),progress=ev('JSON.stringify(PROG)');
+ const type=value=>{input.value=value;input.dispatchEvent(new w.Event('input',{bubbles:true}))};
+ assert(ev('VISUAL_ANSWER'));type(word.slice(0,1));assert(field.classList.contains('short'));
+ type(word);assert(field.classList.contains('ok'));
+ type(word[0]+'#');assert(field.classList.contains('bad'));assert.equal(hint.style.opacity,'0');
+ check.click();assert.equal(hint.style.opacity,'1');assert(hint.innerHTML.includes('var(--ok)'));assert(hint.innerHTML.includes('var(--bad)'));assert.equal(ev('JSON.stringify(PROG)'),progress);
+ type(word.slice(0,2));assert.equal(hint.style.opacity,'1');assert(hint.innerHTML.includes('var(--ok)'));
+ if(mode==='learn'){help.click();const first=hint.textContent;help.click();assert.notEqual(hint.textContent,first,'repeated Help still reveals more letters')}
+ ev('openSettings()');const toggle=$('#visualAnswerFeedback');assert(toggle.checked);toggle.checked=false;toggle.dispatchEvent(new w.Event('change',{bubbles:true}));ev('finishSettings()');
+ type(word[0]+'#');assert(!field.classList.contains('bad'));assert.equal(hint.style.opacity,'0');
+ check.click();assert(field.classList.contains('bad'));assert.equal(hint.style.opacity,'1');assert(hint.innerHTML.includes('var(--bad)'));
+ type(word.slice(0,1));assert(!field.classList.contains('short'));assert.equal(hint.style.opacity,'0');help.click();assert.equal(hint.style.opacity,'1');
+ assert.equal(w.localStorage.getItem('wf_visual_answer_feedback'),'false');assert.equal(ev('JSON.stringify(PROG)'),progress);
+ dom.window.close();
+}
 console.log('PASS: Learn and Review Help preserve focused input, caret, hint and attempts without reopening an inactive keyboard');process.exit()

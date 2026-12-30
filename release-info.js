@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.100',date:'2026-12-31',changes:[{en:'Checking an incorrect answer opens a letter-by-letter hint. Optional live typing feedback is on by default, including first-time Learn cards.',ru:'Проверка неверного ответа открывает подсказку по буквам. Визуальная подсветка при вводе включена по умолчанию, в том числе при первом изучении слова.'}]},
   {version:'2.6.99',date:'2026-12-30',changes:[{en:'Blue left and right arrows adjust the extra word count after the daily goal, alongside direct numeric entry.',ru:'Синие стрелки слева и справа изменяют число дополнительных слов после дневной нормы; ручной ввод сохранён.'}]},
   {version:'2.6.98',date:'2026-12-30',changes:[{en:'Compact phonetic transcription with an optional translation-only layout, slim meaning arrows, uninterrupted audio while browsing definitions, and stronger protection against accidental Practice navigation.',ru:'Компактная транскрипция с режимом показа только с переводом, тонкие стрелки определений, перелистывание без остановки аудио и усиленная защита от случайного перехода в Practice.'}]},
   {version:'2.6.97',date:'2026-12-30',changes:[{en:'Undo a saved personal recording for six seconds, restoring the previous take or removing the first take. Moving on keeps the new recording.',ru:'Отмена личной записи в течение шести секунд: восстановление прежней записи или удаление первой. При переходе дальше новая запись сохраняется.'}]},
