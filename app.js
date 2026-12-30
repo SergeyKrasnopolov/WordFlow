@@ -165,7 +165,7 @@ function refreshProgressViews(){
 }
 function setStatus(w,rating,source){const next={...PROG,[w.id]:WFStudy.rate(PROG[w.id],rating,Date.now(),{source})};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
 function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKnown(PROG[w.id],now)};if(!storeJSON(PKEY,next))return false;PROG=next;refreshProgressViews();return true}
-function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from!==id)clearExampleUndo();if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.leaveRecall?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].returnRecall?.();NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
+function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from!==id){clearExampleUndo();clearVoiceUndo()}if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.leaveRecall?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].returnRecall?.();NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 // A tap that began on a card cannot turn into a navigation tap when the
 // layout changes under the finger (e.g. hiding a translation or keyboard).
 let navigationPress=null;
@@ -783,6 +783,58 @@ function recordingController({valid,onstart,onidle,onstop,onerror}){
  }
  return {toggle,cancel,pause:()=>{if(capture?.recorder?.state!=='recording')return false;capture.recorder.pause();return true},resume:()=>{if(capture?.recorder?.state!=='paused')return false;capture.recorder.resume();return true}};
 }
+/* A saved personal take is immediately durable, but not relayed until its
+   six-second undo window is committed. Never touch original/generated audio. */
+let voiceUndo=null,voiceWrite=Promise.resolve();
+const voicePendingKeys=new Set();
+window.WFVoiceUndoPending=key=>voicePendingKeys.has(key);
+function publishVoiceSave(key){window.dispatchEvent(new CustomEvent('wf:voice-save',{detail:key}))}
+function clearVoiceUndo(screen=null){
+ const item=voiceUndo;if(!item||screen&&item.screen!==screen)return;
+ voiceUndo=null;clearTimeout(item.timer);item.element.remove();voicePendingKeys.delete(item.key);publishVoiceSave(item.key);
+}
+function setPersonalVoice(key,blob){
+ if(REC[key])URL.revokeObjectURL(REC[key]);
+ if(blob)REC[key]=URL.createObjectURL(blob);else delete REC[key];
+ updateRecordingCount();
+}
+function serializeVoiceWrite(work){const result=voiceWrite.then(work);voiceWrite=result.catch(()=>{});return result}
+function saveVoiceTake(key,blob,{valid,afterSave,afterUndo}={}){
+ if(!blob?.size)return Promise.resolve(false);
+ const screen=document.querySelector('.scr.on')?.id;
+ return serializeVoiceWrite(async()=>{
+  clearVoiceUndo();voicePendingKeys.add(key);
+  let previous;
+  try{previous=await WFAudio.replace(key,blob)}catch(error){voicePendingKeys.delete(key);throw error}
+  const playing=WFSpeech.current();if(playing?.key===key||key.startsWith('story-record:')&&playing?.key==='story:mine')WFSpeech.stop();
+  setPersonalVoice(key,blob);afterSave?.();
+  if(document.hidden||!screen||document.querySelector('.scr.on')?.id!==screen||!valid?.()){
+   voicePendingKeys.delete(key);publishVoiceSave(key);return true;
+  }
+  const element=document.createElement('div'),message=document.createElement('span'),button=document.createElement('button');
+  element.className='recording-undo';element.setAttribute('role','status');
+  message.textContent=tx('Recording saved','Запись сохранена');button.type='button';button.className='pill';button.textContent=tx('Undo','Отменить');element.append(message,button);document.body.append(element);
+  const item={key,screen,element,deadline:Date.now()+6000,savedURL:REC[key],timer:null};
+  voiceUndo=item;item.timer=setTimeout(()=>{if(voiceUndo===item)clearVoiceUndo()},6000);
+  button.onclick=()=>{
+   if(voiceUndo!==item)return;
+   if(Date.now()>=item.deadline||document.hidden||!valid?.()||REC[key]!==item.savedURL){clearVoiceUndo();return}
+   clearTimeout(item.timer);voiceUndo=null;element.remove();
+   serializeVoiceWrite(async()=>{
+    try{
+     if(REC[key]!==item.savedURL)throw Error('Recording changed');
+     const playing=WFSpeech.current();if(playing?.key===key||key.startsWith('story-record:')&&playing?.key==='story:mine')WFSpeech.stop();
+     if(previous)await WFAudio.put(key,previous);else await WFAudio.remove([key]);
+     setPersonalVoice(key,previous);afterUndo?.();toast(previous?tx('Recording restored','Запись восстановлена'):tx('Recording removed','Запись удалена'));
+    }catch(error){publishVoiceSave(key);toast(tx('Could not undo recording','Не удалось отменить запись'))}
+    finally{voicePendingKeys.delete(key)}
+   });
+  };
+  return true;
+ });
+}
+window.addEventListener('pagehide',()=>clearVoiceUndo());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearVoiceUndo()});
 function voiceRow(container,key,text,src){
  container.dataset.recordingKey=key;container.audioPart={text,src};
  container.innerHTML=`<div class="exvoice"><button class="round o vplay" aria-label="${tx('Listen','Прослушать')}" title="${tx('Play / repeat','Прослушать / повторить')} · Ctrl + Space; ${tx('next','далее')} · Space">${PLAY}</button><button type="button" class="vrec" aria-label="${tx('Record / stop','Записать / остановить')}" title="${tx('Record / stop','Записать / остановить')} · Shift + Space"><i></i></button></div>`;
@@ -791,9 +843,9 @@ function voiceRow(container,key,text,src){
  play.setAttribute('aria-keyshortcuts','Control+Space');rec.setAttribute('aria-keyshortcuts','Shift+Space');
  play.onclick=()=>{const audio=container.closest('.wc')?.studyAudio;if(audio)audio.playKey(key);else playFor(key,text,src)};
  const recording=recordingController({valid:()=>container.isConnected,
-  onstart:()=>{container.closest('.wc')?.studyAudio?.select(key);rec.classList.add('on');rec.audioText?.classList.add('recording-text');rec.setAttribute('aria-pressed','true')},
+  onstart:()=>{clearVoiceUndo();container.closest('.wc')?.studyAudio?.select(key);rec.classList.add('on');rec.audioText?.classList.add('recording-text');rec.setAttribute('aria-pressed','true')},
   onidle:()=>{rec.classList.remove('on');rec.audioText?.classList.remove('recording-text');rec.setAttribute('aria-pressed','false')},
-  onstop:async blob=>{try{await WFAudio.put(key,blob);window.dispatchEvent(new CustomEvent('wf:voice-save',{detail:key}));if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);updateRecordingCount();toast(t('toastRecSaved'))}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}},
+  onstop:async blob=>{try{await saveVoiceTake(key,blob,{valid:()=>container.isConnected&&container.dataset.recordingKey===key&&!!container.closest('.scr.on')&&!container.closest('.wc.leaving')})}catch(e){toast(tx('Recording could not be saved','Не удалось сохранить запись'))}},
   onerror:()=>toast(t('toastNoMic'))
  });
  rec.toggleRecording=()=>recording.toggle();
@@ -976,7 +1028,7 @@ function bindMeaningSwipe(area,translation,move,current,count){
 function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.querySelector('.definition-play'),voice=root.querySelector('.defaudio'),nav=root.querySelector('.definition-pages');let index=-1;
  const translation=root.querySelector('.def-translation'),credit=root.querySelector('.sense-credit');
  const star=definitionStar(w,'');area.after(star);
- const paint=n=>{if(n===index||!parts[n])return;index=n;const p=parts[index];
+ const paint=n=>{if(n===index||!parts[n])return;if(index>=0&&voiceUndo?.key===parts[index]?.key)clearVoiceUndo();index=n;const p=parts[index];
   window.WFReading?.paint(root,w,index);
   translation.dataset.translationIndex=String(index);
   translation.innerHTML=cardTranslationContent(definitionTranslation(w,index),!!p.text,false,false,w);
@@ -1833,7 +1885,7 @@ function deck(steps,box,mode,screenId){
    });
  }
  function draw(cardTransition=false,skipAutoplay=false){
-  clearExampleUndo(screenId);appendDueReviews();discardStaleReviews();
+  clearExampleUndo(screenId);clearVoiceUndo(screenId);appendDueReviews();discardStaleReviews();
   if(mode==='learn'&&i>=highWater){
    // A saved queue may predate progress from another device.
    while(i<queue.length){
@@ -1969,7 +2021,7 @@ function deck(steps,box,mode,screenId){
   if(mode==='learn'){NAV[screenId].left=()=>advance(null,map[0]);NAV[screenId].right=()=>advance(null,map[1])}
   else{NAV[screenId].left=()=>advance(t('swipeKnowToast'),'good');NAV[screenId].right=()=>advance(t('swipeHardToast'),'hard')}
   if(!testing)reveal(root,w);
-  const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>root.classList.contains('open'),()=>{if(mode==='review')leaveReviewCard(root)});
+  const left=NAV[screenId].left,right=NAV[screenId].right,swipe=attachSwipe(root,left,right,()=>root.classList.contains('open'),()=>{clearVoiceUndo(screenId);if(mode==='review')leaveReviewCard(root)});
   if(testing&&!skipAutoplay)setTimeout(()=>focusStudyInput(),0);
   NAV[screenId].left=()=>swipe.run(-1,left);NAV[screenId].right=()=>swipe.run(1,right);
   root.querySelectorAll('.nx').forEach((b,k)=>{b.dataset.grade=map[k];b.title=mode==='review'?'Shift + '+(k+1):'';b.onclick=()=>swipe.run(mode==='learn'?(k===1?1:-1):(['forgot','hard'].includes(map[k])?1:-1),()=>advance(null,map[k]),mode==='learn'?b.textContent:t(['rateEasy','rateGood','rateHard','rateForgot'][k]))});
@@ -2560,7 +2612,7 @@ function setInterfaceMode(mode){
  const description=$('#interfaceModeDescription');if(description)description.textContent=interfaceModeDescription();
 }
 function openSettings(){
- clearExampleUndo();closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
+ clearExampleUndo();clearVoiceUndo();closeMicTest();SETTINGS_PAGE="root";leaveCardEditor();CARD_SECTION_PARENT="settings";driveStop();applyStudyControls();stopCardRecording();
  const cur=()=>document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
  $('#sheet').innerHTML=`${settingsHeading(tx('Settings','Настройки'),!!CARD_MENU,tx('Back to menu','Назад в меню'))}${interfaceModeHTML()}<div class="sbox settings-list">
  ${CARD_MENU?'':`<button type="button" class="srow link" id="settingsIntro"><span>${tx('Vocabulary level & assessment','Уровень и оценка словарного запаса')}</span><span class="v">›</span></button>
@@ -3007,7 +3059,7 @@ function closeSheet(){
 function finishSettings(){WFSpeech.stop();if(CARD_MENU)openCardMenu(CARD_MENU,true);else closeSheet();SETTINGS_PAGE='root'}
 function leaveCardEditor(){captureCardEditor();stopCardRecording();restoreSheet();$('#sheet').classList.remove('card-editor-sheet')}
 function openCardMenu(scr,preserve=false){
- if(CARD_EDITOR?.saving)return;clearExampleUndo();
+ if(CARD_EDITOR?.saving)return;clearExampleUndo();clearVoiceUndo();
  if(preserve)leaveCardEditor();else if(closeSheet()===false)return;
  CARD_MENU=scr;CARD_SECTION_PARENT='menu';SETTINGS_PAGE='menu';stopCardRecording();WFSpeech.stop();
  $('#sheet').innerHTML=`<div class="sbox settings-list" role="menu" aria-label="${tx('Card','Карточка')}">
@@ -4594,7 +4646,7 @@ function playStory(s){
  };
  const next=()=>{if(run!==storyEpoch||i>=parts.length)return;WFSpeech.play(parts[i++],{key:'story:full',engine:storyEngine(),storyVoice:storyVoice(),skipOriginal:true,onend:advance,onerror:speechError})};next();
 }
-function selectStorySentence(index){storySelected=index;paintStoryControls()}
+function selectStorySentence(index){if(index!==storySelected)clearVoiceUndo('free');storySelected=index;paintStoryControls()}
 function toggleStorySentence(index){
  if(storyRecording||storyPending||!storySentences[index])return;
  const key='story:sentence:'+index,cur=WFSpeech.current();
@@ -4612,7 +4664,7 @@ function toggleStoryListen(){
 }
 function toggleStoryRecord(){
  if(storyPending)return;if(storyRecording){storyCapture?.toggle();return}
- const target=storyTarget();if(!target)return;const key=storyRecordKey(target),storyId=target.s.id;
+ const target=storyTarget();if(!target)return;clearVoiceUndo();const key=storyRecordKey(target),storyId=target.s.id,previousDraft=storyDrafts.get(key);
  storyTranscript='';storyPending=true;stopStoryAudio();paintStoryControls();
  const valid=()=>PTAB==='stories'&&document.querySelector('#free.scr.on')&&storyList[stI]?.id===storyId;
  let captured='',recognitionBase='',streamRef=null;
@@ -4625,7 +4677,7 @@ function toggleStoryRecord(){
   onstart:stream=>{streamRef=stream;storyPending=false;storyRecording=true;storyRecordPaused=false;paintStoryControls();recognize(stream)},
   onidle:session=>{storyRecording=storyRecordPaused=false;storyPending=!!session?.saveRequested&&!session?.cancelled;if(storyPending)stopStoryRecognition(false);else stopStoryRecognition();paintStoryControls()},
   onstop:async blob=>{
-   try{if(!blob.size)return;await WFAudio.put(key,blob);window.dispatchEvent(new CustomEvent('wf:voice-save',{detail:key}));if(REC[key])URL.revokeObjectURL(REC[key]);REC[key]=URL.createObjectURL(blob);storyDrafts.set(key,captured);updateRecordingCount();if(valid())toast(tx('Recording saved','Запись сохранена'))}
+   try{await saveVoiceTake(key,blob,{valid:()=>valid()&&!!storyTarget()&&storyRecordKey(storyTarget())===key,afterSave:()=>{storyDrafts.set(key,captured);paintStoryControls()},afterUndo:()=>{if(previousDraft===undefined)storyDrafts.delete(key);else storyDrafts.set(key,previousDraft);paintStoryControls()}})}
    catch(e){if(valid())toast(tx('Could not save recording','Не удалось сохранить запись'))}
    finally{if(storyCapture===capture){storyPending=false;storyCapture=null;stopStoryRecognition();paintStoryControls()}}
   },
@@ -4691,7 +4743,7 @@ function bindStorySettings(){
 }
 
 function renderStory(dir){
- storyList=searchPracticeStories();const resume=storyLastId?storyList.findIndex(s=>s.id===storyLastId):-1;if(resume>=0)stI=resume;stI=Math.min(Math.max(0,stI),Math.max(0,storyList.length-1));
+ clearVoiceUndo('free'); storyList=searchPracticeStories();const resume=storyLastId?storyList.findIndex(s=>s.id===storyLastId):-1;if(resume>=0)stI=resume;stI=Math.min(Math.max(0,stI),Math.max(0,storyList.length-1));
  storySelected=-1;storySentences=[];const s=storyList[stI],box=$('#stText'),ids=s?.ids||[],known=storyKnown(s);
  const unlocked=storyUnlocked(s);const mark=$('#stMarkRead');mark.hidden=!unlocked;mark.textContent=storyRead.has(s?.id)?tx('✓ Read · mark unread','✓ Прочитано · снять отметку'):tx('Mark as read','Отметить прочитанным');mark.onclick=()=>{if(!s)return;storyRead.has(s.id)?storyRead.delete(s.id):storyRead.add(s.id);storeJSON('wf_story_read',[...storyRead]);renderStory()};if(s){storyLastId=s.id;storeJSON('wf_story_view',{id:s.id,filter:storyFilter,match:storyMatch})}
  $('#storyCoverage').textContent=!s?tx('No stories in this filter','Нет историй в этой подборке'):s.kind==='mine'?tx('Personal text','Личный текст'):'';
@@ -4779,7 +4831,7 @@ function toggleWord(el){
 
 
 function showTab(k){
-  if(k!=='sentences')stopSentenceDrive();if(k!=='stories'){cancelStoryRecord();if(storyFilter==='passages'){storyFilter='all';storyLastId=null;stI=0}}PTAB=['drive','stories','books','write','sentences'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();if(k==='drive')drivePaint();if(k==='sentences')renderSentencePractice();
+ clearVoiceUndo('free');  if(k!=='sentences')stopSentenceDrive();if(k!=='stories'){cancelStoryRecord();if(storyFilter==='passages'){storyFilter='all';storyLastId=null;stI=0}}PTAB=['drive','stories','books','write','sentences'].includes(k)?k:null;stopStoryAudio();stopCardRecording();if(k==='stories')renderStory();if(k==='drive')drivePaint();if(k==='sentences')renderSentencePractice();
   $('#practiceBack').classList.remove('book-back');delete $('#practiceBack').dataset.books;$('#practiceBack').textContent=tx('← Practice','← Практика');
   if(k==='books')window.WFReading?.books();
   $('#pTabs').hidden=!!PTAB;$('#practiceBack').hidden=!PTAB;

@@ -1383,3 +1383,6 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 :root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing)>.example-quick-actions>.example-quick-edit{grid-column:2;grid-row:1}
 :root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing)>.example-quick-actions>.study-book{grid-column:3;grid-row:1}
 :root[data-example-actions=swipe] .card.wc .ex:not(.example-quick-editing)>.example-quick-actions>.example-quick-delete{grid-column:4;grid-row:1}
+
+/* Personal recording confirmation, with a touch-friendly undo action. */
+.recording-undo{position:fixed;z-index:61;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;justify-content:space-between;gap:12px;width:max-content;max-width:calc(100% - 24px);padding:8px 10px 8px 14px;border:1px solid var(--ln);border-radius:14px;background:var(--s2);color:var(--tx);box-shadow:0 6px 24px #0004;font-size:14px}.recording-undo .pill{min-height:44px;color:var(--ac);font-weight:650;flex:none}

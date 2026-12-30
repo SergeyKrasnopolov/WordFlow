@@ -11,6 +11,13 @@ const WFAudio=(function(){
   const tx=db.transaction('recordings','readwrite');tx.objectStore('recordings').put(blob,key);
   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
  })}
+ // Reading the old take and replacing it in one transaction avoids a race
+ // with imported or synced audio. The old blob is only retained in memory.
+ async function replace(key,blob){const db=await open();return new Promise((resolve,reject)=>{
+  const tx=db.transaction('recordings','readwrite'),store=tx.objectStore('recordings'),req=store.get(key);let previous;
+  req.onsuccess=()=>{previous=req.result;store.put(blob,key)};
+  tx.oncomplete=()=>resolve(previous);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+ })}
  async function get(key){const db=await open();return new Promise((resolve,reject)=>{const r=db.transaction('recordings','readonly').objectStore('recordings').get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
  async function all({activeOnly=false}={}){const db=await open();return new Promise((resolve,reject)=>{
   const out=[],tx=db.transaction('recordings','readonly'),req=tx.objectStore('recordings').openCursor();
@@ -41,6 +48,6 @@ const WFAudio=(function(){
    tx.oncomplete=()=>resolve(saved);tx.onabort=()=>reject(tx.error)
   })
  }
- return {put,get,all,remove,putMany,addMissing};
+ return {put,replace,get,all,remove,putMany,addMissing};
 })();
 

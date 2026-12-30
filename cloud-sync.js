@@ -205,11 +205,11 @@
    for(const id in seen)if(Date.now()-seen[id]>8*86400000)delete seen[id];
    for(const {key,id,account:owner} of read('voiceQueue')||[]){
     if(!valid())return;
-    if(account!==owner)continue;
+    if(account!==owner||root.WFVoiceUndoPending?.(key))continue;
     const blob=await WFAudio.get(key),text=recordingText(index,key);
     if(blob&&text&&validVoice(blob.type)&&blob.size>0&&blob.size<=4194304&&key.length<=8192){
      const body={id,clip_key:key,mime:blob.type,audio:await encodeVoice(blob),text_hash:await hash(text)};
-     if(!valid()||!(read('voiceQueue')||[]).some(r=>r.id===id))continue;
+     if(!valid()||root.WFVoiceUndoPending?.(key)||!(read('voiceQueue')||[]).some(r=>r.id===id))continue;
      try{await request(route,{method:'POST',token:access,body})}catch(e){if(e.code!=='23505')throw e}
      seen[id]=Date.now();sent++
     }else skipped++;
