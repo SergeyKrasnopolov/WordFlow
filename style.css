@@ -1404,3 +1404,13 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .card.wc .definition-pages .pill:not(:disabled):active{background:var(--ac2)}
 .card.wc .definition-pages .mu{font-size:11px;min-width:32px;line-height:1}
 .card.wc .arrow{touch-action:manipulation}
+
+/* Explicit mobile-friendly daily-goal stepper; keep the quantity editable. */
+.daily-amount{flex-wrap:wrap;gap:8px}
+.daily-stepper{display:flex;align-items:center;gap:5px;margin-inline-start:auto}
+.daily-amount .daily-stepper input{width:62px;min-width:0;height:44px;padding:4px;appearance:textfield;-moz-appearance:textfield;font-variant-numeric:tabular-nums}
+.daily-amount .daily-stepper input::-webkit-inner-spin-button,.daily-amount .daily-stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.daily-step{display:inline-grid;place-items:center;width:44px;height:44px;flex:none;border-radius:12px;background:var(--ac2);color:var(--ac);touch-action:manipulation}
+.daily-step svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.daily-step:disabled{opacity:.35;cursor:default}
+.daily-step:not(:disabled):active{background:var(--ac);color:#fff}
