@@ -1420,3 +1420,27 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 #home .home-silent svg{width:19px;height:19px}
 #home .home-silent[data-silent=true]{color:var(--mu);background:var(--s2)}
 @media(max-width:360px){#home .home-silent{width:30px;height:30px}#home .topbtns{gap:3px}}
+
+/* Home: keep all five quick controls without squeezing the greeting. */
+#home .home-header{gap:8px;align-items:center;margin-bottom:12px}
+#home .home-header .home-intro{min-width:0;flex:1}
+#home .home-header #hiText{line-height:1.2}
+#home .home-header .home-date{margin-top:4px;line-height:1.3}
+#home .home-header .topbtns{gap:4px;justify-content:flex-end}
+#home .home-header .topbtns>.pill,#home .home-header .topbtns>.more,#home .home-header .wf-sync-panel .wf-cloud>summary{width:36px;height:36px;min-height:36px;flex:none;padding:0;border-radius:50%;display:grid;place-items:center}
+#home .home-header .topbtns>.langToggle{font-weight:600;font-size:12px}
+#home .home-header .home-theme{color:var(--tx)}
+#home .home-header .home-theme svg{width:20px;height:20px}
+@media(max-width:440px){
+ #home .home-header{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"greeting greeting" "date controls";gap:5px 8px}
+ #home .home-header .home-intro{display:contents}
+ #home .home-header #hiText{grid-area:greeting}
+ #home .home-header .home-date{grid-area:date;margin:0;font-size:13px;overflow-wrap:normal}
+ #home .home-header .topbtns{grid-area:controls}
+}
+@media(max-width:360px){
+ #home .home-header .topbtns{gap:3px}
+ #home .home-header .topbtns>.pill,#home .home-header .topbtns>.more,#home .home-header .wf-sync-panel .wf-cloud>summary{width:32px;height:32px;min-height:32px}
+ #home .home-header #dateText{font-size:12px}
+ #home .home-header .home-theme svg{width:18px;height:18px}
+}

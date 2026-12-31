@@ -52,6 +52,12 @@ function app(seed={},db=new IDBFactory()){
  w.Date.now=clock;
  click('[data-go="home"]');const cont=$('#continueBtn');assert(!cont.hidden);assert.equal(cont.nextElementSibling.id,'progressHeading');
  assert.equal(cont.dataset.go,'review');assert(!$('#silentModeToggle').matches('[aria-pressed=true]'));
+ const homeTheme=$('#home .themeToggle'),themeLabel=homeTheme.getAttribute('aria-label');
+ assert(homeTheme.querySelector('svg'));assert(homeTheme.closest('.home-header'));assert.equal($('#home .topbtns').children.length,5);
+ homeTheme.click();assert(homeTheme.querySelector('svg'));assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
+ homeTheme.click();assert.equal(homeTheme.getAttribute('aria-label'),themeLabel);
+ click('#home .langToggle');assert(homeTheme.querySelector('svg'));assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
+ click('#home .langToggle');assert.equal(homeTheme.getAttribute('aria-label'),themeLabel);
  click('#silentModeToggle');assert($('#silentModeToggle').matches('[aria-pressed=true]'));assert(ev('SILENT_MODE'));
  const before=calls.length;cont.click();assert($('#review.on'));assert.equal(calls.length,before);
  const currentCard=$('#review .wc'),selected=currentCard.querySelector('.definition-play'),back=currentCard.querySelector('[data-def-prev]');

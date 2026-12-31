@@ -219,7 +219,18 @@ document.addEventListener('click',e=>{
 },true);
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 
-document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;const dark=(r.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';r.dataset.theme=dark?'light':'dark';storeJSON('wf_theme',r.dataset.theme)});
+function darkTheme(){return (document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark'}
+function paintThemeControls(){
+ const dark=darkTheme();
+ document.querySelectorAll('.themeToggle').forEach(b=>{
+  if(!b.classList.contains('home-theme')){b.textContent=t('theme');return}
+  const label=dark?tx('Switch to light theme','Включить светлую тему'):tx('Switch to dark theme','Включить тёмную тему');
+  b.title=label;b.setAttribute('aria-label',label);
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(dark?'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>':'<path d="M20.9 13.35A9 9 0 0 1 10.65 3.1a9 9 0 1 0 10.25 10.25Z"/>')+'</svg>';
+ });
+}
+document.querySelectorAll('.themeToggle').forEach(b=>b.onclick=()=>{const r=document.documentElement;r.dataset.theme=darkTheme()?'light':'dark';storeJSON('wf_theme',r.dataset.theme);paintThemeControls()});
+matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',paintThemeControls);
 
 function speechError(e){const msg=String(e?.message||'');toast(msg.startsWith('Kokoro')?tx('Kokoro: check the model in Audio settings. ','Kokoro: проверьте модель в настройках Audio. ')+msg.replace(/^Kokoro:\s*/,''):t('toastNoTTS'))}
 function speak(text){WFSpeech.play(text,{onerror:speechError})}
@@ -2664,7 +2675,9 @@ function renderHome(){
   renderWelcome();renderLevelAccess();
   const words=pool(),c=counts(words);if(levelPath())c.nNew=queueFor('learn').length;const rev=c.nRev>0,n=rev?c.nRev:c.nNew;
   renderGreeting();
-  $('#dateText').textContent=t('today')+' '+new Date().toLocaleDateString(LANG==='ru'?'ru-RU':'en-US',{day:'numeric',month:'long'});
+  const date=new Date(),dateLocale=LANG==='ru'?'ru-RU':'en-US',dateText=$('#dateText');
+  dateText.textContent=t('today')+' · '+date.toLocaleDateString(dateLocale,{day:'numeric',month:'short'});
+  dateText.title=t('today')+' '+date.toLocaleDateString(dateLocale,{day:'numeric',month:'long'});
   $('#dueLabel').textContent=t(rev?'dueLabel':'heroNew');$('#dueCount').textContent=t('words',n);$('#estimateLabel').textContent=t('estimate',Math.max(1,Math.round(n*0.7)));
   const hb=$('#startReviewBtn');hb.textContent=t(rev?'startReview':'startLearn');hb.dataset.go=rev?'review':'learn';
   $('#modesHeading').textContent=t('modes');
@@ -5507,7 +5520,7 @@ function applyLang(){
   applyStudyControls();
   document.documentElement.lang=LANG;globalThis.WFProfiles?.render?.();globalThis.WFCloud?.render?.();globalThis.WFPWA?.render?.();renderProfileData();
   document.querySelectorAll('.langToggle').forEach(b=>b.textContent=LANG==='en'?'RU':'EN');
-  document.querySelectorAll('.themeToggle').forEach(b=>b.textContent=t('theme'));
+  paintThemeControls();
   $('#lprev').setAttribute('aria-label',t('prevCard'));$('#rprev').setAttribute('aria-label',t('prevCard'));for(const p of ['l','r'])$('#'+p+'more').setAttribute('aria-label',tx('Quick settings and audio','Быстрые настройки и озвучка'));buildNav();renderHome();renderBlocks();renderFree();
   NAV.learn&&NAV.learn.redraw&&NAV.learn.redraw();
   NAV.review&&NAV.review.redraw&&NAV.review.redraw();
