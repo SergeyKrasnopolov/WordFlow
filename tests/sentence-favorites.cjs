@@ -22,7 +22,7 @@ function app(seed={},db=new IDBFactory()){
  const b=app(a.snapshot());a.dom.window.close();
  b.click('[data-go="learn"]');assert.equal(b.$(star).getAttribute('aria-pressed'),'true');
  await b.ev("commitQuickExample(W[0],exampleKey(W[0],0),W[0].ex[0],{changed:true,split:['One more ','attempt','.'],translation:'Ещё одна попытка.'})");
- b.click('[data-go="blocks"]');b.click('#sentenceFavorites > summary');await wait(30);
+ b.click('[data-go="blocks"]');b.click('#textFavorites > summary');await wait(30);
  assert.equal(b.$$('.saved-sentence').length,1);assert(b.$('.saved-sentence').textContent.includes('One more attempt.'));
  assert(b.$('.saved-sentence').textContent.includes('Ещё одна попытка.'));
  b.ev('WFSpeech.play=(t,o)=>window.lastAudio=[t,o.key]');b.click('.saved-sentence .round');
@@ -44,7 +44,7 @@ function app(seed={},db=new IDBFactory()){
  assert.deepEqual(heard,[['Ещё одна попытка.','ru-RU'],['One more attempt.','en-US']]);assert(!b.$('#sdAnswer').hidden);
  b.click('#sdStop');b.$('#sentenceDriveMode').value='ru';b.click('#sentenceDriveStart');assert(b.$('#sdAnswer').hidden);b.click('#sdShow');assert(!b.$('#sdAnswer').hidden);assert.equal(heard.at(-1)[1],'ru-RU');
  b.click('[data-go="blocks"]');assert.equal(b.ev('sentenceDrive'),null);
- b.click('#sentenceFavorites > summary');if(!b.$('#sentenceFavorites').open)b.click('#sentenceFavorites > summary');await wait(20);
+ if(!b.$('#textFavorites').open)b.click('#textFavorites > summary');b.click('[data-favorite-tab="sentences"]');await wait(20);
  b.click('.saved-sentence .pill');assert.equal(b.$('#sheet .sentence-star').getAttribute('aria-pressed'),'true');
  b.click('#sheet .sentence-star');assert.equal(b.$$('.saved-sentence').length,0);
  assert.equal(b.$(star).getAttribute('aria-pressed'),'false');assert.equal(b.ev('W[0].ex[0][1]'),'attempt');

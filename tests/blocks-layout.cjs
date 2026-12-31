@@ -39,7 +39,12 @@ function app(seed={}){
  assert.equal(progress(3),'50%');assert.equal(progress(4),'50%');
  ev("deferWord(testWords[0])");assert.equal(progress(3),'50%');
  ev("testWords.forEach(w=>{delete w.linkedBlocks;delete PROG[w.id]});renderBlocks()");
- assert(pos($('#sentenceFavorites'),$('#wfLevelBlocks')));assert(pos($('#wfLevelBlocks'),$('.vocab-group-label')));
+ ev("L.en.blockNames[6]='Anki · WordFlow - Phrasal verbs (100) · 1–100';L.en.blockNames[7]='Anki · WordFlow - Phrasal verbs (100) · 101–172';L.ru.blockNames[6]=L.en.blockNames[6];L.ru.blockNames[7]=L.en.blockNames[7];renderBlocks()");
+ const phrasal=$('[data-vocab-deck="6,7"]');
+ assert(phrasal);assert.equal(phrasal.querySelector('summary .vocab-category-text b').textContent,'WordFlow - Phrasal verbs');
+ assert.equal(phrasal.querySelector('[data-exp="6"] b').textContent,'1–100');assert.equal(phrasal.querySelector('[data-exp="7"] b').textContent,'101–172');
+ ev("L.en.blockNames[6]='';L.en.blockNames[7]='';L.ru.blockNames[6]='';L.ru.blockNames[7]='';renderBlocks()");
+ assert(pos($('#textFavorites'),$('#wfLevelBlocks')));assert(pos($('#wfLevelBlocks'),$('.vocab-group-label')));
  const before=ev('JSON.stringify([...SEL])');
  const cat=()=> $('[data-exp="3"]');
  fire(cat(),'pointerdown');fire(cat(),'pointermove',60,105);await sleep(550);fire(cat(),'pointerup');assert.equal(ev('VOCAB_BULK'),null);

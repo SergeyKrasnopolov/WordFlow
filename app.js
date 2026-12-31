@@ -397,13 +397,13 @@ function migrateDefinitionFavorites(w,rows){
  }
  if(changed)saveDefinitionFavorites(next);
 }
-function mountDefinitionFavorites(anchor){
+function mountDefinitionFavorites(anchor,onCount=()=>{}){
  const section=document.createElement('details');section.id='definitionFavorites';
  const summary=document.createElement('summary'),title=document.createElement('strong'),count=document.createElement('span'),body=document.createElement('div');
  title.textContent=tx('Favorite definitions','Избранные определения');count.className='mu';summary.append(title,count);section.append(summary,body);anchor.after(section);
  section.refresh=()=>{
   const hits=[];if(definitionFavorites.size)for(const w of W)for(const [i,p] of definitionParts(w).entries())if(p.text&&definitionFavorites.has(definitionFavoriteKey(w,p.text)))hits.push({w,i,p});
-  count.textContent=String(hits.length);if(!section.open)return;body.replaceChildren();
+  count.textContent=String(hits.length);onCount(hits.length);if(!section.open)return;body.replaceChildren();
   if(!hits.length){const p=document.createElement('p');p.className='mu';p.textContent=tx('Tap the star next to a definition.','Нажмите звёздочку рядом с определением.');body.append(p);return}
   for(const {w,i,p} of hits){
    const row=document.createElement('div');row.className='vocab-example saved-sentence';
@@ -415,7 +415,7 @@ function mountDefinitionFavorites(anchor){
    row.append(details,audio,definitionStar(w,p.text));body.append(row);
   }
  };
- section.addEventListener('toggle',()=>section.refresh());section.refresh();
+ section.addEventListener('toggle',()=>section.refresh());section.refresh();return section;
 }
 const PERSONAL_LINES='wf_personal_sentences_v1';
 function personalLines(){
@@ -573,7 +573,7 @@ function startSentenceDrive(items,mode,seconds){
  $('#sdPause').onclick=()=>{if(d.paused){d.paused=false;paint();if(d.stage==='wait'||d.stage==='after')waitStage(d.stage,d.remaining);else if(!WFSpeech.resume())playStage()}else{d.paused=true;clearTimeout(d.timer);if(d.stage==='wait'||d.stage==='after')d.remaining=Math.max(0,d.until-Date.now());else WFSpeech.pause();paint();$('#sdStatus').textContent=tx('Paused','Пауза')}};
  paint();playStage();
 }
-function mountSentenceFavorites(group){
+function mountSentenceFavorites(group,onCount=()=>{}){
  const section=document.createElement('details');section.id='sentenceFavorites';
  const summary=document.createElement('summary'),title=document.createElement('strong'),count=document.createElement('span');
  title.textContent=tx('Favorite sentences','Избранные предложения');
@@ -620,12 +620,31 @@ function mountSentenceFavorites(group){
  section.refresh=(clear=false)=>{
   if(clear)query.value="";
   entries=savedSentenceEntries();
-  count.textContent=String(entries.length);query.hidden=entries.length<5&&!query.value;
+  count.textContent=String(entries.length);onCount(entries.length);query.hidden=entries.length<5&&!query.value;
   if(section.open)render();
  };
  query.oninput=()=>{limit=30;render()};
  section.ontoggle=()=>{if(section.open)section.refresh()};
- section.refresh();
+ section.refresh();return section;
+}
+// One entry in Blocks; the saved collections and Practice remain independent.
+let textFavoritesOpen=false,textFavoritesTab='sentences';
+function mountTextFavorites(anchor){
+ const outer=document.createElement('details');outer.id='textFavorites';outer.open=textFavoritesOpen;
+ const summary=document.createElement('summary'),title=document.createElement('strong'),total=document.createElement('span'),tabs=document.createElement('div'),body=document.createElement('div');
+ title.textContent=tx('Favorite text','Избранные тексты');total.className='mu';summary.append(title,total);
+ tabs.className='text-favorite-tabs';body.append(tabs);outer.append(summary,body);anchor.after(outer);
+ const counts={sentences:0,definitions:0},buttons={};
+ for(const [key,label] of [['sentences',tx('Sentences','Предложения')],['definitions',tx('Definitions','Определения')]]){
+  const button=document.createElement('button');button.type='button';button.className='pill';button.dataset.favoriteTab=key;button.dataset.label=label;tabs.append(button);buttons[key]=button;
+ }
+ function count(key,n){counts[key]=n;buttons[key].textContent=buttons[key].dataset.label+' · '+n;total.textContent=String(counts.sentences+counts.definitions)}
+ const panels={};
+ panels.sentences=mountSentenceFavorites(tabs,n=>count('sentences',n));
+ panels.definitions=mountDefinitionFavorites(panels.sentences,n=>count('definitions',n));
+ for(const key of Object.keys(panels)){panels[key].querySelector('summary').hidden=true;buttons[key].setAttribute('aria-controls',panels[key].id);buttons[key].onclick=()=>{textFavoritesTab=key;paint()}}
+ function paint(){for(const key of Object.keys(panels)){const selected=key===textFavoritesTab,section=panels[key];buttons[key].setAttribute('aria-pressed',String(selected));buttons[key].classList.toggle('sel',selected);section.hidden=!selected;section.open=outer.open&&selected;if(section.open)section.refresh()}}
+ outer.addEventListener('toggle',e=>{if(e.target!==outer||!outer.isConnected)return;textFavoritesOpen=outer.open;paint()});paint();
 }
 
 // Original app illustrations, suggested only for clear concrete senses.
@@ -4067,8 +4086,8 @@ function vocabularyDecks(indices){
 }
 function vocabularyDeckHTML(root,indices){
  const count=W.filter(w=>indices.some(i=>inBlock(w,i))).length,selected=indices.filter(i=>VOCAB_SELECTED.has(String(i))).length,allSelected=selected===indices.length;
- const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks';
- return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(root)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button><button type="button" class="pill" data-deck-translations="${groupKey}">${tx('Translate missing fields','Перевести незаполненные поля')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
+ const groupKey=indices.join(','),bulk=VOCAB_BULK==='blocks',label=root.replace(/^(WordFlow - Phrasal verbs) \(100\)$/i,'$1');
+ return `<details class="vocab-deck" data-vocab-deck="${groupKey}" ${bulk||VOCAB_DECK_OPEN.has(root)?'open':''}><summary ${bulk?'':'class="vocab-swipe"'}>${bulk?'':vocabDeleteButton('group',groupKey)}<span class="${bulk?'vocab-deck-header':'vocab-swipe-content vocab-deck-header'}"><span class="vocab-deck-icon" aria-hidden="true">▤</span><span class="vocab-category-text"><b>${esc(label)}</b><small class="mu">${indices.length} ${tx('blocks','бл.') } · ${t('words',count)}</small></span><span class="vocab-chevron">›</span>${bulk?'':groupStudySelection(indices)}</span></summary><div class="vocab-deck-body">${bulk?`<button type="button" class="pill vocab-deck-select" data-bulk-deck="${groupKey}" aria-pressed="${allSelected}">${allSelected?'✓ '+tx('Deselect all','Снять выбор'):tx('Select all blocks','Выбрать все блоки')} · ${selected}/${indices.length}</button>`:`<div class="vocab-deck-actions"><button type="button" class="pill" data-deck-definitions="${groupKey}">${tx('Fill missing definitions','Заполнить определения')}</button><button type="button" class="pill" data-deck-translations="${groupKey}">${tx('Translate missing fields','Перевести незаполненные поля')}</button></div>`}<div class="vocab-group">${indices.map(i=>vocabularyCategory(i,true)).join('')}</div></div></details>`
 }
 // Block progress counts explicitly familiar words from the first Already know,
  // without changing their review schedule or the app-wide mastered threshold.
@@ -4079,7 +4098,7 @@ function vocabularyProgressLabel(done,total){
  const percent=done/total*100;
  return percent<1?'<1%':Math.min(99,Math.round(percent))+'%';
 }
-function vocabularyCategory(i,insideDeck=false){const full=t('blockNames')[i],nm=insideDeck?full.replace(/^Anki · /,'').replace(/^.*?::/,''):full,ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(vocabularyKnown).length;
+function vocabularyCategory(i,insideDeck=false){const full=t('blockNames')[i],nm=insideDeck?full.replace(/^Anki · /,'').replace(/^.*?::/,'').replace(/^WordFlow - Phrasal verbs \(100\) · (\d+–\d+)$/i,'$1'):full,ws=W.filter(w=>inBlock(w,i)),kn=ws.filter(vocabularyKnown).length;
  if(VOCAB_BULK==='blocks')return bulkRow(String(i),nm,t('words',ws.length),i<3,blockArt(i));
  const content=`<div class="vocab-category"><button type="button" class="vocab-category-main" data-exp="${i}"><span class="vocab-book">${blockArt(i)}</span><span class="vocab-category-text"><b>${esc(nm)}</b><small class="mu">${t('words',ws.length)}</small></span><span class="mu vocab-percent" title="${tx('Known or learned','Знакомые или выученные')} · ${kn}/${ws.length}">${esc(vocabularyProgressLabel(kn,ws.length))}</span><span class="vocab-chevron">›</span></button>${blockSelection(i)}</div>`;return i>=3?vocabSwipeHTML(content,'block',i):content
 }
@@ -4103,7 +4122,7 @@ function renderBlocks(){
   if(!VOCAB_BULK){
    const group=list.querySelector('.vocab-group');
    if(globalThis.WFPlacement){const level=document.createElement('button');level.type='button';level.id='wfLevelBlocks';level.className='pill vocab-level-access';group.after(level)}
-   mountSentenceFavorites(group);mountDefinitionFavorites($('#sentenceFavorites')||group);
+   mountTextFavorites(group);
    if(W.some(readingCard)){
     const btn=document.createElement('button');btn.className='pill';btn.id='translateReading';
     btn.textContent=tx('Translate · Harry Potter + The Office','Перевести · Harry Potter + The Office');

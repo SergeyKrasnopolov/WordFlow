@@ -24,14 +24,14 @@ function app(seed={},db=new IDBFactory()){
  a.click('#review [data-def-prev]');assert.equal(star().getAttribute('aria-pressed'),'true');star().click();
  assert.deepEqual(JSON.parse(w.localStorage.wf_definition_favorites),[two]);
  assert.equal(w.localStorage.getItem('wf_favorites'),null);assert.equal(w.localStorage.getItem('wf_sentence_favorites'),null);
- a.click('[data-go="blocks"]');const panel=$('#definitionFavorites');panel.open=true;panel.refresh();assert.equal(panel.querySelector('summary span').textContent,'1');assert(panel.textContent.includes('an effort made'));
+ a.click('[data-go="blocks"]');const panel=$('#definitionFavorites');$('#textFavorites').open=true;a.click('[data-favorite-tab="definitions"]');panel.refresh();assert.equal(panel.querySelector('summary span').textContent,'1');assert(panel.textContent.includes('an effort made'));assert.equal($('#textFavorites > summary span').textContent,'1');assert($('#sentenceFavorites').hidden);a.click('[data-favorite-tab="sentences"]');assert(panel.hidden);assert(!$('#sentenceFavorites').hidden);a.click('[data-favorite-tab="definitions"]');assert(!panel.hidden);
  ev("openWordInfo(W[0])");assert.equal(a.$$('#sheet .definition-star').length,2);assert.equal(a.$$('#sheet .definition-star')[1].getAttribute('aria-pressed'),'true');a.click('#sCancel');
  // A changed definition retains its star, not the page index or the audio key.
  ev("const testRows=editorSenses(W[0]);testRows[1].text='an effort to achieve a goal';migrateDefinitionFavorites(W[0],testRows);packEditorSenses({draft:W[0],senses:testRows});saveUser(W[0]);renderBlocks()");
  const newKey=ev("definitionFavoriteKey(W[0],'an effort to achieve a goal')");
  assert.deepEqual(JSON.parse(w.localStorage.wf_definition_favorites),[newKey]);
  const b=app(a.snapshot());b.click('[data-go="review"]');b.click('#review [data-def-next]');assert.equal(b.$('#review .definition-star').getAttribute('aria-pressed'),'true');
- b.click('[data-go="blocks"]');b.$('#definitionFavorites').open=true;b.$('#definitionFavorites').refresh();b.$('#definitionFavorites .definition-star').click();
+ b.click('[data-go="blocks"]');b.$('#textFavorites').open=true;b.click('[data-favorite-tab="definitions"]');b.$('#definitionFavorites').refresh();b.$('#definitionFavorites .definition-star').click();
  assert.deepEqual(JSON.parse(b.w.localStorage.wf_definition_favorites),[]);
  const cloud=require('../cloud-sync.js'),older=Object.fromEntries(cloud.KEYS.filter(k=>k!=='wf_definition_favorites').map(k=>[k,null]));
  assert.equal(cloud.normalized(older).wf_definition_favorites,null);

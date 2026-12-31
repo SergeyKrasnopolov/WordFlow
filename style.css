@@ -1361,7 +1361,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 :root[data-interface-mode=basic] #nav [data-go=free],
 :root[data-interface-mode=basic] #home .tile[data-go=free],
 :root[data-interface-mode=basic] #home p:has(#ownExLabel),
-:root[data-interface-mode=basic] #blocks :is(.vocab-top-actions,#createBlockBtn,#importReadingBtn,#importAnkiBtn,#vocabBulkToggle,#vocabBulkDelete,#sentenceFavorites,#definitionFavorites,.vocab-swipe-delete),
+:root[data-interface-mode=basic] #blocks :is(.vocab-top-actions,#createBlockBtn,#importReadingBtn,#importAnkiBtn,#vocabBulkToggle,#vocabBulkDelete,#textFavorites,.vocab-swipe-delete),
 :root[data-interface-mode=basic] .wc :is(.card-tools,.sentence-star,.definition-star,.favorite,.vrec,.vdel,.own-example,.example-quick-actions,.example-quick-editor,.example-quick-confirm,.example-study,[data-add-definition],.edit-inline-translation,.edit-word-translation),
 :root:is([data-interface-mode=basic],[data-interface-mode=standard]) #blocks :is([data-block-definitions],[data-block-translations],[data-block-audio],[data-deck-definitions],[data-deck-translations],[data-deck-audio]){display:none!important}
 :root[data-interface-mode=basic] #nav .nav-items button{flex:1}

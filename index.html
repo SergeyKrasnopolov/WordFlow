@@ -138,17 +138,20 @@ html.highlight-word .card.wc.open:not(.practicing) :is(.study-target,.ex-tr b,.d
  html:not(.hide-example-star) .wc:not(.practicing) .ex .sentence-end{display:inline-block;width:28px;height:1em;vertical-align:middle;anchor-name:--sentence-end}
  .wc .exhead>.sentence-star{position:absolute;left:anchor(--sentence-end left);top:anchor(--sentence-end center);transform:translateY(-50%);margin:0;width:28px;height:28px}
 }
-:is(#sentenceFavorites,#definitionFavorites){border-radius:16px;background:var(--s1);padding:0 14px;margin:10px 0;color:var(--tx)}
-:is(#sentenceFavorites,#definitionFavorites)>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:15px 0}
-:is(#sentenceFavorites,#definitionFavorites)>summary:before{content:'★';color:#e4a626}
-:is(#sentenceFavorites,#definitionFavorites)>summary span{margin-left:auto}
-:is(#sentenceFavorites,#definitionFavorites)>summary:after{content:'›';color:var(--mu);font-size:21px}
-:is(#sentenceFavorites,#definitionFavorites)[open]>summary:after{transform:rotate(90deg)}
-:is(#sentenceFavorites,#definitionFavorites) .saved-sentence{gap:4px;line-height:1.45}
+#textFavorites{border-radius:16px;background:var(--s1);padding:0 14px;margin:10px 0;color:var(--tx)}
+#textFavorites>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;padding:15px 0}
+#textFavorites>summary:before{content:'★';color:#e4a626}
+#textFavorites>summary span{margin-left:auto}
+#textFavorites>summary:after{content:'›';color:var(--mu);font-size:21px}
+#textFavorites[open]>summary:after{transform:rotate(90deg)}
+#textFavorites .saved-sentence{gap:4px;line-height:1.45}
 .saved-sentence>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .saved-sentence .pill{color:var(--ac);font-size:12px;margin-bottom:5px}
-:is(#sentenceFavorites,#definitionFavorites) p.mu{font-size:14px;padding-bottom:10px;margin:4px 0}
-#sentenceFavorites input[hidden]{display:none}
+#textFavorites p.mu{font-size:14px;padding-bottom:10px;margin:4px 0}
+#textFavorites [hidden]{display:none!important}
+.text-favorite-tabs{display:flex;gap:8px;margin:0 0 10px}
+.text-favorite-tabs>.pill{flex:1;min-width:0;font-size:13px;padding:8px 6px}
+#textFavorites #sentenceFavorites,#textFavorites #definitionFavorites{padding:0 0 8px}
 #hiText{overflow-wrap:anywhere}
 #wfCloud .wf-profile-menu-head,#wfCloud .wf-update-row{display:grid;grid-template-columns:minmax(0,1fr) min(42%,112px);gap:2px 8px;align-items:center;padding:6px 0;min-height:48px}
 #wfCloud .wf-profile-menu-head{grid-template-columns:minmax(0,1fr) auto;list-style:none;padding:4px 0 8px;cursor:pointer}
