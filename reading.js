@@ -88,24 +88,25 @@ window.WFReading=(()=>{
  const pref='wf_reading_preferences',storage=()=>window.WFProfiles?.storage||localStorage;
  let prefs={};
  try{prefs=JSON.parse(storage().getItem(pref))||{}}catch{}
+ const starKeys=['showWordStar','showDefinitionStar','showStar'],starClasses=['hide-word-star','hide-definition-star','hide-example-star'];
+ const starsVisible=()=>typeof prefs.showStars==='boolean'?prefs.showStars:starKeys.some(key=>prefs[key]!==false);
  const visibilityOptions=[
-  ['showWordStar','hide-word-star','Star next to the word','Звёздочка у слова'],
-  ['showDefinitionStar','hide-definition-star','Star next to definitions','Звёздочка у определения'],
-  ['showStar','hide-example-star','Star next to examples','Звёздочки у предложений'],
-  ['showCardSource','hide-card-source','Word source','Источник слова'],
-  ['showSource','hide-example-source','Example sources','Источники предложений']
+  ['showStars','Show stars on cards','Показывать звёздочки на карточках'],
+  ['showCardSource','Word source','Источник слова'],
+  ['showSource','Example sources','Источники предложений']
  ];
  function interfaceControls(anchor){
-  for(const [key,,en,ru] of visibilityOptions){
+  for(const [key,en,ru] of visibilityOptions){
    const row=document.createElement('label'),text=document.createElement('span'),input=document.createElement('input');
    row.className='srow';text.textContent=tx(en,ru);
-   input.id=key;input.type='checkbox';input.className='swi';input.checked=prefs[key]!==false;
-   input.onchange=()=>{if(!save({...prefs,[key]:input.checked}))input.checked=prefs[key]!==false};
+   input.id=key;input.type='checkbox';input.className='swi';input.checked=key==='showStars'?starsVisible():prefs[key]!==false;
+   input.onchange=()=>{const next={...prefs,[key]:input.checked};if(key==='showStars')for(const old of starKeys)next[old]=input.checked;if(!save(next))input.checked=key==='showStars'?starsVisible():prefs[key]!==false};
    row.append(text,input);anchor.before(row);
   }
  }
  function applyVisibility(){
-  for(const [key,cls] of visibilityOptions)document.documentElement.classList.toggle(cls,prefs[key]===false);
+  for(const cls of starClasses)document.documentElement.classList.toggle(cls,!starsVisible());
+  for(const [key,cls] of [['showCardSource','hide-card-source'],['showSource','hide-example-source']])document.documentElement.classList.toggle(cls,prefs[key]===false);
  }
  applyVisibility();
  const save=next=>{if(!storeJSON(pref,next))return false;prefs=next;applyVisibility();return true};

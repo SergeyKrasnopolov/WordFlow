@@ -31,21 +31,36 @@ function app(seed={},db=new IDBFactory()){
  assert($('#transcriptionInTranslation').disabled);assert.equal(display(compact),'none');assert.equal(display(after),'none');ev('finishSettings()');
  const prev=card.querySelector('[data-def-prev]'),next=card.querySelector('[data-def-next]');assert(prev.disabled);assert(!next.disabled);assert(next.querySelector('svg'));
  // Browsing another sense keeps the in-flight clip and its completion callback.
- const calls=[];let clip=null;w.testPlay=(text,opt)=>{clip={key:opt.key,recording:false,phase:'playing'};calls.push({text,opt})};w.testCurrent=()=>clip;let stops=0;w.testStop=()=>{stops++;clip=null};
- ev("WFSpeech.play=testPlay;WFSpeech.current=testCurrent;WFSpeech.stop=testStop;WFSpeech.progress=()=>.4");
+ const calls=[],finishers=[];let clip=null;w.testWhenFinished=(expected,callback)=>{if(expected!==clip)return false;finishers.push(callback);return true};w.testPlay=(text,opt)=>{clip={key:opt.key,recording:false,phase:'playing'};calls.push({text,opt})};w.testCurrent=()=>clip;let stops=0;w.testStop=()=>{stops++;clip=null};
+ ev("WFSpeech.play=testPlay;WFSpeech.current=testCurrent;WFSpeech.stop=testStop;WFSpeech.progress=()=>.4;WFSpeech.whenFinished=testWhenFinished");
  card.querySelector('.definition-play').click();const first=clip;assert(first);
  next.click();assert.equal(clip,first);assert.equal(stops,0);assert(!prev.disabled);assert(!next.disabled);
  next.click();assert.equal(clip,first);assert(next.disabled);prev.click();prev.click();assert(prev.disabled);assert.equal(clip,first);assert(card.querySelector('.definition-play').classList.contains('playing-original'));
- assert.equal(calls.length,1);clip=null;calls[0].opt.onend();assert.equal(stops,0);
+ assert.equal(calls.length,1);next.click();assert.equal(clip,first);
+ clip=null;calls[0].opt.onend();for(const callback of finishers.splice(0))callback();
+ assert.equal(calls.length,2);assert.equal(calls[1].text,'Second meaning');assert.equal(stops,0);clip=null;calls[1].opt.onend();
+ next.click();assert.equal(calls.at(-1).text,'Third meaning');clip=null;calls.at(-1).opt.onend();
+
  // A delayed mobile ghost click, including a zero-detail touch click, cannot
  // open Practice even if opening or closing the translation changes layout.
  const nav=$('#nav [data-go="free"]'),arrow=card.querySelector('.trdef');
  const fire=(el,type,detail=0,touch=true)=>{const event=new w.MouseEvent(type,{bubbles:true,cancelable:true,button:0,detail});if(touch)Object.defineProperty(event,'pointerType',{value:'touch'});el.dispatchEvent(event);return event};
  const clock=w.Date.now;let shift=0;w.Date.now=()=>clock()+shift;
- for(let i=0;i<2;i++){fire(arrow,'pointerdown');fire(arrow,'pointerup');arrow.click();shift+=5000;assert(fire(nav,'click',0).defaultPrevented);assert(fire(nav,'click',1,false).defaultPrevented);assert($('#review.on'))}
+ for(let i=0;i<2;i++){fire(arrow,'pointerdown');fire(arrow,'pointerup');arrow.click();fire(nav,'pointerdown');fire(nav,'pointerup');assert(fire(nav,'click',0).defaultPrevented);shift+=5000;assert(fire(nav,'click',0).defaultPrevented);assert(fire(nav,'click',1,false).defaultPrevented);assert($('#review.on'))}
  fire(nav,'pointerdown');fire(nav,'pointercancel');assert(fire(nav,'click',0).defaultPrevented);assert($('#review.on'));
  fire(nav,'pointerdown');fire(nav,'pointerup');assert(!fire(nav,'click',0).defaultPrevented);assert($('#free.on'));
  w.Date.now=clock;
+ click('[data-go="home"]');const cont=$('#continueBtn');assert(!cont.hidden);assert.equal(cont.nextElementSibling.id,'progressHeading');
+ assert.equal(cont.dataset.go,'review');assert(!$('#silentModeToggle').matches('[aria-pressed=true]'));
+ click('#silentModeToggle');assert($('#silentModeToggle').matches('[aria-pressed=true]'));assert(ev('SILENT_MODE'));
+ const before=calls.length;cont.click();assert($('#review.on'));assert.equal(calls.length,before);
+ const currentCard=$('#review .wc'),selected=currentCard.querySelector('.definition-play'),back=currentCard.querySelector('[data-def-prev]');
+ (back.disabled?currentCard.querySelector('[data-def-next]'):back).click();assert.equal(calls.length,before);
+ selected.click();assert.equal(calls.length,before+1,'manual listening is available in silent mode');
+ click('[data-go="home"]');ev('openSettings()');assert($('#showStars'));assert(!$('#showWordStar'));assert(!$('#showDefinitionStar'));assert(!$('#showStar'));
+ $('#showStars').checked=false;$('#showStars').dispatchEvent(new w.Event('change',{bubbles:true}));for(const cls of ['hide-word-star','hide-definition-star','hide-example-star'])assert(w.document.documentElement.classList.contains(cls));
+ $('#showStars').checked=true;$('#showStars').dispatchEvent(new w.Event('change',{bubbles:true}));for(const cls of ['hide-word-star','hide-definition-star','hide-example-star'])assert(!w.document.documentElement.classList.contains(cls));ev('finishSettings()');
+ click('#silentModeToggle');assert(!ev('SILENT_MODE'));
  click('[data-go="learn"]');assert(!$('#learn .definition-pages'),'single definition has no pager');
  a.w.close();console.log('PASS: compact and translation-only pronunciation, live preference, slim meaning pager, uninterrupted audio and touch navigation guard');process.exit()
 })().catch(e=>{console.error(e);process.exit(1)});

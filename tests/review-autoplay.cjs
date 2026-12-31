@@ -247,7 +247,7 @@ function app(seed={},{prep}={}){
   const keys=Array.from(a.ev("definitionParts(NAV.review.cur()).map(p=>p.key)"));assert.equal(new Set(keys).size,3);
   assert(area.querySelector('.aline'));assert.equal(area.dataset.playbackKey,keys[0]);assert.match(area.textContent,/first meaning/);
   root.querySelector('[data-def-next]').click();assert(area.querySelector('.aline'));assert.equal(area.dataset.playbackKey,keys[1]);assert.equal(root.querySelector('.defaudio').dataset.recordingKey,keys[1]);assert.match(area.textContent,/second meaning/);
-  a.ev("globalThis.__separate=[];globalThis.__ended=null;WFSpeech.play=(text,opt)=>{__separate.push([text,opt.key]);__ended=opt.onend}");
+  a.ev("WFSpeech.stop();globalThis.__separate=[];globalThis.__ended=null;WFSpeech.play=(text,opt)=>{__separate.push([text,opt.key]);__ended=opt.onend}");
   area.click();assert.equal(a.ev('__separate.at(-1)[1]'),keys[1]);assert.equal(a.ev('__separate.at(-1)[0]'),'A second meaning');
   root.querySelector('[data-def-next]').click();assert(area.querySelector('.aline'));assert.equal(area.dataset.playbackKey,keys[2]);assert.equal(root.querySelector('.defaudio').dataset.recordingKey,keys[2]);assert(root.querySelector('[data-def-next]').disabled);
   root.querySelector('[data-def-prev]').click();assert.equal(area.dataset.playbackKey,keys[1]);assert(area.querySelector('.aline'));

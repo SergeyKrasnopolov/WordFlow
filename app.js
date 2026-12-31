@@ -5,6 +5,15 @@ function md(s){return s.replace(/\*(.+?)\*/g,'<b>$1</b>')}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1800)}
 const tx=(en,ru)=>LANG==='ru'?ru:en;
 function devicePrefStorage(){return globalThis.WFDeviceSettings?.storage??globalThis.WFProfiles?.storage??localStorage}
+const SILENT_KEY='wf_silent_mode';let SILENT_MODE=false;
+try{SILENT_MODE=JSON.parse(devicePrefStorage().getItem(SILENT_KEY)||'false')===true}catch(_){}
+function paintSilentMode(){
+ const b=$('#silentModeToggle');if(!b)return;
+ b.setAttribute('aria-pressed',String(SILENT_MODE));const label=SILENT_MODE?tx('Silent mode on · tap to enable autoplay','Без автоозвучки · нажмите для включения'):tx('Autoplay enabled · tap for silent mode','Автоозвучка включена · нажмите для отключения');
+ b.title=label;b.setAttribute('aria-label',label);b.dataset.silent=String(SILENT_MODE);
+ b.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/>${SILENT_MODE?'<path d="m16 9 6 6m0-6-6 6"/>':'<path d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/>'}</svg>`;
+}
+
 function storeJSON(key,value){try{const storage=globalThis.WFDeviceSettings?.isPreference(key)?devicePrefStorage():(globalThis.WFProfiles?.storage ?? localStorage),next=JSON.stringify(value);if(storage.getItem(key)===next)return true;storage.setItem(key,next);window.WFCloud?.changed?.(key);return true}catch(e){toast(tx('Could not save on this device','Не удалось сохранить на устройстве'));return false}}
 let saved=[];
 /* Learn uses the same left and right actions for buttons and swipes. */
@@ -172,22 +181,41 @@ function deferWord(w){const now=Date.now(),next={...PROG,[w.id]:WFStudy.deferKno
 function go(id){if(!document.getElementById(id)?.classList.contains('scr'))return;if(id!=='home'&&$('#wfCloud')?.open)$('#wfCloud').open=false;const from=document.querySelector('.scr.on')?.id;if(VOCAB_DELETING&&from==='blocks'&&id!==from)return;if(from!==id){clearExampleUndo();clearVoiceUndo()}if(from==='blocks'&&id!==from&&VOCAB_BULK){clearVocabBulk();renderBlocks()}if(from!==id&&NAV_STYLE==='collapsed'){NAV_EXPANDED=false;applyNavStyle()}closeMore();if(document.querySelector('#sheet.card-popover'))closeSheet();applyStudyControls();const current=document.querySelector('.scr.on')?.id;if(current!==id){document.querySelector('.scr.on .own-example')?.resetOwnDraft?.();NAV[current]?.leaveRecall?.()}NAV[current]?.save?.();stopCardRecording();WFSpeech.stop();if(id!=='free'&&typeof driveStop==='function'){stopSentenceDrive();driveStop();if(typeof stopStoryAudio==='function'){cancelStoryRecord();stopStoryAudio()}}document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===id));if(id==='learn'||id==='review'){NAV[id].returnRecall?.();NAV[id].resume();storeJSON('wf_last_study',id);}$('main').scrollTop=0;scheduleAhead();if(id==='blocks'&&vocabularyDirty)renderBlocks();if(id==='home'){renderHome();window.dispatchEvent(new Event('wf:home'))}if(id==='free'){showTab(null);renderStory();document.dispatchEvent(new Event('wf:practice'))}}
 // A tap that began on a card cannot turn into a navigation tap when the
 // layout changes under the finger (e.g. hiding a translation or keyboard).
-let navigationPress=null;
+let navigationPress=null,cardActionAt=-Infinity,keyboardNav=null;
 const navTarget=e=>e.target.closest?.('[data-go]')||null;
-function rememberNavPress(e){navigationPress={button:navTarget(e),cancelled:false,at:Date.now(),touch:e.pointerType==='touch'||e.type==='touchstart'}}
+const cardTouchControl=e=>e.target.closest?.('.wc .arrow,.wc [data-playback-key],.wc .playall,.wc [data-def-prev],.wc [data-def-next],.wc .vrec,.wc [data-card-translation]');
+const eventPoint=e=>e.changedTouches?.[0]||e.touches?.[0]||e;
+function rememberNavPress(e){
+ const point=eventPoint(e),touch=e.pointerType==='touch'||e.type==='touchstart',button=navTarget(e);
+ keyboardNav=null;
+ if(cardTouchControl(e))cardActionAt=Date.now();
+ navigationPress={button,cancelled:false,released:false,touch,x:point.clientX,y:point.clientY,at:Date.now(),screen:document.querySelector('.scr.on')?.id};
+ if(touch&&button?.closest('#nav')&&Date.now()-cardActionAt<400)navigationPress.cancelled=true;
+}
+function releaseNavPress(e){
+ const p=navigationPress;if(!p)return;const point=eventPoint(e);
+ const hit=Number.isFinite(point.clientX)&&Number.isFinite(point.clientY)?document.elementFromPoint?.(point.clientX,point.clientY):null;
+ if(p.button!==navTarget(e)||hit&&hit.closest?.('[data-go]')!==p.button||Math.hypot((point.clientX||0)-(p.x||0),(point.clientY||0)-(p.y||0))>18)p.cancelled=true;
+ p.released=true;
+}
 document.addEventListener('pointerdown',e=>{if(e.isPrimary!==false&&e.button===0&&!(e.pointerType==='mouse'&&e.sourceCapabilities?.firesTouchEvents))rememberNavPress(e)},true);
-// Older Android WebViews can synthesize a click from touch without PointerEvents.
 document.addEventListener('touchstart',e=>{if(e.touches.length===1)rememberNavPress(e);else navigationPress=null},{capture:true,passive:true});
-document.addEventListener('pointercancel',()=>{if(navigationPress)navigationPress.cancelled=true},true);
-document.addEventListener('touchcancel',()=>{if(navigationPress)navigationPress.cancelled=true},true);
-document.addEventListener('pointerup',e=>{if(navigationPress&&navigationPress.button!==navTarget(e))navigationPress.cancelled=true},true);
-document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&navTarget(e))navigationPress=null},true);
+document.addEventListener('pointerup',releaseNavPress,true);
+document.addEventListener('touchend',releaseNavPress,{capture:true,passive:true});
+for(const event of ['pointercancel','touchcancel'])document.addEventListener(event,()=>{if(navigationPress)navigationPress.cancelled=true},true);
+document.addEventListener('pointermove',e=>{const p=navigationPress;if(p?.touch&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>18)p.cancelled=true},true);
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&navTarget(e)){keyboardNav=navTarget(e);navigationPress=null}},true);
 document.addEventListener('click',e=>{
- const button=navTarget(e);if(!button)return;
- // A zero-detail synthesized touch click is still a pointer click. Do not
- // let delayed/retargeted clicks activate the bottom bar after a card resize.
- const pointer=e.detail>0||!!e.pointerType||e.sourceCapabilities?.firesTouchEvents||(e.isTrusted&&navigationPress?.touch);
- if(pointer&&(!navigationPress||navigationPress.cancelled||navigationPress.button!==button)){e.preventDefault();e.stopImmediatePropagation()}
+ const button=navTarget(e);if(!button){if(cardTouchControl(e))cardActionAt=Date.now();return}
+ const p=navigationPress,touch=e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||!!p?.touch;
+ const onStudy=/^(learn|review)$/.test(document.querySelector('.scr.on')?.id||''),bottom=!!button.closest('#nav');
+ const keyboard=keyboardNav===button&&e.detail===0;
+ const mobile=globalThis.WFDeviceSettings?.mode==='phone'||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent||'');
+ const pointer=e.detail>0||!!e.pointerType||e.sourceCapabilities?.firesTouchEvents||e.isTrusted&&touch;
+ const guarded=bottom&&onStudy&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||e.isTrusted&&(touch||mobile))&&!keyboard;
+ const badPress=!p||p.cancelled||p.button!==button||p.screen!==document.querySelector('.scr.on')?.id;
+ if(!keyboard&&(pointer&&badPress||guarded&&(badPress||!p.released||Date.now()-p.at>1800||Date.now()-cardActionAt<400))){e.preventDefault();e.stopImmediatePropagation();return}
+ if(bottom){navigationPress=null;keyboardNav=null}
 },true);
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g)go(g.dataset.go)});
 
@@ -933,13 +961,24 @@ function cardAudio(root,w,mode){
   const from=!started?0:completed?(index+1<parts.length?index+1:0):index;
   seq(parts.map((_,i)=>i).slice(from));
  }
+ function browseDefinition(key){
+  const n=parts.findIndex(p=>p.key===key);if(!defIndices.includes(n)||!valid())return;
+  if(SILENT_MODE){if(!WFSpeech.current()&&!root.classList.contains('playing-all'))select(key);return}
+  cancelQueue();const token=allToken,cur=WFSpeech.current();
+  const start=()=>{if(token===allToken&&valid()&&!SILENT_MODE&&root.activeDefinitionKey?.()===key)play(n)};
+  if(cur&&!cur.paused){
+   if(cur.key===key)return;
+   if(WFSpeech.whenFinished?.(cur,start))return;
+  }
+  start();
+ }
  const levelParts=level=>({word:[0],def:[0,activeDefinition()],ex1:[0,activeDefinition(),firstVisible()],wordex:[0,firstVisible()],all:parts.map((_,i)=>i)}[level]||[]);
- const api={select,cancelQueue,cursorKey:()=>parts[index]?.key,ownsCurrent:()=>!!ownedClip&&WFSpeech.current()===ownedClip,playKey:(key,source)=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n,undefined,source,true)},next:()=>play(locked()?activeDefinition():parts.map((_,j)=>(index+1+j)%parts.length).find(allowed)),repeat:()=>play(allowed(index)?index:activeDefinition()),record:()=>{if(!valid())return;if(locked())index=activeDefinition();const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);const rec=el?.querySelector('.vrec');if(!rec)return;cancelQueue();started=true;rec.toggleRecording()},start:()=>{const prefs=WFSpeech.settings();if(MORE||root.classList.contains('answered-correctly')||prefs.autoplayLevel==='off')return;
+ const api={select,cancelQueue,browseDefinition,cursorKey:()=>parts[index]?.key,ownsCurrent:()=>!!ownedClip&&WFSpeech.current()===ownedClip,playKey:(key,source)=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)play(n,undefined,source,true)},next:()=>play(locked()?activeDefinition():parts.map((_,j)=>(index+1+j)%parts.length).find(allowed)),repeat:()=>play(allowed(index)?index:activeDefinition()),record:()=>{if(!valid())return;if(locked())index=activeDefinition();const el=[...root.querySelectorAll('[data-recording-key]')].find(el=>el.dataset.recordingKey===parts[index].key);const rec=el?.querySelector('.vrec');if(!rec)return;cancelQueue();started=true;rec.toggleRecording()},start:()=>{const prefs=WFSpeech.settings();if(SILENT_MODE||MORE||root.classList.contains('answered-correctly')||prefs.autoplayLevel==='off')return;
    if(mode==='review'){if(prefs.skipDefinitionWithWord&&definitionHasWord(w))return;const startDefinition=()=>{if(valid()&&!root.classList.contains('open'))play(activeDefinition())};if(!afterCarry(startDefinition))play(activeDefinition());return}
    // Learn cards are revealed before initial autoplay.
    seq(levelParts(prefs.autoplayLevel))},
-  startRevealed:(correct=false)=>{if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=level==='random'?randomReviewParts():({word:[0],def:[0,activeDefinition()],first:[0,firstVisible()],examples:[0,...parts.map((_,i)=>i).slice(firstExample)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},
-  correctWord:()=>{const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},continueAudio,playAll:continueAudio};
+  startRevealed:(correct=false)=>{if(SILENT_MODE){cancelAll();return}if(mode==='review'){cancelAll();const level=WFSpeech.settings().reviewRevealLevel,list=level==='random'?randomReviewParts():({word:[0],def:[0,activeDefinition()],first:[0,firstVisible()],examples:[0,...parts.map((_,i)=>i).slice(firstExample)],all:parts.map((_,i)=>i)})[level]||[];if(!list.length)return;const start=()=>seq(list);if(!afterCarry(start))start();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},
+  correctWord:()=>{if(SILENT_MODE){cancelAll();return}const level=WFSpeech.settings().autoplayLevel;if(level==='off'){cancelAll();return}seq(levelParts(level))},continueAudio,playAll:continueAudio};
  root.studyAudio=api;setPlayAll(false);return api;
 }
 
@@ -1059,7 +1098,7 @@ function bindDefinitionPages(root,w){const parts=definitionParts(w),area=root.qu
  };
  root.showDefinitionAudio=key=>{const n=parts.findIndex(p=>p.key===key);if(n>=0)paint(n)};
  root.activeDefinitionKey=()=>parts[index]?.key;
- const move=d=>{if(translation.querySelector('textarea')||root.querySelector('.ex-tr.show textarea,.example-quick-editor:not([hidden])')){toast(tx('Save or cancel the translation first','Сохраните или отмените правку перевода'));return}const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();paint(n);if(translation.classList.contains('show'))generateCardTranslation(translation,w,true);if(!root.classList.contains('playing-all')&&!WFSpeech.current())root.studyAudio?.select(parts[n].key)};
+ const move=d=>{if(translation.querySelector('textarea')||root.querySelector('.ex-tr.show textarea,.example-quick-editor:not([hidden])')){toast(tx('Save or cancel the translation first','Сохраните или отмените правку перевода'));return}const n=Math.max(0,Math.min(parts.length-1,index+d));if(n===index)return;stopCardRecording();paint(n);if(translation.classList.contains('show'))generateCardTranslation(translation,w,true);root.studyAudio?.browseDefinition(parts[n].key)};
  if(nav){nav.querySelector('[data-def-prev]').onclick=()=>move(-1);nav.querySelector('[data-def-next]').onclick=()=>move(1);
  bindMeaningSwipe(area,translation,move,()=>index,parts.length)}
  paint(0);
@@ -1965,6 +2004,8 @@ function deck(steps,box,mode,screenId){
    for(const other of arrows)if(other.classList.contains('open'))showTranslation(other,false);
    if(open){showTranslation(button,true);if(automatic)generateCardTranslation(translationPanel(button),w,true)}
   };
+  const preventStudyControlBlur=e=>{if(e.button===0&&cardTouchControl(e)&&document.activeElement?.matches('.learn-input,.kbinput'))e.preventDefault()};
+  root.addEventListener('pointerdown',preventStudyControlBlur,true);root.addEventListener('mousedown',preventStudyControlBlur,true);
   for(const button of arrows)button.onclick=e=>{e.preventDefault();e.stopPropagation();root.openCardTranslation(button,true)};
   root.studyWord=w;
   root.querySelector('.study-image-button').onclick=()=>openStudyImage(root,w);
@@ -2272,8 +2313,8 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();const card=document.querySelector('.scr.on .wc.open:not(.practicing)');if(!e.repeat)focusOwnExample(card);return
  }
  const screens=['learn','review','free','blocks'];
- if(e.altKey&&!e.ctrlKey&&/^Digit[1-4]$/.test(e.code)){e.preventDefault();if(!e.repeat)go(screens[Number(e.code.slice(-1))-1]);return}
- if(e.altKey&&!e.ctrlKey&&e.shiftKey&&(e.code==='Space'||e.key===' ')){e.preventDefault();if(!e.repeat)go(screens[(screens.indexOf(scr)+1)%screens.length]);return}
+ if(desktopCardKeyboard()&&e.altKey&&!e.ctrlKey&&/^Digit[1-4]$/.test(e.code)){e.preventDefault();if(!e.repeat)go(screens[Number(e.code.slice(-1))-1]);return}
+ if(desktopCardKeyboard()&&e.altKey&&!e.ctrlKey&&e.shiftKey&&(e.code==='Space'||e.key===' ')){e.preventDefault();if(!e.repeat)go(screens[(screens.indexOf(scr)+1)%screens.length]);return}
  if(e.altKey)return;
  const study=scr==='learn'||scr==='review';
  const root=study&&document.querySelector('.scr.on .wc');
@@ -2617,7 +2658,7 @@ function renderHome(){
   $('#learningCount').textContent=c.learning;$('#learnedCount').textContent=c.known;$('#todayCount').textContent=c.today;
   $('#learningLabel').textContent=tx('Learning','Изучается');$('#learnedLabel').textContent=tx('Learned','Выучено');$('#todayLabel').textContent=tx('Reviewed today','Повторено сегодня');
   if($('#home').classList.contains('on'))renderActivity(words);
-  const continueBtn=$('#continueBtn');let last=null;try{last=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_last_study'));const q=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_session_'+last)||'null');if(!q||q.i>=q.ids.length)last=null}catch(e){}continueBtn.hidden=!['learn','review'].includes(last);continueBtn.textContent=tx('Continue learning','Продолжить занятие');continueBtn.onclick=()=>go(last);
+  const continueBtn=$('#continueBtn');let last=null;try{last=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_last_study'));const q=JSON.parse((globalThis.WFProfiles?.storage ?? localStorage).getItem('wf_session_'+last)||'null');if(!q||q.i>=q.ids.length)last=null}catch(e){}continueBtn.hidden=false;continueBtn.textContent=tx('Continue learning','Продолжить обучение');continueBtn.dataset.go=['learn','review'].includes(last)?last:'learn';paintSilentMode();
   $('#ltitle').textContent=t('newWords');$('#rtitle').textContent=t('reviewTitle');
 }
 function confirmResetProgress(parent='profile'){SETTINGS_PAGE='reset';SETTINGS_PARENT=parent;const sh=$('#sheet');sh.innerHTML=`<h2>${t('resetProgress')}</h2><p>${tx('Reset progress for ALL words? Cards, stars, recordings and stories will remain.','Сбросить прогресс ВСЕХ слов? Карточки, звёздочки, записи и истории сохранятся.')}</p><div class="two"><button class="btn g" id="sCancel">${t('cancel')}</button><button class="btn" id="confirmReset">${t('resetProgress')}</button></div>`;$('#sCancel').onclick=backFromSettings;$('#confirmReset').onclick=()=>{if(!storeJSON(PKEY,{}))return;PROG={};for(const key of ['wf_session_learn','wf_session_review','wf_last_study'])try{(globalThis.WFProfiles?.storage ?? localStorage).removeItem(key)}catch(e){}closeSheet();renderHome();renderBlocks();NAV.learn.restart();NAV.review.restart();toast(t('toastReset'))};$('#ovl').classList.add('on')}
@@ -2677,7 +2718,7 @@ ${!CARD_MENU&&globalThis.WFDeviceSettings?`<div class="sgroup">${tx('Device sett
  $('#navStyle').onchange=e=>{const value=e.target.value;if(!['normal','compact','collapsed'].includes(value))return;if(storeJSON(NAV_STYLE_KEY,value)){NAV_STYLE=value;NAV_EXPANDED=false;applyNavStyle()}else e.target.value=NAV_STYLE};
  if(window.WFReading){WFReading.interfaceControls?.($('#sentenceLine').closest('.srow'));const b=document.createElement('button');b.className='btn g ui-advanced';b.textContent=tx('Example sources and count','Источники и число примеров');b.onclick=()=>WFReading.settings();$('#exampleActionsMode').closest('.srow').after(b)}
  $('#sheet').querySelectorAll('[data-interface-choice]').forEach(b=>b.onclick=()=>setInterfaceMode(b.dataset.interfaceChoice));
- markInterfaceRows('#settingsMicrophone,#settingsMask,#reviewSelectedOnly,#hideLearnedToggle,#highlightWord,#ownExampleLearnToggle,#ownExampleReviewToggle,#showWordStar,#showStar,#showDefinitionStar','standard');
+ markInterfaceRows('#settingsMicrophone,#settingsMask,#reviewSelectedOnly,#hideLearnedToggle,#highlightWord,#ownExampleLearnToggle,#ownExampleReviewToggle,#showStars','standard');
  markInterfaceRows('#settingsLanguageTools,#settingsKeys,#sentenceLine,#navStyle,#ownExampleVisibility,#exampleActionsMode,#keyboardHintsToggle,#shortcutHoverToggle,#showCardSource,#showSource','advanced');
  const deviceBox=$('#deviceMode')?.closest('.sbox');if(deviceBox){deviceBox.classList.add('ui-advanced');deviceBox.previousElementSibling?.classList.add('ui-advanced')}
  $('#exampleActionsMode').onchange=e=>{const value=e.target.value;if(!EXAMPLE_ACTION_MODES.includes(value))return;if(storeJSON(EXAMPLE_ACTION_KEY,value)){EXAMPLE_ACTION_MODE=value;applyExampleActionMode()}else e.target.value=EXAMPLE_ACTION_MODE};
@@ -3220,6 +3261,12 @@ document.addEventListener('pointerdown',e=>{if(profileMenu?.open&&!$('#wfSyncPan
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&profileMenu?.open){e.preventDefault();closeProfileMenu();$('#wfProfileButton')?.focus()}});
 profileMenu?.addEventListener('toggle',()=>{if(!profileMenu.open)window.dispatchEvent(new Event('wf:profile-closed'))});
 $('#settingsBtn').onclick=()=>{closeProfileMenu();openSettings()};
+$('#silentModeToggle').onclick=()=>{
+ const next=!SILENT_MODE;if(!storeJSON(SILENT_KEY,next))return;SILENT_MODE=next;
+ if(next){document.querySelectorAll('.wc').forEach(card=>card.studyAudio?.cancelQueue());WFSpeech.stop()}
+ paintSilentMode();
+};
+
 function fullCopyTexts(){
  const texts=new Set(),add=t=>{if(typeof t==='string'&&t.trim())texts.add(t.trim())};
  for(const w of W){
