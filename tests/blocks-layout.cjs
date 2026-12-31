@@ -23,6 +23,22 @@ function app(seed={}){
  assert(!$('#wfLevelHome'));assert(!$('#blocksSub'));assert($('#vocabBulkToggle').hidden);
  assert(pos($('#bSearch'),$('#vocabAddCategory')));assert(pos($('#createBlockBtn'),$('#blist')));
  ev("L.en.blockNames[3]='Custom';L.ru.blockNames[3]='Custom';L.en.blockNames[4]='Anki · Group::One';L.ru.blockNames[4]='Anki · Group::One';L.en.blockNames[5]='Anki · Group::Two';L.ru.blockNames[5]='Anki · Group::Two';renderBlocks()");
+ // Familiar words count after the very first Already know and do not need six reviews.
+ assert.equal(ev("vocabularyProgressLabel(0,100)"),'0%');
+ assert.equal(ev("vocabularyProgressLabel(1,500)"),'<1%');
+ assert.equal(ev("vocabularyProgressLabel(499,500)"),'99%');
+ assert.equal(ev("vocabularyProgressLabel(500,500)"),'100%');
+ ev("window.testWords=W.slice(0,4);testWords.forEach(w=>{w.linkedBlocks=[3,4];delete PROG[w.id]});renderBlocks()");
+ const progress=i=>$('[data-exp="'+i+'"] .vocab-percent').textContent;
+ assert.equal(progress(3),'0%');assert.equal(progress(4),'0%');
+ ev("deferWord(testWords[0])");
+ assert.equal(ev("learned(testWords[0])"),false);assert.equal(progress(3),'25%');assert.equal(progress(4),'25%');
+ ev("PROG[testWords[1].id]=WFStudy.learnStep(null,'again');renderBlocks()");
+ assert.equal(progress(3),'25%');
+ ev("PROG[testWords[2].id]=WFStudy.deferKnown(WFStudy.deferKnown(null));renderBlocks()");
+ assert.equal(progress(3),'50%');assert.equal(progress(4),'50%');
+ ev("deferWord(testWords[0])");assert.equal(progress(3),'50%');
+ ev("testWords.forEach(w=>{delete w.linkedBlocks;delete PROG[w.id]});renderBlocks()");
  assert(pos($('#sentenceFavorites'),$('#wfLevelBlocks')));assert(pos($('#wfLevelBlocks'),$('.vocab-group-label')));
  const before=ev('JSON.stringify([...SEL])');
  const cat=()=> $('[data-exp="3"]');

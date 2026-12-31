@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.102',date:'2026-12-31',changes:[{en:'Block progress includes words marked Already know on the first confirmation, as well as learned words. Nonzero progress below one percent is visible.',ru:'Прогресс блока учитывает слова с первой отметкой «Уже знаю» и выученные слова. Ненулевой прогресс меньше одного процента теперь виден.'}]},
   {version:'2.6.101',date:'2026-12-31',changes:[{en:'Read the selected meaning automatically, add a Home silent mode and Continue learning shortcut, combine card star settings, and require a verified mobile navigation gesture.',ru:'Автоозвучка выбранного определения, тихий режим и быстрый переход к обучению на Home, единая настройка звёздочек и проверка мобильного жеста навигации.'}]},
   {version:'2.6.100',date:'2026-12-31',changes:[{en:'Checking an incorrect answer opens a letter-by-letter hint. Optional live typing feedback is on by default, including first-time Learn cards.',ru:'Проверка неверного ответа открывает подсказку по буквам. Визуальная подсветка при вводе включена по умолчанию, в том числе при первом изучении слова.'}]},
   {version:'2.6.99',date:'2026-12-30',changes:[{en:'Blue left and right arrows adjust the extra word count after the daily goal, alongside direct numeric entry.',ru:'Синие стрелки слева и справа изменяют число дополнительных слов после дневной нормы; ручной ввод сохранён.'}]},
