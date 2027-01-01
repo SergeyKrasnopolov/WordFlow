@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.107',date:'2027-01-01',changes:[{en:'Guard against stray Practice clicks while expanding and collapsing translations.',ru:'Дополнительная защита от случайного перехода в Практику при раскрытии и сворачивании перевода.'}]},
   {version:'2.6.106',date:'2027-01-01',changes:[{en:'Manual updates save Learn and Review without requiring you to finish a lesson. Pending sync is shown separately.',ru:'При ручном обновлении Learn и Review сохраняются без завершения урока. Ожидание синхронизации показано отдельно.'}]},
   {version:'2.6.105',date:'2027-01-01',changes:[{en:'Learn shows only daily progress. Home has matching navigation labels, four compact top controls and Silent mode next to Modes. New cards show the word after definitions and examples, with playback aligned to the top right.',ru:'В Learn остался дневной прогресс. Названия режимов на Home совпадают с нижней навигацией, четыре кнопки вверху, тихий режим рядом с заголовком. Новые карточки показывают слово после определения и примеров, озвучка выровнена справа сверху.'}]},
   {version:'2.6.104',date:'2026-12-31',changes:[{en:'Compact Home heading with a full-width greeting on phones and matching quick-action icons, including silent mode.',ru:'Компактная шапка Home: приветствие на всю ширину телефона и одинаковые иконки быстрых действий, включая тихий режим.'}]},

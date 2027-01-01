@@ -47,6 +47,15 @@ function app(seed={},db=new IDBFactory()){
  const fire=(el,type,detail=0,touch=true)=>{const event=new w.MouseEvent(type,{bubbles:true,cancelable:true,button:0,detail});if(touch)Object.defineProperty(event,'pointerType',{value:'touch'});el.dispatchEvent(event);return event};
  const clock=w.Date.now;let shift=0;w.Date.now=()=>clock()+shift;
  for(let i=0;i<2;i++){fire(arrow,'pointerdown');fire(arrow,'pointerup');arrow.click();fire(nav,'pointerdown');fire(nav,'pointerup');assert(fire(nav,'click',0).defaultPrevented);shift+=5000;assert(fire(nav,'click',0).defaultPrevented);assert(fire(nav,'click',1,false).defaultPrevented);assert($('#review.on'))}
+ for(const selector of ['.trword','.trdef','.trex']){
+  const toggle=card.querySelector(selector);
+  for(let i=0;i<2;i++){
+   fire(toggle,'pointerdown');fire(toggle,'pointerup');toggle.click();
+   assert(fire(nav,'click',0,false).defaultPrevented);
+   assert(fire($('#home [data-go="free"]'),'click',0,false).defaultPrevented);
+   assert($('#review.on'));shift+=1000;
+  }
+ }
  fire(nav,'pointerdown');fire(nav,'pointercancel');assert(fire(nav,'click',0).defaultPrevented);assert($('#review.on'));
  fire(nav,'pointerdown');fire(nav,'pointerup');assert(!fire(nav,'click',0).defaultPrevented);assert($('#free.on'));
  w.Date.now=clock;

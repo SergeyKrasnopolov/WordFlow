@@ -206,13 +206,18 @@ for(const event of ['pointercancel','touchcancel'])document.addEventListener(eve
 document.addEventListener('pointermove',e=>{const p=navigationPress;if(p?.touch&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>18)p.cancelled=true},true);
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&navTarget(e)){keyboardNav=navTarget(e);navigationPress=null}},true);
 document.addEventListener('click',e=>{
- const button=navTarget(e);if(!button){if(cardTouchControl(e))cardActionAt=Date.now();return}
+ const button=navTarget(e);if(!button){if(cardTouchControl(e)){cardActionAt=Date.now();navigationPress=null;keyboardNav=null}return}
  const p=navigationPress,touch=e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||!!p?.touch;
  const onStudy=/^(learn|review)$/.test(document.querySelector('.scr.on')?.id||''),bottom=!!button.closest('#nav');
  const keyboard=keyboardNav===button&&e.detail===0;
  const mobile=globalThis.WFDeviceSettings?.mode==='phone'||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent||'');
  const pointer=e.detail>0||!!e.pointerType||e.sourceCapabilities?.firesTouchEvents||e.isTrusted&&touch;
- const guarded=bottom&&onStudy&&(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||e.isTrusted&&(touch||mobile))&&!keyboard;
+ // Android may emit a compatibility click without pointerType or detail.
+ // A card interaction cannot authorize a click on a hidden Home tile or the bar.
+ const recentCard=Date.now()-cardActionAt<400;
+ const hiddenSource=button.closest('.scr:not(.on)');
+ if(onStudy&&button.dataset.go==='free'&&hiddenSource&&(e.isTrusted||pointer||recentCard)){e.preventDefault();e.stopImmediatePropagation();return}
+ const guarded=bottom&&onStudy&&(touch||recentCard||e.isTrusted&&mobile)&&!keyboard;
  const badPress=!p||p.cancelled||p.button!==button||p.screen!==document.querySelector('.scr.on')?.id;
  if(!keyboard&&(pointer&&badPress||guarded&&(badPress||!p.released||Date.now()-p.at>1800||Date.now()-cardActionAt<400))){e.preventDefault();e.stopImmediatePropagation();return}
  if(bottom){navigationPress=null;keyboardNav=null}
@@ -2029,6 +2034,7 @@ function deck(steps,box,mode,screenId){
   }
   const arrows=root.querySelectorAll('.trword,.trdef,.trex');
   root.openCardTranslation=(button,automatic)=>{
+   if(automatic){navigationPress=null;keyboardNav=null;cardActionAt=Date.now()}
    const open=!button.classList.contains('open');
    for(const other of arrows)if(other.classList.contains('open'))showTranslation(other,false);
    if(open){showTranslation(button,true);if(automatic)generateCardTranslation(translationPanel(button),w,true)}

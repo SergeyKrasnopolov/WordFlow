@@ -9,7 +9,7 @@ permissions:
   id-token: write
 concurrency:
   group: wordflow-pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -24,6 +24,7 @@ jobs:
       - name: Install test dependencies
         run: npm install --ignore-scripts
       - name: Validate web source
+        timeout-minutes: 15
         run: |
           for f in *.js; do
             if [ "$f" != "back-handler.js" ] && [ "$f" != "sw.js" ]; then node --check "$f"; fi
@@ -34,6 +35,7 @@ jobs:
           node tests/language-engine.cjs
           node tests/dictation.cjs
           node tests/card-keyboard.cjs
+          node tests/card-layout.cjs
           node tests/review-autoplay.cjs
           node tests/profiles.cjs
           node tests/navigation.cjs
