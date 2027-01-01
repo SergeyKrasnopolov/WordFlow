@@ -1416,31 +1416,44 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 .daily-step:not(:disabled):active{background:var(--ac);color:#fff}
 
 #home #continueBtn{margin:12px 0 4px;min-height:44px}
-#home .home-silent{width:34px;height:34px;display:inline-grid;place-items:center;flex:none;padding:0;color:var(--ac);background:var(--ac2)}
-#home .home-silent svg{width:19px;height:19px}
-#home .home-silent[data-silent=true]{color:var(--mu);background:var(--s2)}
-@media(max-width:360px){#home .home-silent{width:30px;height:30px}#home .topbtns{gap:3px}}
-
-/* Home: keep all five quick controls without squeezing the greeting. */
-#home .home-header{gap:8px;align-items:center;margin-bottom:12px}
+/* Home: four quick controls in the upper-right, silent mode alongside Modes. */
+#home .home-header{gap:8px;align-items:flex-start;margin-bottom:12px}
 #home .home-header .home-intro{min-width:0;flex:1}
-#home .home-header #hiText{line-height:1.2}
+#home .home-header #hiText{line-height:1.2;overflow-wrap:anywhere}
 #home .home-header .home-date{margin-top:4px;line-height:1.3}
-#home .home-header .topbtns{gap:4px;justify-content:flex-end}
+#home .home-header .topbtns{gap:4px;justify-content:flex-end;align-self:flex-start}
 #home .home-header .topbtns>.pill,#home .home-header .topbtns>.more,#home .home-header .wf-sync-panel .wf-cloud>summary{width:36px;height:36px;min-height:36px;flex:none;padding:0;border-radius:50%;display:grid;place-items:center}
 #home .home-header .topbtns>.langToggle{font-weight:600;font-size:12px}
 #home .home-header .home-theme{color:var(--tx)}
 #home .home-header .home-theme svg{width:20px;height:20px}
+#home .home-modes-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:20px 0 10px}
+#home .home-modes-heading h2{margin:0}
+#home .home-silent{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 12px;flex:none;white-space:nowrap;color:var(--mu);background:var(--s2);font-size:13px;touch-action:manipulation}
+#home .home-silent svg{width:19px;height:19px;flex:none}
+#home .home-silent[data-silent=true]{color:var(--ac);background:var(--ac2)}
 @media(max-width:440px){
- #home .home-header{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"greeting greeting" "date controls";gap:5px 8px}
- #home .home-header .home-intro{display:contents}
- #home .home-header #hiText{grid-area:greeting}
- #home .home-header .home-date{grid-area:date;margin:0;font-size:13px;overflow-wrap:normal}
- #home .home-header .topbtns{grid-area:controls}
+ #home .home-header #hiText{font-size:clamp(19px,5.5vw,25px)}
+ #home .home-header .home-date{font-size:12px}
 }
 @media(max-width:360px){
+ #home .home-header{gap:6px}
  #home .home-header .topbtns{gap:3px}
  #home .home-header .topbtns>.pill,#home .home-header .topbtns>.more,#home .home-header .wf-sync-panel .wf-cloud>summary{width:32px;height:32px;min-height:32px}
- #home .home-header #dateText{font-size:12px}
  #home .home-header .home-theme svg{width:18px;height:18px}
+}
+
+/* Daily target is the only progress bar in Learn. Review still shows session progress. */
+#learn #lsteps[hidden]{display:none!important}
+#learn .daily-progress{margin-bottom:0}
+
+/* Keep playback at the top-right even when the headword wraps or has pronunciation. */
+.card.wc .word-title{align-items:flex-start;flex-wrap:nowrap;column-gap:5px}
+.card.wc .word-title .word-label{flex:1 1 0;min-width:0}
+.card.wc .word-title .word-actions{flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:flex-start;flex-wrap:nowrap;gap:4px;max-width:45%;margin-top:5px}
+.card.wc .word-title .word-actions .word-playall{order:-1;flex:none;white-space:nowrap;font-size:11px;min-height:28px;padding:5px 7px}
+.card.wc .word-title .word-actions .rbox{flex:none}
+@media(max-width:440px){
+ .card.wc .word-label .word-play{font-size:clamp(24px,7vw,34px)}
+ .card.wc .word-label{gap:4px}
+ .card.wc .word-label .favorite{padding-inline:3px}
 }

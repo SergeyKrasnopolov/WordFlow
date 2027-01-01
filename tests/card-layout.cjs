@@ -53,7 +53,8 @@ function app(seed={},db=new IDBFactory()){
  click('[data-go="home"]');const cont=$('#continueBtn');assert(!cont.hidden);assert.equal(cont.nextElementSibling.id,'progressHeading');
  assert.equal(cont.dataset.go,'review');assert(!$('#silentModeToggle').matches('[aria-pressed=true]'));
  const homeTheme=$('#home .themeToggle'),themeLabel=homeTheme.getAttribute('aria-label');
- assert(homeTheme.querySelector('svg'));assert(homeTheme.closest('.home-header'));assert.equal($('#home .topbtns').children.length,5);
+ assert(homeTheme.querySelector('svg'));assert(homeTheme.closest('.home-header'));assert.equal($('#home .topbtns').children.length,4);assert.equal($('#silentModeToggle').parentElement.className,'home-modes-heading');
+ assert.equal($('#tileLearn').textContent,$('#nav [data-go=learn]').textContent.trim());for(const [tile,nav] of [['tileReview','review'],['tileBlocks','blocks'],['tileFree','free']])assert.equal($('#'+tile).textContent,$('#nav [data-go='+nav+']').textContent.trim());
  homeTheme.click();assert(homeTheme.querySelector('svg'));assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
  homeTheme.click();assert.equal(homeTheme.getAttribute('aria-label'),themeLabel);
  click('#home .langToggle');assert(homeTheme.querySelector('svg'));assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
@@ -68,5 +69,8 @@ function app(seed={},db=new IDBFactory()){
  $('#showStars').checked=true;$('#showStars').dispatchEvent(new w.Event('change',{bubbles:true}));for(const cls of ['hide-word-star','hide-definition-star','hide-example-star'])assert(!w.document.documentElement.classList.contains(cls));ev('finishSettings()');
  click('#silentModeToggle');assert(!ev('SILENT_MODE'));
  click('[data-go="learn"]');assert(!$('#learn .definition-pages'),'single definition has no pager');
+ assert.equal(display($('#learn #lsteps')),'none');assert.equal($('#learn #ldaily').hidden,false);assert.notEqual(display($('#review #rsteps')),'none');
+ assert($('#learn .defrow').compareDocumentPosition($('#learn .wordblock')) & w.Node.DOCUMENT_POSITION_FOLLOWING);
+ for(const row of a.$$('#learn .ex'))assert(row.compareDocumentPosition($('#learn .wordblock')) & w.Node.DOCUMENT_POSITION_FOLLOWING);
  a.w.close();console.log('PASS: compact and translation-only pronunciation, live preference, slim meaning pager, uninterrupted audio and touch navigation guard');process.exit()
 })().catch(e=>{console.error(e);process.exit(1)});
