@@ -1869,7 +1869,7 @@ function deck(steps,box,mode,screenId){
   if(missing.length)queue.splice(Math.max(i+1,highWater),0,...missing);
  }
  let inputTimer;
- function save(){clearTimeout(inputTimer);if(!started)return;const ui=NAV[screenId]?.capture?.();storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,recallAwayAt,...(mode==='review'?{reviewEditsByIndex:reviewEdits}:{visits})});}
+ function save(){clearTimeout(inputTimer);if(!started)return true;const ui=NAV[screenId]?.capture?.();return storeJSON(sessionKey,{ids:queue.map(w=>w.id),i,highWater,source:reviewSource,ui,recallAwayAt,...(mode==='review'?{reviewEditsByIndex:reviewEdits}:{visits})});}
  // Only pending encounters count as queued. Previously graded words may
  // become due again (including within this very session).
  function appendDueReviews(){
@@ -3348,6 +3348,13 @@ if($('#exportBackupBtn')){
  $('#resetBtn').onclick=()=>{if(restoringBackup||window.WFCloud?.isBusy?.())return;closeProfileMenu();confirmResetProgress('profile')};
 }
 // A single back policy for native Android and browser/PWA history.
+window.WordFlowUpdateBlocker=()=>{
+ if(restoringBackup||VOCAB_DELETING)return tx('Saving data…','Сохраняем данные…');
+ if(cardRecorders.size)return tx('Waiting for recording to stop','Ждём окончания записи');
+ if($('#ovl').classList.contains('on')||document.querySelector('dialog[open],#sheet.card-popover,.scr.on .example-quick-editing'))return tx('Close the open editor or dialog','Закройте открытое окно или редактор');
+ return '';
+};
+window.WordFlowSaveForUpdate=()=>NAV.learn.save()&&NAV.review.save();
 window.WordFlowCanExit=()=>!restoringBackup&&document.documentElement.dataset.keyboardOpen!=='true'&&document.querySelector('.scr.on')?.id==='home'&&!MORE&&!$('#ovl').classList.contains('on')&&!$('#sheet').classList.contains('card-popover')&&!document.querySelector('dialog[open],#wfCloud[open]');
 // Reserve both Settings and its child in browser history while the user is still inside them.
 window.WordFlowBackDepth=()=>{

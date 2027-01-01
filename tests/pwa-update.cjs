@@ -78,10 +78,13 @@ async function fixture(ready){
   assert(!a.$('#wfTaskTray'));assert(a.$('#wfCloud .wf-task-meter'));sync.end();
   await a.screen('home');a.setBusy(true);a.action.click();
   assert(a.profile.disabled&&a.action.disabled);a.profile.click();assert.equal(a.activations(),0);
+  assert.match(a.banner.textContent,/after sync/);
+  let saves=0;a.w.WordFlowSaveForUpdate=()=>{saves++;return true};
+  await a.screen('learn');
   a.setBusy(false);a.fire(a.w,'wf:sync-idle');assert.equal(a.activations(),1);
   a.profile.click();a.action.click();assert.equal(a.activations(),1);
   await a.screen('learn');a.reg.waiting=null;a.sw.controller=a.worker;a.fire(a.sw,'controllerchange');
-  assert.equal(a.reloads(),0);assert(a.profile.disabled);
+  assert.equal(a.reloads(),1);assert.equal(saves,1);assert(a.profile.disabled);
   await a.screen('home');assert.equal(a.reloads(),1);
  }finally{a.w.close()}
  const b=await fixture(false);
@@ -92,11 +95,18 @@ async function fixture(ready){
   b.reg.installing=null;b.reg.waiting=b.worker;b.worker.state='installed';b.fire(b.worker,'statechange');
   assert.equal(b.activations(),1);assert(b.profile.disabled);
  }finally{b.w.close()}
+ const failed=await fixture(true);
+ try{
+  failed.w.WordFlowSaveForUpdate=()=>false;
+  failed.action.click();failed.reg.waiting=null;failed.sw.controller=failed.worker;failed.fire(failed.sw,'controllerchange');
+  assert.equal(failed.reloads(),0);assert(!failed.profile.disabled);
+  failed.w.WordFlowSaveForUpdate=()=>true;failed.profile.click();assert.equal(failed.reloads(),1);
+ }finally{failed.w.close()}
  const c=await fixture(false);
  try{
   c.reg.installing=c.worker;c.fire(c.reg,'updatefound');assert(c.profile.disabled);
   c.worker.state='redundant';c.reg.installing=null;c.fire(c.worker,'statechange');
   assert(!c.profile.disabled,'failed download releases the button');
  }finally{c.w.close()}
- console.log('PASS: silent background sync, Home-only notice, one activation, deferred reload and retry');
+ console.log('PASS: silent background sync, Home-only notice, one activation, manual lesson save, reload and retry');
 })().catch(err=>{console.error(err);process.exitCode=1});

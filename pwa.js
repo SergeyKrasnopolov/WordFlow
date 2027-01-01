@@ -61,6 +61,7 @@
   const bannerSkip=document.createElement('button');bannerSkip.type='button';bannerSkip.className='pill';
   bannerActions.append(bannerUpdate,bannerSkip);banner.append(bannerTitle,bannerDetail,bannerActions);const homeScreen=document.getElementById('home');
   homeScreen.querySelector('.top').after(banner);
+  let manualActivation=false;
   let promptEvent=null,reg=null,reloading=false,requested=false,message='',checking=false,externalChange=false,activationTimer=null,activationWorker=null,remoteRelease=null;
   const offeredWorker=()=>reg?.waiting||(externalChange?navigator.serviceWorker.controller:null);
   let observedWorker=null,offeredSince=null,manualWorker=null,watching=null;
@@ -78,7 +79,7 @@
     if(banner.hidden===show)banner.hidden=!show;
     banner.setAttribute('aria-label',tr('App update','Обновление приложения'));
     const title=requested?tr('Applying update…','Устанавливаем обновление…'):offer.accepted?tr('Update scheduled','Обновление запланировано'):tr('New update available','Доступна новая версия');
-    const detail=requested?'':offer.accepted?tr('Waiting for active tasks to finish','Ждём завершения текущих задач'):auto?tr('Auto-update on Home','Автообновление на главной'):'';
+    const detail=requested?'':offer.accepted?waitingReason():auto?tr('Auto-update on Home','Автообновление на главной'):'';
     if(bannerTitle.textContent!==title)bannerTitle.textContent=title;
     if(bannerDetail.textContent!==detail)bannerDetail.textContent=detail;
     bannerUpdate.textContent=phase()||tr('Update app','Обновить приложение');
@@ -86,6 +87,12 @@
     bannerUpdate.disabled=bannerSkip.disabled=locked();
   }
   function safeHome(){return !!(onHome()&&!root.WFCloud?.isBusy?.()&&!root.WFKokoro?.isBusy?.()&&!root.WFLanguageEngine?.status?.()?.busy&&!document.hidden)}
+  function waitingReason(){
+    if(!root.WFAppReady||document.hidden)return tr('Waiting for app to resume','Ждём возвращения в приложение');
+    if(root.WFCloud?.isBusy?.())return tr('Updating automatically after sync','Обновимся автоматически после синхронизации');
+    return root.WordFlowUpdateBlocker?.()||'';
+  }
+  function canApply(manual){return manual?!waitingReason():safeHome()}
   function draw(){
     observeOffer();renderRelease();
     section.querySelector('[data-update-heading]').textContent=tr('App updates','Обновление');
@@ -102,7 +109,7 @@
     badge.hidden=!waiting&&!externalChange;badge.textContent=tr('↑ Update','↑ Обновление');
     const brief=message==='offline'||!message;
     document.getElementById('wfVersionLabel').hidden=!root.WFReleaseInfo?.label;
-    status.textContent=brief?'':message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):message==='deferred'?tr('Update queued · finish active work first','Обновление ожидает завершения активной работы'):message==='installing'?tr('Downloading update…','Загрузка обновления…'):message==='retry'?tr('Update not applied · retry or Ctrl+Shift+R on desktop','Обновление не применилось · повторите или Ctrl+Shift+R на ПК'):message==='outdated'?tr('New build published · retry or Ctrl+Shift+R on desktop','Есть новая сборка · повторите или Ctrl+Shift+R на ПК'):'';
+    status.textContent=brief?'':message==='ready'?tr('Update available','Доступно обновление'):message==='ios'?tr('Install via Share → Add to Home Screen','Установка: Поделиться → На экран «Домой»'):message==='checking'?tr('Checking for updates…','Проверяем обновления…'):message==='current'?tr('✓ Latest version','✓ Последняя версия'):message==='error'?tr('Update check unavailable','Не удалось проверить обновление'):message==='applying'?tr('Applying update…','Применяем обновление…'):message==='saveFailed'?tr('Could not save lesson · retry','Не удалось сохранить урок · повторите'):message==='deferred'?waitingReason():message==='installing'?tr('Downloading update…','Загрузка обновления…'):message==='retry'?tr('Update not applied · retry or Ctrl+Shift+R on desktop','Обновление не применилось · повторите или Ctrl+Shift+R на ПК'):message==='outdated'?tr('New build published · retry or Ctrl+Shift+R on desktop','Есть новая сборка · повторите или Ctrl+Shift+R на ПК'):'';
   }
   let updateMeter=null;
   function endMeter(ok){updateMeter?.end(ok);updateMeter=null}
@@ -114,14 +121,18 @@
   function reload(){
     if(reloading)return;
     clearTimeout(activationTimer);
-    if(!safeHome()){
+    if(!canApply(manualActivation)){
       // Activation may have completed after the learner left Home.
-      externalChange=true;requested=false;observeOffer();offer.accept();message='deferred';draw();return;
+      externalChange=true;requested=false;observeOffer();if(manualActivation)offer.accept();message=manualActivation?'deferred':'ready';draw();return;
+    }
+    if(manualActivation&&root.WordFlowSaveForUpdate?.()===false){
+      externalChange=true;requested=false;observeOffer();offer.skip();message='saveFailed';draw();return;
     }
     reloading=true;draw();location.reload();
   }
-  function activate(){
-    if(!safeHome()||reloading||requested||checking||downloading())return;
+  function activate(manual=false){
+    if(!canApply(manual)||reloading||requested||checking||downloading())return;
+    manualActivation=manual;
     if(externalChange){reload();return}
     if(!reg?.waiting)return;
     requested=true;message='applying';activationWorker=reg.waiting;draw();
@@ -131,9 +142,9 @@
   function maybeApply(){
     observeOffer();
     if(checking||downloading()||requested||reloading)return;
-    if(offer.accepted&&safeHome()){activate();return}
+    if(offer.accepted){activate(true);return}
     const automatic=autoNoticeReady({auto,visible:offer.visible&&onHome()&&offeredSince!==null,elapsed:Date.now()-offeredSince});
-    if(externalChange&&automatic&&safeHome()){reload();return}
+    if(externalChange&&automatic&&safeHome()){activate();return}
     if(canAutoUpdate({enabled:automatic,ready:root.WFAppReady,home:safeHome(),busy:root.WFCloud?.isBusy?.(),visible:!document.hidden,online:navigator.onLine,waiting:!!reg?.waiting,reloading:reloading||requested}))activate();
   }
 
@@ -180,7 +191,7 @@
     finally{if(!downloading())endMeter(message!=='error');checking=false;draw();maybeApply()}
   }
   toggle.onchange=()=>{auto=toggle.checked;offer.clear();try{localStorage.setItem(AUTO_KEY,auto?'1':'0')}catch(_){}draw();if(auto){maybeApply();checkUpdates()}};
-  function acceptUpdate(fromInstall=false){observeOffer();if(!offeredWorker()||requested||reloading||offer.accepted||(!fromInstall&&locked()))return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;message=safeHome()?'ready':'deferred';draw();maybeApply()}
+  function acceptUpdate(fromInstall=false){observeOffer();if(!offeredWorker()||requested||reloading||offer.accepted||(!fromInstall&&locked()))return;offer.accept();const menu=document.getElementById('wfCloud');if(menu)menu.open=false;message=waitingReason()?'deferred':'ready';draw();maybeApply()}
   update.onclick=async()=>{
     if(locked())return;
     if(offeredWorker()){acceptUpdate();return}
