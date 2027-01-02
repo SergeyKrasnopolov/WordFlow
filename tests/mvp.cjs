@@ -47,7 +47,7 @@ function app(seed={}){
  const firstCard=evaluate("cardHTML(W.find(w=>w.id==='attempt'),'learn')");assert(firstCard.includes('I already know it'));assert(firstCard.includes('Start learning'));
  assert(!u.$('#learn .study-title')||u.w.getComputedStyle(u.$('#learn .study-title')).display==='none');
  assert(u.$('#learn .art').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
- assert(u.$('#learn .defrow').compareDocumentPosition(u.$('#learn .wordblock')) & 4);
+ assert(u.$('#learn .wordblock').compareDocumentPosition(u.$('#learn .defrow')) & 4);
  assert.equal(u.$('#learn .top'),null);assert.equal(u.$('#review .top'),null);assert(u.$('#home .langToggle'));
  u.click('#learn .card-edit');u.click('#menuAudio');u.$('#kokoroVoice').value='af_heart';u.$('#kokoroVoice').dispatchEvent(new u.w.Event('input'));u.click('#audioClose');u.click('#menuEditCard');u.click('#sCancel');assert.equal(JSON.parse(u.w.localStorage.getItem('wf_audio_settings')).kokoroVoice,'af_heart');
  const key=(key,extra={})=>u.w.document.dispatchEvent(new u.w.KeyboardEvent('keydown',{key,bubbles:true,...extra}));

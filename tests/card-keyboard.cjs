@@ -30,8 +30,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  a.ev('OWN_EXAMPLE_MODES.review=false;applyOwnExampleVisibility()');word.focus();assert(key('ArrowDown'));assert.equal(active(),word,'hidden My sentence is skipped');
  a.ev('openSettings()');$('#dailyGoalInput').focus();assert(!key('ArrowUp'),'settings keep native arrow behavior');a.ev('closeSheet()');
  a.click('[data-go="learn"]');const learn=$('#learn .wc'),lw=learn.querySelector('.word-play'),ld=learn.querySelector('.definition-play');const memory=learn.querySelector('.learn-input');
- const order=[ld,...learn.querySelectorAll('.example-play'),memory,lw];
- ld.focus();
+ const order=[lw,ld,...learn.querySelectorAll('.example-play'),memory];
+ lw.focus();
  for(const target of order.slice(1)){assert(key('ArrowDown'));assert.equal(active(),target)}
  for(const target of order.slice(0,-1).reverse()){assert(key('ArrowUp'));assert.equal(active(),target)}
  memory.value='a';memory.dispatchEvent(new w.Event('input',{bubbles:true}));memory.focus();assert(key('ArrowUp'));assert.equal(active(),ld,'practice skips hidden word and example audio');w.close();

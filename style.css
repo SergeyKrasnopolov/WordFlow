@@ -1424,8 +1424,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
 #home .home-header .topbtns{gap:4px;justify-content:flex-end;align-self:flex-start}
 #home .home-header .topbtns>.pill,#home .home-header .topbtns>.more,#home .home-header .wf-sync-panel .wf-cloud>summary{width:36px;height:36px;min-height:36px;flex:none;padding:0;border-radius:50%;display:grid;place-items:center}
 #home .home-header .topbtns>.langToggle{font-weight:600;font-size:12px}
-#home .home-header .home-theme{color:var(--tx)}
-#home .home-header .home-theme svg{width:20px;height:20px}
+#home .home-header .topbtns>.pill.home-theme{width:auto;padding-inline:10px;border-radius:20px;white-space:nowrap}
 #home .home-modes-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:20px 0 10px}
 #home .home-modes-heading h2{margin:0}
 #home .home-silent{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 12px;flex:none;white-space:nowrap;color:var(--mu);background:var(--s2);font-size:13px;touch-action:manipulation}
@@ -1439,7 +1438,7 @@ html[data-keyboard-open=true] #wfUpdateBanner{display:none!important}
  #home .home-header{gap:6px}
  #home .home-header .topbtns{gap:3px}
  #home .home-header .topbtns>.pill,#home .home-header .topbtns>.more,#home .home-header .wf-sync-panel .wf-cloud>summary{width:32px;height:32px;min-height:32px}
- #home .home-header .home-theme svg{width:18px;height:18px}
+ #home .home-header .topbtns>.pill.home-theme{padding-inline:7px}
 }
 
 /* Daily target is the only progress bar in Learn. Review still shows session progress. */

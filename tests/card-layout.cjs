@@ -20,6 +20,7 @@ function app(seed={},db=new IDBFactory()){
  ev("W[0].def='First meaning || Second meaning || Third meaning';W[0].tr='[test]';W[0].defRu='Первое || Второе || Третье';NAV.review.startWith(W[0])");
  click('[data-go="review"]');click('#review .showbtn');
  const card=$('#review .wc'),compact=card.querySelector('.transcription-compact'),after=card.querySelector('.transcription-after'),display=el=>w.getComputedStyle(el).display;
+ assert(card.querySelector('.defrow').compareDocumentPosition(card.querySelector('.wordblock')) & w.Node.DOCUMENT_POSITION_FOLLOWING);
  assert.equal(compact.parentElement.querySelector('.word-play'),compact.previousElementSibling);
  assert.equal(display(compact),'block');assert.equal(display(after),'none');
  ev('openAudioSettings()');
@@ -62,11 +63,11 @@ function app(seed={},db=new IDBFactory()){
  click('[data-go="home"]');const cont=$('#continueBtn');assert(!cont.hidden);assert.equal(cont.nextElementSibling.id,'progressHeading');
  assert.equal(cont.dataset.go,'review');assert(!$('#silentModeToggle').matches('[aria-pressed=true]'));
  const homeTheme=$('#home .themeToggle'),themeLabel=homeTheme.getAttribute('aria-label');
- assert(homeTheme.querySelector('svg'));assert(homeTheme.closest('.home-header'));assert.equal($('#home .topbtns').children.length,4);assert.equal($('#silentModeToggle').parentElement.className,'home-modes-heading');
+ assert.equal(homeTheme.textContent,'Theme');assert(homeTheme.closest('.home-header'));assert.equal($('#home .topbtns').children.length,4);assert.equal($('#silentModeToggle').parentElement.className,'home-modes-heading');
  assert.equal($('#tileLearn').textContent,$('#nav [data-go=learn]').textContent.trim());for(const [tile,nav] of [['tileReview','review'],['tileBlocks','blocks'],['tileFree','free']])assert.equal($('#'+tile).textContent,$('#nav [data-go='+nav+']').textContent.trim());
- homeTheme.click();assert(homeTheme.querySelector('svg'));assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
+ homeTheme.click();assert.equal(homeTheme.textContent,'Theme');assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
  homeTheme.click();assert.equal(homeTheme.getAttribute('aria-label'),themeLabel);
- click('#home .langToggle');assert(homeTheme.querySelector('svg'));assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
+ click('#home .langToggle');assert.equal(homeTheme.textContent,'Тема');assert.notEqual(homeTheme.getAttribute('aria-label'),themeLabel);
  click('#home .langToggle');assert.equal(homeTheme.getAttribute('aria-label'),themeLabel);
  click('#silentModeToggle');assert($('#silentModeToggle').matches('[aria-pressed=true]'));assert(ev('SILENT_MODE'));
  const before=calls.length;cont.click();assert($('#review.on'));assert.equal(calls.length,before);
@@ -79,7 +80,7 @@ function app(seed={},db=new IDBFactory()){
  click('#silentModeToggle');assert(!ev('SILENT_MODE'));
  click('[data-go="learn"]');assert(!$('#learn .definition-pages'),'single definition has no pager');
  assert.equal(display($('#learn #lsteps')),'none');assert.equal($('#learn #ldaily').hidden,false);assert.notEqual(display($('#review #rsteps')),'none');
- assert($('#learn .defrow').compareDocumentPosition($('#learn .wordblock')) & w.Node.DOCUMENT_POSITION_FOLLOWING);
- for(const row of a.$$('#learn .ex'))assert(row.compareDocumentPosition($('#learn .wordblock')) & w.Node.DOCUMENT_POSITION_FOLLOWING);
+ assert($('#learn .wordblock').compareDocumentPosition($('#learn .defrow')) & w.Node.DOCUMENT_POSITION_FOLLOWING);
+ for(const row of a.$$('#learn .ex'))assert($('#learn .wordblock').compareDocumentPosition(row) & w.Node.DOCUMENT_POSITION_FOLLOWING);
  a.w.close();console.log('PASS: compact and translation-only pronunciation, live preference, slim meaning pager, uninterrupted audio and touch navigation guard');process.exit()
 })().catch(e=>{console.error(e);process.exit(1)});
