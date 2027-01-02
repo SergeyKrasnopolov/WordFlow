@@ -1,6 +1,7 @@
 /* Single source of truth for public version and release notes. */
 (function(root){
  const releases=[
+  {version:'2.6.109',date:'2027-01-02',changes:[{en:'Help suggests letters after spaces. Tap again to fix the first mistake, or choose immediate insertion in Interface settings.',ru:'Помощь подсказывает букву после пробела. Повторное нажатие исправляет первую ошибку. В настройках интерфейса можно выбрать немедленную вставку.'}]},
   {version:'2.6.108',date:'2027-01-02',changes:[{en:'New words appear above definitions again. Home shows the Theme button as text.',ru:'Новые слова снова над определением. На главную вернулась текстовая кнопка «Тема».'}]},
   {version:'2.6.107',date:'2027-01-01',changes:[{en:'Guard against stray Practice clicks while expanding and collapsing translations.',ru:'Дополнительная защита от случайного перехода в Практику при раскрытии и сворачивании перевода.'}]},
   {version:'2.6.106',date:'2027-01-01',changes:[{en:'Manual updates save Learn and Review without requiring you to finish a lesson. Pending sync is shown separately.',ru:'При ручном обновлении Learn и Review сохраняются без завершения урока. Ожидание синхронизации показано отдельно.'}]},

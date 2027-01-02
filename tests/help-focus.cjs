@@ -54,4 +54,23 @@ for(const mode of ['learn','review']){
  assert.equal(w.localStorage.getItem('wf_visual_answer_feedback'),'false');assert.equal(ev('JSON.stringify(PROG)'),progress);
  dom.window.close();
 }
+for(const mode of ['learn','review']){
+ const {dom,w,ev}=app(),doc=w.document,$=q=>doc.querySelector(q);
+ try{
+  ev("for(const w of W){w.stem='go out';w.en='to go out'}");
+  $('[data-go="'+mode+'"]').click();
+  const card=$('#'+mode+' .wc'),learn=mode==='learn',input=card.querySelector(learn?'.learn-input':'.kbinput'),help=card.querySelector(learn?'.learn-help':'.helpbtn'),hint=card.querySelector(learn?'.learn-hint':'.helphint');
+  const type=value=>{input.focus();input.value=value;input.dispatchEvent(new w.Event('input',{bubbles:true}))};
+  const attempts=card.querySelector('.attempts').textContent;
+  type('go ');help.click();assert.equal(input.value,'go ');assert(hint.textContent.startsWith('go␣o'));
+  type('go xtt');help.click();assert.equal(input.value,'go xtt');help.click();assert.equal(input.value,'go ott');assert.equal(input.selectionStart,4);
+  type('go xut');help.click();assert.equal(input.value,'go xut');help.click();assert.equal(input.value,'go out');
+  ev('openSettings()');const select=$('#helpMode');assert.equal(select.value,'hint');select.value='insert';select.dispatchEvent(new w.Event('change',{bubbles:true}));ev('finishSettings()');
+  assert.equal(JSON.parse(w.localStorage.wf_help_mode),'insert');
+  type('go');help.click();assert.equal(input.value,'go ');help.click();assert.equal(input.value,'go o');assert.equal(doc.activeElement,input);
+  type('to go xut');help.click();assert.equal(input.value,'to go out');help.click();assert.equal(input.value,'to go out');
+  type('goout');help.click();assert.equal(input.value,'go out');
+  assert.equal(card.querySelector('.attempts').textContent,attempts);assert(!input.disabled);
+ }finally{dom.window.close()}
+}
 console.log('PASS: Learn and Review Help preserve focused input, caret, hint and attempts without reopening an inactive keyboard');process.exit()
